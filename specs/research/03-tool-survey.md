@@ -23,14 +23,15 @@ The brief defines research step 3: "Survey the tools for each category and tier 
 
 This draft checked 81 tool repositories on GitHub on 9 December 2026. It scores four of the five measures. It does not measure noise, because noise needs a run of each tool. The section "Noise" asks the owner how to measure it.
 
-Six results matter most:
+Seven results matter most:
 
 1. Most candidates are active and have a class A license. 61 of the 81 published a release in the last six months.
 2. Four candidates are inactive. CAI is archived. Infer# has had no release since May 2023. Security Code Scan has had no release since September 2022, and Knobby depends on it. git-secrets has had no commit for more than a year. Two more, detect-secrets and eslint-plugin-jsx-a11y, have had no release for more than a year.
 3. An attacker published a malicious Trivy release in March 2026 (CVE-2026-33634). This draft selects Grype and Syft for images and keeps Trivy out of the core. The incident confirms the brief's rule to pin each tool by version and checksum.
 4. SonarQube Community Build has an LGPL-3.0 license. By the brief's own policy, that makes it class A, not class B.
 5. 30 of the 81 repositories write SARIF natively. ESLint and most others need a formatter or a small converter in the normalizer. The section "SARIF" lists which.
-6. ForePass can load a C# analyzer without a package reference. It builds a copy of the target with an MSBuild property that imports a props file from outside the target. ESLint, Opengrep, Ruff, and Bandit need no reference at all.
+6. The draft selects 64 tools and names 12 more as candidates, optional runners, or imports. Each selected tool adds an entry to `tools.lock` and a possible point of compromise. The owner can narrow the list.
+7. ForePass can load a C# analyzer without a package reference. It builds a copy of the target with an MSBuild property that imports a props file from outside the target. ESLint, Opengrep, Ruff, and Bandit need no reference at all.
 
 ## Method
 
@@ -50,7 +51,8 @@ The method has four limits:
 - Activity is not quality. An active tool can still be noisy or wrong.
 - The offline values come from the tools' documentation and their design, not from a test. Research step 4 runs the selected tools and confirms them.
 - This step did not read each tool's rule list. A taxonomy row marked L1 still needs a check that the tool has the rule. That check happens when the rule packs are built.
-- Two candidates of the brief have no public repository that this step could find: ponytail and graphify. The brief checked both on 10 November 2026. Research step 5 examines graphify with the knowledge layers.
+- The brief names web pages, not repositories, for two candidates: ponytail and graphify. This step did not score them. Research step 5 examines graphify with the knowledge layers.
+- Java moved to tier 2 on 9 December 2026. This survey covers it only through tools that also serve tier 1, such as Opengrep, PMD, PIT, and Jazzer. Tier 2 gets its own survey later.
 
 ## Code security (category 1)
 
@@ -60,7 +62,7 @@ The method has four limits:
 | .NET analyzers (Microsoft.CodeAnalysis.NetAnalyzers) | C# rows, such as T01-10 and T04-02 | MIT, A | Ships with the .NET SDK | Active | Native, through the compiler's error log | Yes | Select for C# |
 | Roslynator | C# quality rows | Apache-2.0, A | v5.0.1, 4 October 2026 | Active | Native | Yes | Select for C# |
 | Security Code Scan | C# security rows | LGPL-3.0, A | 5.6.7, 5 September 2022 | Inactive | Native | Yes | Exclude. Knobby references it, so ForePass reports the inactive dependency |
-| Infer# | T04-01, T08-12 | MIT, A | v1.5, 31 May 2023 | Inactive | Native | Yes | Exclude |
+| Infer# | T04-01, T08-12 | MIT, A | v1.5, 31 May 2023 | Inactive | Native | Yes | Exclude. T04-01 loses its only tool. Step 8 records the gap, with Coyote as the fallback through proposal P-02 |
 | Bandit | Python rows | Apache-2.0, A | 1.9.4, 25 February 2026 | Slow. Commits continue | Native | Yes | Select for Python |
 | Ruff | Python rows, T11-09 | MIT, A | 0.17.6, 19 November 2026 | Active | Native | Yes | Select for Python |
 | ESLint with typescript-eslint | TypeScript and JavaScript rows | MIT, A | v8.75.0, 7 December 2026 | Active | Formatter | Yes | Select |
@@ -223,6 +225,19 @@ No surveyed tool checks accessibility in plain TypeScript code that builds the D
 
 Research step 7 tests two of these frameworks against a staging copy.
 
+## Categories that rely on rules and ForePass components
+
+Four categories have no table above, because rules and ForePass components cover them:
+
+| Category | Coverage |
+|---|---|
+| 8. Performance and resource use | k6 for T08-09. Opengrep rules and the .NET analyzers for the code rows. T08-08 needs the database schema |
+| 9. Data handling and privacy | Opengrep data-flow rules for T09-01 to T09-03 and T09-09. The authorization matrix for T09-10. Outlier checks for T09-05, T09-06, and T09-11 |
+| 12. Guide conformance | The ForePass core for T12-01 to T12-03, and the rule packs for the taste checks |
+| 16. Resilience and cloud design patterns | Opengrep rules for the code rows. Steampipe queries for T16-05 and T16-08 |
+
+Every exclusion in this draft keeps another tool on its rows, except Infer#. T04-01 has no tool at level L1 after its exclusion.
+
 ## SARIF
 
 The normalizer reads SARIF. 30 of the 81 surveyed repositories write it natively, and so do the .NET analyzers and the two GitHub alert sources. The others fall into three groups:
@@ -258,6 +273,7 @@ Research step 4 confirms the C# and ESLint methods on a copy of `knobby/apps`.
 | 4 | Atheris supports Python "only to 3.10", per one source | The repository has commits in June 2026 but no GitHub releases | Step 4 confirms the supported Python versions |
 | 5 | CAI is an AI exploration alternative | Archived in August 2026, with a research-only license for some parts | Remove |
 | 6 | The brief names no image scanner | Trivy published a malicious release in March 2026 | Name Grype and Syft. Cite the incident as an example of scanner compromise |
+| 7 | The section "ForePass packages" treats a package reference in the target as the way analyzers reach a build | ForePass can load every tier 1 analyzer from outside the target | A consequence for Draft 4, not a decision. A package reference helps the target's own build, but a scan does not need it. T12-01 and proposal P-04 become a convenience |
 
 ## Noise
 
@@ -271,7 +287,7 @@ Noise is the fifth measure of the brief. It needs a run of each tool on real cod
 | # | Question | Proposed answer |
 |---|---|---|
 | Q1 | Do you accept the selections in the tables above? | Yes |
-| Q2 | Do you accept the six corrections to the brief? | Yes. Draft 4 of the brief applies them |
+| Q2 | Do you accept the corrections to the brief? | Yes, the first six. Draft 4 of the brief applies them. The seventh is a consequence to weigh in Draft 4 |
 | Q3 | How does step 3 measure noise? | Run the selected tools in containers on copies of `knobby/apps` and `theme`, as part of step 4 |
 | Q4 | Does Trivy stay out of the core, or does it stay as an optional runner pinned by digest? | Out of the core. Grype and Syft cover its rows |
 | Q5 | Does ForePass report a target's dependency on an inactive analyzer, such as Security Code Scan in Knobby? | Yes, as an informational finding under T02-11 |
