@@ -16,19 +16,15 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
+- Research step 2: `specs/research/02-languages.md`, Draft 1, for review by the owner
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-Start research step 2, `02-languages.md`. The brief defines it: "Confirm the language tiers. List the file types and frameworks in each tier."
+The owner reviews Draft 1 of `specs/research/02-languages.md` and answers its six questions. The questions propose four tier changes: shell scripts, CI workflows and Markdown, SCSS, and Java. They also cover a static reader for `PROJECT_PROFILE.md` and the rule that detects a web front end.
 
-Step 2 also decides two points that step 1 left open:
-
-- How ForePass detects a web front end, which turns on category 18 by default (HD12).
-- Whether ForePass reads a target's `PROJECT_PROFILE.md`. A static reader of that structured file does not break rule A5.
-
-Step 2 must also name the frameworks whose knowledge the generic signals of step 1 need, such as the commit calls, the migration folders, and the dependency-injection lifetimes.
+Research step 3, `03-tool-survey.md`, starts after the owner accepts step 2.
 
 ## Blocked items
 
@@ -97,5 +93,6 @@ A coding agent can do these tasks now:
 | 8 December 2026 | Owner comments on the taxonomy | Twelve comments answered. Decisions R1 to R4. Draft 2 of `specs/research/01-taxonomy.md`, with 168 known issues in 16 categories |
 | 8 December 2026 | Answers to Q1 to Q8 of the taxonomy | The owner answered each question. New rules A1 to A7, such as universal and taste checks, and the output folder `.forepass/history`. The live profiles become `read-only` and `read-write`. Discovery and mutation testing become separate categories of run. A check of four local repository histories found 27 new issues. The owner accepted 24 of them, added five about concurrent edits, and added categories 17 and 18. The brief and the status record now carry the GPL-3.0-or-later header |
 | 8 December 2026 | Draft 3 of the taxonomy | Draft 3 applies all answers and decisions. 203 known issues in 18 categories. A column "Set" sorts each guide rule. Five rows moved to category 17 and keep their identifiers. Pushed to GitHub at the owner's request, then committed again |
+| 9 December 2026 | Research step 2 | The owner accepted Draft 3 of the taxonomy. Draft 1 of `specs/research/02-languages.md`, from the file types and manifests of eight local repositories. Six questions for the owner |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.

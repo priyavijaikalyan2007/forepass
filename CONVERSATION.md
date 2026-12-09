@@ -189,3 +189,18 @@ The owner proposed a check of the taxonomy against the histories of the local re
 ### Outcome
 
 The owner accepted Draft 3 of `specs/research/01-taxonomy.md` after a review of the sections that the agent named. The status lines of the taxonomy and the status record now say so. The next action is research step 2.
+
+## 9 December 2026: research step 2
+
+### User request
+
+> yes
+
+The owner answered "yes" to the question whether to push the three commits and start research step 2.
+
+### Outcome
+
+- The agent pushed `main` to GitHub, at commit `2ebb5be`.
+- `specs/research/02-languages.md`: Draft 1. It counts the file types and reads the package manifests of eight local repositories. It proposes four tier changes, lists file types and 25 groups of frameworks by tier, and tests a rule that detects a web front end. It ends with six questions.
+- `specs/forepass.status.md`: the next action is the owner's review of step 2.
+- Nothing after `2ebb5be` was pushed.
