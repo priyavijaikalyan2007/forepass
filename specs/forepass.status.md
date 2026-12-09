@@ -17,7 +17,7 @@ Created: 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 2. Draft 2 answers the owner's twelve comments on Draft 1. Its section "Owner answers to Q1 to Q8" records the answers of 8 December 2026
-- Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh build` after each commit
+- Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
