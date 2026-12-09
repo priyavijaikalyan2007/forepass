@@ -16,16 +16,16 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 3: `specs/research/03-tool-survey.md`, Draft 1, for review by the owner
+- Research step 3: `specs/research/03-tool-survey.md`, Draft 1. The owner answered Q1, Q3, Q4, and Q5 on 9 December 2026. Q2, the corrections to the brief, is open
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-The owner reviews Draft 1 of `specs/research/03-tool-survey.md` and answers its five questions. The main decision is how to measure noise, which needs a run of each tool. The draft also proposes six corrections to the brief, such as SonarQube Community Build in class A and Grype in place of Trivy.
+The owner answers Q2 of `specs/research/03-tool-survey.md`, which asks whether the six corrections to the brief stand. The owner then accepts step 3.
 
-Research step 4, `04-verification-and-fuzz.md`, starts after the owner accepts step 3.
+Research step 4, `04-verification-and-fuzz.md`, starts after the owner accepts step 3. Step 4 also measures noise. Before pulling each container image, confirm its source and provenance with the owner. Never run a container as root.
 
 ## Blocked items
 
@@ -98,5 +98,6 @@ A coding agent can do these tasks now:
 | 8 December 2026 | Draft 3 of the taxonomy | Draft 3 applies all answers and decisions. 203 known issues in 18 categories. A column "Set" sorts each guide rule. Five rows moved to category 17 and keep their identifiers. Pushed to GitHub at the owner's request, then committed again |
 | 9 December 2026 | Research step 2 | The owner accepted Draft 3 of the taxonomy. Draft 1 of `specs/research/02-languages.md`, from the file types and manifests of eight local repositories. Six questions for the owner |
 | 9 December 2026 | Research step 3 | The owner accepted step 2. Draft 1 of `specs/research/03-tool-survey.md`, from the repositories of 81 tools. Noise is not measured yet |
+| 9 December 2026 | Answers on research step 3 | The owner answered Q1, Q3, Q4, and Q5. Infer# and git-secrets stay inactive, with evidence. Containers need the owner's check of each image and never run as root |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.

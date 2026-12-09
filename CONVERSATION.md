@@ -231,3 +231,19 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - The owner did not answer how to measure noise. The agent gathered the facts that need no tool run, and left noise as a question.
 - `specs/research/03-tool-survey.md`: Draft 1. It reads the GitHub repositories of 81 tools for license, maintenance, releases, and SARIF support. It selects tools for each category and proposes six corrections to the brief. A web search confirmed that a malicious Trivy release was published in March 2026 (CVE-2026-33634).
 - Nothing after `b4e1ceb` was pushed.
+
+## 9 December 2026: answers on research step 3
+
+### User request
+
+> on Infer# - is that because the tool is stable? Same with git-secrets? Yes, you can fetch and run docker images but verify each image and its source / provenance with me. You absolutely CANNOT run any of those containers in root mode. The tool selections make sense. Agree on trivy. Yes on 4.
+
+### Outcome
+
+- The agent read both repositories again. Neither tool is stable:
+  - Infer# builds on the .NET 6 SDK, out of support since November 2024. Its last commit to the main branch was in September 2023.
+  - git-secrets misses a key format reported in May 2026, and 38 pull requests wait.
+  
+  The survey gained the section "Inactive tools and stable tools".
+- The survey records the answers to Q1, Q3, Q4, and Q5, and the two container rules. Q2, the corrections to the brief, is open.
+- Docker Desktop runs its engine in a virtual machine, so its rootless mode is not available. Each container runs as a user that is not root, with no added privileges.

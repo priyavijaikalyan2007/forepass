@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 3: tool survey
 
-- Status: Draft 1, for review by the owner
+- Status: Draft 1, with the owner's answers to Q1, Q3, Q4, and Q5. Q2 is open
 - Date: 9 December 2026
 - Research step: 3 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, `specs/research/01-taxonomy.md`, Draft 3, and `specs/research/02-languages.md`, Draft 1
@@ -46,7 +46,7 @@ The measures have these meanings:
 | SARIF | "Native": the tool writes SARIF. "Formatter": a separate formatter writes SARIF. "Converter": ForePass must convert the tool's JSON. "Not a finding": the tool does not report findings, such as an SBOM generator |
 | Offline | "Yes": the tool runs without a network. "Cached data": it needs a database that ForePass can download in advance. "Network": it needs the network by design |
 
-The method has four limits:
+The method has five limits:
 
 - Activity is not quality. An active tool can still be noisy or wrong.
 - The offline values come from the tools' documentation and their design, not from a test. Research step 4 runs the selected tools and confirms them.
@@ -263,6 +263,19 @@ The brief asks how a ForePass run loads an analyzer when the target does not ref
 
 Research step 4 confirms the C# and ESLint methods on a copy of `knobby/apps`.
 
+## Inactive tools and stable tools
+
+On 9 December 2026 the owner asked whether Infer# and git-secrets are quiet because they are finished. The evidence says no for both.
+
+A stable tool has a small surface that does not age, and its open reports get answers. An inactive tool has reports that wait without answers, or depends on parts that have aged out.
+
+| Tool | Evidence, read on 9 December 2026 | Verdict |
+|---|---|---|
+| Infer# | Its Dockerfile builds on the .NET 6 SDK, which reached end of support in November 2024. It reads compiled code, and each C# release adds forms it may not parse. Open issue 206 reports a `NotImplementedException` crash on such a form. 46 issues are open. The last commit to the main branch was in September 2023 | Inactive. This step did not run it on .NET 8 or later code. Step 4 can confirm the failure if the owner wants proof |
+| git-secrets | It matches secrets against fixed patterns, so the core can be stable. But the patterns must track new key formats from providers. Issue 278, from May 2026, reports that it misses Amazon Bedrock keys. 132 issues and 38 pull requests are open. Issue 279, from September 2026, asks who the maintainers are | Inactive. Gitleaks and TruffleHog cover its row |
+
+A tool with a fixed surface, such as a parser for a frozen format, can be stable without releases. A security analyzer has no fixed surface, because languages and secret formats keep changing.
+
 ## Corrections to the brief
 
 | # | Brief, Draft 3 | Finding | Proposed change |
@@ -281,6 +294,30 @@ Noise is the fifth measure of the brief. It needs a run of each tool on real cod
 
 - Run the selected tools now. ForePass would install them in containers, run them read-only on copies of `knobby/apps` and `theme`, count the findings, and sample them. This gives real numbers before step 8. It installs software on the owner's machine and takes longer.
 - Measure noise in research step 4, which already runs tools on real code, or in step 8. This draft would then mark noise as "unmeasured".
+
+## Owner answers on 9 December 2026
+
+| # | Answer |
+|---|---|
+| Q1 | Yes. The selections stand |
+| Q2 | Not answered yet |
+| Q3 | Yes. Run the selected tools in containers, as part of step 4, under the rules below |
+| Q4 | Yes. Trivy stays out of the core |
+| Q5 | Yes. A dependency on an inactive analyzer is an informational finding under T02-11 |
+
+The owner set two rules for the containers that step 4 runs:
+
+- Before pulling an image, confirm its source and provenance with the owner. Name the publisher, the repository, the digest, and any signature or attestation.
+- Never run a container as root.
+
+On this machine, Docker Desktop runs the engine inside a Linux virtual machine, and its rootless mode is not available. Each container therefore runs with these settings:
+
+- a user that is not root, set with `--user`
+- `--cap-drop=ALL` and `--security-opt no-new-privileges`
+- a read-only root file system, and a read-only copy of the target
+- no network, except for a tool that needs to download its advisory database first
+
+A tool that refuses to run without root is reported to the owner, not run.
 
 ## Questions for the owner
 
