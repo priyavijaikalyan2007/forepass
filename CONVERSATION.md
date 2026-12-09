@@ -166,3 +166,16 @@ The owner proposed a check of the taxonomy against the histories of the local re
 - The owner then decided on the history check (HD1 to HD11 in the taxonomy). Each rule must work in an unknown codebase. On hidden failures, the owner asked whether a caught, logged, and swallowed error is acceptable. The answer recorded: not when the caller receives substitute data. The owner added concurrent edits to category 17, with optimistic control, transactional control, user-initiated overwrite, and ETags. The owner made accessibility its own category and asked for Lighthouse and similar tools.
 - The owner chose to turn category 18 on by default for a target with a web front end (HD12).
 - At the owner's request, `local/` joined `.gitignore`, and the work of the three sessions was committed on `main`. The owner asked that `./scripts/repo-index.sh` run after every commit.
+
+## 8 December 2026: Draft 3 of the taxonomy
+
+### User request
+
+> push everything and then continue.
+
+### Outcome
+
+- The agent pushed `main` to GitHub, at commit `6cb40e9`.
+- `specs/research/01-taxonomy.md`: Draft 3. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12. It has 203 known issues in 18 categories. A new column, "Set", marks 59 guide rules as universal and 153 as taste. One principle sets the exceptions. A rule that prescribes one form, name, library, or limit is taste. The known issue that it names checks the outcome. Five rows moved to category 17 and keep their identifiers. Thirteen rows carry the note "Review", because the owner accepted them without a discussion of each one.
+- `specs/forepass.status.md`: the next action is the owner's review of Draft 3.
+- The Draft 3 commit was not pushed. The owner's earlier request to push applied to the work that existed then.

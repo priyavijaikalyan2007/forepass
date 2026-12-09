@@ -11,12 +11,28 @@ Created: 2026
 
 # ForePass research step 1: taxonomy
 
-- Status: Draft 2, for review by the owner. The section "Owner answers to Q1 to Q8" records the answers of 8 December 2026. Draft 3 applies them
+- Status: Draft 3, for review by the owner
 - Date: 8 December 2026
 - Research step: 1 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Design brief: Draft 3, with the decisions of 10 November 2026
 - Guide version: the copy of `instructions/` at forepass commit `cfc11f8`
-- Next step: the check against the local repository histories, then Draft 3. Research step 2, `02-languages.md`, starts after the owner accepts Draft 3
+- Next step: research step 2, `02-languages.md`. It starts after the owner accepts Draft 3
+
+## Changes from Draft 2
+
+Draft 3 applies the owner's answers to Q1 to Q8 and rules A1 to A7. It also applies decisions HD1 to HD12 on the check against local repository histories. The sections "Owner answers to Q1 to Q8" and "Check against local repository histories" record them.
+
+| # | Change | Section |
+|---|---|---|
+| 1 | Each check is a universal check or a taste check. Universal checks are on by default. Taste checks are off by default | Universal and taste checks, Guide rules |
+| 2 | Each guide-rule table has a new column, "Set" | Guide rules |
+| 3 | Category 17, "Data integrity", and category 18, "Accessibility" | Known issues by category |
+| 4 | Five rows moved to category 17. They keep their identifiers | Categories 4, 5, 16, and 17 |
+| 5 | 18 new known issues in categories 1 to 16, 10 in category 17, and 7 in category 18 | Known issues by category |
+| 6 | Four new methods: mutation test, database consistency query, change analysis, and regenerate and compare | Methods and levels |
+| 7 | The live profiles are `read-only` and `read-write`. Discovery and mutation testing are separate runs | Identifiers and fields, categories 10 and 13 |
+| 8 | The answers to Q2 and Q3 set the defaults and the narrower readings of seven guide rules | Rule settings, guide-rule tables |
+| 9 | T01-33 also covers a permission that a check requires but no file defines (HD6) | Category 1 |
 
 ## Changes from Draft 1
 
@@ -39,26 +55,29 @@ Draft 2 answers the twelve comments that the owner made on Draft 1. The owner al
 
 ## Summary
 
-This document is the output of research step 1. It assigns each known issue to one of 16 categories, and to a detection method and a level. The brief defines 15 categories, and the owner added category 16 on 8 December 2026. It also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
+This document is the output of research step 1. It assigns each known issue to one of 18 categories, and to a detection method and a level. The brief defines 15 categories. The owner added categories 16, 17, and 18 on 8 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
-The taxonomy contains 168 known issues in 16 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15.
+The taxonomy contains 203 known issues in 18 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
+
+Each check is a universal check or a taste check. Universal checks cover security, correctness, and data handling, and they are on by default. Taste checks cover style, naming, comments, markers, limits, and test conventions. They are off by default, and the target configuration turns them on.
 
 Three results matter most for the next steps:
 
-1. The outlier check appears in 24 known issues and in many guide rules. Fifteen of these issues need a custom analyzer (level L3) and the knowledge layer of decision O3. For the other nine, an Opengrep rule or a cloud query can find a first set of candidates. This result confirms the statement in the brief that the outlier check is the main original value of ForePass.
+1. The outlier check appears in 30 known issues and in many guide rules. Nineteen of these issues need a custom analyzer (level L3) and the knowledge layer of decision O3. For the other 11, an Opengrep rule or a cloud query can find a first set of candidates. This result confirms the statement in the brief that the outlier check is the main original value of ForePass.
 2. Most checkable guide rules need a new rule for an existing tool (level L2), not a custom analyzer. Opengrep, Spectral or vacuum, and a prose linter carry most of that work.
 3. The template's own tools check less than the guides require. `scripts/metrics/` measures complexity but reports no violation of any limit. Its limits also differ from the guides. The section "Gaps found in the guides" lists these differences.
 
-The owner must answer the questions in the section "Questions for the owner" before step 2 starts. Questions Q1 and Q2 change the method table and the thresholds of the brief.
+The owner answered all questions on Draft 2. Research step 2 starts after the owner accepts Draft 3.
 
 ## How to review this document
 
 Review the document in this order:
 
-1. Read the section "Methods and levels". Accept or reject the five new methods. Question Q1 asks about them.
-2. Read the section "Guide rules". Check that the sort into "Yes", "Partly", and "No" is correct. This sort is the main deliverable of step 1.
-3. Read the section "Known issues by category". Check that each method fits its issue. Add each known issue that is missing.
-4. Answer the questions in the section "Questions for the owner".
+1. Read the section "Universal and taste checks". Check the sort of each guide rule into "Universal" and "Taste". The sort depends on the owner's taste, so it is the main review item of Draft 3.
+2. Check the 13 new rows that the owner accepted without a discussion of each one. Their "Tools" column ends with "Review". The section "Owner decisions on the history check" states their proposed generic signals.
+3. Check the five rows that moved to category 17. They keep their old identifiers, so that a reference to an identifier stays valid.
+4. Read categories 17 and 18. Check that each method fits its issue.
+5. One point stays open for Draft 4 of the brief: whether ForePass reads a target's `PROJECT_PROFILE.md`. The section "Guide rules" explains it.
 
 The column "Tools" names candidates only. Research step 3 scores and selects the tools. This document does not.
 
@@ -80,13 +99,25 @@ The step also read the code of `scripts/metrics/` and `scripts/repo_index_lib.py
 
 Each known issue has an identifier of the form `T<category>-<number>`, such as `T01-08`. Each guide rule has an identifier of the form `G-<group>-<number>`, such as `G-STY-08`. A cross-track issue starts with `X-`, and a proposal starts with `P-`. Research step 8 uses these identifiers in the coverage matrix. Do not renumber an identifier. Add a new identifier at the end of its table.
 
+The prefix of an identifier records where the issue was first filed. The table that lists the issue records its current category. For example, T04-07 moved to category 17 and keeps its identifier.
+
 The column "Reference" gives a Common Weakness Enumeration (CWE) identifier where one fits. For category 3, it gives the identifier from the OWASP Top 10 for Large Language Model Applications, 2025 edition. For some API issues, it gives the identifier from the OWASP API Security Top 10, 2023 edition.
 
-The column "Track" states where the check runs. "Code" is the code track. "Live" is the live track with the profile `safe`. "Live, staging" needs the profile `staging`. "Cloud" is the cloud track.
+The column "Track" states where the check runs:
+
+| Value | Meaning |
+|---|---|
+| Code | The code track. "Code (runtime)" needs a target that can start. "Code (copy)" runs commands in a copy of the target, outside the target |
+| Live | The live track with the profile `read-only` |
+| Live, read-write | The live track with the profile `read-write`. The target configuration must permit this profile for the environment |
+| Cloud | The cloud track |
+| Live, with database access | The live track with read-only credentials for a staging or copy database |
+| Discovery run | A separate run, off by default. It queries public sources about the domains that the target configuration lists |
+| Mutation run | A separate run in a copy of the target, outside the target. The expected use is one scheduled CI run each week |
 
 ## Methods and levels
 
-The brief defines 14 detection methods in the section "Detection methods". This taxonomy uses all 14. It also needs five methods that the brief does not define:
+The brief defines 14 detection methods in the section "Detection methods". This taxonomy uses all 14. It also needs nine methods that the brief does not define. The owner accepted the first five on 8 December 2026 (Q1). Draft 3 adds the other four:
 
 | Method | What it does | Example |
 |---|---|---|
@@ -95,12 +126,16 @@ The brief defines 14 detection methods in the section "Detection methods". This 
 | Prose lint | Checks natural-language text against writing rules | A semicolon in a document |
 | Advisory lookup | Identifies the components in the target and compares their versions with an advisory database | A package version with a known vulnerability |
 | Clone detection | Finds repeated code, including code with small changes and code with a shared structure | Two functions that differ only in names |
+| Mutation test | Makes small changes to the code in a copy, runs the tests, and reports each change that no test detects | A test that stays green after its guard is deleted |
+| Database consistency query | Runs read-only queries from the target configuration against a staging or copy database | Three tables that disagree about whether a resource is deleted |
+| Change analysis | Compares the files in a range of commits | A commit that edits an applied migration |
+| Regenerate and compare | Runs the target's generator in a copy and compares the output with the committed file | A generated file that lost its exports |
 
 Advisory lookup needs two inputs. The first input is the list of components in the manifests and lock files. The second input is the list of components that only the file contents show. Examples of the second kind are a dependency that a package bundles inside itself, and a minified copy of a library in a `dist/` folder. A shaded Java archive and a vendored folder are other examples. A lookup that reads only the manifests misses these components. The owner observed that this case is common in the npm ecosystem.
 
 Clone detection has three levels of difficulty. Token-based tools find exact copies, copies with renamed identifiers, and copies with a few changed lines. They do not find two functions that share a structure but differ in one operation. An example is a set of functions such as `Mean`, `Min`, and `Max`. Each function repeats one loop, and the functions differ only in the operation inside the loop. This case needs a comparison of syntax trees that finds the shared structure and its "holes". When each hole is one expression, one function with a function parameter can replace the set. A tool can find the candidates, but a person must judge whether the change makes the code clearer. Issue T06-08 records this case.
 
-The brief could treat some of these as kinds of pattern match. A separate name is clearer, because each one needs a different kind of tool. Question Q1 asks the owner to accept these five methods for Draft 4 of the brief.
+The brief could treat some of these as kinds of pattern match. A separate name is clearer, because each one needs a different kind of tool. Research step 3 decides whether change analysis and regenerate-and-compare need their own tools or fit inside other methods.
 
 The column "Level" uses the three levels in the brief, section "Custom analyzers", and one more value:
 
@@ -161,8 +196,10 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-30 | Token validation that accepts the `none` algorithm, or skips the signature, issuer, audience, or expiry check | CWE-347 | Pattern match | L2 | Code | Opengrep rule |
 | T01-31 | Secret or token compared with an operation that is not constant-time | CWE-208 | Pattern match | L2 | Code | Opengrep rule |
 | T01-32 | Type or method selected by reflection from untrusted input | CWE-470 | Data-flow analysis | L2 | Code | Opengrep rule |
-| T01-33 | Role or permission that the code declares but never checks, or a check that always succeeds | CWE-285 | Specification comparison, outlier check | L3 | Code | Custom |
+| T01-33 | Role or permission that the code declares but never checks, or a check that always succeeds. Also a permission that a check requires but no seed, migration, or configuration defines | CWE-285 | Specification comparison, outlier check | L3 | Code | Custom. The last case is from H-06 |
 | T01-34 | Quantum-vulnerable public-key algorithm, such as RSA, ECDSA, or ECDH, in the code. Reported as an inventory, not as a defect | CWE-327 | Pattern match | L2 | Code | Opengrep rule. Step 3 for a cryptographic bill of materials tool |
+| T01-35 | Message handler that uses the event data before it checks the sender's origin, or a message posted to any origin | CWE-346 | Pattern match | L1 | Code | Opengrep. Review. From H-01 |
+| T01-36 | Read path that skips a policy step that most sibling read paths apply, such as a deny rule | CWE-863 | Outlier check | L3 | Code | Custom. From H-05 |
 
 ### Category 2: supply chain and system security
 
@@ -180,6 +217,8 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T02-10 | Cross-origin resource sharing (CORS) setting that allows any origin with credentials | CWE-942 | Pattern match | L1 | Code | Opengrep. Live form: T13-04 |
 | T02-11 | New dependency with a name close to a popular package, or with no history | CWE-1357 | Advisory lookup | L2 | Code | Step 3. Partly checkable |
 | T02-12 | Third-party component that the target contains but no manifest declares, such as a bundled package, a minified copy, a shaded archive, or a vendored folder | CWE-1395 | Advisory lookup | L2 | Code | Syft, retire.js. Step 3 |
+| T02-13 | Third-party resource fetched without an exact version or an integrity hash. Examples are a CDN script, `curl` piped to a shell, and `ADD` with a URL | CWE-829, CWE-353 | Pattern match | L1 | Code | Opengrep rule. From H-02 |
+| T02-14 | Dependency whose license the target configuration does not allow, or a dependency missing from the target's notices file. Without a license list, an informational inventory | None | Advisory lookup, file presence check | L2 | Code | Syft, ScanCode. From H-03 |
 
 > NOTE: T02-08 matters for ForePass itself as well as for each target. The Trivy incident of March 2026 changed 75 of 76 version tags of a GitHub Action. A workflow that pins actions by commit was not affected by the tag change.
 
@@ -190,7 +229,7 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
 | T03-01 | Untrusted content placed in a prompt without separation from instructions | LLM01 | Data-flow analysis | L2 | Code | Opengrep rule |
-| T03-02 | Running model that follows injected instructions | LLM01 | Runtime probe | L1 | Live, staging | garak |
+| T03-02 | Running model that follows injected instructions | LLM01 | Runtime probe | L1 | Live, read-write | garak |
 | T03-03 | Model output used in a dangerous sink, such as SQL, a shell, HTML, or `eval` | LLM05 | Data-flow analysis | L2 | Code | Opengrep rule |
 | T03-04 | Agent tool with more permission than its task needs | LLM06 | Configuration query | L1 | Code | assay |
 | T03-05 | Secret or personal data placed in a prompt | LLM02 | Data-flow analysis | L2 | Code | Opengrep rule |
@@ -210,13 +249,14 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 | T04-04 | Cancellation token that a method receives but does not pass on | None | Pattern match | L1 | Code | Roslyn analyzers |
 | T04-05 | Promise or task that the code starts and never awaits | None | Pattern match | L1 | Code | typescript-eslint, Roslyn analyzers |
 | T04-06 | Blocking call inside an asynchronous path, such as synchronous file input in Node.js or in Python `asyncio` | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
-| T04-07 | Update without the version check that sibling entities use for optimistic concurrency | CWE-362 | Outlier check | L3 | Code | Custom |
-| T04-08 | Interleaving defect in optimistic concurrency retry logic | CWE-362 | Systematic test | P | Code | Coyote. Proposal P-02 |
 | T04-09 | Check-then-act race, where a state changes between the check and the use | CWE-367 | Pattern match, systematic test | L2 | Code | Opengrep rule. Partly checkable |
 | T04-10 | Handler that is not idempotent but receives retried messages or requests | None | Outlier check | L3 | Code | Custom. Partly checkable |
 | T04-11 | Defect in the design of a workflow or a concurrency protocol, such as a deadlock or a lost message | None | Model check | P | Code | TLA+. Proposal P-03 |
-| T04-12 | Concurrent edits of one document or record where the last write silently replaces the others, and the product needs merge or conflict detection | CWE-362 | Outlier check, model check | L3 | Code | Custom. Partly checkable. Proposal P-03 for the design |
 | T04-13 | Wrong kind of lock: a process-local lock on a resource that several instances share, a lock on a public object or a string, or locks taken in different orders | CWE-667, CWE-833 | Pattern match | L2 | Code | Opengrep rule, Roslyn analyzers. Partly checkable |
+| T04-14 | Request-scoped value captured by a longer-lived object, such as a shared service that depends on a scoped service | CWE-488 | Pattern match | L2 | Code | Opengrep rule. Review. From H-09 |
+| T04-15 | Response to an asynchronous request written to shared state after a newer request, so that an old answer replaces a new one | CWE-362 | Pattern match | L3 | Code | Custom. Partly checkable. Review. From H-11 |
+
+T04-07, T04-08, and T04-12 moved to category 17 on 8 December 2026.
 
 ### Category 5: contracts and interfaces
 
@@ -228,9 +268,12 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 | T05-04 | Code and specification disagree: an operation exists in one and not in the other | None | Specification comparison | L2 | Code | Step 3. Needs a specification generated from the code |
 | T05-05 | Operation without a version in its path or header | None | Specification lint | L2 | Code | Spectral or vacuum rule |
 | T05-06 | Serialization setting that differs from sibling types, such as casing, null handling, or enum form | None | Outlier check | L3 | Code | Custom |
-| T05-07 | Unsafe schema migration, such as a `NOT NULL` column without a default, or an index build that locks a table | None | Pattern match | L1 | Code | Step 3 |
 | T05-08 | Response that returns a stored entity instead of a response model, which exposes internal fields | OWASP API3:2023 | Pattern match, outlier check | L2 | Code | Opengrep rule |
 | T05-09 | Error response that does not use the standard error format of the API | None | Specification lint, runtime probe | L2 | Code, live | Spectral or vacuum rule |
+| T05-10 | Failure hidden by a default or substitute value, or an exception caught and discarded. The section "Severity of hidden failures (H-13)" sets the severity | CWE-390, CWE-1069 | Pattern match, data-flow analysis | L2 | Code | Opengrep, Ruff, .NET analyzers, ESLint. From H-13 |
+| T05-11 | Error handler that maps a broad exception type to a client error status, or a client error to a server error | CWE-755 | Pattern match | L2 | Code | Opengrep rule. Review. From H-14 |
+
+T05-07 moved to category 17 on 8 December 2026.
 
 ### Category 6: maintainability
 
@@ -256,6 +299,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T07-03 | Circular dependency between modules | None | Pattern match | L1 | Code | Step 3 |
 | T07-04 | Component that differs in structure from its siblings, such as one service without a health endpoint | None | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T07-05 | Drift from the stated design: a designed component is missing, or an undesigned component exists | None | Specification comparison | L3 | Code | Custom. Partly checkable |
+| T07-06 | Generated file that differs from what its generator produces from the current source. Runs only when the target configuration names the generator command | None | Regenerate and compare | L3 | Code (copy) | Custom. Review. From H-24 |
 
 ### Category 8: performance and resource use
 
@@ -269,9 +313,10 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T08-06 | Full result set loaded into memory before a filter | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
 | T08-07 | HTTP client created for each request, which can exhaust sockets | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
 | T08-08 | Filter on a column without an index | None | Configuration query | L3 | Code | Custom. Partly checkable |
-| T08-09 | Response time that increases past a limit under load | None | Runtime probe | L1 | Live, staging | k6 |
+| T08-09 | Response time that increases past a limit under load | None | Runtime probe | L1 | Live, read-write | k6 |
 | T08-10 | File, stream, or request body read fully into memory without a size limit | CWE-770 | Pattern match | L2 | Code | Opengrep rule |
 | T08-11 | Cache entry that a write does not invalidate, so that readers see old data | None | Outlier check | L3 | Code | Custom. Partly checkable |
+| T08-12 | Resource acquired and never released in the matching destroy or dispose path, such as a timer, an event listener, a connection, or a disposable object | CWE-772 | Pattern match, data-flow analysis | L1 | Code | Opengrep, .NET analyzers. Review. From H-12 |
 
 ### Category 9: data handling and privacy
 
@@ -286,6 +331,8 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T09-07 | Hard delete of user data in a product whose rule is soft delete | None | Pattern match, outlier check | L2 | Code | Opengrep rule |
 | T09-08 | Audit log that a writer can change without detection, because it has no hash chain or append-only store | CWE-353 | Configuration query, pattern match | L3 | Code, cloud | Custom. Partly checkable |
 | T09-09 | Raw personal identifier in a log where the guide requires a keyed pseudonym | CWE-532 | Data-flow analysis | L2 | Code | Opengrep rule |
+| T09-10 | Refusal that tells a caller whether an object exists that the caller cannot see | CWE-204 | Runtime probe, outlier check | L3 | Live | Authorization matrix (custom runner). Review. From H-07 |
+| T09-11 | Changing endpoint without the audit call that most sibling endpoints make | CWE-778 | Outlier check | L3 | Code | Custom. Review. From H-20 |
 
 ### Category 10: test and documentation quality
 
@@ -294,11 +341,13 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T10-01 | Test with no assertion | None | Pattern match | L1 | Code | Step 3 |
 | T10-02 | Test that asserts a constant or a value it just set | None | Pattern match | L2 | Code | Opengrep rule |
 | T10-03 | Skipped or disabled test without a reason | None | Pattern match | L2 | Code | Opengrep rule |
-| T10-04 | Code coverage below the limit in the guides | None | Metric threshold | L1 | Code | Step 3. Needs a target that can build |
-| T10-05 | Tests that do not fail when the code changes, measured by a mutation test | None | Mutation test (not in the method table, see Q4) | L1 | Code | Step 3 |
+| T10-04 | Code coverage below the limit in the rule settings | None | Metric threshold | L1 | Code | Reads a coverage report when the target has one. Without a report, no finding (Q2) |
+| T10-05 | Tests that do not fail when the code changes, measured by a mutation test | None | Mutation test | L1 | Mutation run | Step 3, such as Stryker, mutmut, and PIT (Q4) |
 | T10-06 | Public interface without a documentation comment | None | Pattern match | L1 | Code | Roslyn analyzers, Step 3 for other languages |
 | T10-07 | Document that names a command, option, or path that does not exist | None | Specification comparison | L3 | Code | Custom. Partly checkable |
 | T10-08 | Broken link in a document | None | Pattern match | L1 | Code | Step 3 |
+| T10-09 | Assertion that never runs, such as one in a callback that the test does not await, or in a loop over a collection that can be empty | None | Pattern match | L2 | Code | Opengrep rule, ESLint. Review. From H-21 |
+| T10-10 | Document that names a package version that the registry does not list, or an interface name that the code does not export | None | Advisory lookup, specification comparison | L2 | Code | Custom. Review. From H-22 |
 
 ### Category 11: input handling
 
@@ -308,14 +357,15 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T11-02 | Validator that accepts a malformed value | CWE-20 | Property-based test | P | Code | Hypothesis, fast-check, FsCheck. Proposal P-01 |
 | T11-03 | Request model without the validation that sibling request models have | CWE-20 | Outlier check | L3 | Code | Custom |
 | T11-04 | Lossy conversion: integer overflow, truncation, or loss of decimal precision | CWE-190, CWE-197, CWE-681 | Pattern match, property-based test | L2 | Code | Opengrep rule. Partly checkable |
-| T11-05 | Input that causes a server error response | CWE-248 | API fuzz test | L1 | Code (runtime), live (staging) | Schemathesis |
-| T11-06 | Response that does not match its specification for generated input | None | API fuzz test | L1 | Code (runtime), live (staging) | Schemathesis |
+| T11-05 | Input that causes a server error response | CWE-248 | API fuzz test | L1 | Code (runtime), live, read-write | Schemathesis |
+| T11-06 | Response that does not match its specification for generated input | None | API fuzz test | L1 | Code (runtime), live, read-write | Schemathesis |
 | T11-07 | String field without a maximum length in the specification | CWE-1284 | Specification lint | L2 | Code | Spectral or vacuum rule |
 | T11-08 | Identifier compared with case sensitivity in one place and without it in another, or with culture-specific rules | CWE-178 | Pattern match, outlier check | L2 | Code | Roslyn analyzers, Opengrep rule |
+| T11-09 | Comparison of zone-aware and naive date values, or a deprecated naive UTC call | None | Pattern match | L1 | Code | Ruff, Opengrep rule. Review. From H-23 |
 
 ### Category 12: guide conformance
 
-Category 12 has two parts. The first part holds the checks that protect ForePass packages, which the brief defines in the section "ForePass packages". The second part is the sort of guide rules in the section "Guide rules" below.
+Category 12 has two parts. The first part holds the checks that protect ForePass packages, which the brief defines in the section "ForePass packages". These checks are universal. The second part holds the guide rules in the section "Guide rules" below. Most guide rules are taste checks, off by default. A universal guide rule reports its finding under the known issue that it names.
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
@@ -331,14 +381,14 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 | T13-02 | Debug, administration, or status endpoint open to the internet | CWE-489 | Runtime probe | L1 | Live | Nuclei |
 | T13-03 | Weak transport settings: an old TLS version, a weak cipher, or no HSTS | CWE-326, CWE-319 | Runtime probe | L1 | Live | testssl.sh |
 | T13-04 | Missing or weak security headers, such as a content security policy, or a permissive CORS response | CWE-693, CWE-942 | Runtime probe | L1 | Live | ZAP baseline scan |
-| T13-05 | Forgotten host, such as an old staging host or an old API version | OWASP API9:2023 | Runtime probe | L2 | Live | Step 3. See question Q5 |
+| T13-05 | Forgotten host, such as an old staging host or an old API version | OWASP API9:2023 | Runtime probe | L2 | Discovery run | Step 3. Listed domains and public sources only. Reports a host and sends it no request (Q5) |
 | T13-06 | Operation served without a token | CWE-306 | Runtime probe | L3 | Live | Authorization matrix (custom runner) |
 | T13-07 | Operation that returns data of a different tenant | CWE-639 | Runtime probe | L3 | Live | Authorization matrix (custom runner), with test tenants |
 | T13-08 | Exposed file, such as `.git/`, `.env`, or a backup file | CWE-538 | Runtime probe | L1 | Live | Nuclei |
 | T13-09 | Error response in production that shows internal detail | CWE-209 | Runtime probe | L1 | Live | ZAP baseline scan |
-| T13-10 | Login endpoint that accepts unlimited attempts | CWE-307 | Runtime probe | L2 | Live, staging | Step 3. The profile `safe` cannot test it |
+| T13-10 | Login endpoint that accepts unlimited attempts | CWE-307 | Runtime probe | L2 | Live, read-write | Step 3. The profile `read-only` cannot test it |
 | T13-11 | Live cookie without the `Secure`, `HttpOnly`, or `SameSite` attribute | CWE-614, CWE-1004 | Runtime probe | L1 | Live | ZAP baseline scan |
-| T13-12 | Weakness that makes a denial-of-service attack cheap: an expensive operation without authentication, a size limit, or a rate limit | CWE-770 | Runtime probe | L2 | Live | Step 3. Partly checkable with the profile `safe` |
+| T13-12 | Weakness that makes a denial-of-service attack cheap: an expensive operation without authentication, a size limit, or a rate limit | CWE-770 | Runtime probe | L2 | Live | Step 3. Partly checkable with the profile `read-only` |
 | T13-13 | Operation that accepts a token without the role or permission that the operation requires | CWE-285 | Runtime probe | L3 | Live | Authorization matrix (custom runner), with a token for each role |
 | T13-14 | TLS endpoint without a hybrid post-quantum key exchange. Reported as an inventory, not as a defect | CWE-327 | Runtime probe | L1 | Live | testssl.sh. Step 3 confirms support |
 
@@ -355,6 +405,7 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 | T14-07 | Secret in an environment variable of a deployed service instead of in a secret store | CWE-526 | Configuration query | L2 | Cloud | Steampipe query |
 | T14-08 | Default network or default service account in use | CWE-1188 | Configuration query | L1 | Cloud | Prowler |
 | T14-09 | Key in a cloud key service with a quantum-vulnerable algorithm. Reported as an inventory, not as a defect | CWE-327 | Configuration query | L2 | Cloud | Steampipe query |
+| T14-10 | Row-level security that the application role bypasses, because the role owns the table without a forced policy or has `BYPASSRLS`. Also a table with row-level security and no policy, or a partition without its parent's policy | CWE-284 | Pattern match, configuration query | L2 | Code, cloud | Opengrep rule on migrations, database query. From H-04 |
 
 Prowler has fewer checks for GCP than for AWS. One count lists 79 checks for GCP and 576 for AWS. Research step 3 must name the Prowler check for each GCP row above, or mark the row as a gap.
 
@@ -370,6 +421,7 @@ The owner decided that ForePass writes the missing GCP checks as a separate thre
 | T15-04 | Account of a person who left the organization | None | Configuration query | L3 | Cloud | Custom. Needs a list of current staff. Partly checkable |
 | T15-05 | User from an outside domain with access to the project | CWE-284 | Configuration query | L2 | Cloud | Prowler, Steampipe query |
 | T15-06 | Package registry or domain registrar account without multi-factor authentication | CWE-308 | None | Not checkable | None | Manual check. See the brief, section "Rules for publishing packages" |
+| T15-07 | Identity-provider client that permits more grant types, redirect addresses, or scopes than its siblings | CWE-284 | Configuration query, outlier check | L2 | Code, cloud | Custom, on a realm export. Partly checkable. Review. From H-08 |
 
 ### Category 16: resilience and cloud design patterns
 
@@ -382,12 +434,54 @@ The owner added this category on 8 December 2026. `PROJECT.md` names reliability
 | T16-03 | Service without a health endpoint and a readiness endpoint | None | File presence check, runtime probe | L2 | Code, live | Opengrep rule |
 | T16-04 | Process that does not handle the shutdown signal or finish its current work before it stops | None | Pattern match | L2 | Code | Opengrep rule |
 | T16-05 | Message subscription without a dead-letter queue or a limit on delivery attempts | None | Configuration query | L2 | Cloud | Steampipe query |
-| T16-06 | Database write and message publish that are not atomic, because the code has no transactional outbox | None | Pattern match | L3 | Code | Custom. Partly checkable |
 | T16-07 | Scheduled job that can run on several instances at the same time | CWE-362 | Pattern match | L2 | Code | Opengrep rule. Partly checkable |
 | T16-08 | Service deployed to one zone or one instance, where the target configuration requires high availability | None | Configuration query | L2 | Cloud | Steampipe query |
 | T16-09 | Long work inside a request that belongs in a background queue | None | Pattern match | L3 | Code | Custom. Partly checkable |
+| T16-10 | In-memory collection or cache used as a replay guard or a rate-limit counter, in a service that runs on more than one instance | CWE-362 | Pattern match, outlier check | L2 | Code | Opengrep rule. Partly checkable. Review. From H-10 |
 
-Issue T04-10 covers a retried operation that is not idempotent. Issue T08-03 covers a call without a timeout.
+T16-06 moved to category 17 on 8 December 2026. Issue T04-10 covers a retried operation that is not idempotent. Issue T08-03 covers a call without a timeout.
+
+### Category 17: data integrity
+
+The owner added this category on 8 December 2026 (HD10). It holds the issues that decide whether stored data stays correct. After tenant isolation, these were the largest group of fixes in the Knobby history. Five rows moved here from other categories and keep their identifiers.
+
+Three strategies against lost updates are legitimate: optimistic control, transactional control, and user-initiated overwrite. ForePass does not choose a strategy for the target. A row reports a write path that uses none of them, or one that claims a strategy but does not apply it. The section "Concurrent edits" explains the strategies.
+
+| ID | Issue | Reference | Method | Level | Track | Tools |
+|---|---|---|---|---|---|---|
+| T04-07 | Update without the version check that sibling entities use for optimistic concurrency | CWE-362 | Outlier check | L3 | Code | Custom |
+| T04-08 | Interleaving defect in optimistic concurrency retry logic | CWE-362 | Systematic test | P | Code | Coyote. Proposal P-02 |
+| T04-12 | Concurrent edits of one document or record where the last write silently replaces the others, and the product needs merge or conflict detection | CWE-362 | Outlier check, model check | L3 | Code | Custom. Partly checkable. Proposal P-03 for the design |
+| T05-07 | Unsafe schema migration, such as a `NOT NULL` column without a default, or an index build that locks a table | None | Pattern match | L1 | Code | Step 3 |
+| T16-06 | Database write and message publish that are not atomic, because the code has no transactional outbox | None | Pattern match | L3 | Code | Custom. Partly checkable |
+| T17-01 | Request handler that reaches two or more commits outside a shared transaction, such as two calls to `SaveChanges` or `session.commit()` | CWE-662 | Data-flow analysis, pattern match | L3 | Code | Custom. Medium severity, because some separate commits are intended. From H-15 |
+| T17-02 | Reference to another table's key without a foreign key, or a foreign-key action that cannot succeed, such as `ON DELETE SET NULL` on a `NOT NULL` column | None | Pattern match | L2 | Code | Custom schema reader. Polymorphic references are the known exception. From H-17 |
+| T17-03 | Data model in the code that differs from the database schema, such as in nullability | None | Specification comparison | L1 | Code (copy) | The framework's own check, such as `alembic check` or `dotnet ef migrations has-pending-model-changes`. From H-18 |
+| T17-04 | Commit that changes an existing migration file instead of adding a new one | None | Change analysis | L2 | Code | Custom. From H-19 |
+| T17-05 | Update that does not require the version that the client read. An example is a `PUT` that does not require `If-Match` | CWE-362 | Specification lint, data-flow analysis, runtime probe | L2 | Code, live, read-write | Spectral or vacuum rule, custom probe. From H-28 |
+| T17-06 | Concurrency conflict resolved by reloading and reapplying the client's change, without the user's choice | CWE-362 | Pattern match | L2 | Code | Opengrep rule. From H-29 |
+| T17-07 | User-initiated overwrite that is not a separate, recorded action | None | Outlier check | L3 | Code | Custom. From H-30 |
+| T17-08 | Read-modify-write in a transaction without a lock, a version check, or a strong enough isolation level | CWE-362 | Pattern match | L3 | Code | Custom. Partly checkable. From H-31 |
+| T17-09 | ETag that does not change on every write, because it comes from a coarse timestamp or from only some fields | None | Pattern match, runtime probe | L3 | Code, live, read-write | Custom. From H-32 |
+| T17-10 | Row that breaks an invariant query from the target configuration | None | Database consistency query | L2 | Live, with database access | ForePass core. From H-16 |
+
+### Category 18: accessibility
+
+The owner added this category on 8 December 2026 (HD11). It is on by default for a target with a web front end, and off otherwise (HD12). The column "Reference" gives the success criterion of WCAG 2.2.
+
+Automated tools cannot judge many WCAG criteria, such as whether alternative text is meaningful. A clean accessibility run is weak evidence. The report must not present it as a pass.
+
+| ID | Issue | Reference | Method | Level | Track | Tools |
+|---|---|---|---|---|---|---|
+| T18-01 | Text contrast below the WCAG AA ratio | WCAG 1.4.3 | Runtime probe | L1 | Live | axe-core, Lighthouse. From H-27 |
+| T18-02 | Animation that ignores the user's reduced-motion setting | WCAG 2.3.3 | Runtime probe, pattern match | L2 | Live, code | Step 3. From H-27 |
+| T18-03 | Control state, such as disabled or expanded, that assistive technology cannot detect | WCAG 4.1.2 | Runtime probe, pattern match | L1 | Live, code | axe-core, eslint-plugin-jsx-a11y. Partly checkable. From H-27 |
+| T18-04 | Image without alternative text | WCAG 1.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core |
+| T18-05 | Interactive element that a keyboard cannot reach or operate | WCAG 2.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core. Partly checkable |
+| T18-06 | Form field without a label | WCAG 1.3.1, 3.3.2 | Pattern match, runtime probe | L1 | Code, live | axe-core, eslint-plugin-jsx-a11y |
+| T18-07 | Page without a language attribute or a title | WCAG 3.1.1, 2.4.2 | Runtime probe | L1 | Live | axe-core, Lighthouse |
+
+The section "Accessibility tools" lists the other candidates, such as Pa11y and the IBM Equal Access Checker.
 
 ## Cross-track issues
 
@@ -420,19 +514,47 @@ A proposal is partly checkable. A tool can find the candidate functions by patte
 
 ## Guide rules
 
-This section sorts the rules of the instructions template. Each rule belongs to category 12, guide conformance. When a guide rule also describes a known issue, the column "Issue" names that issue. The known issue then sets the category for the security and correctness meaning, and the guide rule adds the conformance finding.
+This section sorts the rules of the instructions template. The guides govern how agents work in the forepass repository (rule A2). ForePass uses them as a source of checks. They do not bind a target.
 
-ForePass checks a guide rule only when the target's `PROJECT_PROFILE.md` selects the guide. The brief states this in the section "Repository layout". For example, ForePass checks the C# naming rules only for a target with an enabled C# component.
+Each rule belongs to category 12. When a guide rule also describes a known issue, the column "Issue" names that issue. The column "Set" states whether the rule is a universal check or a taste check. A universal rule is on by default, and its finding uses the category of the known issue that it names. A taste rule is off by default. The target configuration turns it on, alone, by group, or with a preset.
+
+One point is open. The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to choose the guides. Rule A5 forbids reading prose documents. `PROJECT_PROFILE.md` is a structured file, so a static reader is possible. Draft 4 of the brief decides.
+
+### Universal and taste checks
+
+A guide rule is universal when its group is "Security" or "Rules from the example guides", or when it names a universal known issue. Every other guide rule is taste.
+
+One principle sets the exceptions. A guide rule that prescribes one form, name, library, tool, or limit is taste, even when it names a universal known issue. The known issue checks the outcome and stays on. For example, G-SQL-14 prescribes `xmin` for optimistic concurrency. It is taste, but T04-07 still reports an update without any version check.
+
+| Exception | Set | Reason |
+|---|---|---|
+| G-STY-17, G-STY-33 | Taste | They prescribe a form. T06-04, T06-01, and T06-02 check the outcome |
+| G-CMT-07, G-REP-09 | Taste | They prescribe a way of working. T10-07 checks the outcome |
+| G-REP-11 | Taste | It prescribes relative links. T10-08 checks for broken links |
+| G-ERR-05 | Taste | It prescribes one error format. T05-09 checks that the API uses its own format |
+| G-TST-11 | Taste | It prescribes a way to mark flaky tests. T10-03 checks for a skip without a reason |
+| G-SEC-10, G-SEC-11 | Taste | They prescribe a column name and a project structure |
+| G-API-13 | Taste | It prescribes a library. T11-03 checks for missing validation |
+| G-API-16 | Taste | It prescribes a structure. T07-01 checks the target's own layers |
+| G-API-22 | Taste | It prescribes a limit. T08-09 uses the target's own limit |
+| G-SQL-02 | Taste | It prescribes one isolation design. T14-10 checks a policy that exists |
+| G-SQL-14 | Taste | It prescribes one mechanism. T04-07 checks the outcome |
+| G-SQL-19 | Taste | It prescribes one migration layout. T17-04 checks for an edited migration |
+| G-SQL-06, G-SQL-21 | Universal | G-SQL-06 runs only for the tenancy model `column` (Q3). G-SQL-21 prevents a data race |
+
+Most known issues are universal. These known issues are taste, because each one depends on a limit or a convention: T05-01, T05-05, T06-03, T06-05, T06-06, T06-07, T10-04, and T10-06.
+
+A taste guide rule never turns off the known issue that it names. G-REP-11 is taste, but T10-08 still reports a broken link.
 
 ### Rule settings
 
-Style rules and limits depend on the person, the team, or the organization. The owner decided on 8 December 2026 that ForePass treats them as settings, not as fixed values. The rules work as follows:
+Style rules and limits depend on the person, the team, or the organization. The owner decided on 8 December 2026 that ForePass treats them as settings, not as fixed values (R1). Rule A4 adds that they are taste checks, off by default. The rules work as follows:
 
 1. The instructions template supplies the default value of each setting.
 2. A target can change a setting in its own formatter files, such as `.editorconfig`, the ESLint configuration, or the Ruff configuration.
 3. A target can also change a setting in a rule-settings section of its ForePass target configuration. This section has priority over the formatter files.
-4. ForePass reports code that breaks the effective setting as a finding.
-5. When a setting differs from the guide that the target's profile selects, ForePass reports one informational finding. That finding never fails a run.
+4. When the target turns on a taste check, ForePass reports code that breaks the effective setting.
+5. When an effective setting differs from the template default, ForePass reports one informational finding. That finding never fails a run.
 
 Only style rules and limits are settings. A security rule or a correctness rule is not a setting. To accept a security finding, the owner uses the accepted-risk register.
 
@@ -442,85 +564,93 @@ Only style rules and limits are settings. A security rule or a correctness rule 
 | Line length | 120 characters | G-STY-02 | `.editorconfig`, ESLint, Ruff |
 | Brace style | Allman | G-STY-03, G-STY-04 | `.editorconfig`, ESLint |
 | Naming conventions | The naming tables in the language guides | G-STY-11, G-STY-12, G-STY-14 | `.editorconfig`, ESLint, Ruff |
-| Method length | 30 lines (see Q2) | G-STY-08 | ForePass rule settings only |
-| Nesting depth | 3 levels (see Q2) | G-STY-09 | ForePass rule settings only |
+| Method length | 30 lines (Q2) | G-STY-08 | ForePass rule settings only |
+| Nesting depth | 3 levels (Q2) | G-STY-09 | ForePass rule settings only |
 | Parameter count | 7 | G-STY-10 | ESLint, Ruff |
-| Unit test coverage | 80 percent (see Q2) | G-TST-01 | ForePass rule settings only |
+| Unit test coverage | Below 80 percent fails, below 90 percent informs. Without a coverage report, no finding (Q2) | G-TST-01 | ForePass rule settings only |
 | Test name pattern | `MethodName_Scenario_ExpectedBehavior` for C# | G-TST-04 | ForePass rule settings only |
 | Prose rules | The limits in `LANGUAGE.md` | G-REP-14 to G-REP-21 | ForePass rule settings only |
 
 Research step 3 must confirm which formatter settings each tool can read.
 
+Three other sections of the target configuration change universal checks. They are not taste settings:
+
+| Section | Effect | Rows |
+|---|---|---|
+| Query-parameter allow-list | Replaces the default list of pagination parameters. The match ignores case, `_`, and `-` | G-API-15, T09-03 |
+| Tenancy model | `column` with a column name, `schema`, `database`, or `none`. Tenant rows run only when the model needs them | G-SQL-01, G-SQL-06, G-SQL-17, T01-09, T03-07, T09-06 |
+| Environments | Names each environment and the live profiles that it permits | Live rows |
+
 ### Style and construction
 
 Sources: `CODING_STYLE.md`, `CODE_COMPLETE.checklist.md`, `PRAGMATIC_PROGRAMMER.checklist.md`, and the sections "Naming", "File organization", and "Language constructs" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-STY-01 | Use four spaces for indentation and no tabs | CODING_STYLE | Yes | Pattern match | L1 | |
-| G-STY-02 | Keep each source line at or below 120 characters | CODING_STYLE | Yes | Metric threshold | L1 | |
-| G-STY-03 | Use Allman braces where the grammar permits them | CODING_STYLE | Yes | Pattern match | L1 | |
-| G-STY-04 | Use braces around each control-flow body, even for one statement | CODING_STYLE | Yes | Pattern match | L1 | |
-| G-STY-05 | Keep one statement and one expression on each line | CODING_STYLE | Yes | Pattern match | L1 | |
-| G-STY-06 | Keep one type in each file. Nested types beside their owner are permitted | CODING_STYLE | Yes | Pattern match | L2 | |
-| G-STY-07 | Use parentheses around expressions, even when precedence is clear | CODING_STYLE | Partly | Pattern match | L2 | See Q3 |
-| G-STY-08 | Keep each function or method at or below 30 lines | CODING_STYLE, CODE_COMPLETE | Yes | Metric threshold | L2 | T06-03. See Q2 |
-| G-STY-09 | Keep nesting at three levels or fewer | CODING_STYLE | Yes | Metric threshold | L2 | T06-03. See Q2 |
-| G-STY-10 | Give each routine seven parameters or fewer | CODE_COMPLETE | Yes | Metric threshold | L1 | |
-| G-STY-11 | Follow the naming table of each language guide, such as `_camelCase` for C# private fields | CSHARP, JAVASCRIPT, TYPESCRIPT, PYTHON | Yes | Pattern match | L1 | |
-| G-STY-12 | End each asynchronous C# method name with `Async` | CSHARP | Yes | Pattern match | L1 | |
-| G-STY-13 | Give each Boolean a name that states the condition, such as `isEnabled` | CODING_STYLE | Partly | Pattern match | L2 | |
-| G-STY-14 | Name files after the type, in the file-name style of the language | CODING_STYLE, language guides | Yes | Pattern match | L2 | |
-| G-STY-15 | Use a named constant for each number or string that repeats or has a meaning | CODING_STYLE | Partly | Pattern match | L1 | T06-07 |
-| G-STY-16 | Do not leave commented-out code | CODING_STYLE | Partly | Pattern match | L2 | T06-06 |
-| G-STY-17 | Remove unused imports and variables | CODING_STYLE | Yes | Pattern match | L1 | T06-04 |
-| G-STY-18 | Put C# `using` statements inside the namespace | CSHARP | Yes | Pattern match | L1 | |
-| G-STY-19 | Nest C# `#region` blocks one level deep at most | CSHARP | Yes | Pattern match | L2 | |
-| G-STY-20 | Do not mix `Promise.then()` chains with `async` and `await` in one component | JAVASCRIPT | Yes | Pattern match | L2 | |
-| G-STY-21 | Add type annotations to public Python contracts | PYTHON | Yes | Pattern match | L1 | |
-| G-STY-22 | Use strict type checks in TypeScript | TYPESCRIPT | Yes | Configuration query | L2 | |
-| G-STY-23 | Do not use `window as any`. Declare public globals in type declarations | TYPESCRIPT | Yes | Pattern match | L2 | |
-| G-STY-24 | Use a union or `keyof` for a closed set of property names, not an untyped record | TYPESCRIPT | Partly | Pattern match | L2 | |
-| G-STY-25 | Use early returns for guard clauses | CODING_STYLE | Partly | Pattern match | L2 | |
-| G-STY-26 | Initialize each variable on declaration and keep its scope small | CODE_COMPLETE | Partly | Pattern match | L1 | |
-| G-STY-27 | Keep environment details, such as URLs and keys, in configuration | PRAGMATIC_PROGRAMMER | Partly | Pattern match | L2 | T01-07 |
-| G-STY-28 | Avoid chains that break the Law of Demeter, such as `a.b.c.d` | PRAGMATIC_PROGRAMMER | Partly | Pattern match | L2 | |
-| G-STY-29 | Use assertions for invariants and impossible states | CODING_STYLE | No | None | Not checkable | |
-| G-STY-30 | Use names from the domain of the application | CODING_STYLE | No | None | Not checkable | |
-| G-STY-31 | Write explicit code without clever tricks | CODING_STYLE | No | None | Not checkable | |
-| G-STY-32 | Give each routine one task (high cohesion) | CODE_COMPLETE | No | None | Not checkable | |
-| G-STY-33 | Do not duplicate logic, data, or knowledge | PRAGMATIC_PROGRAMMER | Partly | Clone detection | L1 | T06-01, T06-02 |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-STY-01 | Use four spaces for indentation and no tabs | CODING_STYLE | Yes | Pattern match | L1 | Taste | |
+| G-STY-02 | Keep each source line at or below 120 characters | CODING_STYLE | Yes | Metric threshold | L1 | Taste | |
+| G-STY-03 | Use Allman braces where the grammar permits them | CODING_STYLE | Yes | Pattern match | L1 | Taste | |
+| G-STY-04 | Use braces around each control-flow body, even for one statement | CODING_STYLE | Yes | Pattern match | L1 | Taste | |
+| G-STY-05 | Keep one statement and one expression on each line | CODING_STYLE | Yes | Pattern match | L1 | Taste | |
+| G-STY-06 | Keep one type in each file. Nested types beside their owner are permitted | CODING_STYLE | Yes | Pattern match | L2 | Taste | |
+| G-STY-07 | Use parentheses around expressions, even when precedence is clear | CODING_STYLE | Partly | Pattern match | L2 | Taste | Q3: mixed operators only |
+| G-STY-08 | Keep each function or method at or below 30 lines | CODING_STYLE, CODE_COMPLETE | Yes | Metric threshold | L2 | Taste | T06-03. Q2: default 30 lines |
+| G-STY-09 | Keep nesting at three levels or fewer | CODING_STYLE | Yes | Metric threshold | L2 | Taste | T06-03. Q2: default 3 levels |
+| G-STY-10 | Give each routine seven parameters or fewer | CODE_COMPLETE | Yes | Metric threshold | L1 | Taste | |
+| G-STY-11 | Follow the naming table of each language guide, such as `_camelCase` for C# private fields | CSHARP, JAVASCRIPT, TYPESCRIPT, PYTHON | Yes | Pattern match | L1 | Taste | |
+| G-STY-12 | End each asynchronous C# method name with `Async` | CSHARP | Yes | Pattern match | L1 | Taste | |
+| G-STY-13 | Give each Boolean a name that states the condition, such as `isEnabled` | CODING_STYLE | Partly | Pattern match | L2 | Taste | |
+| G-STY-14 | Name files after the type, in the file-name style of the language | CODING_STYLE, language guides | Yes | Pattern match | L2 | Taste | |
+| G-STY-15 | Use a named constant for each number or string that repeats or has a meaning | CODING_STYLE | Partly | Pattern match | L1 | Taste | T06-07 |
+| G-STY-16 | Do not leave commented-out code | CODING_STYLE | Partly | Pattern match | L2 | Taste | T06-06 |
+| G-STY-17 | Remove unused imports and variables | CODING_STYLE | Yes | Pattern match | L1 | Taste | T06-04 |
+| G-STY-18 | Put C# `using` statements inside the namespace | CSHARP | Yes | Pattern match | L1 | Taste | |
+| G-STY-19 | Nest C# `#region` blocks one level deep at most | CSHARP | Yes | Pattern match | L2 | Taste | |
+| G-STY-20 | Do not mix `Promise.then()` chains with `async` and `await` in one component | JAVASCRIPT | Yes | Pattern match | L2 | Taste | |
+| G-STY-21 | Add type annotations to public Python contracts | PYTHON | Yes | Pattern match | L1 | Taste | |
+| G-STY-22 | Use strict type checks in TypeScript | TYPESCRIPT | Yes | Configuration query | L2 | Taste | |
+| G-STY-23 | Do not use `window as any`. Declare public globals in type declarations | TYPESCRIPT | Yes | Pattern match | L2 | Taste | |
+| G-STY-24 | Use a union or `keyof` for a closed set of property names, not an untyped record | TYPESCRIPT | Partly | Pattern match | L2 | Taste | |
+| G-STY-25 | Use early returns for guard clauses | CODING_STYLE | Partly | Pattern match | L2 | Taste | |
+| G-STY-26 | Initialize each variable on declaration and keep its scope small | CODE_COMPLETE | Partly | Pattern match | L1 | Taste | |
+| G-STY-27 | Keep environment details, such as URLs and keys, in configuration | PRAGMATIC_PROGRAMMER | Partly | Pattern match | L2 | Universal | T01-07 |
+| G-STY-28 | Avoid chains that break the Law of Demeter, such as `a.b.c.d` | PRAGMATIC_PROGRAMMER | Partly | Pattern match | L2 | Taste | |
+| G-STY-29 | Use assertions for invariants and impossible states | CODING_STYLE | No | None | Not checkable | Taste | |
+| G-STY-30 | Use names from the domain of the application | CODING_STYLE | No | None | Not checkable | Taste | |
+| G-STY-31 | Write explicit code without clever tricks | CODING_STYLE | No | None | Not checkable | Taste | |
+| G-STY-32 | Give each routine one task (high cohesion) | CODE_COMPLETE | No | None | Not checkable | Taste | |
+| G-STY-33 | Do not duplicate logic, data, or knowledge | PRAGMATIC_PROGRAMMER | Partly | Clone detection | L1 | Taste | T06-01, T06-02 |
 
 ### Comments
 
 Source: `COMMENTING.md` and the section "Comments" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-CMT-01 | Give each public type and member a documentation comment: XML comments in C#, JSDoc in JavaScript, docstrings in Python | COMMENTING, language guides | Yes | Pattern match | L1 | T10-06 |
-| G-CMT-02 | Give each named construct a comment, including fields, enums, and constants | COMMENTING | Partly | Pattern match | L2 | See Q3 |
-| G-CMT-03 | Write each annotation from the fixed list, in the form `ANNOTATION: Description` | COMMENTING | Yes | Pattern match | L2 | |
-| G-CMT-04 | Comment each significant logic block, such as a transaction, an external call, or an authorization flow | COMMENTING | Partly | Pattern match | L3 | |
-| G-CMT-05 | Write comments under the rules of `LANGUAGE.md` | COMMENTING | Partly | Prose lint | L2 | |
-| G-CMT-06 | Explain what and why, not how. Do not comment obvious code | COMMENTING | No | None | Not checkable | |
-| G-CMT-07 | Keep each comment accurate when the code changes | COMMENTING | No | None | Not checkable | T10-07 |
-| G-CMT-08 | Put tutorials and setup guides in documents, not in comments | COMMENTING | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-CMT-01 | Give each public type and member a documentation comment: XML comments in C#, JSDoc in JavaScript, docstrings in Python | COMMENTING, language guides | Yes | Pattern match | L1 | Taste | T10-06 |
+| G-CMT-02 | Give each named construct a comment, including fields, enums, and constants | COMMENTING | Partly | Pattern match | L2 | Taste | Q3: public and protected members only |
+| G-CMT-03 | Write each annotation from the fixed list, in the form `ANNOTATION: Description` | COMMENTING | Yes | Pattern match | L2 | Taste | |
+| G-CMT-04 | Comment each significant logic block, such as a transaction, an external call, or an authorization flow | COMMENTING | Partly | Pattern match | L3 | Taste | |
+| G-CMT-05 | Write comments under the rules of `LANGUAGE.md` | COMMENTING | Partly | Prose lint | L2 | Taste | |
+| G-CMT-06 | Explain what and why, not how. Do not comment obvious code | COMMENTING | No | None | Not checkable | Taste | |
+| G-CMT-07 | Keep each comment accurate when the code changes | COMMENTING | No | None | Not checkable | Taste | T10-07 |
+| G-CMT-08 | Put tutorials and setup guides in documents, not in comments | COMMENTING | No | None | Not checkable | Taste | |
 
 ### Markers
 
 Source: `MARKERS.md` and the section "Navigation markers" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-MRK-01 | Start each significant source file with the header block: COMPONENT, PURPOSE, RELATES, FLOW, and optional SECURITY | MARKERS | Partly | File presence check | L2 | |
-| G-MRK-02 | Start each Markdown file with a comment of the form `<!-- AGENT: ... -->` | MARKERS | Yes | File presence check | L2 | |
-| G-MRK-03 | Mark each public API surface, such as a controller, with `@entrypoint` | MARKERS | Yes | Outlier check | L3 | |
-| G-MRK-04 | Use only the marker tags that `MARKERS.md` defines | MARKERS | Yes | Pattern match | L2 | |
-| G-MRK-05 | Register each `⚓` anchor in `agentknowledge/concepts.yaml` | MARKERS | Yes | Specification comparison | L3 | |
-| G-MRK-06 | Make each `[[Concept]]` link name an existing `⚓` anchor | MARKERS | Yes | Specification comparison | L3 | |
-| G-MRK-07 | Do not put a marker between a documentation comment and its declaration | MARKERS | Yes | Pattern match | L2 | |
-| G-MRK-08 | Do not duplicate a header block in one file | MARKERS | Yes | Pattern match | L2 | |
-| G-MRK-09 | Keep markers current when the responsibility or the flow of the code changes | MARKERS | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-MRK-01 | Start each significant source file with the header block: COMPONENT, PURPOSE, RELATES, FLOW, and optional SECURITY | MARKERS | Partly | File presence check | L2 | Taste | |
+| G-MRK-02 | Start each Markdown file with a comment of the form `<!-- AGENT: ... -->` | MARKERS | Yes | File presence check | L2 | Taste | |
+| G-MRK-03 | Mark each public API surface, such as a controller, with `@entrypoint` | MARKERS | Yes | Outlier check | L3 | Taste | |
+| G-MRK-04 | Use only the marker tags that `MARKERS.md` defines | MARKERS | Yes | Pattern match | L2 | Taste | |
+| G-MRK-05 | Register each `⚓` anchor in `agentknowledge/concepts.yaml` | MARKERS | Yes | Specification comparison | L3 | Taste | |
+| G-MRK-06 | Make each `[[Concept]]` link name an existing `⚓` anchor | MARKERS | Yes | Specification comparison | L3 | Taste | |
+| G-MRK-07 | Do not put a marker between a documentation comment and its declaration | MARKERS | Yes | Pattern match | L2 | Taste | |
+| G-MRK-08 | Do not duplicate a header block in one file | MARKERS | Yes | Pattern match | L2 | Taste | |
+| G-MRK-09 | Keep markers current when the responsibility or the flow of the code changes | MARKERS | No | None | Not checkable | Taste | |
 
 The marker index in `scripts/repo_index_lib.py` reads nine tags: `@entrypoint`, `@dependency`, `@maps_to`, the four `@agent:` tags, `[[`, and `⚓`. It does not read `@config`, `@middleware`, `@background`, the flow indicators, or the header fields. It reports no violation. Rules G-MRK-03 to G-MRK-06 can use its data, but they need new code.
 
@@ -528,233 +658,233 @@ The marker index in `scripts/repo_index_lib.py` reads nine tags: `@entrypoint`, 
 
 Source: `COPYRIGHT_HEADER.md`.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-HDR-01 | Give each source file SPDX headers, with at least `SPDX-FileCopyrightText` and `SPDX-License-Identifier` | COPYRIGHT_HEADER | Yes | File presence check | L1 | |
-| G-HDR-02 | Make the license identifier match the repository LICENSE file | COPYRIGHT_HEADER | Yes | Specification comparison | L2 | See Q8 |
-| G-HDR-03 | Give each file a GUID that no other file uses | COPYRIGHT_HEADER | Yes | Pattern match | L2 | |
-| G-HDR-04 | Include the repository name, the author name and email, and the creation year | COPYRIGHT_HEADER | Yes | File presence check | L2 | |
-| G-HDR-05 | For proprietary software, include the company name from `COPYRIGHT_INFO.md` | COPYRIGHT_HEADER | Partly | File presence check | L2 | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-HDR-01 | Give each source file SPDX headers, with at least `SPDX-FileCopyrightText` and `SPDX-License-Identifier` | COPYRIGHT_HEADER | Yes | File presence check | L1 | Taste | |
+| G-HDR-02 | Make the license identifier match the repository LICENSE file | COPYRIGHT_HEADER | Yes | Specification comparison | L2 | Taste | |
+| G-HDR-03 | Give each file a GUID that no other file uses | COPYRIGHT_HEADER | Yes | Pattern match | L2 | Taste | |
+| G-HDR-04 | Include the repository name, the author name and email, and the creation year | COPYRIGHT_HEADER | Yes | File presence check | L2 | Taste | |
+| G-HDR-05 | For proprietary software, include the company name from `COPYRIGHT_INFO.md` | COPYRIGHT_HEADER | Partly | File presence check | L2 | Taste | |
 
 ### Logging
 
 Source: `LOGGING.md` and the section "Logging" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-LOG-01 | Never log secrets, tokens, passwords, or keys | LOGGING, SECURITY_GUIDELINES | Partly | Data-flow analysis | L2 | T09-01 |
-| G-LOG-02 | Apply masking in the logging framework or formatter, not at each call | LOGGING | Partly | Configuration query | L3 | |
-| G-LOG-03 | Do not set log levels, formatters, or sinks in code. Use configuration | LOGGING | Yes | Pattern match | L2 | |
-| G-LOG-04 | Keep a separate logging configuration for each environment | LOGGING | Yes | File presence check | L2 | |
-| G-LOG-05 | Use structured logs, preferably JSON, in production | LOGGING | Yes | Configuration query | L2 | |
-| G-LOG-06 | Inject the mandatory metadata automatically, including correlation, request, tenant, and user identifiers | LOGGING | Partly | Configuration query | L3 | |
-| G-LOG-07 | Propagate context with `AsyncLocal`, `contextvars`, or `AsyncLocalStorage` | LOGGING | Partly | Pattern match | L2 | |
-| G-LOG-08 | Log each caught exception, with its stack trace and context | LOGGING | Yes | Pattern match | L2 | |
-| G-LOG-09 | Log the default case of each switch statement | LOGGING | Yes | Pattern match | L2 | |
-| G-LOG-10 | Put each DEBUG or TRACE call behind a check that the level is on | LOGGING | Yes | Pattern match | L2 | |
-| G-LOG-11 | Log entry, exit, and each branch at TRACE or DEBUG | LOGGING | Partly | Pattern match | L2 | See Q3 |
-| G-LOG-12 | Use HMAC-SHA-256 for user pseudonyms. Base64, `hashCode`, and unkeyed hashes are not permitted | LOGGING | Partly | Pattern match | L2 | |
-| G-LOG-13 | Accept a request identifier from the client, or generate one, and return it in the response | LOGGING | Yes | Runtime probe | L2 | |
-| G-LOG-14 | Permit a change of log level at run time, for each tenant, without a new deployment | LOGGING | Partly | Configuration query | L3 | |
-| G-LOG-15 | Do not let a library take control of the logging pipeline of its host | LOGGING | Partly | Pattern match | L2 | |
-| G-LOG-16 | Do not add a logging dependency when the existing logging interface meets the need | LOGGING | Yes | Outlier check | L2 | |
-| G-LOG-17 | Use each log level with its stated meaning | LOGGING | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-LOG-01 | Never log secrets, tokens, passwords, or keys | LOGGING, SECURITY_GUIDELINES | Partly | Data-flow analysis | L2 | Universal | T09-01 |
+| G-LOG-02 | Apply masking in the logging framework or formatter, not at each call | LOGGING | Partly | Configuration query | L3 | Taste | |
+| G-LOG-03 | Do not set log levels, formatters, or sinks in code. Use configuration | LOGGING | Yes | Pattern match | L2 | Taste | |
+| G-LOG-04 | Keep a separate logging configuration for each environment | LOGGING | Yes | File presence check | L2 | Taste | |
+| G-LOG-05 | Use structured logs, preferably JSON, in production | LOGGING | Yes | Configuration query | L2 | Taste | |
+| G-LOG-06 | Inject the mandatory metadata automatically, including correlation, request, tenant, and user identifiers | LOGGING | Partly | Configuration query | L3 | Taste | |
+| G-LOG-07 | Propagate context with `AsyncLocal`, `contextvars`, or `AsyncLocalStorage` | LOGGING | Partly | Pattern match | L2 | Taste | |
+| G-LOG-08 | Log each caught exception, with its stack trace and context | LOGGING | Yes | Pattern match | L2 | Taste | |
+| G-LOG-09 | Log the default case of each switch statement | LOGGING | Yes | Pattern match | L2 | Taste | |
+| G-LOG-10 | Put each DEBUG or TRACE call behind a check that the level is on | LOGGING | Yes | Pattern match | L2 | Taste | |
+| G-LOG-11 | Log entry, exit, and each branch at TRACE or DEBUG | LOGGING | Partly | Pattern match | L2 | Taste | Q3: a proposal, not a finding |
+| G-LOG-12 | Use HMAC-SHA-256 for user pseudonyms. Base64, `hashCode`, and unkeyed hashes are not permitted | LOGGING | Partly | Pattern match | L2 | Taste | |
+| G-LOG-13 | Accept a request identifier from the client, or generate one, and return it in the response | LOGGING | Yes | Runtime probe | L2 | Taste | |
+| G-LOG-14 | Permit a change of log level at run time, for each tenant, without a new deployment | LOGGING | Partly | Configuration query | L3 | Taste | |
+| G-LOG-15 | Do not let a library take control of the logging pipeline of its host | LOGGING | Partly | Pattern match | L2 | Taste | |
+| G-LOG-16 | Do not add a logging dependency when the existing logging interface meets the need | LOGGING | Yes | Outlier check | L2 | Taste | |
+| G-LOG-17 | Use each log level with its stated meaning | LOGGING | No | None | Not checkable | Taste | |
 
 ### Errors
 
 Source: `LITERATE_ERRORS.md`.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-ERR-01 | Give each custom error a user part (title, narrative, advice) and a technical part (code, correlation identifier, time, detail, context) | LITERATE_ERRORS | Partly | Outlier check | L3 | |
-| G-ERR-02 | Make each error code a unique constant | LITERATE_ERRORS | Yes | Pattern match | L2 | |
-| G-ERR-03 | Do not use technical words, such as "Exception" or "Null", in user messages | LITERATE_ERRORS | Yes | Prose lint | L2 | |
-| G-ERR-04 | Do not use a generic message, such as "An error occurred" | LITERATE_ERRORS | Yes | Pattern match | L2 | |
-| G-ERR-05 | Return API errors in the problem-details format of RFC 7807, with the stated extensions | LITERATE_ERRORS | Yes | Specification lint, runtime probe | L2 | T05-09 |
-| G-ERR-06 | Use the error dialog component, not `alert()` | LITERATE_ERRORS | Yes | Pattern match | L2 | |
-| G-ERR-07 | Do not mix "return null on failure" with "throw on failure" | LITERATE_ERRORS | Partly | Outlier check | L3 | |
-| G-ERR-08 | Wrap each raw downstream error in a message that a person can read | LITERATE_ERRORS | Partly | Pattern match | L2 | |
-| G-ERR-09 | Do not blame the user in an error message | LITERATE_ERRORS | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-ERR-01 | Give each custom error a user part (title, narrative, advice) and a technical part (code, correlation identifier, time, detail, context) | LITERATE_ERRORS | Partly | Outlier check | L3 | Taste | |
+| G-ERR-02 | Make each error code a unique constant | LITERATE_ERRORS | Yes | Pattern match | L2 | Taste | |
+| G-ERR-03 | Do not use technical words, such as "Exception" or "Null", in user messages | LITERATE_ERRORS | Yes | Prose lint | L2 | Taste | |
+| G-ERR-04 | Do not use a generic message, such as "An error occurred" | LITERATE_ERRORS | Yes | Pattern match | L2 | Taste | |
+| G-ERR-05 | Return API errors in the problem-details format of RFC 7807, with the stated extensions | LITERATE_ERRORS | Yes | Specification lint, runtime probe | L2 | Taste | T05-09 |
+| G-ERR-06 | Use the error dialog component, not `alert()` | LITERATE_ERRORS | Yes | Pattern match | L2 | Taste | |
+| G-ERR-07 | Do not mix "return null on failure" with "throw on failure" | LITERATE_ERRORS | Partly | Outlier check | L3 | Taste | |
+| G-ERR-08 | Wrap each raw downstream error in a message that a person can read | LITERATE_ERRORS | Partly | Pattern match | L2 | Taste | |
+| G-ERR-09 | Do not blame the user in an error message | LITERATE_ERRORS | No | None | Not checkable | Taste | |
 
 ### Tests
 
 Source: `TESTING.md` and the sections "Testing" and "Coverage" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-TST-01 | Reach at least 80 percent line coverage in unit tests. The target is 90 percent | TESTING | Yes | Metric threshold | L1 | T10-04. See Q2 |
-| G-TST-02 | Give each public method or function a unit test | TESTING | Partly | Metric threshold | L2 | |
-| G-TST-03 | Test one scenario in each test | TESTING | Partly | Pattern match | L2 | |
-| G-TST-04 | Name C# tests `MethodName_Scenario_ExpectedBehavior`, with 60 characters or fewer | CSHARP | Yes | Pattern match | L2 | |
-| G-TST-05 | Do not share mutable state between tests, and do not depend on test order | TESTING | Partly | Pattern match | L2 | |
-| G-TST-06 | Do not use unexplained literal values in tests | TESTING | Partly | Pattern match | L2 | |
-| G-TST-07 | Do not mock the class under test, value objects, or pure functions | TESTING | Partly | Pattern match | L2 | |
-| G-TST-08 | Do not use a database, the file system, or the network in a unit test | TESTING | Partly | Pattern match | L2 | |
-| G-TST-09 | Set a timeout on each wait for an asynchronous operation in a test | TESTING | Yes | Pattern match | L2 | |
-| G-TST-10 | Use the test stack of the language guide, such as xUnit, pytest, or Jest | CSHARP, PYTHON, JAVASCRIPT | Yes | Configuration query | L2 | |
-| G-TST-11 | Mark a flaky test with a category and a reason, and track it | TESTING | Partly | Pattern match | L2 | T10-03 |
-| G-TST-12 | Test each migration up and down | TESTING | Partly | File presence check | L3 | |
-| G-TST-13 | Test database constraints against the real engine, not an in-memory substitute | PERSISTENCE | Yes | Pattern match | L2 | |
-| G-TST-14 | Put tests that span components in the root folder `test/`. Keep unit tests with their component | TESTING, REPO | Yes | File presence check | L2 | |
-| G-TST-15 | Confirm that a regression test fails before the fix | TESTING | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-TST-01 | Reach at least 80 percent line coverage in unit tests. The target is 90 percent | TESTING | Yes | Metric threshold | L1 | Taste | T10-04. Q2: no coverage report, no finding |
+| G-TST-02 | Give each public method or function a unit test | TESTING | Partly | Metric threshold | L2 | Taste | |
+| G-TST-03 | Test one scenario in each test | TESTING | Partly | Pattern match | L2 | Taste | |
+| G-TST-04 | Name C# tests `MethodName_Scenario_ExpectedBehavior`, with 60 characters or fewer | CSHARP | Yes | Pattern match | L2 | Taste | |
+| G-TST-05 | Do not share mutable state between tests, and do not depend on test order | TESTING | Partly | Pattern match | L2 | Taste | |
+| G-TST-06 | Do not use unexplained literal values in tests | TESTING | Partly | Pattern match | L2 | Taste | |
+| G-TST-07 | Do not mock the class under test, value objects, or pure functions | TESTING | Partly | Pattern match | L2 | Taste | |
+| G-TST-08 | Do not use a database, the file system, or the network in a unit test | TESTING | Partly | Pattern match | L2 | Taste | |
+| G-TST-09 | Set a timeout on each wait for an asynchronous operation in a test | TESTING | Yes | Pattern match | L2 | Taste | |
+| G-TST-10 | Use the test stack of the language guide, such as xUnit, pytest, or Jest | CSHARP, PYTHON, JAVASCRIPT | Yes | Configuration query | L2 | Taste | |
+| G-TST-11 | Mark a flaky test with a category and a reason, and track it | TESTING | Partly | Pattern match | L2 | Taste | T10-03 |
+| G-TST-12 | Test each migration up and down | TESTING | Partly | File presence check | L3 | Taste | |
+| G-TST-13 | Test database constraints against the real engine, not an in-memory substitute | PERSISTENCE | Yes | Pattern match | L2 | Taste | |
+| G-TST-14 | Put tests that span components in the root folder `test/`. Keep unit tests with their component | TESTING, REPO | Yes | File presence check | L2 | Taste | |
+| G-TST-15 | Confirm that a regression test fails before the fix | TESTING | No | None | Not checkable | Taste | |
 
 ### Security
 
 Sources: `SECURITY_GUIDELINES.md`, `SECRET_HANDLING.md`, `AIML_SECURITY.md`, and the section "Security" of each tier 1 language guide.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-SEC-01 | Require authorization by default. Review each anonymous endpoint | SECURITY_GUIDELINES, CSHARP, BACKEND | Yes | Outlier check, configuration query | L3 | T01-08 |
-| G-SEC-02 | Take the tenant from the verified identity, not from a value that the client sends | SECURITY_GUIDELINES | Partly | Data-flow analysis | L3 | T01-09 |
-| G-SEC-03 | Include the tenant identity in keys for caches, jobs, events, and storage | SECURITY_GUIDELINES | Partly | Outlier check | L3 | T09-06 |
-| G-SEC-04 | Limit request size, parse depth, decompression, and execution time | SECURITY_GUIDELINES | Partly | Configuration query | L2 | T08-04 |
-| G-SEC-05 | Do not put secrets in URLs, source, build artifacts, command arguments, or diagnostics | SECURITY_GUIDELINES | Yes | Pattern match | L1 | T01-07, T09-03 |
-| G-SEC-06 | Protect cookie-authenticated state changes against cross-site request forgery | SECURITY_GUIDELINES | Yes | Outlier check, pattern match | L2 | T01-14 |
-| G-SEC-07 | Use explicit request models to prevent mass assignment | SECURITY_GUIDELINES, CSHARP | Yes | Pattern match | L2 | T01-16 |
-| G-SEC-08 | Restrict the destinations of server-side URL fetches | SECURITY_GUIDELINES | Partly | Data-flow analysis | L1 | T01-05 |
-| G-SEC-09 | Run containers with the required privileges only | SECURITY_GUIDELINES | Yes | Pattern match | L1 | T02-05 |
-| G-SEC-10 | Add the suffix `_encrypted` to each column that stores a secret | SECRET_HANDLING | Yes | Pattern match | L2 | |
-| G-SEC-11 | Do not call cryptography libraries from feature code. Use the central secret-protection service | SECRET_HANDLING | Yes | Pattern match | L2 | |
-| G-SEC-12 | Use AES-256-GCM with a new random nonce for each encryption | SECRET_HANDLING | Partly | Pattern match | L1 | T01-10 |
-| G-SEC-13 | Never return a plaintext secret in a response | SECRET_HANDLING | Partly | Data-flow analysis | L3 | |
-| G-SEC-14 | Keep secrets out of the `ToString` output of data-transfer types | SECRET_HANDLING | Yes | Pattern match | L2 | |
-| G-SEC-15 | Store passwords with a password-hashing scheme, not reversible encryption | SECRET_HANDLING | Yes | Pattern match | L1 | T01-10 |
-| G-SEC-16 | Create temporary files through the secure platform interface, not a name and then an open | SECURITY_GUIDELINES, PYTHON | Yes | Pattern match | L1 | |
-| G-SEC-17 | Do not use `SecureString` as the default in new .NET code | CSHARP | Yes | Pattern match | L2 | |
-| G-SEC-18 | Do not use `BinaryFormatter`. Keep Newtonsoft.Json `TypeNameHandling` at `None` | CSHARP | Yes | Pattern match | L1 | T01-06 |
-| G-SEC-19 | Pass values to `FromSqlRaw` separately. Do not interpolate input into SQL | CSHARP, SQL | Yes | Data-flow analysis | L1 | T01-01 |
-| G-SEC-20 | Require HTTPS, and HSTS in production | CSHARP | Yes | Configuration query, runtime probe | L1 | T13-03 |
-| G-SEC-21 | Do not pass external text to `eval`, `Function`, or string timers | JAVASCRIPT, PYTHON | Yes | Data-flow analysis | L1 | T01-17 |
-| G-SEC-22 | Do not pass external content to `innerHTML` or an equivalent sink without a safe transformation | JAVASCRIPT | Yes | Data-flow analysis | L1 | T01-02 |
-| G-SEC-23 | Reject the keys `__proto__`, `constructor`, and `prototype` in arbitrary objects | JAVASCRIPT | Yes | Data-flow analysis | L1 | T01-20 |
-| G-SEC-24 | Validate URL schemes, so that a `javascript:` URL cannot reach a link | JAVASCRIPT | Partly | Data-flow analysis | L2 | |
-| G-SEC-25 | Do not load untrusted `pickle`, unsafe YAML, or a shell command string with `shell=True` | PYTHON | Yes | Pattern match | L1 | T01-03, T01-06 |
-| G-SEC-26 | Pin Python dependencies and verify their hashes | PYTHON | Yes | Configuration query | L2 | T02-02 |
-| G-SEC-27 | Treat external data as `unknown` in TypeScript until a validator checks it | TYPESCRIPT | Partly | Data-flow analysis | L3 | |
-| G-SEC-28 | Keep credentials out of source maps, declarations, and bundles | TYPESCRIPT, SECRET_HANDLING | Yes | Pattern match | L1 | T01-07 |
-| G-SEC-29 | Do not put credentials or authorization rules in a system prompt | AIML_SECURITY | Partly | Pattern match | L2 | T03-06 |
-| G-SEC-30 | Do not promote a role that the client supplies into a system message | AIML_SECURITY | Partly | Data-flow analysis | L2 | T03-01 |
-| G-SEC-31 | Limit tokens, history, attachments, and retrieved context for each model call | AIML_SECURITY | Partly | Pattern match | L2 | T03-08 |
-| G-SEC-32 | Parse structured model output with a strict parser, not a regular expression | AIML_SECURITY | Yes | Pattern match | L2 | |
-| G-SEC-33 | Do not log each prompt and response by default | AIML_SECURITY | Partly | Data-flow analysis | L2 | T09-01 |
-| G-SEC-34 | Do not turn on remote model code or unsafe deserialization to load a model | AIML_SECURITY | Yes | Pattern match | L2 | T03-09 |
-| G-SEC-35 | Use a different database role for run time and for migrations | SQL, SECURITY_GUIDELINES | Partly | Configuration query | L3 | |
-| G-SEC-36 | Do not write custom cryptography or a custom authentication protocol | SECURITY_GUIDELINES | Partly | Pattern match | L2 | |
-| G-SEC-37 | Identify protected data, trusted actors, and misuse before implementation | SECURITY_GUIDELINES | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-SEC-01 | Require authorization by default. Review each anonymous endpoint | SECURITY_GUIDELINES, CSHARP, BACKEND | Yes | Outlier check, configuration query | L3 | Universal | T01-08 |
+| G-SEC-02 | Take the tenant from the verified identity, not from a value that the client sends | SECURITY_GUIDELINES | Partly | Data-flow analysis | L3 | Universal | T01-09 |
+| G-SEC-03 | Include the tenant identity in keys for caches, jobs, events, and storage | SECURITY_GUIDELINES | Partly | Outlier check | L3 | Universal | T09-06 |
+| G-SEC-04 | Limit request size, parse depth, decompression, and execution time | SECURITY_GUIDELINES | Partly | Configuration query | L2 | Universal | T08-04 |
+| G-SEC-05 | Do not put secrets in URLs, source, build artifacts, command arguments, or diagnostics | SECURITY_GUIDELINES | Yes | Pattern match | L1 | Universal | T01-07, T09-03 |
+| G-SEC-06 | Protect cookie-authenticated state changes against cross-site request forgery | SECURITY_GUIDELINES | Yes | Outlier check, pattern match | L2 | Universal | T01-14 |
+| G-SEC-07 | Use explicit request models to prevent mass assignment | SECURITY_GUIDELINES, CSHARP | Yes | Pattern match | L2 | Universal | T01-16 |
+| G-SEC-08 | Restrict the destinations of server-side URL fetches | SECURITY_GUIDELINES | Partly | Data-flow analysis | L1 | Universal | T01-05 |
+| G-SEC-09 | Run containers with the required privileges only | SECURITY_GUIDELINES | Yes | Pattern match | L1 | Universal | T02-05 |
+| G-SEC-10 | Add the suffix `_encrypted` to each column that stores a secret | SECRET_HANDLING | Yes | Pattern match | L2 | Taste | |
+| G-SEC-11 | Do not call cryptography libraries from feature code. Use the central secret-protection service | SECRET_HANDLING | Yes | Pattern match | L2 | Taste | |
+| G-SEC-12 | Use AES-256-GCM with a new random nonce for each encryption | SECRET_HANDLING | Partly | Pattern match | L1 | Universal | T01-10 |
+| G-SEC-13 | Never return a plaintext secret in a response | SECRET_HANDLING | Partly | Data-flow analysis | L3 | Universal | |
+| G-SEC-14 | Keep secrets out of the `ToString` output of data-transfer types | SECRET_HANDLING | Yes | Pattern match | L2 | Universal | |
+| G-SEC-15 | Store passwords with a password-hashing scheme, not reversible encryption | SECRET_HANDLING | Yes | Pattern match | L1 | Universal | T01-10 |
+| G-SEC-16 | Create temporary files through the secure platform interface, not a name and then an open | SECURITY_GUIDELINES, PYTHON | Yes | Pattern match | L1 | Universal | |
+| G-SEC-17 | Do not use `SecureString` as the default in new .NET code | CSHARP | Yes | Pattern match | L2 | Universal | |
+| G-SEC-18 | Do not use `BinaryFormatter`. Keep Newtonsoft.Json `TypeNameHandling` at `None` | CSHARP | Yes | Pattern match | L1 | Universal | T01-06 |
+| G-SEC-19 | Pass values to `FromSqlRaw` separately. Do not interpolate input into SQL | CSHARP, SQL | Yes | Data-flow analysis | L1 | Universal | T01-01 |
+| G-SEC-20 | Require HTTPS, and HSTS in production | CSHARP | Yes | Configuration query, runtime probe | L1 | Universal | T13-03 |
+| G-SEC-21 | Do not pass external text to `eval`, `Function`, or string timers | JAVASCRIPT, PYTHON | Yes | Data-flow analysis | L1 | Universal | T01-17 |
+| G-SEC-22 | Do not pass external content to `innerHTML` or an equivalent sink without a safe transformation | JAVASCRIPT | Yes | Data-flow analysis | L1 | Universal | T01-02 |
+| G-SEC-23 | Reject the keys `__proto__`, `constructor`, and `prototype` in arbitrary objects | JAVASCRIPT | Yes | Data-flow analysis | L1 | Universal | T01-20 |
+| G-SEC-24 | Validate URL schemes, so that a `javascript:` URL cannot reach a link | JAVASCRIPT | Partly | Data-flow analysis | L2 | Universal | |
+| G-SEC-25 | Do not load untrusted `pickle`, unsafe YAML, or a shell command string with `shell=True` | PYTHON | Yes | Pattern match | L1 | Universal | T01-03, T01-06 |
+| G-SEC-26 | Pin Python dependencies and verify their hashes | PYTHON | Yes | Configuration query | L2 | Universal | T02-02 |
+| G-SEC-27 | Treat external data as `unknown` in TypeScript until a validator checks it | TYPESCRIPT | Partly | Data-flow analysis | L3 | Universal | |
+| G-SEC-28 | Keep credentials out of source maps, declarations, and bundles | TYPESCRIPT, SECRET_HANDLING | Yes | Pattern match | L1 | Universal | T01-07 |
+| G-SEC-29 | Do not put credentials or authorization rules in a system prompt | AIML_SECURITY | Partly | Pattern match | L2 | Universal | T03-06 |
+| G-SEC-30 | Do not promote a role that the client supplies into a system message | AIML_SECURITY | Partly | Data-flow analysis | L2 | Universal | T03-01 |
+| G-SEC-31 | Limit tokens, history, attachments, and retrieved context for each model call | AIML_SECURITY | Partly | Pattern match | L2 | Universal | T03-08 |
+| G-SEC-32 | Parse structured model output with a strict parser, not a regular expression | AIML_SECURITY | Yes | Pattern match | L2 | Universal | |
+| G-SEC-33 | Do not log each prompt and response by default | AIML_SECURITY | Partly | Data-flow analysis | L2 | Universal | T09-01 |
+| G-SEC-34 | Do not turn on remote model code or unsafe deserialization to load a model | AIML_SECURITY | Yes | Pattern match | L2 | Universal | T03-09 |
+| G-SEC-35 | Use a different database role for run time and for migrations | SQL, SECURITY_GUIDELINES | Partly | Configuration query | L3 | Universal | |
+| G-SEC-36 | Do not write custom cryptography or a custom authentication protocol | SECURITY_GUIDELINES | Partly | Pattern match | L2 | Universal | |
+| G-SEC-37 | Identify protected data, trusted actors, and misuse before implementation | SECURITY_GUIDELINES | No | None | Not checkable | Universal | |
 
 ### APIs and backends
 
 Sources: `backend/API_GUIDELINES.md` and `backend/BACKEND.md`.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-API-01 | Use nouns, not verbs, in resource paths | API_GUIDELINES | Partly | Specification lint | L2 | T05-01 |
-| G-API-02 | Use plural nouns for collections | API_GUIDELINES | Partly | Specification lint | L2 | T05-01 |
-| G-API-03 | Use lowercase kebab-case path segments | API_GUIDELINES | Yes | Specification lint | L2 | T05-01 |
-| G-API-04 | Use camelCase for JSON fields and query parameters | API_GUIDELINES | Yes | Specification lint, runtime probe | L2 | T05-01 |
-| G-API-05 | Support pagination on each list operation, preferably `pageSize`, `pageToken`, and `nextPageToken` | API_GUIDELINES | Yes | Specification lint | L2 | T08-01 |
-| G-API-06 | Return `201 Created` and a `Location` header from each create operation | API_GUIDELINES | Yes | Specification lint, API fuzz test | L2 | |
-| G-API-07 | Return `204 No Content` from a successful delete | API_GUIDELINES | Yes | Specification lint | L2 | |
-| G-API-08 | Put the major version in the path, as `/api/v{major}/` | API_GUIDELINES | Yes | Specification lint | L2 | T05-05 |
-| G-API-09 | Publish a new major version for each breaking change | API_GUIDELINES | Yes | Specification comparison | L1 | T05-02 |
-| G-API-10 | Document each API in OpenAPI, with a description for each operation and parameter | API_GUIDELINES | Yes | Specification lint, file presence check | L1 | |
-| G-API-11 | Give examples of requests and responses in the specification | API_GUIDELINES | Yes | Specification lint | L2 | |
-| G-API-12 | Return data-transfer objects, never Entity Framework entities | API_GUIDELINES, CSHARP | Yes | Pattern match | L2 | T05-08 |
-| G-API-13 | Validate C# request models with FluentValidation | API_GUIDELINES | Yes | Outlier check | L3 | T11-03 |
-| G-API-14 | Apply a hard result limit and an explicit projection to each list or search operation | BACKEND | Yes | Pattern match | L2 | T08-01 |
-| G-API-15 | Do not pass personal data or identifiers in query parameters | BACKEND | Yes | Specification lint | L2 | T09-03. See Q3 |
-| G-API-16 | Keep business logic in services, not in HTTP handlers | BACKEND, WORKFLOW | Partly | Pattern match | L2 | T07-01 |
-| G-API-17 | Make each input or output operation asynchronous. Do not use `.Result` or `.Wait()` | BACKEND | Yes | Pattern match | L1 | T04-02 |
-| G-API-18 | Use System.Text.Json, not Newtonsoft.Json | BACKEND | Yes | Pattern match | L2 | |
-| G-API-19 | Set an expiration on each in-memory cache entry | BACKEND | Yes | Pattern match | L2 | |
-| G-API-20 | Turn on response compression, and configure the serializer to omit null values | BACKEND | Yes | Configuration query | L2 | |
-| G-API-21 | Propagate cancellation and release resources on success and on failure | BACKEND | Partly | Pattern match | L1 | T04-04 |
-| G-API-22 | Keep the response time below 100 milliseconds at the 95th percentile | BACKEND | Yes | Runtime probe | L1 | T08-09 |
-| G-API-23 | Run independent input and output operations at the same time | BACKEND | Partly | Pattern match | L2 | |
-| G-API-24 | Put a new backend in `src/service/<service-name>/backend/` | BACKEND, REPO | Yes | File presence check | L2 | |
-| G-API-25 | Use `Task.WhenAll`, not sequential awaits, for independent calls in .NET | BACKEND | Partly | Pattern match | L2 | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-API-01 | Use nouns, not verbs, in resource paths | API_GUIDELINES | Partly | Specification lint | L2 | Taste | T05-01 |
+| G-API-02 | Use plural nouns for collections | API_GUIDELINES | Partly | Specification lint | L2 | Taste | T05-01 |
+| G-API-03 | Use lowercase kebab-case path segments | API_GUIDELINES | Yes | Specification lint | L2 | Taste | T05-01 |
+| G-API-04 | Use camelCase for JSON fields and query parameters | API_GUIDELINES | Yes | Specification lint, runtime probe | L2 | Taste | T05-01 |
+| G-API-05 | Support pagination on each list operation, preferably `pageSize`, `pageToken`, and `nextPageToken` | API_GUIDELINES | Yes | Specification lint | L2 | Universal | T08-01 |
+| G-API-06 | Return `201 Created` and a `Location` header from each create operation | API_GUIDELINES | Yes | Specification lint, API fuzz test | L2 | Taste | |
+| G-API-07 | Return `204 No Content` from a successful delete | API_GUIDELINES | Yes | Specification lint | L2 | Taste | |
+| G-API-08 | Put the major version in the path, as `/api/v{major}/` | API_GUIDELINES | Yes | Specification lint | L2 | Taste | T05-05 |
+| G-API-09 | Publish a new major version for each breaking change | API_GUIDELINES | Yes | Specification comparison | L1 | Universal | T05-02 |
+| G-API-10 | Document each API in OpenAPI, with a description for each operation and parameter | API_GUIDELINES | Yes | Specification lint, file presence check | L1 | Taste | |
+| G-API-11 | Give examples of requests and responses in the specification | API_GUIDELINES | Yes | Specification lint | L2 | Taste | |
+| G-API-12 | Return data-transfer objects, never Entity Framework entities | API_GUIDELINES, CSHARP | Yes | Pattern match | L2 | Universal | T05-08 |
+| G-API-13 | Validate C# request models with FluentValidation | API_GUIDELINES | Yes | Outlier check | L3 | Taste | T11-03 |
+| G-API-14 | Apply a hard result limit and an explicit projection to each list or search operation | BACKEND | Yes | Pattern match | L2 | Universal | T08-01 |
+| G-API-15 | Do not pass personal data or identifiers in query parameters | BACKEND | Yes | Specification lint | L2 | Universal | T09-03. Q3: an allow-list of parameters |
+| G-API-16 | Keep business logic in services, not in HTTP handlers | BACKEND, WORKFLOW | Partly | Pattern match | L2 | Taste | T07-01 |
+| G-API-17 | Make each input or output operation asynchronous. Do not use `.Result` or `.Wait()` | BACKEND | Yes | Pattern match | L1 | Universal | T04-02 |
+| G-API-18 | Use System.Text.Json, not Newtonsoft.Json | BACKEND | Yes | Pattern match | L2 | Taste | |
+| G-API-19 | Set an expiration on each in-memory cache entry | BACKEND | Yes | Pattern match | L2 | Taste | |
+| G-API-20 | Turn on response compression, and configure the serializer to omit null values | BACKEND | Yes | Configuration query | L2 | Taste | |
+| G-API-21 | Propagate cancellation and release resources on success and on failure | BACKEND | Partly | Pattern match | L1 | Universal | T04-04 |
+| G-API-22 | Keep the response time below 100 milliseconds at the 95th percentile | BACKEND | Yes | Runtime probe | L1 | Taste | T08-09 |
+| G-API-23 | Run independent input and output operations at the same time | BACKEND | Partly | Pattern match | L2 | Taste | |
+| G-API-24 | Put a new backend in `src/service/<service-name>/backend/` | BACKEND, REPO | Yes | File presence check | L2 | Taste | |
+| G-API-25 | Use `Task.WhenAll`, not sequential awaits, for independent calls in .NET | BACKEND | Partly | Pattern match | L2 | Taste | |
 
 ### SQL and persistence
 
 Sources: `sql/SQL.md` and `PERSISTENCE.md`. The SQL performance rules apply to PostgreSQL only.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-SQL-01 | Give each table a `tenant_id` column, in the shared-table model | SQL | Yes | Pattern match | L2 | T01-09 |
-| G-SQL-02 | Turn on row-level security for each table | SQL | Yes | Pattern match | L2 | T01-09 |
-| G-SQL-03 | Use UUID version 7 for primary keys | SQL | Partly | Pattern match | L2 | |
-| G-SQL-04 | Give each table `created_at` and `updated_at` columns | SQL, PERSISTENCE | Yes | Pattern match | L2 | |
-| G-SQL-05 | Use a partial index when a table has soft-delete columns | SQL | Yes | Pattern match | L2 | |
-| G-SQL-06 | Start almost each index with `tenant_id` | SQL | Partly | Pattern match | L2 | See Q3 |
-| G-SQL-07 | Do not use `SELECT *` on a table with large text or JSON columns | SQL | Yes | Pattern match | L2 | T08-06 |
-| G-SQL-08 | Do not use `NOT IN` with a subquery | SQL | Yes | Pattern match | L2 | |
-| G-SQL-09 | Do not use `BETWEEN` for time ranges | SQL | Yes | Pattern match | L2 | |
-| G-SQL-10 | Use `INSERT ... ON CONFLICT`, not `MERGE` | SQL | Yes | Pattern match | L2 | T04-09 |
-| G-SQL-11 | Create each index with `CONCURRENTLY` in a production migration | SQL | Yes | Pattern match | L1 | T05-07 |
-| G-SQL-12 | Set `lock_timeout` at the start of each migration | SQL | Yes | Pattern match | L2 | T05-07 |
-| G-SQL-13 | Use atomic updates for counters, not read, change, and write | SQL | Partly | Pattern match | L2 | T04-09 |
-| G-SQL-14 | Use `xmin` for optimistic concurrency checks | SQL | Partly | Outlier check | L3 | T04-07 |
-| G-SQL-15 | Comment tables, columns, and complex queries | SQL | Yes | Pattern match | L2 | |
-| G-SQL-16 | Bind each value as a parameter. Select dynamic identifiers from a fixed mapping | SQL | Yes | Data-flow analysis | L1 | T01-01 |
-| G-SQL-17 | Scope updates, deletes, joins, imports, and exports to the tenant | SQL | Partly | Outlier check | L3 | T01-09 |
-| G-SQL-18 | Commit related writes in one transaction | PERSISTENCE | Partly | Pattern match | L3 | |
-| G-SQL-19 | Keep one migration sequence for each schema, and no editable schema dump beside it | PERSISTENCE | Yes | File presence check | L2 | |
-| G-SQL-20 | Keep database files, credentials, backups, and dumps out of tracked source | PERSISTENCE | Yes | Pattern match | L2 | T01-07 |
-| G-SQL-21 | Do not share a context that is not thread-safe between concurrent operations | PERSISTENCE | Partly | Pattern match | L2 | |
-| G-SQL-22 | Ignore Entity Framework computed properties with the Fluent API, not `[NotMapped]` | PERSISTENCE | Yes | Pattern match | L2 | |
-| G-SQL-23 | Use `CHECK` constraints for value rules | SQL | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-SQL-01 | Give each table a `tenant_id` column, in the shared-table model | SQL | Yes | Pattern match | L2 | Universal | T01-09 |
+| G-SQL-02 | Turn on row-level security for each table | SQL | Yes | Pattern match | L2 | Taste | T01-09 |
+| G-SQL-03 | Use UUID version 7 for primary keys | SQL | Partly | Pattern match | L2 | Taste | |
+| G-SQL-04 | Give each table `created_at` and `updated_at` columns | SQL, PERSISTENCE | Yes | Pattern match | L2 | Taste | |
+| G-SQL-05 | Use a partial index when a table has soft-delete columns | SQL | Yes | Pattern match | L2 | Taste | |
+| G-SQL-06 | Start almost each index with `tenant_id` | SQL | Partly | Pattern match | L2 | Universal | Q3: tenancy model `column` only |
+| G-SQL-07 | Do not use `SELECT *` on a table with large text or JSON columns | SQL | Yes | Pattern match | L2 | Universal | T08-06 |
+| G-SQL-08 | Do not use `NOT IN` with a subquery | SQL | Yes | Pattern match | L2 | Taste | |
+| G-SQL-09 | Do not use `BETWEEN` for time ranges | SQL | Yes | Pattern match | L2 | Taste | |
+| G-SQL-10 | Use `INSERT ... ON CONFLICT`, not `MERGE` | SQL | Yes | Pattern match | L2 | Universal | T04-09 |
+| G-SQL-11 | Create each index with `CONCURRENTLY` in a production migration | SQL | Yes | Pattern match | L1 | Universal | T05-07 |
+| G-SQL-12 | Set `lock_timeout` at the start of each migration | SQL | Yes | Pattern match | L2 | Universal | T05-07 |
+| G-SQL-13 | Use atomic updates for counters, not read, change, and write | SQL | Partly | Pattern match | L2 | Universal | T04-09 |
+| G-SQL-14 | Use `xmin` for optimistic concurrency checks | SQL | Partly | Outlier check | L3 | Taste | T04-07 |
+| G-SQL-15 | Comment tables, columns, and complex queries | SQL | Yes | Pattern match | L2 | Taste | |
+| G-SQL-16 | Bind each value as a parameter. Select dynamic identifiers from a fixed mapping | SQL | Yes | Data-flow analysis | L1 | Universal | T01-01 |
+| G-SQL-17 | Scope updates, deletes, joins, imports, and exports to the tenant | SQL | Partly | Outlier check | L3 | Universal | T01-09 |
+| G-SQL-18 | Commit related writes in one transaction | PERSISTENCE | Partly | Pattern match | L3 | Universal | T17-01 |
+| G-SQL-19 | Keep one migration sequence for each schema, and no editable schema dump beside it | PERSISTENCE | Yes | File presence check | L2 | Taste | T17-04 |
+| G-SQL-20 | Keep database files, credentials, backups, and dumps out of tracked source | PERSISTENCE | Yes | Pattern match | L2 | Universal | T01-07 |
+| G-SQL-21 | Do not share a context that is not thread-safe between concurrent operations | PERSISTENCE | Partly | Pattern match | L2 | Universal | |
+| G-SQL-22 | Ignore Entity Framework computed properties with the Fluent API, not `[NotMapped]` | PERSISTENCE | Yes | Pattern match | L2 | Taste | |
+| G-SQL-23 | Use `CHECK` constraints for value rules | SQL | No | None | Not checkable | Taste | |
 
 ### CLI tools
 
 Source: `tools/TOOLS.md`. These rules apply to a target with a tool component, and to ForePass itself.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-TOL-01 | Write results to stdout and diagnostics to stderr | TOOLS | Partly | Pattern match | L2 | |
-| G-TOL-02 | Document exit status, cancellation, and partial output | TOOLS | Partly | File presence check | L3 | |
-| G-TOL-03 | Keep argument parsing apart from processing logic | TOOLS | Partly | Pattern match | L2 | |
-| G-TOL-04 | Put a new tool in `src/tool/<tool-name>/`, with its manifest and lock file | TOOLS | Yes | File presence check | L2 | |
-| G-TOL-05 | Keep build output in ignored folders | TOOLS, REPO | Yes | Pattern match | L2 | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-TOL-01 | Write results to stdout and diagnostics to stderr | TOOLS | Partly | Pattern match | L2 | Taste | |
+| G-TOL-02 | Document exit status, cancellation, and partial output | TOOLS | Partly | File presence check | L3 | Taste | |
+| G-TOL-03 | Keep argument parsing apart from processing logic | TOOLS | Partly | Pattern match | L2 | Taste | |
+| G-TOL-04 | Put a new tool in `src/tool/<tool-name>/`, with its manifest and lock file | TOOLS | Yes | File presence check | L2 | Taste | |
+| G-TOL-05 | Keep build output in ignored folders | TOOLS, REPO | Yes | Pattern match | L2 | Taste | |
 
 ### Repository records and documents
 
 Sources: `REPO.md`, `WORKFLOW.md`, `DOCUMENTATION.md`, and `LANGUAGE.md`.
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-REP-01 | Keep the root files `PROJECT_PROFILE.md`, `PROJECT.md`, `ADDITIONAL.md`, `CONVERSATION.md`, and `CHANGELOG.md` | REPO | Yes | File presence check | L2 | |
-| G-REP-02 | Keep a status file for each application in `specs/` | WORKFLOW | Yes | File presence check | L2 | |
-| G-REP-03 | Keep `concepts.yaml`, `entities.yaml`, `decisions.yaml`, and `history.jsonl` in `agentknowledge/` | WORKFLOW | Yes | File presence check | L2 | |
-| G-REP-04 | Add to `history.jsonl`, and never remove or change an entry | WORKFLOW | Yes | Specification comparison | L3 | |
-| G-REP-05 | Make each source path in `PROJECT_PROFILE.md` exist, unless the component states "Source state: planned" | REPO | Yes | Specification comparison | L2 | |
-| G-REP-06 | Keep the root operation scripts `build.sh`, `test.sh`, `clean.sh`, and `run.sh` | REPO | Yes | File presence check | L2 | |
-| G-REP-07 | Remove each visible TODO in a project document before publication | PROJECT template | Yes | Pattern match | L2 | |
-| G-REP-08 | Do not mix generated output with authored source | REPO | Partly | Pattern match | L2 | |
-| G-REP-09 | Update documents in the same change as the code | DOCUMENTATION | Partly | Specification comparison | L3 | T10-07 |
-| G-REP-10 | Add a language name to each fenced code block | DOCUMENTATION | Yes | Pattern match | L1 | |
-| G-REP-11 | Use relative links between repository files, and make each link resolve | DOCUMENTATION | Yes | Pattern match | L1 | T10-08 |
-| G-REP-12 | Label each missing image as `[SCREENSHOT: ...]`, `[DIAGRAM: ...]`, or `[VIDEO: ...]` | DOCUMENTATION | Partly | Pattern match | L2 | |
-| G-REP-13 | Add a line to `CHANGELOG.md` for each change that a user can see | WORKFLOW | Partly | Specification comparison | L3 | |
-| G-REP-14 | Do not use semicolons, contractions, or Latin abbreviations such as "e.g." in prose | LANGUAGE | Yes | Prose lint | L2 | |
-| G-REP-15 | Keep descriptive sentences at 25 words or fewer, and instructions at 20 or fewer | LANGUAGE | Partly | Prose lint | L2 | |
-| G-REP-16 | Keep each paragraph at six sentences or fewer | LANGUAGE | Yes | Prose lint | L2 | |
-| G-REP-17 | Use sentence case for headings | LANGUAGE | Yes | Prose lint | L2 | |
-| G-REP-18 | Write dates in a form such as "7 August 2026" | LANGUAGE | Yes | Prose lint | L2 | |
-| G-REP-19 | Use American spelling | LANGUAGE | Yes | Prose lint | L1 | |
-| G-REP-20 | Aim for a reading level of about US grade 7 | LANGUAGE | Partly | Metric threshold | L2 | |
-| G-REP-21 | Use an emoji only as a work marker or a semantic marker | LANGUAGE | Partly | Prose lint | L2 | |
-| G-REP-22 | Use a callout box only for an insight, a safety statement, or a true aside | LANGUAGE | No | None | Not checkable | |
-| G-REP-23 | Separate facts from assumptions, and state risks and unknowns | LANGUAGE | No | None | Not checkable | |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-REP-01 | Keep the root files `PROJECT_PROFILE.md`, `PROJECT.md`, `ADDITIONAL.md`, `CONVERSATION.md`, and `CHANGELOG.md` | REPO | Yes | File presence check | L2 | Taste | |
+| G-REP-02 | Keep a status file for each application in `specs/` | WORKFLOW | Yes | File presence check | L2 | Taste | |
+| G-REP-03 | Keep `concepts.yaml`, `entities.yaml`, `decisions.yaml`, and `history.jsonl` in `agentknowledge/` | WORKFLOW | Yes | File presence check | L2 | Taste | |
+| G-REP-04 | Add to `history.jsonl`, and never remove or change an entry | WORKFLOW | Yes | Specification comparison | L3 | Taste | |
+| G-REP-05 | Make each source path in `PROJECT_PROFILE.md` exist, unless the component states "Source state: planned" | REPO | Yes | Specification comparison | L2 | Taste | |
+| G-REP-06 | Keep the root operation scripts `build.sh`, `test.sh`, `clean.sh`, and `run.sh` | REPO | Yes | File presence check | L2 | Taste | |
+| G-REP-07 | Remove each visible TODO in a project document before publication | PROJECT template | Yes | Pattern match | L2 | Taste | |
+| G-REP-08 | Do not mix generated output with authored source | REPO | Partly | Pattern match | L2 | Taste | |
+| G-REP-09 | Update documents in the same change as the code | DOCUMENTATION | Partly | Specification comparison | L3 | Taste | T10-07 |
+| G-REP-10 | Add a language name to each fenced code block | DOCUMENTATION | Yes | Pattern match | L1 | Taste | |
+| G-REP-11 | Use relative links between repository files, and make each link resolve | DOCUMENTATION | Yes | Pattern match | L1 | Taste | T10-08 |
+| G-REP-12 | Label each missing image as `[SCREENSHOT: ...]`, `[DIAGRAM: ...]`, or `[VIDEO: ...]` | DOCUMENTATION | Partly | Pattern match | L2 | Taste | |
+| G-REP-13 | Add a line to `CHANGELOG.md` for each change that a user can see | WORKFLOW | Partly | Specification comparison | L3 | Taste | |
+| G-REP-14 | Do not use semicolons, contractions, or Latin abbreviations such as "e.g." in prose | LANGUAGE | Yes | Prose lint | L2 | Taste | |
+| G-REP-15 | Keep descriptive sentences at 25 words or fewer, and instructions at 20 or fewer | LANGUAGE | Partly | Prose lint | L2 | Taste | |
+| G-REP-16 | Keep each paragraph at six sentences or fewer | LANGUAGE | Yes | Prose lint | L2 | Taste | |
+| G-REP-17 | Use sentence case for headings | LANGUAGE | Yes | Prose lint | L2 | Taste | |
+| G-REP-18 | Write dates in a form such as "7 August 2026" | LANGUAGE | Yes | Prose lint | L2 | Taste | |
+| G-REP-19 | Use American spelling | LANGUAGE | Yes | Prose lint | L1 | Taste | |
+| G-REP-20 | Aim for a reading level of about US grade 7 | LANGUAGE | Partly | Metric threshold | L2 | Taste | |
+| G-REP-21 | Use an emoji only as a work marker or a semantic marker | LANGUAGE | Partly | Prose lint | L2 | Taste | |
+| G-REP-22 | Use a callout box only for an insight, a safety statement, or a true aside | LANGUAGE | No | None | Not checkable | Taste | |
+| G-REP-23 | Separate facts from assumptions, and state risks and unknowns | LANGUAGE | No | None | Not checkable | Taste | |
 
 ### Rules from the example guides
 
 `ACCESS_CONTROL.md` and `DELETION.md` describe the Knobby implementation. The profile of a target selects them as examples. This step did not turn their Knobby-specific names into rules. It took three general rules from their checklists:
 
-| ID | Rule | Source | Check | Method | Level | Issue |
-|---|---|---|---|---|---|---|
-| G-EXM-01 | Check a permission in each controller method that its siblings protect | ACCESS_CONTROL | Yes | Outlier check | L3 | T01-08 |
-| G-EXM-02 | Set the owner of each new resource on creation | ACCESS_CONTROL | Partly | Outlier check | L3 | |
-| G-EXM-03 | Give each deletable resource soft delete, restore, and a filter on deleted rows in each read query | DELETION | Partly | Outlier check | L3 | T09-05 |
+| ID | Rule | Source | Check | Method | Level | Set | Issue |
+|---|---|---|---|---|---|---|---|
+| G-EXM-01 | Check a permission in each controller method that its siblings protect | ACCESS_CONTROL | Yes | Outlier check | L3 | Universal | T01-08 |
+| G-EXM-02 | Set the owner of each new resource on creation | ACCESS_CONTROL | Partly | Outlier check | L3 | Universal | |
+| G-EXM-03 | Give each deletable resource soft delete, restore, and a filter on deleted rows in each read query | DELETION | Partly | Outlier check | L3 | Universal | T09-05 |
 
 ### Process rules that leave no evidence
 
@@ -769,30 +899,52 @@ The git history can show part of this evidence, such as the order of test commit
 
 ## Counts
 
-The first table counts the guide rules in each group by the column "Check". The second table counts the known issues and the guide rules by level.
+The first table counts the guide rules in each group by the columns "Check" and "Set". The second table counts the known issues in each category. The third table counts the known issues and the guide rules by level.
 
-| Group | Rules | Yes | Partly | No |
-|---|---|---|---|---|
-| Style and construction | 33 | 19 | 10 | 4 |
-| Comments | 8 | 2 | 3 | 3 |
-| Markers | 9 | 7 | 1 | 1 |
-| Copyright headers | 5 | 4 | 1 | 0 |
-| Logging | 17 | 8 | 8 | 1 |
-| Errors | 9 | 5 | 3 | 1 |
-| Tests | 15 | 6 | 8 | 1 |
-| Security | 37 | 22 | 14 | 1 |
-| APIs and backends | 25 | 19 | 6 | 0 |
-| SQL and persistence | 23 | 15 | 7 | 1 |
-| CLI tools | 5 | 2 | 3 | 0 |
-| Repository records and documents | 23 | 14 | 7 | 2 |
-| Example guides | 3 | 1 | 2 | 0 |
-| Total | 212 | 124 | 73 | 15 |
+| Group | Rules | Yes | Partly | No | Universal | Taste |
+|---|---|---|---|---|---|---|
+| Style and construction | 33 | 19 | 10 | 4 | 1 | 32 |
+| Comments | 8 | 2 | 3 | 3 | 0 | 8 |
+| Markers | 9 | 7 | 1 | 1 | 0 | 9 |
+| Copyright headers | 5 | 4 | 1 | 0 | 0 | 5 |
+| Logging | 17 | 8 | 8 | 1 | 1 | 16 |
+| Errors | 9 | 5 | 3 | 1 | 0 | 9 |
+| Tests | 15 | 6 | 8 | 1 | 0 | 15 |
+| Security | 37 | 22 | 14 | 1 | 35 | 2 |
+| APIs and backends | 25 | 19 | 6 | 0 | 7 | 18 |
+| SQL and persistence | 23 | 15 | 7 | 1 | 12 | 11 |
+| CLI tools | 5 | 2 | 3 | 0 | 0 | 5 |
+| Repository records and documents | 23 | 14 | 7 | 2 | 0 | 23 |
+| Example guides | 3 | 1 | 2 | 0 | 3 | 0 |
+| Total | 212 | 124 | 73 | 15 | 59 | 153 |
+
+| Category | Known issues |
+|---|---|
+| 1. Code security | 36 |
+| 2. Supply chain and system security | 14 |
+| 3. AI-specific security | 10 |
+| 4. Concurrency correctness | 12 |
+| 5. Contracts and interfaces | 10 |
+| 6. Maintainability | 8 |
+| 7. Architecture conformance | 6 |
+| 8. Performance and resource use | 12 |
+| 9. Data handling and privacy | 11 |
+| 10. Test and documentation quality | 10 |
+| 11. Input handling | 9 |
+| 12. Guide conformance | 3 |
+| 13. Live exposure | 14 |
+| 14. Cloud posture | 10 |
+| 15. Identity posture | 7 |
+| 16. Resilience and cloud design patterns | 9 |
+| 17. Data integrity | 15 |
+| 18. Accessibility | 7 |
+| Total | 203 |
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 67 | 41 |
-| L2 | 66 | 129 |
-| L3 | 30 | 27 |
+| L1 | 78 | 41 |
+| L2 | 81 | 129 |
+| L3 | 39 | 27 |
 | P | 4 | 0 |
 | Not checkable | 1 | 15 |
 
@@ -802,9 +954,9 @@ The reading found differences between the guides and the template's own tools. A
 
 | # | Gap | Effect on ForePass |
 |---|---|---|
-| 1 | `CODING_STYLE.md` sets a limit of 30 lines for a method. `REPO_METRICS.md` counts a method as long above 50 lines | The rule G-STY-08 needs one limit. See Q2 |
-| 2 | The text of `CODING_STYLE.md` permits nesting of "3-4 levels". Its checklist states "Maximum three levels". `REPO_METRICS.md` flags nesting above 4 | The rule G-STY-09 needs one limit. See Q2 |
-| 3 | `TESTING.md` sets 80 percent minimum coverage and 90 percent as the target. `WORKFLOW.md` requires 90 percent before a refactor | The rule G-TST-01 needs one limit. See Q2 |
+| 1 | `CODING_STYLE.md` sets a limit of 30 lines for a method. `REPO_METRICS.md` counts a method as long above 50 lines | Answered by Q2. The default is 30 lines |
+| 2 | The text of `CODING_STYLE.md` permits nesting of "3-4 levels". Its checklist states "Maximum three levels". `REPO_METRICS.md` flags nesting above 4 | Answered by Q2. The default is 3 levels |
+| 3 | `TESTING.md` sets 80 percent minimum coverage and 90 percent as the target. `WORKFLOW.md` requires 90 percent before a refactor | Answered by Q2. Below 80 percent fails, and below 90 percent informs |
 | 4 | The code in `scripts/metrics/` computes complexity but reports no violation. The specification in `REPO_METRICS.md` describes a gate mode, long-file counts, and long-method counts that the code does not implement | ForePass cannot use the metrics tool as an L1 checker for G-STY-08 and G-STY-09. These rules are L2 until the tool or a replacement reports violations |
 | 5 | The marker index reads nine of the tags in `MARKERS.md` and no header fields | Rules G-MRK-01 to G-MRK-06 need new code |
 | 6 | No guide gives a rule for Dockerfiles or container base images. Only `BACKEND.md` states where a Dockerfile belongs | Answered by Q7. A suggestion for the `instructions` repository. ForePass checks Dockerfiles through the known issues in category 2 |
@@ -919,11 +1071,13 @@ The target configuration names each environment, such as `production` and `prepr
 
 The README of ARTEX states facts that step 3 must weigh. It is an autonomous penetration-testing system, not a code scanner. Its license is AGPL-3.0, which is class A. It adds a covenant that limits use to locally isolated environments. It reports that the original project was used in data breaches in October 2026. The original repository is unreachable. ARTEX runs as a server with a web interface and PostgreSQL, and it exports findings as CSV.
 
-### Changes that Draft 3 must make
+### Changes applied in Draft 3
+
+Draft 3 applied each item in this list. The section "Changes from Draft 2" summarizes the result.
 
 1. Mark each guide rule as a universal check or a taste check. Category 12 then holds only the taste checks and the universal checks from the template.
 2. Apply the answers to the rows G-STY-07, G-STY-08, G-STY-09, G-CMT-02, G-LOG-11, G-API-15, G-SQL-06, G-TST-01, G-EXM-01 to G-EXM-03, T10-04, T10-05, and T13-05.
-3. Decide whether discovery and mutation testing are also issue categories, or only categories of run.
+3. Decide whether discovery and mutation testing are also issue categories, or only categories of run. Draft 3 treats them as runs, shown in the column "Track". Their issues stay in categories 10 and 13.
 4. Close gaps 6 and 7. Gap 6 becomes a suggestion for the `instructions` repository. Gap 7 follows the answer to Q8.
 5. Add the result of the check against the local repository histories. The next section records it.
 6. Apply the owner decisions HD1 to HD12 on that check. Draft 3 then has 18 categories.
@@ -958,37 +1112,37 @@ These fixes match existing rows. They confirm that the rows describe real defect
 
 ### New issues
 
-The identifiers H-01 to H-27 are provisional. Draft 3 assigns each accepted issue a row in its category.
+The identifiers H-01 to H-27 are provisional. Draft 3 assigned each accepted issue a row in its category. The column "Draft 3" names that row.
 
-| # | Issue | Evidence | Category | Method | Level |
-|---|---|---|---|---|---|
-| H-01 | Message handler that does not check the sender's origin, or a message posted to any origin | `apps`: the shell and each app act only on messages from the site | 1 | Pattern match | L1 |
-| H-02 | Script or stylesheet loaded from a third-party host without an integrity hash, or from a URL without an exact version | `theme`: serve the dependency closure at fixed URLs with integrity hashes. `apps`: each library loads with its integrity hash | 2 | Pattern match | L1 |
-| H-03 | Bundled third-party component without an entry in the third-party notices, or with a license that the target does not permit | `apps`: the notices did not list ANTLR or the 15 libraries that Vditor loads. `rapid`: package the complete licenses | 2 | Advisory lookup, file presence check | L2 |
-| H-04 | Row-level security that the application role bypasses, because the role owns the table and the table does not force the policy. Also a table with row-level security and no policy, and a partition without the policy of its parent | `apps`: the policies were bypassed on 50 of 54 tables, because the application connects as the table owner. A parent table had row-level security and no policy. The policy did not reach the partitions of the audit table | 1 | Pattern match, configuration query | L2 |
-| H-05 | Read path that skips a policy step that sibling read paths apply, such as a deny rule | `apps`: only two read paths evaluated deny rules. An owner rule answered before the deny rules | 1 | Outlier check | L3 |
-| H-06 | Permission that the code requires but no seed or migration creates, or the reverse | `apps`: ten endpoints required permission rows that the seed did not create | 1 | Specification comparison | L3 |
-| H-07 | Refusal that tells a caller whether an object exists that the caller cannot see | `apps`: a refusal must not name what the caller cannot see | 9 | Runtime probe, outlier check | L3 |
-| H-08 | Identity-provider client that permits more grant types, redirect addresses, scopes, or protocol mappers than it needs | `idp`: reject grant types other than authorization code at registration. Restrict protocol mapper types. Test a redirect to an attacker's domain | 15 | Configuration query | L2 |
-| H-09 | Request-scoped value captured by a longer-lived object, such as a tenant read when a shared service is built | `apps`: the request tenant is read at use, not when the container builds the service | 4 | Pattern match | L2 |
-| H-10 | State that must be shared across instances but is kept in one process, such as a replay cache or a rate-limit counter | `idp`: the in-memory replay cache was replaced with a distributed store | 16 | Pattern match, outlier check | L2 |
-| H-11 | Asynchronous response applied after a newer request, so that an old answer replaces a new one | `apps` and `theme`: a slow search answer replaced a newer one. `rapid`: cancel stale clipboard requests | 4 | Pattern match | L3 |
-| H-12 | Resource that the code acquires and never releases, such as a timer, an event listener, a connection, or a disposable object | `theme`: timers were not cancelled on destroy. `apps`: an event listener leak, database contexts not disposed, and one browser leaked for each test | 8 | Pattern match, data-flow analysis | L1 |
-| H-13 | Failure hidden by a default or substitute value, or an exception caught and discarded, so that the caller cannot tell that the operation failed | `theme`: a substitute object answered a failed read with an empty document, and autosave wrote it over live sessions. The sessions were not recoverable | 5 | Pattern match, outlier check | L2 |
-| H-14 | Error mapping that turns an unexpected exception into a client error, or a client error into a server error | `apps`: only the API's own exceptions become 4xx refusals. A library exception is a 500 | 5 | Pattern match | L2 |
-| H-15 | Related writes in one operation that commit in separate transactions, or a controller that writes outside the service transaction | `apps`: a share, its grant, and its links now commit together. A permanent delete revokes access grants in the same transaction | 4 | Outlier check | L3 |
-| H-16 | One fact stored in several places that separate code paths update, so that the stores can disagree | `apps`: three stores disagreed about whether a resource was deleted | 4 | Database consistency query, outlier check | L3 |
-| H-17 | Reference to another table's rows without a foreign key, or a foreign-key action that can never succeed | `apps`: a cleanup missed a table that no foreign key reaches. A check for foreign-key actions that can never succeed | 5 | Pattern match | L2 |
-| H-18 | Data model in the code that differs from the database schema, such as in nullability, or a mapping to a table that does not exist | `apps`: the model said nullable where the schema said `NOT NULL` | 5 | Specification comparison | L3 |
-| H-19 | Migration changed after it was applied, a migration that cannot run twice, or a migration with an unstated prerequisite | `apps`: a migration once applied is never edited. A migration could not be applied twice | 5 | Change analysis | L2 |
-| H-20 | Changing endpoint without the audit event that its sibling endpoints emit | `apps`: a guard for audit coverage on each changing endpoint, and a review of 131 endpoints | 9 | Outlier check | L3 |
-| H-21 | Assertion that never runs, such as one in a callback that the test does not await, or in a branch that the test never takes | `theme`: an assertion that never runs is a different fault from one that cannot fail | 10 | Pattern match | L2 |
-| H-22 | Document that recommends a package version that does not exist, or that teaches an interface that the code removed | `theme`: a recommended driver.js version had never existed. The published reference taught removed globals | 10 | Advisory lookup, specification comparison | L2 |
-| H-23 | Date and time code that mixes zone-aware and naive values | `apps`: a comparison of zone-aware and naive date values, and calls to `datetime.utcnow()` | 11 | Pattern match | L1 |
-| H-24 | Generated file that differs from what its generator produces from the current source | `theme`: a generated file had lost the exports that the published types need. `apps`: generated SQL drifted from its source | 7 | Regenerate and compare | L3 |
-| H-25 | Operations script that takes its target environment from an inherited variable, or that reports success on an empty target | `apps`: scripts take the environment as their first argument. A verification reported success on an empty database | 2 | Pattern match | L3. Partly checkable |
-| H-26 | Apple application bundle without the privacy manifest or the export-compliance declaration that the store requires | `rapid`: bundle privacy manifests, and declare the encryption exemption | 2 | File presence check | L2. Swift is tier 3, so step 2 decides |
-| H-27 | Accessibility defect, such as text contrast below WCAG AA, motion without a reduced-motion setting, or a disabled control that assistive technology cannot detect | `theme`: contrast pairs below WCAG AA, chart animation without a reduced-motion setting, and 16 components that dim a disabled control without saying so | None | Runtime probe | L1 |
+| # | Issue | Evidence | Category | Method | Level | Draft 3 |
+|---|---|---|---|---|---|---|
+| H-01 | Message handler that does not check the sender's origin, or a message posted to any origin | `apps`: the shell and each app act only on messages from the site | 1 | Pattern match | L1 | T01-35 |
+| H-02 | Script or stylesheet loaded from a third-party host without an integrity hash, or from a URL without an exact version | `theme`: serve the dependency closure at fixed URLs with integrity hashes. `apps`: each library loads with its integrity hash | 2 | Pattern match | L1 | T02-13 |
+| H-03 | Bundled third-party component without an entry in the third-party notices, or with a license that the target does not permit | `apps`: the notices did not list ANTLR or the 15 libraries that Vditor loads. `rapid`: package the complete licenses | 2 | Advisory lookup, file presence check | L2 | T02-14 |
+| H-04 | Row-level security that the application role bypasses, because the role owns the table and the table does not force the policy. Also a table with row-level security and no policy, and a partition without the policy of its parent | `apps`: the policies were bypassed on 50 of 54 tables, because the application connects as the table owner. A parent table had row-level security and no policy. The policy did not reach the partitions of the audit table | 1 | Pattern match, configuration query | L2 | T14-10 |
+| H-05 | Read path that skips a policy step that sibling read paths apply, such as a deny rule | `apps`: only two read paths evaluated deny rules. An owner rule answered before the deny rules | 1 | Outlier check | L3 | T01-36 |
+| H-06 | Permission that the code requires but no seed or migration creates, or the reverse | `apps`: ten endpoints required permission rows that the seed did not create | 1 | Specification comparison | L3 | T01-33 |
+| H-07 | Refusal that tells a caller whether an object exists that the caller cannot see | `apps`: a refusal must not name what the caller cannot see | 9 | Runtime probe, outlier check | L3 | T09-10 |
+| H-08 | Identity-provider client that permits more grant types, redirect addresses, scopes, or protocol mappers than it needs | `idp`: reject grant types other than authorization code at registration. Restrict protocol mapper types. Test a redirect to an attacker's domain | 15 | Configuration query | L2 | T15-07 |
+| H-09 | Request-scoped value captured by a longer-lived object, such as a tenant read when a shared service is built | `apps`: the request tenant is read at use, not when the container builds the service | 4 | Pattern match | L2 | T04-14 |
+| H-10 | State that must be shared across instances but is kept in one process, such as a replay cache or a rate-limit counter | `idp`: the in-memory replay cache was replaced with a distributed store | 16 | Pattern match, outlier check | L2 | T16-10 |
+| H-11 | Asynchronous response applied after a newer request, so that an old answer replaces a new one | `apps` and `theme`: a slow search answer replaced a newer one. `rapid`: cancel stale clipboard requests | 4 | Pattern match | L3 | T04-15 |
+| H-12 | Resource that the code acquires and never releases, such as a timer, an event listener, a connection, or a disposable object | `theme`: timers were not cancelled on destroy. `apps`: an event listener leak, database contexts not disposed, and one browser leaked for each test | 8 | Pattern match, data-flow analysis | L1 | T08-12 |
+| H-13 | Failure hidden by a default or substitute value, or an exception caught and discarded, so that the caller cannot tell that the operation failed | `theme`: a substitute object answered a failed read with an empty document, and autosave wrote it over live sessions. The sessions were not recoverable | 5 | Pattern match, outlier check | L2 | T05-10 |
+| H-14 | Error mapping that turns an unexpected exception into a client error, or a client error into a server error | `apps`: only the API's own exceptions become 4xx refusals. A library exception is a 500 | 5 | Pattern match | L2 | T05-11 |
+| H-15 | Related writes in one operation that commit in separate transactions, or a controller that writes outside the service transaction | `apps`: a share, its grant, and its links now commit together. A permanent delete revokes access grants in the same transaction | 4 | Outlier check | L3 | T17-01 |
+| H-16 | One fact stored in several places that separate code paths update, so that the stores can disagree | `apps`: three stores disagreed about whether a resource was deleted | 4 | Database consistency query, outlier check | L3 | T17-10 |
+| H-17 | Reference to another table's rows without a foreign key, or a foreign-key action that can never succeed | `apps`: a cleanup missed a table that no foreign key reaches. A check for foreign-key actions that can never succeed | 5 | Pattern match | L2 | T17-02 |
+| H-18 | Data model in the code that differs from the database schema, such as in nullability, or a mapping to a table that does not exist | `apps`: the model said nullable where the schema said `NOT NULL` | 5 | Specification comparison | L3 | T17-03 |
+| H-19 | Migration changed after it was applied, a migration that cannot run twice, or a migration with an unstated prerequisite | `apps`: a migration once applied is never edited. A migration could not be applied twice | 5 | Change analysis | L2 | T17-04 |
+| H-20 | Changing endpoint without the audit event that its sibling endpoints emit | `apps`: a guard for audit coverage on each changing endpoint, and a review of 131 endpoints | 9 | Outlier check | L3 | T09-11 |
+| H-21 | Assertion that never runs, such as one in a callback that the test does not await, or in a branch that the test never takes | `theme`: an assertion that never runs is a different fault from one that cannot fail | 10 | Pattern match | L2 | T10-09 |
+| H-22 | Document that recommends a package version that does not exist, or that teaches an interface that the code removed | `theme`: a recommended driver.js version had never existed. The published reference taught removed globals | 10 | Advisory lookup, specification comparison | L2 | T10-10 |
+| H-23 | Date and time code that mixes zone-aware and naive values | `apps`: a comparison of zone-aware and naive date values, and calls to `datetime.utcnow()` | 11 | Pattern match | L1 | T11-09 |
+| H-24 | Generated file that differs from what its generator produces from the current source | `theme`: a generated file had lost the exports that the published types need. `apps`: generated SQL drifted from its source | 7 | Regenerate and compare | L3 | T07-06 |
+| H-25 | Operations script that takes its target environment from an inherited variable, or that reports success on an empty target | `apps`: scripts take the environment as their first argument. A verification reported success on an empty database | 2 | Pattern match | L3. Partly checkable | Dropped |
+| H-26 | Apple application bundle without the privacy manifest or the export-compliance declaration that the store requires | `rapid`: bundle privacy manifests, and declare the encryption exemption | 2 | File presence check | L2. Swift is tier 3, so step 2 decides | Dropped |
+| H-27 | Accessibility defect, such as text contrast below WCAG AA, motion without a reduced-motion setting, or a disabled control that assistive technology cannot detect | `theme`: contrast pairs below WCAG AA, chart animation without a reduced-motion setting, and 16 components that dim a disabled control without saying so | None | Runtime probe | L1 | T18-01 to T18-03 |
 
 ### New methods
 
@@ -1006,6 +1160,8 @@ Change analysis and regenerate-and-compare can fit inside existing methods. Rese
 
 - Data integrity. H-15 to H-19 form one group: transactions, stores that disagree, foreign keys, model drift, and migrations. The Knobby history holds more of these fixes than of any other group except tenant isolation. A new category 17 would hold them, with T05-07 and T16-06.
 - Accessibility. H-27 fits no category. ForePass covers security, quality, and reliability. Accessibility is a quality concern, but no earlier decision placed it in scope.
+
+The owner accepted both categories (HD10, HD11). Draft 3 added them as categories 17 and 18.
 
 ### A lesson for ForePass itself
 
@@ -1052,7 +1208,7 @@ The owner discussed the signals above. The agent proposes the signals below. The
 | H-12 | An acquired resource without its release in the matching destroy or dispose path, such as `setInterval` without `clearInterval` | Yes |
 | H-14 | An error handler that maps a broad exception type to a 4xx status | Yes |
 | H-20 | A changing endpoint without the audit call that most sibling endpoints make. The same outlier shape as H-05 | Yes |
-| H-21 | An assertion in a callback that the test does not await, in a conditional branch, or in a loop over a collection that can be empty | Yes |
+| H-21 | An assertion in a callback that the test does not await, in a conditional branch, or in a loop over a possibly empty collection | Yes |
 | H-22 | A document names a package version that the registry does not list, or an interface name that the code does not export | Yes |
 | H-23 | A comparison of zone-aware and naive date values, or a deprecated naive UTC call. Ruff and other linters have such rules | Yes |
 | H-24 | The target configuration names the generator command and its output files. Without that section, the check does not run | Partly. It needs target configuration |

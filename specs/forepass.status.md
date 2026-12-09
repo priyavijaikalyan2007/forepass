@@ -16,12 +16,12 @@ Created: 2026
 - Date of this record: 8 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 1: `specs/research/01-taxonomy.md`, Draft 2. Draft 2 answers the owner's twelve comments on Draft 1. Its section "Owner answers to Q1 to Q8" records the answers of 8 December 2026
+- Research step 1: `specs/research/01-taxonomy.md`, Draft 3, for review by the owner. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-Write Draft 3 of `specs/research/01-taxonomy.md`. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12 on the history check. Its section "Changes that Draft 3 must make" lists the work. Draft 3 has 18 categories.
+The owner reviews Draft 3 of `specs/research/01-taxonomy.md`. Its section "How to review this document" lists five items. The main item is the sort of guide rules into universal and taste checks. The second item is the 13 rows whose "Tools" column ends with "Review".
 
 Research step 2, `02-languages.md`, starts after the owner accepts Draft 3. The brief requires this order.
 
@@ -91,6 +91,7 @@ A coding agent can do these tasks now:
 | 10 November 2026 | Design conversation in the Claude project "codesecqual" | Drafts 1 to 3 of the design brief. The name ForePass. The package design. The domain outcrop.us for package names |
 | 10 November 2026 | Decision review and research step 1, in this repository | The owner confirmed or changed each proposed decision and closed O1, O2, O4, O5, O6, and O8. O3 stays open. Draft 1 of `specs/research/01-taxonomy.md`. A link to the brief in `ADDITIONAL.md`. A new `CONVERSATION.md` |
 | 8 December 2026 | Owner comments on the taxonomy | Twelve comments answered. Decisions R1 to R4. Draft 2 of `specs/research/01-taxonomy.md`, with 168 known issues in 16 categories |
+| 8 December 2026 | Draft 3 of the taxonomy | Draft 3 applies all answers and decisions. 203 known issues in 18 categories. A column "Set" sorts each guide rule. Five rows moved to category 17 and keep their identifiers. Pushed to GitHub at the owner's request, then committed again |
 | 8 December 2026 | Answers to Q1 to Q8 of the taxonomy | The owner answered each question. New rules A1 to A7, such as universal and taste checks, and the output folder `.forepass/history`. The live profiles become `read-only` and `read-write`. Discovery and mutation testing become separate categories of run. A check of four local repository histories found 27 new issues. The owner accepted 24 of them, added five about concurrent edits, and added categories 17 and 18. The brief and the status record now carry the GPL-3.0-or-later header |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.
