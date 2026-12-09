@@ -11,11 +11,11 @@ Created: 2026
 
 # ForePass research step 2: languages
 
-- Status: Draft 1, with the owner's answers of 9 December 2026, for acceptance by the owner
+- Status: Draft 1, with the owner's answers, accepted by the owner on 9 December 2026
 - Date: 9 December 2026
 - Research step: 2 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/01-taxonomy.md`, Draft 3
-- Next step: research step 3, `03-tool-survey.md`. It starts after the owner accepts this document
+- Next step: research step 3, `03-tool-survey.md`
 
 ## Summary
 

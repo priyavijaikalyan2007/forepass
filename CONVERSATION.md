@@ -214,3 +214,7 @@ Shell scripts and Markdown join tier 1. SCSS and Java join tier 2. ForePass does
 > What about C#? Yes, Github actions are included too. As are Maven pom.xml fiels for Java builds, GO DEPS, and NPM/TypeScript/Javascript/NodeJS.
 
 C# stays in tier 1. GitHub Actions workflows join tier 1. The dependency manifests of each ecosystem are tier 1 for advisory lookup, even when the language is tier 2 or 3. The owner named Maven, Go, and npm. The agent applied the same rule to NuGet, PyPI, Swift Package Manager, and Cargo.
+
+> great. looks good.
+
+The owner accepted research step 2. The next action is research step 3, the tool survey.
