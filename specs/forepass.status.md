@@ -16,21 +16,16 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
+- Research step 3: `specs/research/03-tool-survey.md`, Draft 1, for review by the owner
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-Start research step 3, `03-tool-survey.md`. The brief defines it: "Survey the tools for each category and tier 1 language. Score each tool on license class, maintenance, SARIF output, offline use, and noise. Include the fuzz tools, the AI exploration frameworks, and SonarQube. Confirm how the ForePass run loads an analyzer without a package reference in the target."
+The owner reviews Draft 1 of `specs/research/03-tool-survey.md` and answers its five questions. The main decision is how to measure noise, which needs a run of each tool. The draft also proposes six corrections to the brief, such as SonarQube Community Build in class A and Grype in place of Trivy.
 
-Steps 1 and 2 passed these points to step 3:
-
-- ARTEX joins Strix, CAI, Shannon, and PentAGI as AI exploration candidates (A6).
-- Static accessibility rules for plain DOM code, because `eslint-plugin-jsx-a11y` does not apply to the owner's front ends.
-- Whether change analysis and regenerate-and-compare need their own tools.
-- Which formatter settings each tool can read.
-- The tools named in the "Tools" column of each taxonomy row, and each row that says "Step 3".
+Research step 4, `04-verification-and-fuzz.md`, starts after the owner accepts step 3.
 
 ## Blocked items
 
@@ -102,5 +97,6 @@ A coding agent can do these tasks now:
 | 8 December 2026 | Answers to Q1 to Q8 of the taxonomy | The owner answered each question. New rules A1 to A7, such as universal and taste checks, and the output folder `.forepass/history`. The live profiles become `read-only` and `read-write`. Discovery and mutation testing become separate categories of run. A check of four local repository histories found 27 new issues. The owner accepted 24 of them, added five about concurrent edits, and added categories 17 and 18. The brief and the status record now carry the GPL-3.0-or-later header |
 | 8 December 2026 | Draft 3 of the taxonomy | Draft 3 applies all answers and decisions. 203 known issues in 18 categories. A column "Set" sorts each guide rule. Five rows moved to category 17 and keep their identifiers. Pushed to GitHub at the owner's request, then committed again |
 | 9 December 2026 | Research step 2 | The owner accepted Draft 3 of the taxonomy. Draft 1 of `specs/research/02-languages.md`, from the file types and manifests of eight local repositories. Six questions for the owner |
+| 9 December 2026 | Research step 3 | The owner accepted step 2. Draft 1 of `specs/research/03-tool-survey.md`, from the repositories of 81 tools. Noise is not measured yet |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.

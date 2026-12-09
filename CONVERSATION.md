@@ -218,3 +218,16 @@ C# stays in tier 1. GitHub Actions workflows join tier 1. The dependency manifes
 > great. looks good.
 
 The owner accepted research step 2. The next action is research step 3, the tool survey.
+
+## 9 December 2026: research step 3
+
+### User request
+
+> yes, push the comits and continue to step 3.
+
+### Outcome
+
+- The agent pushed `main` to GitHub, at commit `b4e1ceb`.
+- The owner did not answer how to measure noise. The agent gathered the facts that need no tool run, and left noise as a question.
+- `specs/research/03-tool-survey.md`: Draft 1. It reads the GitHub repositories of 81 tools for license, maintenance, releases, and SARIF support. It selects tools for each category and proposes six corrections to the brief. A web search confirmed that a malicious Trivy release was published in March 2026 (CVE-2026-33634).
+- Nothing after `b4e1ceb` was pushed.
