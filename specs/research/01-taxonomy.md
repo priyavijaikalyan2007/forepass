@@ -74,10 +74,14 @@ The owner answered all questions on Draft 2. Research step 2 starts after the ow
 Review the document in this order:
 
 1. Read the section "Universal and taste checks". Check the sort of each guide rule into "Universal" and "Taste". The sort depends on the owner's taste, so it is the main review item of Draft 3.
-2. Check the 13 new rows that the owner accepted without a discussion of each one. Their "Tools" column ends with "Review". The section "Owner decisions on the history check" states their proposed generic signals.
+2. Check the 13 new rows that the owner accepted without a discussion of each one. Their "Tools" column contains the word "Review". The section "Owner decisions on the history check" states their proposed generic signals.
 3. Check the five rows that moved to category 17. They keep their old identifiers, so that a reference to an identifier stays valid.
 4. Read categories 17 and 18. Check that each method fits its issue.
-5. One point stays open for Draft 4 of the brief: whether ForePass reads a target's `PROJECT_PROFILE.md`. The section "Guide rules" explains it.
+5. Check one reading by the agent. The owner called discovery and mutation testing categories. Draft 3 treats them as separate runs, in the column "Track". Their issues stay in categories 10 and 13.
+6. Note three points that stay open for Draft 4 of the brief and for later steps:
+   - Whether ForePass reads a target's `PROJECT_PROFILE.md`. The section "Guide rules" explains it.
+   - Whether a universal guide rule that names a known issue is a second finding, or the same check under two identifiers. One SQL line can match T01-01, G-SEC-19, and G-SQL-16. Research step 3 and the normalizer design decide.
+   - How ForePass detects a web front end, which turns on category 18 by default (HD12). Research step 2 decides, with the detection of languages and files.
 
 The column "Tools" names candidates only. Research step 3 scores and selects the tools. This document does not.
 
@@ -357,8 +361,8 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T11-02 | Validator that accepts a malformed value | CWE-20 | Property-based test | P | Code | Hypothesis, fast-check, FsCheck. Proposal P-01 |
 | T11-03 | Request model without the validation that sibling request models have | CWE-20 | Outlier check | L3 | Code | Custom |
 | T11-04 | Lossy conversion: integer overflow, truncation, or loss of decimal precision | CWE-190, CWE-197, CWE-681 | Pattern match, property-based test | L2 | Code | Opengrep rule. Partly checkable |
-| T11-05 | Input that causes a server error response | CWE-248 | API fuzz test | L1 | Code (runtime), live, read-write | Schemathesis |
-| T11-06 | Response that does not match its specification for generated input | None | API fuzz test | L1 | Code (runtime), live, read-write | Schemathesis |
+| T11-05 | Input that causes a server error response | CWE-248 | API fuzz test | L1 | Code (runtime). Live, read-write | Schemathesis |
+| T11-06 | Response that does not match its specification for generated input | None | API fuzz test | L1 | Code (runtime). Live, read-write | Schemathesis |
 | T11-07 | String field without a maximum length in the specification | CWE-1284 | Specification lint | L2 | Code | Spectral or vacuum rule |
 | T11-08 | Identifier compared with case sensitivity in one place and without it in another, or with culture-specific rules | CWE-178 | Pattern match, outlier check | L2 | Code | Roslyn analyzers, Opengrep rule |
 | T11-09 | Comparison of zone-aware and naive date values, or a deprecated naive UTC call | None | Pattern match | L1 | Code | Ruff, Opengrep rule. Review. From H-23 |
@@ -458,11 +462,11 @@ Three strategies against lost updates are legitimate: optimistic control, transa
 | T17-02 | Reference to another table's key without a foreign key, or a foreign-key action that cannot succeed, such as `ON DELETE SET NULL` on a `NOT NULL` column | None | Pattern match | L2 | Code | Custom schema reader. Polymorphic references are the known exception. From H-17 |
 | T17-03 | Data model in the code that differs from the database schema, such as in nullability | None | Specification comparison | L1 | Code (copy) | The framework's own check, such as `alembic check` or `dotnet ef migrations has-pending-model-changes`. From H-18 |
 | T17-04 | Commit that changes an existing migration file instead of adding a new one | None | Change analysis | L2 | Code | Custom. From H-19 |
-| T17-05 | Update that does not require the version that the client read. An example is a `PUT` that does not require `If-Match` | CWE-362 | Specification lint, data-flow analysis, runtime probe | L2 | Code, live, read-write | Spectral or vacuum rule, custom probe. From H-28 |
+| T17-05 | Update that does not require the version that the client read. An example is a `PUT` that does not require `If-Match` | CWE-362 | Specification lint, data-flow analysis, runtime probe | L2 | Code. Live, read-write | Spectral or vacuum rule, custom probe. From H-28 |
 | T17-06 | Concurrency conflict resolved by reloading and reapplying the client's change, without the user's choice | CWE-362 | Pattern match | L2 | Code | Opengrep rule. From H-29 |
 | T17-07 | User-initiated overwrite that is not a separate, recorded action | None | Outlier check | L3 | Code | Custom. From H-30 |
 | T17-08 | Read-modify-write in a transaction without a lock, a version check, or a strong enough isolation level | CWE-362 | Pattern match | L3 | Code | Custom. Partly checkable. From H-31 |
-| T17-09 | ETag that does not change on every write, because it comes from a coarse timestamp or from only some fields | None | Pattern match, runtime probe | L3 | Code, live, read-write | Custom. From H-32 |
+| T17-09 | ETag that does not change on every write, because it comes from a coarse timestamp or from only some fields | None | Pattern match, runtime probe | L3 | Code. Live, read-write | Custom. From H-32 |
 | T17-10 | Row that breaks an invariant query from the target configuration | None | Database consistency query | L2 | Live, with database access | ForePass core. From H-16 |
 
 ### Category 18: accessibility
