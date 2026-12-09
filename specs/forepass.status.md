@@ -22,7 +22,7 @@ Created: 2026
 
 ## Next action
 
-The owner answered the six questions of `specs/research/02-languages.md` on 9 December 2026. One part is open: whether CI workflow files join tier 1. Then the owner accepts step 2.
+The owner answered the six questions of `specs/research/02-languages.md` on 9 December 2026. The owner accepts step 2, and then research step 3 starts.
 
 Research step 3, `03-tool-survey.md`, starts after the owner accepts step 2.
 
@@ -58,7 +58,7 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | "The research uses 15 categories." and the category table | Issue categories | R2, HD10, HD11 of step 1 | Add category 16, "Resilience and cloud design patterns", category 17, "Data integrity", and category 18, "Accessibility" |
 | The target configuration, which the brief does not define in detail | Command-line interface, Repository layout | R1, A3, A4, Q3, Q5 of step 1, step 2 | Define its sections. Step 1 needs the output folder, taste checks, rule settings, the query-parameter allow-list, the tenancy model, and the environments. Step 2 adds the migration folders, the OpenAPI source, and corrections to detection |
 | "ForePass checks whether a target repository obeys the guides that its own profile selects" and the next paragraph | Repository layout | A2, A3, A4, A5 of step 1, Q5 of step 2 | Taste checks are off by default. ForePass does not read a target's prose documents or its `PROJECT_PROFILE.md`. Detection uses the file system alone and appears in the report. The target configuration corrects it. Remove "asks the owner to confirm the result" |
-| The tier table | Language tiers | Q1 to Q4 of step 2 | Tier 1 adds shell scripts and Markdown documents. Tier 2 adds SCSS and Java. Tiers apply to each language, not to each repository |
+| The tier table | Language tiers | Q1 to Q4 of step 2 | Tier 1 adds shell scripts, Markdown documents, GitHub Actions workflows, and the dependency manifests of each ecosystem. Tier 2 adds SCSS and Java. Tiers apply to each language, not to each repository |
 | The rows that use an OpenAPI specification | Detection methods, Command-line interface | Step 2 | No owner repository commits one. ForePass fetches the specification from a running target, or reads a path or a URL from the target configuration |
 | The profiles `safe` and `staging`, at lines 150, 168, 418, 509, 663, and 678 | Command-line interface, Fuzz tests, Rules for production safety, Research plan, Build order | Q5 of step 1 | Rename them `read-only` and `read-write`. The target configuration states which profiles each environment permits. Without a statement, only `read-only` is permitted |
 | "Fixture corpus" and the rules for new rules | Glossary, Instructions for implementing agents | History check of step 1 | Each rule needs a clean fixture case that it must not report, as well as a case that it must detect |

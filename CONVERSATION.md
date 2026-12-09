@@ -210,3 +210,7 @@ The owner answered "yes" to the question whether to push the three commits and s
 > Shell, Markdown, SCSS, Java, yes. No to PROJECT_PROFILE.md. Base it on filesystem analysis.
 
 Shell scripts and Markdown join tier 1. SCSS and Java join tier 2. ForePass does not read `PROJECT_PROFILE.md`, and detection uses the file system alone. The answer did not name CI workflow files, so the agent asked about them.
+
+> What about C#? Yes, Github actions are included too. As are Maven pom.xml fiels for Java builds, GO DEPS, and NPM/TypeScript/Javascript/NodeJS.
+
+C# stays in tier 1. GitHub Actions workflows join tier 1. The dependency manifests of each ecosystem are tier 1 for advisory lookup, even when the language is tier 2 or 3. The owner named Maven, Go, and npm. The agent applied the same rule to NuGet, PyPI, Swift Package Manager, and Cargo.

@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 2: languages
 
-- Status: Draft 1, with the owner's answers of 9 December 2026. Question Q2 is partly open
+- Status: Draft 1, with the owner's answers of 9 December 2026, for acceptance by the owner
 - Date: 9 December 2026
 - Research step: 2 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/01-taxonomy.md`, Draft 3
@@ -234,7 +234,7 @@ The owner answered on 9 December 2026.
 | # | Answer |
 |---|---|
 | Q1 | Yes. Shell scripts join tier 1 |
-| Q2 | Markdown joins tier 1. The answer did not name CI workflow files, so that part is open |
+| Q2 | Yes. Markdown documents and GitHub Actions workflow files join tier 1 |
 | Q3 | Yes. SCSS joins tier 2 |
 | Q4 | Yes. Java moves to tier 2 |
 | Q5 | No. ForePass does not read `PROJECT_PROFILE.md`. It bases detection on an analysis of the file system. The section "Detection from the file system" describes the result |
@@ -244,9 +244,23 @@ The tiers after these answers:
 
 | Tier | Languages and artifacts |
 |---|---|
-| 1 | C#, TypeScript, JavaScript, Python, SQL (PostgreSQL), Dockerfiles and base images, shell scripts, Markdown documents |
+| 1 | C#, TypeScript, JavaScript and Node.js, Python, SQL (PostgreSQL), Dockerfiles and base images, shell scripts, Markdown documents, GitHub Actions workflows, and the dependency manifests and lock files of each ecosystem |
 | 2 | HTML, CSS, SCSS, Java |
 | 3 | Go, Swift, Rust |
+
+C# was in tier 1 in the brief and stays there. It is the main language of Knobby, with 768 files.
+
+The owner added a second point on 9 December 2026. Dependency manifests are tier 1 for each ecosystem, even when the language itself is tier 2 or tier 3. The owner named Maven `pom.xml` files, Go dependencies, and npm for TypeScript, JavaScript, and Node.js. The agent applied the same rule to the other ecosystems in the section "File types by tier". Advisory lookup (T02-01, T02-02, T02-12, T02-14) therefore covers these manifests from the start:
+
+| Ecosystem | Manifests and lock files | Language tier |
+|---|---|---|
+| npm | `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` | 1 |
+| NuGet | `.csproj`, `Directory.Packages.props`, `packages.lock.json` | 1 |
+| PyPI | `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` | 1 |
+| Maven and Gradle | `pom.xml`, `build.gradle`, `build.gradle.kts` | 2 |
+| Go modules | `go.mod`, `go.sum` | 3 |
+| Swift Package Manager | `Package.swift`, `Package.resolved` | 3 |
+| Cargo | `Cargo.toml`, `Cargo.lock` | 3 |
 
 ## Sources
 
