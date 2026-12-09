@@ -31,3 +31,6 @@ replay_pid*
 **/__pycache__/**
 
 .metrics/**
+
+# Local repository index and other machine-local files
+local/

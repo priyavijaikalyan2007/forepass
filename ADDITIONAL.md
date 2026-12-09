@@ -12,6 +12,9 @@ Created: 2026
 
 # ForePass local instructions
 
-[TODO: Add project-specific instructions and emerging lessons here.]
+Read [the design brief](<specs/design-brief.md>) before any design, research, or implementation task.
+Read [the status record](<specs/forepass.status.md>) at the start of each session. Update it at the end of each session.
+Put each research document in `specs/research/`. The section "Research plan" in the brief names each document.
+
 Keep business facts in [PROJECT.md](<PROJECT.md>).
 Propose reusable lessons for the shared guide that owns the subject.
