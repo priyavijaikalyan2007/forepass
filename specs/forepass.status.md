@@ -16,16 +16,17 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 3: `specs/research/03-tool-survey.md`, Draft 1. The owner answered Q1, Q3, Q4, and Q5 on 9 December 2026. Q2, the corrections to the brief, is open
+- Research step 4: `specs/research/04-verification-and-fuzz.md`, in progress
+- Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-The owner answers Q2 of `specs/research/03-tool-survey.md`, which asks whether the six corrections to the brief stand. The owner then accepts step 3.
+Research step 4 has started. The owner approves the container images on a list that names the source and digest of each image. No image is pulled before that approval, and no container runs as root.
 
-Research step 4, `04-verification-and-fuzz.md`, starts after the owner accepts step 3. Step 4 also measures noise. Before pulling each container image, confirm its source and provenance with the owner. Never run a container as root.
+The experiments come first: one Coyote test, one TLA+ model, and one fuzz harness, each on a copy of `knobby/apps`. The noise run comes second.
 
 ## Blocked items
 
@@ -69,6 +70,10 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | The authorization matrix: "It calls each operation in the OpenAPI specification three times" | Rules for production safety | Comment 10 on step 1 | Add one call for each role that the target defines |
 | No text about quantum-vulnerable cryptography | Report outputs, or a new section | R3 of step 1 | ForePass reports RSA and elliptic-curve use as an informational inventory that never fails a run |
 | "Custom checks must cover the difference." | Tool candidates | R4 of step 1 | ForePass writes the missing GCP checks from the CIS GCP benchmark and offers them to the Prowler project |
+| "SonarQube Community Build" in class B | Tool license policy, Tool candidates | Q2 of step 3 | Its license is LGPL-3.0, so class A. SonarQube Cloud and the paid editions stay class C |
+| Infer#, CAI, and "Roslyn security analyzers" as candidates | Tool candidates, AI exploration, Position on formal methods | Q2 of step 3 | Remove Infer# and CAI, which are inactive. Name the .NET analyzers and Roslynator. Data races have no tool at level L1, and step 8 records the gap |
+| No image scanner is named | Tool candidates | Q2, Q4 of step 3 | Name Grype and Syft. Trivy stays out of the core |
+| "Run each tool in a container." | Rules for the tool supply chain | Owner answer of 9 December 2026 on step 3 | Add: no container runs as root. Each runs as a user that is not root, with no added privileges and a read-only root file system |
 
 ## Suggestions for the instructions repository
 

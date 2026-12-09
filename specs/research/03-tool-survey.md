@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 3: tool survey
 
-- Status: Draft 1, with the owner's answers to Q1, Q3, Q4, and Q5. Q2 is open
+- Status: Draft 1, accepted by the owner on 9 December 2026
 - Date: 9 December 2026
 - Research step: 3 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, `specs/research/01-taxonomy.md`, Draft 3, and `specs/research/02-languages.md`, Draft 1
@@ -300,7 +300,7 @@ Noise is the fifth measure of the brief. It needs a run of each tool on real cod
 | # | Answer |
 |---|---|
 | Q1 | Yes. The selections stand |
-| Q2 | Not answered yet |
+| Q2 | Yes. Draft 4 of the brief applies the first six corrections. The seventh is weighed in Draft 4 |
 | Q3 | Yes. Run the selected tools in containers, as part of step 4, under the rules below |
 | Q4 | Yes. Trivy stays out of the core |
 | Q5 | Yes. A dependency on an inactive analyzer is an informational finding under T02-11 |
