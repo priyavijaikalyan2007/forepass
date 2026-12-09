@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 2: languages
 
-- Status: Draft 1, for review by the owner
+- Status: Draft 1, with the owner's answers of 9 December 2026. Question Q2 is partly open
 - Date: 9 December 2026
 - Research step: 2 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/01-taxonomy.md`, Draft 3
@@ -22,7 +22,7 @@ Created: 2026
 The brief defines research step 2 in one line: "Confirm the language tiers. List the file types and frameworks in each tier." Step 1 passed three more points to this step:
 
 - How ForePass detects a web front end.
-- Whether ForePass reads a target's `PROJECT_PROFILE.md`.
+- Whether ForePass reads a target's `PROJECT_PROFILE.md`. The owner decided that it does not.
 - Which frameworks the generic signals of step 1 need.
 
 The evidence is the set of eight local repositories of the owner. Five results matter most:
@@ -30,10 +30,10 @@ The evidence is the set of eight local repositories of the owner. Five results m
 1. The source languages in these repositories match the tiers of the brief, with four gaps. Shell scripts appear in all eight repositories, but no tier lists them. CI workflow files and Markdown documents also have no tier. SCSS appears beside CSS. The Knobby identity provider is written in Java, which is tier 3.
 2. Many checks of step 1 need knowledge of a framework. This document names 25 groups of frameworks and the rows that need each one. Python is in tier 1, but no repository of the owner uses a Python web framework. Its framework knowledge must come from outside sources.
 3. A tested rule detects a web front end. It fires on five of the eight repositories, and each result matches the owner's description of the repository.
-4. `PROJECT_PROFILE.md` has a fixed structure, and the template already parses it with regular expressions. ForePass can read it without a language model. Only three of the eight repositories have one, so detection stays the primary source.
+4. ForePass does not read `PROJECT_PROFILE.md`. It bases detection on an analysis of the file system, and the target configuration corrects it.
 5. The owner's repositories commit no OpenAPI file and no infrastructure-as-code file. Several rows of step 1 assume these files exist.
 
-The section "Questions for the owner" holds six questions.
+The section "Owner answers" records the answers to the six questions.
 
 ## Scope and sources
 
@@ -187,21 +187,21 @@ Each result matches the content of the repository. Two results need a note:
 - `knobby/idp` fires through its six FreeMarker templates. These are the Keycloak sign-in pages. People use them, so the accessibility checks apply.
 - `rapid` fires through its website and the HTML page of its document renderer. Its Swift applications are not web pages. The XCTest audit covers them.
 
-## Reading `PROJECT_PROFILE.md`
+## Detection from the file system
 
-The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to learn its components, languages, and paths. Rule A5 forbids reading prose documents with a language model. The question is whether this file counts as prose.
+The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to learn its components, languages, and paths. The owner decided on 9 December 2026 that ForePass does not read it (Q5). ForePass bases detection on an analysis of the file system alone.
 
-The file has a fixed structure. Each component is a level-3 heading with a checkbox line `- [x] Enabled` and lines of the form `- Languages: <value>`. The template's own script `scripts/configure_instructions.py` reads it with regular expressions. It fails with an error when a component has no single `Enabled` line. A static reader can use the same rules.
+Detection works in three parts:
 
-The evidence also limits its value. Only three of the eight repositories have the file, and neither Knobby repository does. Detection must therefore work without it.
+1. ForePass detects languages, frameworks, and a front end from the files, with the rules in this document.
+2. ForePass writes what it detected to the report.
+3. The target configuration corrects a detection that is wrong.
 
-The proposal has three parts:
+The evidence supports the decision. Only three of the eight repositories have `PROJECT_PROFILE.md`, and neither Knobby repository does. Detection had to work without the file in any case.
 
-1. ForePass detects languages, frameworks, and a front end from the files. Detection is the primary source.
-2. When a target has `PROJECT_PROFILE.md`, ForePass reads its components with the template's rules. A difference from detection becomes an informational finding.
-3. The target configuration overrides both.
+The brief also says that ForePass "asks the owner to confirm the result" of detection. A run in CI cannot ask. The report and the target configuration replace that request.
 
-The brief also says that ForePass "asks the owner to confirm the result" of detection. A run in CI cannot ask. ForePass writes the detected languages, frameworks, and front-end result to the report instead. The owner corrects them in the target configuration.
+Two taste rules of the instructions template name the file: G-REP-01 and G-REP-05. They check a target's own records when the target turns on the preset `instructions-template`. They do not configure ForePass, so the decision does not remove them.
 
 ## Effects on the taxonomy and the brief
 
@@ -224,8 +224,29 @@ The evidence changes six assumptions of step 1 or of the brief:
 | Q2 | Do CI workflow files and Markdown documents join tier 1 as artifacts, like Dockerfiles? | Yes. Universal rows already check them: T02-08 for workflows, and T10-07, T10-08, and T10-10 for documents |
 | Q3 | Does SCSS join tier 2 with CSS? | Yes. Common CSS linters, such as Stylelint, can read SCSS, and `theme` uses it |
 | Q4 | Does Java move from tier 3 to tier 2? | Yes, for the universal security checks only. The Knobby identity provider is Java, and it decides who can sign in |
-| Q5 | Does ForePass read `PROJECT_PROFILE.md` with a static reader, as a hint below detection and the target configuration? | Yes, as the section "Reading `PROJECT_PROFILE.md`" describes. It also replaces the request to confirm detection with a report |
+| Q5 | Does ForePass read `PROJECT_PROFILE.md` with a static reader, as a hint below detection and the target configuration? | Yes. It also replaces the request to confirm detection with a report |
 | Q6 | Does the rule in the section "Detecting a web front end" decide the default of category 18? | Yes. It matched all eight repositories. The target configuration can override it |
+
+## Owner answers
+
+The owner answered on 9 December 2026.
+
+| # | Answer |
+|---|---|
+| Q1 | Yes. Shell scripts join tier 1 |
+| Q2 | Markdown joins tier 1. The answer did not name CI workflow files, so that part is open |
+| Q3 | Yes. SCSS joins tier 2 |
+| Q4 | Yes. Java moves to tier 2 |
+| Q5 | No. ForePass does not read `PROJECT_PROFILE.md`. It bases detection on an analysis of the file system. The section "Detection from the file system" describes the result |
+| Q6 | Yes, by the owner's direction to base detection on the file system. The rule in the section "Detecting a web front end" uses files only |
+
+The tiers after these answers:
+
+| Tier | Languages and artifacts |
+|---|---|
+| 1 | C#, TypeScript, JavaScript, Python, SQL (PostgreSQL), Dockerfiles and base images, shell scripts, Markdown documents |
+| 2 | HTML, CSS, SCSS, Java |
+| 3 | Go, Swift, Rust |
 
 ## Sources
 

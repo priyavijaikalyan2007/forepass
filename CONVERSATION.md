@@ -204,3 +204,9 @@ The owner answered "yes" to the question whether to push the three commits and s
 - `specs/research/02-languages.md`: Draft 1. It counts the file types and reads the package manifests of eight local repositories. It proposes four tier changes, lists file types and 25 groups of frameworks by tier, and tests a rule that detects a web front end. It ends with six questions.
 - `specs/forepass.status.md`: the next action is the owner's review of step 2.
 - Nothing after `2ebb5be` was pushed.
+
+### Owner answers on step 2
+
+> Shell, Markdown, SCSS, Java, yes. No to PROJECT_PROFILE.md. Base it on filesystem analysis.
+
+Shell scripts and Markdown join tier 1. SCSS and Java join tier 2. ForePass does not read `PROJECT_PROFILE.md`, and detection uses the file system alone. The answer did not name CI workflow files, so the agent asked about them.

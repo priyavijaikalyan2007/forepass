@@ -79,7 +79,7 @@ Review the document in this order:
 4. Read categories 17 and 18. Check that each method fits its issue.
 5. Check one reading by the agent. The owner called discovery and mutation testing categories. Draft 3 treats them as separate runs, in the column "Track". Their issues stay in categories 10 and 13.
 6. Note three points that stay open for Draft 4 of the brief and for later steps:
-   - Whether ForePass reads a target's `PROJECT_PROFILE.md`. The section "Guide rules" explains it.
+   - Whether ForePass reads a target's `PROJECT_PROFILE.md`. Step 2 settled it on 9 December 2026: ForePass does not read it.
    - Whether a universal guide rule that names a known issue is a second finding, or the same check under two identifiers. One SQL line can match T01-01, G-SEC-19, and G-SQL-16. Research step 3 and the normalizer design decide.
    - How ForePass detects a web front end, which turns on category 18 by default (HD12). Research step 2 decides, with the detection of languages and files.
 
@@ -522,7 +522,7 @@ This section sorts the rules of the instructions template. The guides govern how
 
 Each rule belongs to category 12. When a guide rule also describes a known issue, the column "Issue" names that issue. The column "Set" states whether the rule is a universal check or a taste check. A universal rule is on by default, and its finding uses the category of the known issue that it names. A taste rule is off by default. The target configuration turns it on, alone, by group, or with a preset.
 
-One point is open. The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to choose the guides. Rule A5 forbids reading prose documents. `PROJECT_PROFILE.md` is a structured file, so a static reader is possible. Draft 4 of the brief decides.
+One point is open. The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to choose the guides. Rule A5 forbids reading prose documents. `PROJECT_PROFILE.md` is a structured file, so a static reader is possible. Draft 4 of the brief decides. Research step 2 settled the point on 9 December 2026: ForePass does not read the file, and detection uses the file system alone.
 
 ### Universal and taste checks
 
