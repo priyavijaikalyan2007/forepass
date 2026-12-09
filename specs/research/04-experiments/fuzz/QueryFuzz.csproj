@@ -1,0 +1,30 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 09424d80-0790-4da4-ac2b-5b24254495b9
+Created: 2026
+-->
+
+<!-- AGENT: Research step 4 experiment. A SharpFuzz harness for the Knobby query language parser. It references a writable copy of knobby/apps/querylanguage, set by QueryLanguageProject. -->
+
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <QueryLanguageProject Condition="'$(QueryLanguageProject)' == ''">/work/knobby/querylanguage/QueryLanguage.csproj</QueryLanguageProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(QueryLanguageProject)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" Version="2.3.0" />
+  </ItemGroup>
+
+</Project>

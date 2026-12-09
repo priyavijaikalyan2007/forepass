@@ -1,0 +1,30 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 8654b741-265f-473b-9c39-6da893ecece7
+Created: 2026
+-->
+
+<!-- AGENT: Research step 4 experiment. Builds Coyote tests for the Knobby class SessionRefreshLock. The class is compiled from a read-only copy of knobby/apps, set by KnobbyCopy. -->
+
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <KnobbyCopy Condition="'$(KnobbyCopy)' == ''">/knobby</KnobbyCopy>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(KnobbyCopy)/api/Services/Auth/SessionRefreshLock.cs" Link="Knobby/SessionRefreshLock.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Coyote" Version="1.7.11" />
+    <PackageReference Include="Microsoft.Coyote.Test" Version="1.7.11" />
+  </ItemGroup>
+
+</Project>

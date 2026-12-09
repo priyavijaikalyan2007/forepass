@@ -310,7 +310,7 @@ The owner set two rules for the containers that step 4 runs:
 - Before pulling an image, confirm its source and provenance with the owner. Name the publisher, the repository, the digest, and any signature or attestation.
 - Never run a container as root.
 
-On this machine, Docker Desktop runs the engine inside a Linux virtual machine, and its rootless mode is not available. Each container therefore runs with these settings:
+On this machine, OrbStack runs the engine inside a Linux virtual machine. An earlier version of this section named Docker Desktop, which was wrong. Each container runs with these settings:
 
 - a user that is not root, set with `--user`
 - `--cap-drop=ALL` and `--security-opt no-new-privileges`

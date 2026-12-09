@@ -247,3 +247,23 @@ The owner accepted research step 2. The next action is research step 3, the tool
   The survey gained the section "Inactive tools and stable tools".
 - The survey records the answers to Q1, Q3, Q4, and Q5, and the two container rules. Q2, the corrections to the brief, is open.
 - Docker Desktop runs its engine in a virtual machine, so its rootless mode is not available. Each container runs as a user that is not root, with no added privileges.
+
+## 9 December 2026: research step 4, part 1
+
+### User requests
+
+> sounds good then. yes, the decisions look good. go
+
+> yes, lgtm.
+
+### Outcome
+
+- The owner accepted the corrections (Q2) and step 3. The agent took "sounds good" as approval of the no-root rule for ForePass itself, and added it to the Draft 4 table.
+- The owner approved the images by digest. The agent pulled three images and ran every container as a user that is not root.
+- `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1, with the experiment files in `specs/research/04-experiments/`:
+  - Coyote: `SessionRefreshLock` passed 3,000 schedules. A broken copy failed within 19.
+  - TLA+: the ordered drain of `PendingJobTableQueue` breaks its order promise after a failure. No production queue uses that path.
+  - Fuzz: two inputs make the query parser throw, `size > 99999999999999999999999999999` and `?😀`.
+- Corrections: Coyote's newest package is from March 2024, not October 2026. The container engine is OrbStack, not Docker Desktop.
+- The noise run, part 2, waits for the owner's approval of the package list.
+

@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 4: `specs/research/04-verification-and-fuzz.md`, in progress
+- Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1 of 2, for review by the owner. The experiment files are in `specs/research/04-experiments/`. Part 2, the noise run, is not done
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
@@ -24,9 +24,9 @@ Created: 2026
 
 ## Next action
 
-Research step 4 has started. The owner approves the container images on a list that names the source and digest of each image. No image is pulled before that approval, and no container runs as root.
+The owner reviews part 1 of `specs/research/04-verification-and-fuzz.md` and answers its four questions. The three experiments ran, and two found defects in Knobby.
 
-The experiments come first: one Coyote test, one TLA+ model, and one fuzz harness, each on a copy of `knobby/apps`. The noise run comes second.
+Part 2 is the noise run. Before it, the owner approves a second list: the Opengrep binary and the npm and NuGet packages. No image is pulled before approval. Each container runs as a user that is not root, with `--init`.
 
 ## Blocked items
 
@@ -74,6 +74,10 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | Infer#, CAI, and "Roslyn security analyzers" as candidates | Tool candidates, AI exploration, Position on formal methods | Q2 of step 3 | Remove Infer# and CAI, which are inactive. Name the .NET analyzers and Roslynator. Data races have no tool at level L1, and step 8 records the gap |
 | No image scanner is named | Tool candidates | Q2, Q4 of step 3 | Name Grype and Syft. Trivy stays out of the core |
 | "Run each tool in a container." | Rules for the tool supply chain | Owner answer of 9 December 2026 on step 3 | Add: no container runs as root. Each runs as a user that is not root, with no added privileges and a read-only root file system |
+| "Run each tool in a container." | Rules for the tool supply chain | E1 and E6 of step 4 | Also run each tool with an init process, so a crashed tool ends. Set each tool's telemetry opt-out |
+| The three rules for fuzz tests | Fuzz tests | E2 and E4 of step 4 | Replay each crash on a build without instrumentation, and group crashes by stack. Check each harness once against a broken copy of the code |
+| "ForePass reports a 'proposed fuzz target' finding" | Fuzz tests, Position on formal methods | E3 of step 4 | The finding states the property in plain words, so a person can judge it before a run |
+| "Language models do not yet write reliable TLA+ models." | Position on formal methods | E7 of step 4 | A model derived from code with clear comments found a real gap in minutes. The 8.6 percent figure applies to models written from prose |
 
 ## Suggestions for the instructions repository
 
