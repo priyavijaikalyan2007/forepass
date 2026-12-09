@@ -29,6 +29,7 @@ fi
 mkdir -p "$work"
 
 docker run --rm \
+  --init \
   --user 1654:1654 \
   --cap-drop=ALL \
   --security-opt no-new-privileges \

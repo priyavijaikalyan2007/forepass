@@ -25,7 +25,7 @@ The brief asks for one Coyote test, one TLA+ model, and one fuzz harness on real
 | Experiment | Target in Knobby | Result | Agent time |
 |---|---|---|---|
 | Coyote test | `SessionRefreshLock`, an async lock for each session | No defect in 3,000 schedules. A broken copy failed within 12 to 19 schedules | 7 minutes |
-| TLA+ model | The ordered drain of `PendingJobTableQueue` | A 7-step trace breaks the "strict `created_at` order" of the Knobby spec. No production drainer uses this path today | 3 minutes |
+| TLA+ model | The ordered drain of `PendingJobTableQueue` | A 7-step trace breaks the "strict `created_at` order" of the Knobby spec. No production drainer uses this path today | 5 minutes |
 | Fuzz harness | The query language parser, `QueryText.Parse` | Two inputs make the parser throw instead of returning an error. The first harness was wrong and reported 55 false crashes | 25 minutes, with a 10-minute run |
 
 The agent times cover writing, running, and fixing mistakes. They do not include the review that a person must do. Each result needs that review before it reaches a report.
@@ -53,7 +53,7 @@ The containers ran with these settings:
 - a user that is not root, set with `--user`
 - `--cap-drop=ALL` and `--security-opt no-new-privileges`
 - a read-only root file system, with `/tmp` and one work folder writable
-- `--init` for the fuzz runs, after the hang described in "Problems in the runs"
+- `--init`, after the hang described in "Problems in the runs". The fuzz runs used it, and the Coyote script now uses it too
 - network access only in the setup phase, to restore NuGet packages
 
 The owner approved these images and files on 9 December 2026:
@@ -66,6 +66,8 @@ The owner approved these images and files on 9 December 2026:
 | `tla2tools.jar` | v1.7.4 | SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`, 2,274,532 bytes | TLC |
 | Microsoft.Coyote, Microsoft.Coyote.Test, Microsoft.Coyote.CLI | 1.7.11 | NuGet | Coyote |
 | SharpFuzz, SharpFuzz.CommandLine | 2.3.0 | NuGet | Fuzz |
+
+The owner also approved a download of the .NET runtime with Microsoft's install script. The run did not use it. It copied the runtime from the approved SDK image instead.
 
 The container engine on this machine is OrbStack, which runs Linux in a virtual machine. An earlier record named Docker Desktop. That was wrong.
 
@@ -144,7 +146,7 @@ The trace with two drainers is this:
 4. Drainer 1 claims the oldest row that has no lease, which is job 2.
 5. Job 2 succeeds. Job 2 is done before job 1.
 
-With one drainer, a crash or a timeout between the commit and `FailAsync` leaves job 1 under its lease. The next pass then runs job 2 first. A timeout is likely, because `FailAsync` uses the same cancellation token as the drain.
+With one drainer, a crash or a timeout between the commit and `FailAsync` leaves job 1 under its lease. The next pass then runs job 2 first. A timeout is possible in a narrow window. The commit must succeed, and then the cancellation token must fire before `FailAsync` completes. If the token fires first, the commit fails and the transaction rolls back, which leaves no lease.
 
 ### How much this matters
 
@@ -154,7 +156,7 @@ No production drainer uses this path today. `AuditChainSealingDrainer` declares 
 
 ### Effort
 
-The agent spent about 3 minutes on the model and the first two runs. Each TLC run took under a second. The model has 164 lines. The spec, the code comments, and the integration tests stated the protocol clearly, so the model came from them directly. An estimate for a person who knows TLA+ is half a day, mostly to confirm the mapping to the code.
+The agent spent about 5 minutes on the model and the first two runs. This includes reading the queue class and the Knobby spec. Each TLC run took under a second. The model has 164 lines. The spec, the code comments, and the integration tests stated the protocol clearly, so the model came from them directly. An estimate for a person who knows TLA+ is half a day, mostly to confirm the mapping to the code.
 
 ## Experiment 3: Fuzz harness
 
@@ -181,6 +183,8 @@ The two defects are these:
 |---|---|---|---|
 | A number too large for `decimal` throws `OverflowException` | `size > 99999999999999999999999999999` | `Parsing/TreeBuilder.cs`, line 159 | `decimal.Parse` with no check. `QueryText.Parse` catches only `ParseCanceledException` |
 | A lexer error before a character outside the Basic Multilingual Plane throws `ArgumentException` | `?😀` | `Antlr4.Runtime.Lexer.GetErrorDisplay`, called from `QueryText.cs`, line 50 | The ANTLR C# runtime splits a surrogate pair when it formats the error. A search of the ANTLR issues found no report |
+
+The coverage was low, at 1.46 percent of the AFL++ map. The lexer rejects most mutated inputs early, so the run tested little of the grammar. A dictionary of the grammar's keywords, given with `afl-fuzz -x`, would raise coverage. Two defects in 10 minutes is therefore not the total.
 
 `SearchService.Query.cs` calls the parser, so both inputs reach search. This step did not test what the API returns to the user.
 
