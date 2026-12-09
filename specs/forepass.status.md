@@ -1,0 +1,96 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 9c102fef-ada1-4cac-8326-578f1569b15d
+Created: 2026
+-->
+
+<!-- AGENT: Progress record for ForePass. States the current phase, the next action, the blocked items, and the session history. Read at the start of each session. Update at the end of each session. -->
+
+# ForePass status
+
+## Current state
+
+- Date of this record: 8 December 2026
+- Phase: research. No source code exists. The folder `src/` is empty.
+- Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
+- Research step 1: `specs/research/01-taxonomy.md`, Draft 2. Draft 2 answers the owner's twelve comments on Draft 1. Its section "Owner answers to Q1 to Q8" records the answers of 8 December 2026
+- Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh build` after each commit
+
+## Next action
+
+Write Draft 3 of `specs/research/01-taxonomy.md`. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12 on the history check. Its section "Changes that Draft 3 must make" lists the work. Draft 3 has 18 categories.
+
+Research step 2, `02-languages.md`, starts after the owner accepts Draft 3. The brief requires this order.
+
+## Blocked items
+
+| Item | Blocked by |
+|---|---|
+| All implementation work | The research plan. The brief requires that the research finish first |
+| Research step 2 | Draft 3 of the taxonomy, and the owner's acceptance of Draft 3 |
+| The choice of knowledge layer | Research step 5, which answers open decision O3 |
+| Draft 4 of the brief | The owner's approval of each change in the list "Text that Draft 4 must change" below |
+
+Open decisions O5, O6, and O8 no longer block work. The owner closed them on 10 November 2026.
+
+## Text that Draft 4 must change
+
+The decisions of 10 November 2026 contradict these passages in `specs/design-brief.md`. The owner must approve each change.
+
+| Passage | Section | Decision | Contradiction |
+|---|---|---|---|
+| "ForePass does not change the target." | Summary | O1, A1 | ForePass writes only its own output, in one folder in the target, without a commit. The default folder is `.forepass/history`. ForePass never changes any other file |
+| "a scan never changes the target repository" | Command-line interface | O1 | Same as above. The option `--out` and the history folder need one description |
+| "ForePass still writes nothing to the target." | ForePass packages | O1 | Same as above |
+| Rule 3, "Do not write to a target repository." | Instructions for implementing agents | O1, A1 | The rule must permit the output folder only. ForePass checks before each write that the path is inside that folder |
+| "The documentation states the meaning of each exit status." | Command-line interface | O2 | Add the options `--force-fail-on-findings --finding-level <LEVEL>` and `--force-success` |
+| "The command refuses the profile `staging` for a host that the target configuration marks as production." | Command-line interface | D14 | Permit named test tenants in production when the user allows them |
+| Two cautions: "Do not run an API fuzz test against a production host" and "Do not run AI exploration against a production host" | Fuzz tests, AI exploration | D14 | Same as above. The cautions must state the test-tenant condition |
+| Rule 5, "Do not run fuzz tests or AI exploration against a production host." | Rules for production safety | D14 | Same as above |
+| AI exploration rule 5, "Refuse a provider that the target configuration does not list." | AI exploration | O5 | A local model is permitted by default. The list applies to hosted providers |
+| "The owner must first confirm the decisions in this brief." | Summary | All | The owner confirmed them on 10 November 2026 |
+| The method table | Detection methods | Q1, HD5 of step 1 | Add the five methods: metric threshold, file presence check, prose lint, advisory lookup, and clone detection. Add the database consistency query, which runs the target's own read-only invariant queries. Research step 3 decides whether change analysis and regenerate-and-compare are separate methods |
+| No text about accessibility tools | Tool candidates | HD11 of step 1 | Add Lighthouse, axe-core, Pa11y, IBM Equal Access Checker, and the static template rules. A clean accessibility run is weak evidence, like a clean AI exploration run |
+| "The owner must decide whether to buy it (open decision O6)." | GitHub findings | O6 | O6 is closed. The target owner decides. Add the option `--enable-github-codeql` |
+| "The research uses 15 categories." and the category table | Issue categories | R2, HD10, HD11 of step 1 | Add category 16, "Resilience and cloud design patterns", category 17, "Data integrity", and category 18, "Accessibility" |
+| The target configuration, which the brief does not define in detail | Command-line interface, Repository layout | R1, A3, A4, Q3, Q5 of step 1 | Define these sections: the output folder, taste checks, rule settings, the query-parameter allow-list, the tenancy model, and the environments with the profiles that each permits |
+| "ForePass checks whether a target repository obeys the guides that its own profile selects" and the next paragraph | Repository layout | A2, A3, A4, A5 of step 1 | Taste checks are off by default. ForePass does not read a target's prose documents. Whether ForePass still reads a target's `PROJECT_PROFILE.md` is open |
+| The profiles `safe` and `staging`, at lines 150, 168, 418, 509, 663, and 678 | Command-line interface, Fuzz tests, Rules for production safety, Research plan, Build order | Q5 of step 1 | Rename them `read-only` and `read-write`. The target configuration states which profiles each environment permits. Without a statement, only `read-only` is permitted |
+| "Fixture corpus" and the rules for new rules | Glossary, Instructions for implementing agents | History check of step 1 | Each rule needs a clean fixture case that it must not report, as well as a case that it must detect |
+| No text about the discovery of forgotten hosts | Live track | Q5 of step 1 | Add discovery as a separate category of run, off by default, limited to listed domains and public sources |
+| "Coverage-guided fuzz test" and the other rows of the fuzz table | Fuzz tests, or a new section | Q4 of step 1 | Add mutation testing as a separate category of run. It works on a copy outside the target and runs the target's clean, build, and test commands. The expected use is a weekly CI run |
+| "CAI, Shannon, and PentAGI are alternatives" | AI exploration | A6, A7 of step 1 | Add ARTEX as a candidate. A framework needs only a target endpoint. Model settings come from environment variables or options |
+| The authorization matrix: "It calls each operation in the OpenAPI specification three times" | Rules for production safety | Comment 10 on step 1 | Add one call for each role that the target defines |
+| No text about quantum-vulnerable cryptography | Report outputs, or a new section | R3 of step 1 | ForePass reports RSA and elliptic-curve use as an informational inventory that never fails a run |
+| "Custom checks must cover the difference." | Tool candidates | R4 of step 1 | ForePass writes the missing GCP checks from the CIS GCP benchmark and offers them to the Prowler project |
+
+## Suggestions for the instructions repository
+
+The owner accepted these suggestions for `~/Work/pvk2007/instructions`. They do not change ForePass. This session did not change that repository.
+
+| # | Suggestion | Source |
+|---|---|---|
+| 1 | Add a guide for Dockerfiles: pinned base images, a non-root user, no secrets in build arguments, and multi-stage builds | Q7 of step 1, gap 6 |
+| 2 | The header generator should take the license from `LICENSE`. It now writes MIT by default | Q8 of step 1, gap 7 |
+| 3 | `COPYRIGHT_HEADER.md` names `LICENSE.md`. Repositories made from the template have `LICENSE` | Q8 of step 1 |
+
+## Work that needs no decision
+
+A coding agent can do these tasks now:
+
+1. Complete the TODO entries in `PROJECT.md` that the design brief answers, such as the architecture.
+2. Create the files in `agentknowledge/` and `CHANGELOG.md` that `WORKFLOW.md` requires. The folder `agentknowledge/` is empty, so this session did not append to `history.jsonl`.
+
+## Session history
+
+| Date | Session | Result |
+|---|---|---|
+| 10 November 2026 | Design conversation in the Claude project "codesecqual" | Drafts 1 to 3 of the design brief. The name ForePass. The package design. The domain outcrop.us for package names |
+| 10 November 2026 | Decision review and research step 1, in this repository | The owner confirmed or changed each proposed decision and closed O1, O2, O4, O5, O6, and O8. O3 stays open. Draft 1 of `specs/research/01-taxonomy.md`. A link to the brief in `ADDITIONAL.md`. A new `CONVERSATION.md` |
+| 8 December 2026 | Owner comments on the taxonomy | Twelve comments answered. Decisions R1 to R4. Draft 2 of `specs/research/01-taxonomy.md`, with 168 known issues in 16 categories |
+| 8 December 2026 | Answers to Q1 to Q8 of the taxonomy | The owner answered each question. New rules A1 to A7, such as universal and taste checks, and the output folder `.forepass/history`. The live profiles become `read-only` and `read-write`. Discovery and mutation testing become separate categories of run. A check of four local repository histories found 27 new issues. The owner accepted 24 of them, added five about concurrent edits, and added categories 17 and 18. The brief and the status record now carry the GPL-3.0-or-later header |
+
+The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.

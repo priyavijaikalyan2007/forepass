@@ -1,0 +1,168 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: a10371c4-52fd-4e40-9621-b5ae8945ad3a
+Created: 2026
+-->
+
+<!-- AGENT: User requests and outcome summaries for this repository. Append one section for each session. -->
+
+# Conversation record
+
+## 10 November 2026: design brief drafts 1 to 3
+
+The design conversation took place in the Claude project "codesecqual", outside this repository.
+This file does not contain that conversation.
+The section "Decisions" in `specs/design-brief.md` records its results.
+
+## 10 November 2026: decision review and research step 1
+
+### User request
+
+> Read AGENTS.md, specs/design-brief.md, and specs/forepass.status.md.
+> Do not write source code. The project is in the research phase.
+> First, list the proposed and open decisions in the brief and ask me to confirm each one.
+> Then draft specs/research/01-taxonomy.md as research step 1 defines it.
+> Update specs/forepass.status.md at the end of the session.
+
+A later message in the same session:
+
+> Then, it looks like AGENTS.md does not reference the design brief in the specs/. This is what Claude had to say
+> about this: "Nothing in the root files points to the brief. ADDITIONAL.md still contains its TODO placeholder.
+> One line there that links to specs/design-brief.md makes the brief hard to miss. The status record lists this
+> line as a task for the agent. This conversation is not in CONVERSATION.md. Your workflow guide expects that file
+> to hold each request. The checkout has no such file. The section "Decisions" in the brief records the results
+> of this conversation, but not the discussion."
+
+### Decision review
+
+The agent asked about each proposed and open decision. The owner gave these answers:
+
+- D1 to D6 and D11 to D13: confirmed as written.
+- D14: changed. The user can permit fuzz tests and AI exploration against production, but only against named
+  test tenants that the target configuration allows. Otherwise these runs do not touch production.
+- O1: three locations for run history: a named folder in the target repository, a separate repository, or a
+  separate folder that is not a repository. The default is a named folder in the target repository.
+  The agent noted that this default conflicts with the rule that ForePass does not write to the target.
+  The owner chose "write, but do not commit": ForePass changes only the named history folder.
+- O2: the failure threshold is a command-line option, such as `--force-fail-on-findings --finding-level medium`.
+  The option `--force-success` always reports a pass. The default fails on new findings of high severity or above.
+- O3: the owner needs more data. Research step 5 supplies it.
+- O4: the owner asked for two explanations. The agent explained that a proposal reports a missing test, which
+  the coding agent then writes in the target. The owner chose to emit both kinds of proposal.
+- O5: a local model can receive source code by default. Each hosted provider must be listed for each target.
+- O6: the owner stated that the purchase is the choice of each target owner, because ForePass never runs CodeQL.
+  The question is closed. An option, such as `--enable-github-codeql`, imports code scanning alerts.
+- O8: the first package release goes to a private feed on GitHub Packages.
+
+A third message in the same session:
+
+> btw, you are not allowed to use sub-agent based development. they use too many tokens and its hard for me to keep
+> track of the thought output. I prefer inline development in general.
+
+The agent stopped five background agents that it had started to read the guides. It then read the guides itself.
+
+### Outcome
+
+- `specs/design-brief.md`: the section "Decisions" records each answer. The status line notes the review.
+  Other passages that contradict the new decisions are unchanged. `specs/forepass.status.md` lists them for Draft 4.
+- `specs/research/01-taxonomy.md`: Draft 1 of research step 1. It holds 131 known issues, 6 cross-track issues,
+  4 kinds of proposal, and 212 guide rules sorted into "Yes", "Partly", and "No".
+  It lists eight gaps found in the guides and eight questions for the owner (Q1 to Q8).
+- `ADDITIONAL.md`: links to the design brief and the status record replace the TODO placeholder.
+- `CONVERSATION.md`: new file.
+- `specs/forepass.status.md`: updated for the research phase.
+
+No source code was written. No tool was run against a target.
+The folder `agentknowledge/` is empty, so the session did not append to `history.jsonl`.
+New files use the header `SPDX-License-Identifier: GPL-3.0-or-later`, which `LICENSE` requires.
+The existing files use MIT. Question Q8 in the taxonomy asks the owner which is correct.
+
+## 8 December 2026: owner comments on the taxonomy
+
+### User request
+
+> ok. i read the 01-taxonomy.md file and left a number of comments. the comments are appended to the file at teh
+> very end. take a look.
+
+A later message in the same session:
+
+> continue
+
+The owner left twelve comments in the section "Monoleaf reading notes" at the end of `specs/research/01-taxonomy.md`.
+The agent answered each comment and asked four questions. The owner chose the recommended answer for each:
+
+- R1: style rules and limits are settings. Template values are defaults. The target can change them.
+- R2: a new category 16, "Resilience and cloud design patterns".
+- R3: quantum-vulnerable cryptography is an informational inventory that never fails a run.
+- R4: ForePass writes the GCP checks that Prowler lacks, from the CIS GCP benchmark, and offers them upstream.
+
+### Outcome
+
+- `specs/research/01-taxonomy.md`: Draft 2. It adds 37 known issues, for 168 in 16 categories, and the
+  cross-track issue X-07. It adds the sections "Changes from Draft 1", "Rule settings", and
+  "Owner decisions on Draft 1". The count of known issues that use the outlier check is corrected to 24.
+  Draft 1 counted only rows where the outlier check was the first method.
+- `specs/forepass.status.md`: five more passages for Draft 4 of the brief, and a new session row.
+- The section "Monoleaf reading notes" is unchanged. Monoleaf replaces it on each export.
+- Questions Q1 to Q8 in the taxonomy are still open. Nothing was committed.
+
+## 8 December 2026: answers to questions Q1 to Q8
+
+### User request
+
+> walk me through the questions one by one with explanations using ~/Work/language.md language writing guide and I
+> can answer them righthere.
+
+The agent explained each question in turn, and the owner answered in the chat.
+The section "Owner answers to Q1 to Q8" in `specs/research/01-taxonomy.md` records each answer in full.
+
+### Owner statements that set rules
+
+On Q2, the owner corrected a confusion in the taxonomy:
+
+> remember alos that forepass never makes changes to teh target repo being scanned; it only identifies issues and its
+> up to the user to consume any recommendations and fix them. so if you cannot detect coverage, that is OK. In fact,
+> the TESTING.md is guideline for code you write in this repo; not the testing guide for the repos you scan. [...]
+> Don't confuse your instructions in this repo for how you work in this repo with the target tooling we are buidign
+> which are bound by the specs in ./specs. Some of them of course such as coding style, security are good, but some
+> of them are 'taste' and depend on the repo.
+
+On the output folder and taste checks:
+
+> writing new files or editing forepass own output is fine. But other files in teh target repository such as build
+> files or source code etc. cannobe changed by forepass.
+
+> forepass should have a set of defaults and taste checks are "optional". by default they are not included and if a
+> user wants, they can turn it on. i am not sure if we need to read their instructions docs though -- that would
+> require a LLM at the beginning and I want forepass to be mostly static if possible, not LLM interpreted.
+
+### Answers
+
+- Q1: the five new methods are accepted.
+- Q2: 30 lines and 3 levels of nesting are the taste-check defaults. Coverage below 80 percent fails, and below 90 percent informs. ForePass need not detect coverage.
+- Q3: (a) to (c) accepted as taste checks. (d) became an allow-list that hardcodes no parameter name. (e) became a tenancy section in the target configuration, with the models `column`, `schema`, `database`, and `none`.
+- Q4: mutation testing is a separate category of run, on a copy outside the target, about once a week in CI.
+- Q5: discovery is a separate category of run. The live profiles become `read-only` and `read-write`. Each environment states which profiles it permits.
+- Q6: only the three general outlier rules, as universal checks.
+- Q7: a Dockerfile guide is a suggestion for the `instructions` repository.
+- Q8: files that the template generated keep MIT. Files created in this repository use GPL-3.0-or-later.
+
+The owner asked whether ARTEX (https://github.com/jiwoochris/artex-global) could be part of the static tool list.
+The agent read its README. ARTEX is an autonomous penetration-testing system driven by language models, not a code
+scanner. The owner agreed that it is a candidate for AI exploration in research step 3, not its own check set.
+
+The owner proposed a check of the taxonomy against the histories of the local repositories `knobby/apps`,
+`knobby/idp`, `theme`, and `rapid`. Fixes that needed correction over time can show a missing category or method.
+
+### Outcome
+
+- `specs/research/01-taxonomy.md`: a new section "Owner answers to Q1 to Q8" replaces "Questions for the owner". It adds rules A1 to A7 and the list "Changes that Draft 3 must make". Gaps 6 and 7 are closed.
+- `specs/forepass.status.md`: the next action is the history check. Five more passages for Draft 4 of the brief, and four changed entries. A new section lists suggestions for the `instructions` repository.
+- `specs/design-brief.md` and `specs/forepass.status.md`: the header now states GPL-3.0-or-later. No other text in the brief changed.
+- `specs/research/01-taxonomy.md`: a new section "Check against local repository histories". The agent read 429 decision-record titles and 1,264 fix-commit subjects from `knobby/apps`, `knobby/idp`, `theme`, and `rapid`, and four records in full. It found 27 new issues, three candidate methods, and two candidate categories.
+- The owner then decided on the history check (HD1 to HD11 in the taxonomy). Each rule must work in an unknown codebase. On hidden failures, the owner asked whether a caught, logged, and swallowed error is acceptable. The answer recorded: not when the caller receives substitute data. The owner added concurrent edits to category 17, with optimistic control, transactional control, user-initiated overwrite, and ETags. The owner made accessibility its own category and asked for Lighthouse and similar tools.
+- The owner chose to turn category 18 on by default for a target with a web front end (HD12).
+- At the owner's request, `local/` joined `.gitignore`, and the work of the three sessions was committed on `main`. The owner asked that `./scripts/repo-index.sh` run after every commit.
