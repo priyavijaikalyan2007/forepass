@@ -34,3 +34,7 @@ replay_pid*
 
 # Local repository index and other machine-local files
 local/
+
+# Build output of the research experiments
+specs/research/04-experiments/**/bin/
+specs/research/04-experiments/**/obj/
