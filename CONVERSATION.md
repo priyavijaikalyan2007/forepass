@@ -179,3 +179,13 @@ The owner proposed a check of the taxonomy against the histories of the local re
 - `specs/research/01-taxonomy.md`: Draft 3. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12. It has 203 known issues in 18 categories. A new column, "Set", marks 59 guide rules as universal and 153 as taste. One principle sets the exceptions. A rule that prescribes one form, name, library, or limit is taste. The known issue that it names checks the outcome. Five rows moved to category 17 and keep their identifiers. Thirteen rows carry the note "Review", because the owner accepted them without a discussion of each one.
 - `specs/forepass.status.md`: the next action is the owner's review of Draft 3.
 - The Draft 3 commit was not pushed. The owner's earlier request to push applied to the work that existed then.
+
+## 9 December 2026: acceptance of research step 1
+
+### User request
+
+> ok lgtm.
+
+### Outcome
+
+The owner accepted Draft 3 of `specs/research/01-taxonomy.md` after a review of the sections that the agent named. The status lines of the taxonomy and the status record now say so. The next action is research step 2.

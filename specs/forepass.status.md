@@ -13,24 +13,28 @@ Created: 2026
 
 ## Current state
 
-- Date of this record: 8 December 2026
+- Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 1: `specs/research/01-taxonomy.md`, Draft 3, for review by the owner. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
+- Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
 - Repository commit: the work of the sessions of 10 November and 8 December 2026 is committed on `main`. Run `./scripts/repo-index.sh rebuild` after each commit. The command `build` refuses when an index exists
 
 ## Next action
 
-The owner reviews Draft 3 of `specs/research/01-taxonomy.md`. Its section "How to review this document" lists five items. The main item is the sort of guide rules into universal and taste checks. The second item is the 13 rows whose "Tools" column ends with "Review".
+Start research step 2, `02-languages.md`. The brief defines it: "Confirm the language tiers. List the file types and frameworks in each tier."
 
-Research step 2, `02-languages.md`, starts after the owner accepts Draft 3. The brief requires this order.
+Step 2 also decides two points that step 1 left open:
+
+- How ForePass detects a web front end, which turns on category 18 by default (HD12).
+- Whether ForePass reads a target's `PROJECT_PROFILE.md`. A static reader of that structured file does not break rule A5.
+
+Step 2 must also name the frameworks whose knowledge the generic signals of step 1 need, such as the commit calls, the migration folders, and the dependency-injection lifetimes.
 
 ## Blocked items
 
 | Item | Blocked by |
 |---|---|
 | All implementation work | The research plan. The brief requires that the research finish first |
-| Research step 2 | Draft 3 of the taxonomy, and the owner's acceptance of Draft 3 |
 | The choice of knowledge layer | Research step 5, which answers open decision O3 |
 | Draft 4 of the brief | The owner's approval of each change in the list "Text that Draft 4 must change" below |
 

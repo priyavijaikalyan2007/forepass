@@ -11,12 +11,12 @@ Created: 2026
 
 # ForePass research step 1: taxonomy
 
-- Status: Draft 3, for review by the owner
+- Status: Draft 3, accepted by the owner on 9 December 2026
 - Date: 8 December 2026
 - Research step: 1 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Design brief: Draft 3, with the decisions of 10 November 2026
 - Guide version: the copy of `instructions/` at forepass commit `cfc11f8`
-- Next step: research step 2, `02-languages.md`. It starts after the owner accepts Draft 3
+- Next step: research step 2, `02-languages.md`
 
 ## Changes from Draft 2
 
@@ -67,7 +67,7 @@ Three results matter most for the next steps:
 2. Most checkable guide rules need a new rule for an existing tool (level L2), not a custom analyzer. Opengrep, Spectral or vacuum, and a prose linter carry most of that work.
 3. The template's own tools check less than the guides require. `scripts/metrics/` measures complexity but reports no violation of any limit. Its limits also differ from the guides. The section "Gaps found in the guides" lists these differences.
 
-The owner answered all questions on Draft 2. Research step 2 starts after the owner accepts Draft 3.
+The owner answered all questions on Draft 2 and accepted Draft 3 on 9 December 2026. Research step 2 can start.
 
 ## How to review this document
 
