@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner answers Q1 to Q4 of research step 6 before any request reaches knobby.io or the cloud account. The owner approved the plan on 10 December 2026. The answers set the hosts, the cloud project, the credential method, and the images.
+The owner answers Q1 of research step 6, the hosts in scope, before any request reaches knobby.io. The owner creates the read-only service account before the cloud track runs. The owner approved the plan and answered Q2 to Q4 on 10 December 2026.
 
 ## Blocked items
 

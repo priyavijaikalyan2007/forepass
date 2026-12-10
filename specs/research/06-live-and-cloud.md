@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. Q1 to Q4 are open
+- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. Q1 is open
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -43,22 +43,28 @@ The cloud track uses Prowler, which also covers AWS, Azure, and Kubernetes. Step
 
 ## Scope that the owner must set for the sample
 
-Knobby's documentation names these hosts, which the owner confirms or removes:
+The agent read where each host name appears in Knobby's files. The context changes what each name is:
 
-| Host | Named in Knobby's documents | Environment |
+| Host | What Knobby's files say | Proposed |
 |---|---|---|
-| `knobby.io`, `www.knobby.io` | Yes | Owner to confirm |
-| `prod.knobby.io` | Yes | Owner to confirm |
-| `test.knobby.io` | Yes | Owner to confirm |
-| `dev.knobby.io` | Yes | Owner to confirm |
-| `auth.knobby.io` | Yes, the identity provider | Owner to confirm |
-| `api.knobby.io`, `app.knobby.io`, `apps.knobby.io` | Yes | Owner to confirm |
-| `docs.knobby.io`, `mcp.knobby.io` | Yes | Owner to confirm |
-| `knobby-io-871965503155.asia-southeast1.run.app` | Yes, a Cloud Run address | Owner to confirm |
+| `knobby.io`, `www.knobby.io` | Marketing and publisher pages only, in `specs/infra/keycloak.prd.md` | In scope, production |
+| `prod.knobby.io` | The production application, on Cloud Run. `smoke.sh` uses it | In scope, production |
+| `dev.knobby.io` | The development application, also called staging. `smoke.sh` and `DOCUMENTATION.md` use it | In scope, development |
+| `auth.knobby.io` | Keycloak, the identity provider, with the realm `knobby-prod` | In scope, production. The spider stays on public pages |
+| `static.knobby.io` | The server for shared libraries and components. It appears in more than 6,000 lines | In scope, production |
+| `docs.knobby.io` | Runbooks and MCP documentation, in plans and alert files | Only if it resolves |
+| `api.knobby.io`, `app.knobby.io`, `apps.knobby.io`, `mcp.knobby.io` | Plans, requirements, and bug reports. `mcp.knobby.io` is "added when MCP work begins" | Only if it resolves |
+| `test.knobby.io` | Not a host. It is a domain for test e-mail addresses that "is a non-existent domain reserved exclusively for testing" | Out of scope |
+| `knobby-io-871965503155.asia-southeast1.run.app`, `knobby-io-5qvdsp73la-as.a.run.app` | The direct Cloud Run addresses, in `cloudrun-backup.yaml`. They bypass Cloudflare | In scope, production. Phase 2 and phase 3 only |
 
-Every host in scope gets the read-only profile in this step, including test and development hosts.
+Two lessons apply to any target:
 
-The cloud scope is one GCP project. Knobby's script `monitor.sh` names `stellar-zoo-478023-v4`. The owner confirms it.
+- A host name in a file is not always a host. `test.knobby.io` names an e-mail domain. ForePass must read the context of each name and mark its guess, and the user confirms.
+- Names in plans may never have been deployed. Phase 1 resolves each candidate in DNS, and the user confirms only names that resolve.
+
+Every host in scope gets the read-only profile in this step, including development hosts.
+
+The cloud scope is one GCP project, `stellar-zoo-478023-v4`, from Knobby's script `monitor.sh`. The owner confirmed it on 10 December 2026.
 
 ## Plan
 
@@ -122,3 +128,12 @@ These measures apply to any target. Knobby supplies the numbers.
 | Q2 | Is `stellar-zoo-478023-v4` the cloud project, and which way of providing credentials do you choose? | Way 2, impersonation with a one-hour token |
 | Q3 | Do you approve the five images and the Nuclei templates release? | Yes |
 | Q4 | Do the columns of the authorization matrix that need tokens wait for the build phase? | Yes |
+
+## Owner answers on 10 December 2026
+
+The owner approved the plan and asked that it hold for any target. The section "Inputs for any target" answers that.
+
+- Q1: the owner asked for an explanation. The agent rewrote the scope table above from the context of each name. The answer is open.
+- Q2: yes. The project is `stellar-zoo-478023-v4`, and the credential is a one-hour token for a service account with read roles.
+- Q3: yes. The five images and Nuclei templates v10.5.3 are approved.
+- Q4: yes. The columns of the authorization matrix that need tokens wait for the build phase.

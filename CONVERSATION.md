@@ -395,3 +395,14 @@ The comment, on the step 5 result about graphify's LLM backend:
 - The step 6 plan has a new section, "Inputs for any target". Each phase takes its hosts, API description, cloud account, and rates from the target configuration. ForePass can propose candidates from the target's files. Knobby is the sample.
 - The plan also states what step 6 measures for any target.
 - No request reached a live system. Q1 to Q4 of step 6 are still open.
+
+## 10 December 2026: answers on the step 6 plan
+
+### User request
+
+> Explain 1. 2 - yes, that is correct. 3. yes. 4. yes.
+
+### Outcome
+
+- The agent read where each candidate host appears in Knobby's files and rewrote the scope table. `test.knobby.io` is an e-mail domain for tests, not a host. `static.knobby.io` and a second Cloud Run address were missing. Several names come only from plans.
+- Q2 to Q4 are recorded. Q1 is still open. No request reached a live system.
