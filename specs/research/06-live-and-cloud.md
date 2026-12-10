@@ -385,3 +385,41 @@ Two results apply to any target:
 
 - A check of middleware order applies to every framework with a pipeline, such as ASP.NET, Express, and Spring. A guard that a handler before it can bypass is a finding of the code track.
 - An API description is the input of phase 5. When the target serves it, ForePass records whether it needs a login, and compares that with the target's intent.
+
+## Results of phase 5, operations without a token
+
+The phase ran on 10 December 2026 from 12:46:51 to 12:50:02 UTC, from `183.83.141.41`, on `prod.knobby.io`. `06-experiments/phase5-operations.py` repeats it for any OpenAPI 3 description and any host. It ran in the approved `python:3.13-slim` image as user 65534, at 1 request each second. It sent the 165 `GET` operations of the public document from K4, with no token and no cookie, and followed no redirect. It filled path and required query parameters with fixed values by type.
+
+| Answer | Operations |
+|---|---|
+| 401 | 154 |
+| 200 | 7 |
+| 400 | 2 |
+| 404 | 1 |
+| 405 | 1 |
+
+The 7 answers with status 200 are public by design. Each pair of routes has a versioned and an older form:
+
+| Route | Answer |
+|---|---|
+| `/api/v1/Auth/me`, `/api/Auth/me` | `{"authenticated":false}` |
+| `/api/v1/Auth/config`, `/api/Auth/config` | The issuer, client identifier, and URLs of the sign-in flow. No secret |
+| `/api/v1/health/version` | The version, the Git commit `c2c4c7c4`, and the build time |
+| `/api/v1/mcp/consent/bundles` | The list of permission bundles for MCP clients |
+| `/.well-known/oauth-protected-resource` | The resource metadata that RFC 9728 defines as public |
+
+The others:
+
+- `/api/v1/Auth/validate-invitation` answered 400 to the fixed value, as expected.
+- `/mcp` answered 405, because MCP uses `POST`.
+- `/api/v1/test-auth/status` answered 404. Knobby turns off its test sign-in outside the test environment, but the public document still lists the route.
+
+No operation answered with a server error or with data that needs a login.
+
+The version route tells anyone the exact commit in production. That is low risk while the repository is private.
+
+Three results apply to any target:
+
+- The document declared no security on any operation. ForePass cannot learn from it which operations are meant to be public. The link stage must read the framework's own markers, such as `[AllowAnonymous]` or a list of public paths, and Knobby uses neither. Its controllers check the session themselves. A target configuration can list the routes that are public by design.
+- An API description is the cheapest map of a live service. 165 requests in about three minutes covered every read operation, where a spider reached a few dozen pages.
+- `POST`, `PUT`, `PATCH`, and `DELETE` operations wait for the read-write profile, and the columns of the matrix that need tokens wait for the build phase.
