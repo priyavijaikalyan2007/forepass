@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 4: verification and fuzz tests
 
-- Status: Draft 1, part 1 of 2, for review by the owner. Part 2, the noise run, follows
+- Status: Draft 1, part 1 of 2. The owner answered Q1 to Q4 on 9 December 2026. Part 2, the noise run, follows
 - Date: 9 December 2026
 - Research step: 4 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/03-tool-survey.md`, Draft 1
@@ -242,6 +242,17 @@ The noise run is next. It runs the selected tools for C#, TypeScript, SQL, Docke
 | Q2 | Should step 4 confirm finding K3 with an integration test against PostgreSQL? It needs the `postgres:17` image | No, not in step 4. It is a Knobby task, if you want it |
 | Q3 | Do you accept effects E1 to E7 for Draft 4 and the survey? | Yes |
 | Q4 | Should ForePass report a defect in a dependency, such as K2, against the target or against the dependency? | Against the target, with the dependency named, because the target is what fails |
+
+## Owner answers on 9 December 2026
+
+| # | Answer |
+|---|---|
+| Q1 | Yes. The three results and the effort figures stand |
+| Q2 | Yes. Confirm K3 against PostgreSQL with the image that Knobby uses locally, `pgvector/pgvector:pg17`. Not done yet: the run needs the owner's check of that image first |
+| Q3 | Yes. Effects E1 to E7 go to Draft 4 and the survey |
+| Q4 | Yes. ForePass reports a defect in a dependency against the target, and names the dependency |
+
+The owner also asked for a look at four tools, and proposed "codebase understanding" as a third category. The status record holds the facts for research step 5.
 
 ## Sources
 

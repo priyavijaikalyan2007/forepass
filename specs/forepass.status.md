@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1 of 2, for review by the owner. The experiment files are in `specs/research/04-experiments/`. Part 2, the noise run, is not done
+- Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1 of 2. The owner answered its four questions on 9 December 2026. The experiment files are in `specs/research/04-experiments/`. Part 2, the noise run, is not done
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
@@ -24,9 +24,9 @@ Created: 2026
 
 ## Next action
 
-The owner reviews part 1 of `specs/research/04-verification-and-fuzz.md` and answers its four questions. The three experiments ran, and two found defects in Knobby.
-
-Part 2 is the noise run. Before it, the owner approves a second list: the Opengrep binary and the npm and NuGet packages. No image is pulled before approval. Each container runs as a user that is not root, with `--init`.
+1. The owner says what "codebase understanding as a third category" sits beside. See the section "Codebase understanding".
+2. The owner checks the image `pgvector/pgvector:pg17` for the confirmation of finding K3. The run needs the image's digest and a user that is not root.
+3. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
 
 ## Blocked items
 
@@ -78,6 +78,24 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | The three rules for fuzz tests | Fuzz tests | E2 and E4 of step 4 | Replay each crash on a build without instrumentation, and group crashes by stack. Check each harness once against a broken copy of the code |
 | "ForePass reports a 'proposed fuzz target' finding" | Fuzz tests, Position on formal methods | E3 of step 4 | The finding states the property in plain words, so a person can judge it before a run |
 | "Language models do not yet write reliable TLA+ models." | Position on formal methods | E7 of step 4 | A model derived from code with clear comments found a real gap in minutes. The 8.6 percent figure applies to models written from prose |
+
+## Codebase understanding
+
+On 9 December 2026 the owner asked for a look at four tools, and proposed "codebase understanding" as a third category. The owner also suggested that the marker index of the instructions template could serve that category on its own. Facts read on 9 December 2026:
+
+| Tool | Repository, license | Age and activity | What it does | Static or LLM |
+|---|---|---|---|---|
+| everystate | `mattzcarey/everystate`, MIT | Created 12 November 2026. 10 releases. v0.4.6 of 1 December 2026 passes the seven-day rule | A TLA+ model checker in Rust, with TLC's input and output formats. It also checks a log of a real system against a model (`everystate conform`). Its agent skill has an LLM write the model from code | The checker is static. The model is written by an LLM or a person |
+| graphify | `Graphify-Labs/graphify`, Apache-2.0 | Created April 2026. Releases daily | Parses code with tree-sitter into a graph of calls, imports, and inheritance in `graph.json`. Finds hubs and subsystems, and answers path and query questions. Its source refers to the C# grammar, but this was not tested | Static for code. Documents and media use an LLM if one is configured |
+| archify | `tt-a1i/archify`, Apache-2.0 | Created April 2026. v3.3.5 of 6 December 2026 | An agent skill. The LLM writes a typed JSON description of the architecture, and Archify checks it against the source and draws it. "Architecture Diagnosis" reports cycles, coupling, and layer breaks, but not for C# | LLM, with static checks of the LLM's output |
+| ponytail | `DietrichGebert/ponytail`, MIT | Active | A prompt that makes a coding agent write less code. `/ponytail-review` and `/ponytail-audit` have an LLM review a change or a repository | LLM. It guides authoring, as the brief already says |
+
+Notes for research step 5:
+
+- The brief names `archify-cli`, which scans a repository into `.archify/`. A search on 9 December 2026 did not find it. The popular archify is the diagram skill above.
+- graphify and the marker index fit ForePass's preference for static analysis. archify and ponytail need an LLM, so they fit the AI exploration mode at most.
+- everystate could replace the Java TLC runner. Step 5 can run `specs/research/04-experiments/tla/OrderedDrain.tla` through it and compare the result with TLC.
+- The marker index reads semantic markers that only repositories from the instructions template have. On another target, it indexes files without markers. It writes to `local/` in the repository, so ForePass needs it to write to `.forepass/history` instead.
 
 ## Suggestions for the instructions repository
 

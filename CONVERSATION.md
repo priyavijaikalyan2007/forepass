@@ -267,3 +267,15 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - Corrections: Coyote's newest package is from March 2024, not October 2026. The container engine is OrbStack, not Docker Desktop.
 - The noise run, part 2, waits for the owner's approval of the package list.
 
+## 9 December 2026: answers on research step 4, part 1
+
+### User request
+
+> 1. Yes, this makes sense. good catches actually. 2. yeah; I thik the local image we use is pgvector/pgvector:pg17 which is postgresql with pgvector. 3. yes, this looks good. 4. agreed. There is a second point regarding hte TLA+ style state space exploration analysis. I also want you to think about certain other tools that have come up recently: ponytail, graphify, archify and everystate. [...] I would like to incporate "code base understanding" as a third category. WHich might mean that the "repo indexing" tools that the instructions have might actually be useful as a standalone tool in this category too.
+
+### Outcome
+
+- The answers are recorded in `specs/research/04-verification-and-fuzz.md`.
+- The agent's attempt to inspect and run `pgvector/pgvector:pg17` was blocked by the session's permission check. The confirmation of K3 waits for the owner.
+- The agent read the four tools on GitHub and the web. The facts are in the status record, in the section "Codebase understanding". everystate checks TLA+ models but does not write them. An LLM or a person writes the model.
+
