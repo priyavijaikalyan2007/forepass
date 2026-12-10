@@ -601,3 +601,18 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The plan in `specs/research/07-ai-exploration.md` tests Strix and Shannon on a local staging copy of Knobby. PentAGI runs as root with the Docker socket, so it is excluded.
 - Both frameworks want root or an equivalent in their containers. The plan replaces their launch code so that they run under the container rules, and asks the owner to confirm (Q2).
 - Provider access for security work may need each provider's verification first (Q5).
+
+## 10 December 2026: answers on the plan for step 7
+
+### User request
+
+> Q1: isn't a defensive form of artex available at artex-global or global-artex on github? why would you leave out pengagi? can we offer it as an option? perhaps it can be run inside a linux vm with docker installed (nested virtualization)? that's also an option. and it can be an optional tool with the user instructed to set up the vm or us setting it up ourselves. other aspects lgtm. Q2: so root within the ocntainer is fine; the container tiself on the host does not run with any privileges. is that ok? otherwise, a non-root user with sudo is ok. Q3: use the local image; there is one tagged :latest I think. Q4: I will check on that. Q5: We can use GLM, Kimi or DeepSeek, not Anthropic or OpenAI. Check which ones are better, Q6: 5$ per run. the providers I picked are quite cheap. Q7: yes. Q8: yes. approved.
+
+### Outcome
+
+- ARTEX's global edition is maintained and needs no privileges. The agent proposes it as a third framework.
+- PentAGI can run in an isolated OrbStack machine. OrbStack states that such a machine shares one kernel and is not a full security boundary. A full VM is the stronger option. Docker in a VM needs no nested virtualization.
+- The agent proposed a definition of "no privileges on the host" for containers that run as root inside.
+- No local Knobby image has the tag `latest`. The newest is `knobby-io:2.0`.
+- Kimi K3.1 Pro leads the three on agent benchmarks. DeepSeek is the cheapest. The agent proposed Kimi and DeepSeek V4 Pro, with GLM-5.4 as a third.
+- New questions Q9 to Q13.

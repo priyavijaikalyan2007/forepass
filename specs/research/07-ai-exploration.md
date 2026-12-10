@@ -168,3 +168,94 @@ These measures apply to any target. Knobby supplies the numbers.
 | Q6 | What budget for each run, and in total? | 2 hours and 25 US dollars per run. 10 runs at most, so 250 US dollars in total |
 | Q7 | Plant one tenant-isolation defect and one business-logic defect in the copy? | Yes. The agent shows the two changes to the owner before phase 1 |
 | Q8 | Do you approve the Strix sandbox, Shannon worker, Temporal, and `redis:8` images above? An egress proxy image follows in phase 0 | Yes for the four images. The proxy image waits for its own approval |
+
+## Owner answers on 10 December 2026
+
+The owner approved the plan with these answers.
+
+- Q1: the owner pointed to ARTEX's global edition and asked to keep PentAGI as an option, run inside a Linux machine with Docker. The user would set up the machine, or ForePass would. The other parts of Q1 stand.
+- Q2: root inside a container is acceptable when the container has no privileges on the host. Otherwise, a user with `sudo` is acceptable.
+- Q3: use the local image, not a build from the copy.
+- Q4: the owner will check how to create a second tenant.
+- Q5: the providers are GLM, Kimi, or DeepSeek, not Anthropic or OpenAI. The agent compares them below.
+- Q6: 5 US dollars per run.
+- Q7: yes. Plant the two defects.
+- Q8: yes. The owner approved the four images.
+
+### ARTEX global edition
+
+`jiwoochris/artex-global` is a maintained edition of ARTEX. Its last commit is from 19 November 2026, and its release v0.3.15-global.1 from 13 October 2026. It is AGPL-3.0. Its README says that it is published "only to build defensive and detection capabilities", and it ships a guide to detecting autonomous AI attacks. Step 3 had found only the original repository, which is gone.
+
+ARTEX is one Go server with a web interface and PostgreSQL. It accepts any OpenAI-compatible endpoint, so it works with all three providers. Its `docker-compose.yml` mounts no Docker socket and adds no privileges. Its image runs as root inside the container, which Q2 now permits.
+
+| Image | Digest | Built | Note |
+|---|---|---|---|
+| `ghcr.io/jiwoochris/artex-global:v0.3.15-global.1` | `sha256:0fc4c91263bc072f831767e4669f41cccbe02801a785d8bae6e5c819b006b19c` | 13 October 2026 | Build attestations. Root inside the container |
+| `postgres:16-alpine` | `sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf` | Current | ARTEX's database |
+
+The agent proposes ARTEX as a third framework.
+
+### What "no privileges on the host" means
+
+The agent proposes this definition for Q2. A container that runs as root inside may have none of these:
+
+- `--privileged`
+- the Docker socket, or any other host socket
+- the host's network or process namespace
+- `SYS_ADMIN`, or AppArmor or seccomp turned off
+- a mount other than the read-only source copy and its own output folder
+
+It may have `NET_RAW` and `NET_ADMIN`, which Strix adds. They act only inside the container's own network namespace. Strix's code paths that add `SYS_ADMIN` stay off, because the plan uses no FUSE mounts.
+
+One risk remains. OrbStack runs all containers in one Linux VM, and that VM shares the user's files on macOS. Root inside a container plus a kernel exploit would reach that VM and those files. The next section addresses it.
+
+### A machine for AI exploration
+
+OrbStack 2.2.5 can create an isolated Linux machine: `orb create --isolated --isolate-network`, with limits on memory, CPUs, and disk. An isolated machine has no file sharing and no integration with macOS. With `--isolate-network`, it cannot reach the host or other machines. `--mount` can add one selected host folder.
+
+OrbStack's documentation states the limit: all machines and containers share one kernel, so an isolated machine "isn't a full security boundary". It is not recommended for code that will try to exploit the kernel. For that, OrbStack points to a full virtual machine with its own kernel. Docker inside a Linux VM needs no nested virtualization, because containers are not VMs.
+
+The agent proposes two levels:
+
+| Level | What | Protects against |
+|---|---|---|
+| Lab machine | One isolated OrbStack machine with its own Docker engine. The staging copy and every framework run inside it. Only the source copy and an output folder are mounted | Mistakes in configuration: file sharing, the host network, the host's Docker socket. Fast to create |
+| Full VM | A VM with its own kernel, such as Lima or UTM, with Docker inside | Also a kernel exploit from a container |
+
+For step 7, the agent proposes the lab machine for all four frameworks, PentAGI included. PentAGI's root and its Docker socket then stay inside the machine. A ForePass run would offer both levels. The user sets up the machine, or ForePass creates it with the user's consent.
+
+PentAGI publishes its images by the tag `latest` only. Phase 0 pins them by digest inside the lab machine and asks the owner to approve them before PentAGI runs.
+
+### The local image of Knobby
+
+No local image has the tag `latest`. The newest local image is `knobby-io:2.0`, image ID `be2efcb41d1a`, built on 10 December 2026. It also has the tag `20261210-171912`. The agent proposes that image. Phase 0 checks that it can run in Knobby's test environment.
+
+### Providers: GLM, Kimi, and DeepSeek
+
+The figures below come from the providers' own announcements, as reported by secondary sources. DeepSeek's prices come from its own page. None is a measurement by the agent.
+
+| | Kimi K3.1 Pro | GLM-5.4 | DeepSeek V4 Pro | DeepSeek V4.1 Flash |
+|---|---|---|---|---|
+| Released | 23 October 2026 | 2 December 2026 | 13 August 2026 | 17 October 2026 |
+| Terminal-Bench 4.x, the closest benchmark to an agent at a terminal | 65.7 on 4.0, vendor table. 59.7 on 4.1 in Claude Code | 44.2 on 4.1 in Claude Code | Not found | 42.3 on 4.0 |
+| Price per million tokens, input and output | 2 and 10 US dollars. Cached input 0.20 | 1.40 and 4.40. Cached input 0.26 | 1.32 and 3.96 at peak. Half that off-peak | 0.30 and 1.20 at peak. Half that off-peak |
+| Open weights | Yes, under the Kimi K3.1-Pro License | Not yet | Yes | Yes |
+| API formats | OpenAI | OpenAI | OpenAI and Anthropic | OpenAI and Anthropic |
+
+Kimi leads on agent work. DeepSeek is the cheapest by far. GLM-5.4 shipped with no model card. Only GLM-5.3 among them published a note on cyber capability. No provider has published a refusal rate for security work, so step 7 measures it.
+
+With 5 US dollars, a run can buy about 2.5 million uncached input tokens from Kimi, or about 16 million from DeepSeek V4.1 Flash at peak. Agent loops resend their context, so cached input matters. A run may stop at its budget before it finishes. Step 7 records when that happens.
+
+The hosted APIs of all three are in China. The brief notes that a customer may ask where its source code went. Open weights let a user run Kimi or DeepSeek with a host of their choice. The target configuration names the provider and its endpoint, so ForePass needs no special case.
+
+The agent proposes Kimi K3.1 Pro and DeepSeek V4 Pro, run off-peak. GLM-5.4 is a possible third.
+
+## Questions on the revised plan
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q9 | Add ARTEX's global edition as a third framework, and approve its image and `postgres:16-alpine`? | Yes |
+| Q10 | Accept the definition of "no privileges on the host" above? | Yes |
+| Q11 | Run all frameworks and the staging copy in one isolated OrbStack lab machine, and PentAGI there too? | Yes. A full VM is the stronger option for a ForePass run |
+| Q12 | Use `knobby-io:2.0`, image `be2efcb41d1a`? | Yes |
+| Q13 | Kimi K3.1 Pro and DeepSeek V4 Pro, with GLM-5.4 as a possible third? | Yes. The owner exports `MOONSHOT_API_KEY` and `DEEPSEEK_API_KEY` and never pastes them |

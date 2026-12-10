@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 10 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 7: `specs/research/07-ai-exploration.md`, the plan, for the owner's approval. Nothing has run
+- Research step 7: `specs/research/07-ai-exploration.md`, the plan, approved by the owner on 10 December 2026 with changes. Q9 to Q13 are open. Nothing has run
 - Research step 6: `specs/research/06-live-and-cloud.md`, Draft 1, accepted by the owner on 10 December 2026, with effects L1 to L15. The experiment files are in `specs/research/06-experiments/`
 - Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-The owner reviews the plan in `specs/research/07-ai-exploration.md` and answers Q1 to Q8. Q2, on root in containers, and Q5, on provider access, block every run.
+The owner answers Q9 to Q13 of step 7, finds out how to create a second test tenant, and exports the provider keys. Phase 0 then starts.
 
 ## Blocked items
 
