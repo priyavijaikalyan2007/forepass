@@ -291,7 +291,7 @@ The C# build loaded the analyzers through `CustomBeforeMicrosoftCommonProps` and
 
 | Tool | Knobby | theme | Read | True | False | Notes |
 |---|---|---|---|---|---|---|
-| ESLint, security plugins | 603 | 2,870 | 19 outside vendored code | 0 | 18 | 1 is unclear. `detect-object-injection` alone gave 2,621 findings, mostly array indexes such as `tabs[i]`. 686 findings in theme came from vendored libraries, and 203 from files that the copy did not contain. 45 more were notices caused by ForePass's own setting `noInlineConfig` |
+| ESLint, security plugins | 603 | 2,870 | 19 outside vendored code | 0 | 18 | 1 is unclear. `detect-object-injection` alone gave 2,621 findings, mostly array indexes such as `tabs[i]`. 686 findings in theme came from vendored libraries, and 203 sit in files that the agent's count did not sort, because of a fault in its path handling. 45 more were notices caused by ForePass's own setting `noInlineConfig` |
 | jscpd | 16.3 percent of lines | 25.3 percent of lines | 0 | | | Not sorted. The count includes Markdown and vendored files |
 | dependency-cruiser, cycles only | 33 | 1 | 5 | 5 | 0 | Real import cycles |
 | knip | 517 | 400 | 6 | 5 | 1 | Unused exports and types were right. The 281 unused files in theme are mostly SCSS that a build script compiles, which knip cannot see |
