@@ -279,3 +279,18 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - The agent's attempt to inspect and run `pgvector/pgvector:pg17` was blocked by the session's permission check. The confirmation of K3 waits for the owner.
 - The agent read the four tools on GitHub and the web. The facts are in the status record, in the section "Codebase understanding". everystate checks TLA+ models but does not write them. An LLM or a person writes the model.
 
+## 9 December 2026: codebase understanding as a pre-pass
+
+### User requests
+
+> From the descriptions, I think ponytail is more for the coding teams, rather than forepass. archify ... I am on the fence. Does it fit ai mode at all? Codebase understanding could be a pre-pass category? Is there a way we can run these tools to understand the codebase / map the target codebase in order to link relevant findings? Ultimately, I would also want a visual interactive report - example, click on a finding, see how that file or component is related to others etc. But, that's later. WDYT?
+
+> agreed on everystate as well. yes, go ahead with the above.
+
+### Outcome
+
+- Codebase understanding becomes a static map pre-pass, followed by a link stage that places each finding in the code structure. Reachability lowers priority but never hides a finding.
+- ponytail is out of ForePass. archify is parked for the later visual report. everystate is a candidate model checker under verification.
+- Research step 5 now studies the map pre-pass on copies of `knobby/apps` and `theme`.
+- The decisions are rows in the status record's table "Text that Draft 4 must change".
+

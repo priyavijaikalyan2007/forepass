@@ -24,9 +24,8 @@ Created: 2026
 
 ## Next action
 
-1. The owner says what "codebase understanding as a third category" sits beside. See the section "Codebase understanding".
-2. The owner checks the image `pgvector/pgvector:pg17` for the confirmation of finding K3. The run needs the image's digest and a user that is not root.
-3. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
+1. The owner checks the image `pgvector/pgvector:pg17` for the confirmation of finding K3. The run needs the image's digest and a user that is not root.
+2. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
 
 ## Blocked items
 
@@ -78,10 +77,16 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | The three rules for fuzz tests | Fuzz tests | E2 and E4 of step 4 | Replay each crash on a build without instrumentation, and group crashes by stack. Check each harness once against a broken copy of the code |
 | "ForePass reports a 'proposed fuzz target' finding" | Fuzz tests, Position on formal methods | E3 of step 4 | The finding states the property in plain words, so a person can judge it before a run |
 | "Language models do not yet write reliable TLA+ models." | Position on formal methods | E7 of step 4 | A model derived from code with clear comments found a real gap in minutes. The 8.6 percent figure applies to models written from prose |
+| The pipeline in "Solution overview" | Solution overview, Repository knowledge layer | Owner decision of 9 December 2026 | Add a map pre-pass after detection and before the checks. It builds a static code map: a graph of calls, imports, and inheritance, the marker index where markers exist, and the entry points. It writes to `.forepass/history/<run>/map/` |
+| No stage links findings to the code structure | Solution overview, Report outputs | Owner decision of 9 December 2026 | Add a link stage after the checks. It places each finding in its function and component, and records callers, dependents, reachability from entry points, and test coverage. Reachability lowers a finding's priority but never hides it, because the graph misses dependency injection, reflection, and dynamic dispatch |
+| "ponytail reduces the amount of code that an agent writes." | Repository knowledge layer | Owner decision of 9 December 2026 | Keep ponytail out of ForePass. It belongs to the coding team that owns the target |
+| "`archify-cli` scans a repository into a `.archify/` folder." | Repository knowledge layer | Owner decision of 9 December 2026 | Remove archify from the knowledge layer and from AI exploration. Park the archify diagram skill as a candidate for the later visual report |
+| "Model check (TLA+)" with TLC | Position on formal methods | Owner decision of 9 December 2026 | Name everystate as a candidate model checker that needs no Java. It belongs to verification, not to codebase understanding |
+| "Compare the knowledge layer candidates on a fixed set of outlier queries." | Research plan, step 5 | Owner decision of 9 December 2026 | Step 5 studies the map pre-pass. It runs graphify and the marker index on copies of `knobby/apps` and `theme`, measures coverage, speed, and accuracy, and tests whether the map links findings K1 to K3 to their components and entry points. It also runs `OrderedDrain.tla` through everystate and compares the result with TLC |
 
 ## Codebase understanding
 
-On 9 December 2026 the owner asked for a look at four tools, and proposed "codebase understanding" as a third category. The owner also suggested that the marker index of the instructions template could serve that category on its own. Facts read on 9 December 2026:
+On 9 December 2026 the owner asked for a look at four tools, and proposed "codebase understanding" as a third category. The owner then decided that codebase understanding is a pre-pass: a static map of the target that ForePass builds before the checks and uses to link findings. A visual, interactive report that shows how a finding's file or component relates to others comes later. The table "Text that Draft 4 must change" records the decisions. The owner also suggested that the marker index of the instructions template could serve that category on its own. Facts read on 9 December 2026:
 
 | Tool | Repository, license | Age and activity | What it does | Static or LLM |
 |---|---|---|---|---|
