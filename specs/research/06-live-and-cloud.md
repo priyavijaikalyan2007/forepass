@@ -211,3 +211,36 @@ Three results apply to any target:
 - Group findings by root cause. 108 of the 144 items come from three settings that the owner controls.
 - Label who can act. A finding that only the platform can fix belongs in a separate list.
 - A fixed limit for certificate expiry is wrong for short-lived certificates. The limit must scale with the certificate's lifetime, such as one third of it.
+
+## Results of phase 3, headers, cookies, and errors
+
+The phase ran on 10 December 2026 from 10:38:18 to 10:39:58 UTC, from `183.83.141.41`. `06-experiments/phase3-headers.sh` repeats it for any list of hosts. ZAP 2.17.1 ran its spider and its passive rules through an automation plan, as the image's own user, 1000. The spider submitted no form and skipped paths that look like logout or delete. No active rule ran. One more `GET` at 10:40 UTC checked one result by hand.
+
+Each host took under 20 seconds. The spider found 4 to 88 URLs on each host and stopped before the limit of 2 minutes. The application builds most pages with script, so a spider that follows links sees only part of it. ZAP's report does not count the requests it sent. ForePass must count them itself, for the request log.
+
+ZAP reported 58 alert types over the six hosts, with 313 instances. 43 types are at the levels Medium and Low. They sort into these groups:
+
+| Group | Alert types | Kind | Who can fix it |
+|---|---|---|---|
+| No `Strict-Transport-Security` header on any host | 6 | True | The owner. Cloudflare's HSTS setting covers the four names under `knobby.io`. The Cloud Run addresses need the application to send it |
+| The application's CSP holds only `frame-ancestors 'self'`, on `prod` and both Cloud Run addresses | 12 | True | The owner, in `api/Middleware/FramingRefusal.cs:35` |
+| No `X-Content-Type-Options` on the application, and on Keycloak's `robots.txt` | 4 | True | The owner, in the application and in Keycloak |
+| Keycloak's default CSP, and the CSP of `blog` | 8 | True, low | The owner |
+| Scripts and styles from `static.knobby.io` without `integrity` attributes | 8 | True, low | The owner. The source is the owner's own CDN, so the risk is a change on that CDN |
+| `Access-Control-Allow-Origin: *` on `static` | 1 | Information. A public asset CDN needs it | No one needs to act |
+| Cookies of Cloudflare Access, and a page of Cloudflare's e-mail protection without a CSP | 3 | True, but not the owner's to change | Cloudflare |
+| No anti-CSRF token on Keycloak's start page | 1 | Probably false. The page changes no state | No one needs to act |
+
+The second and third groups break the target's own rule. Knobby's `SECURITY_GUIDELINES.md:20` asks for `X-Content-Type-Options: nosniff` and a strict CSP.
+
+`https://auth.knobby.io/admin/` answers 302 to a Cloudflare Access login. The Keycloak console is protected at the edge.
+
+Both Cloud Run addresses serve the application, with the same pages as `prod.knobby.io`. They are the two address forms of one Cloud Run service. Keycloak runs as a different service, whose address step 6 has not seen. A Cloud Run address reaches the service without Cloudflare. If Keycloak's service accepts traffic from the internet, its console may be reachable there without Cloudflare Access. Phase 6 reads the ingress setting of each service. No request will look for that address.
+
+Five results apply to any target:
+
+- Group by server and by setting. 43 alert types come from about eight causes.
+- Know the owner's domains. ZAP calls `static.knobby.io` a cross-domain source, but the owner runs it. The scope lists the owner's domains, and the report lowers the level of such alerts.
+- Compare the edge with the origin. A control at the CDN, such as Cloudflare Access or HSTS, does not protect a direct address of the origin.
+- Link the live track to the code track. A header name in a live finding leads to the code that sets it and to the target's own rule. Here the link is `FramingRefusal.cs:35` and `SECURITY_GUIDELINES.md:20`.
+- A spider that follows links does not cover a script-driven application. The report states the share of known routes that the spider reached. The routes come from the map pre-pass.
