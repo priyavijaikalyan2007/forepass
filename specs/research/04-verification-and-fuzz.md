@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 4: verification and fuzz tests
 
-- Status: Draft 1, part 1 of 2. The owner answered Q1 to Q4 on 9 December 2026. Part 2, the noise run, follows
+- Status: Draft 1. Part 1 is answered. Part 2, noise, has results for the tools in images. The package tools wait for the owner's approval
 - Date: 9 December 2026
 - Research step: 4 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/03-tool-survey.md`, Draft 1
@@ -242,7 +242,39 @@ ForePass reports and does not fix. These are for the owner to weigh.
 
 ## Part 2: noise
 
-The noise run is next. It runs the selected tools for C#, TypeScript, SQL, Dockerfiles, shell scripts, Markdown, and GitHub Actions on copies of `knobby/apps` and `theme`. The owner approved the images on 9 December 2026. Before the run, the owner sees a second list for the Opengrep binary and the npm and NuGet packages.
+Noise is the share of findings that are wrong. This part runs the selected tools on read-only copies of `knobby/apps`, at commit `37d949d3`, and `theme`, at commit `90bb7f42`. The agent then reads each finding, or a sample, and sorts it.
+
+A finding is "true" when its claim about the code is correct. A true finding can still be minor or a matter of taste. A finding is "false" when its claim is wrong, such as a placeholder reported as a password.
+
+The work has two halves. The first half covers the tools that ship as container images, which the owner approved on 9 December 2026. The second half covers the npm and NuGet packages, which wait for the owner's approval of a list. The script is `noise/run-images.sh`. Each scan ran as a user that is not root, with no network. Only the download of the advisory databases had network access.
+
+### Results for the tools in images
+
+| Tool | Findings in Knobby | Findings in theme | Read | True | False | Notes |
+|---|---|---|---|---|---|---|
+| gitleaks | 9 | 2 | 11 | 1 | 10 | 8 are placeholders or project names in Markdown. 2 are fake keys in tests. The true one is a test HMAC key in `appsettings.test.json` |
+| TruffleHog, no verification | 19 | 1 | 20 | 0 | 20 | Example connection strings in documents, and a local test password |
+| OSV-Scanner | 2 | 10 | 12 | 11 | 1 | The false one is MailKit `4.*`, which resolves past the fixed version. Most true ones are development dependencies |
+| Grype | 0 | 0 | 0 | 0 | 0 | 0 because Grype does not read `.csproj` and skips npm development dependencies by default. It missed all 11 true OSV findings |
+| Checkov | 5 | 0 | 5 | 5 | 0 | 4 workflows without a `permissions` block. 1 missing Docker `HEALTHCHECK`, which Cloud Run ignores |
+| hadolint | 4 | none | 4 | 4 | 0 | All matters of style or taste |
+| ShellCheck | 29 | 13 | 16, one per rule code | 12 | 4 | All 4 false findings are at level "info". The true ones include a broken shebang, `#/bin/bash`, and unquoted `$@` |
+| zizmor | 19 | 16 | 35 | 35 | 0 | Actions not pinned to a commit, checkout that keeps credentials, and one unpinned image |
+| actionlint | 0 | 0 | 0 | 0 | 0 | No errors in 8 workflows |
+
+The tools took 22 seconds on Knobby and 28 seconds on theme. The Grype database is 3.6 GB, and the OSV databases for npm and NuGet are 217 MB.
+
+### What the noise says
+
+- Secret scanners are the noisiest tools. 30 of 31 findings were false, because both repositories hold many Markdown documents with example credentials. TruffleHog's verification would remove most of them, but it needs the network, which the code track does not have.
+- Workflow and supply chain tools are precise. zizmor, Checkov, and OSV-Scanner had 1 false finding in 52.
+- ShellCheck's level is a good filter. Its errors and warnings were all true in the sample.
+- Grype is not suited to scanning source. OSV-Scanner reads the manifests that the targets have. Grype stays for container images, which is its design.
+
+### Two corrections to step 3
+
+- The Opengrep rule set `opengrep/opengrep-rules` is archived, and its last commit was on 26 January 2025. Its license is LGPL-2.1 with the "Commons Clause" condition, which the Open Source Initiative does not approve. The Opengrep engine is active, but it has no maintained open rule set. ForePass must write its own Opengrep rules. Step 3 recorded Opengrep as covering "most pattern and data-flow rows", which holds only for rules that ForePass writes.
+- Grype covers container images only, not the dependency manifests in source.
 
 ## Questions for the owner
 
