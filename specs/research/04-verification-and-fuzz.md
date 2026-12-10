@@ -253,7 +253,7 @@ The work has two halves. The first half covers the tools that ship as container 
 | Tool | Findings in Knobby | Findings in theme | Read | True | False | Notes |
 |---|---|---|---|---|---|---|
 | gitleaks | 9 | 2 | 11 | 1 | 10 | 8 are placeholders or project names in Markdown. 2 are fake keys in tests. The true one is a test HMAC key in `appsettings.test.json` |
-| TruffleHog, no verification | 19 | 1 | 20 | 0 | 20 | Example connection strings in documents, and a local test password |
+| TruffleHog, no verification | 19 | 1 | 20 | 0 | 20 | Example connection strings in documents, and a local test password. With verification, none was verified |
 | OSV-Scanner | 2 | 10 | 12 | 11 | 1 | The false one is MailKit `4.*`, which resolves past the fixed version. Most true ones are development dependencies |
 | Grype | 0 | 0 | 0 | 0 | 0 | 0 because Grype does not read `.csproj` and skips npm development dependencies by default. It missed all 11 true OSV findings |
 | Checkov | 5 | 0 | 5 | 5 | 0 | 4 workflows without a `permissions` block. 1 missing Docker `HEALTHCHECK`, which Cloud Run ignores |
@@ -264,12 +264,22 @@ The work has two halves. The first half covers the tools that ship as container 
 
 The tools took 22 seconds on Knobby and 28 seconds on theme. The Grype database is 3.6 GB, and the OSV databases for npm and NuGet are 217 MB.
 
+### TruffleHog with verification
+
+The owner allowed TruffleHog to use the network on 9 December 2026. Verification tries each credential against its service. Of the 20 findings, none was verified, 19 ended as "unknown", and 1 as "unverified". The "unknown" results came from hosts that do not exist, refused connections, or strings with no host.
+
+A filter that keeps only verified secrets would remove all 20 false findings here. It would also hide a real credential for a host that the scanner cannot reach, such as an internal database.
+
+Verification also contacts hosts that the target names. For one example connection string in a document, TruffleHog logged in to a real Supabase pooler with the example credentials and got "tenant/user not found". Network access for a tool therefore reaches hosts that the target chooses, not hosts that ForePass chooses. A list of allowed domains cannot contain this.
+
 ### What the noise says
 
-- Secret scanners are the noisiest tools. 30 of 31 findings were false, because both repositories hold many Markdown documents with example credentials. TruffleHog's verification would remove most of them, but it needs the network, which the code track does not have.
+- Secret scanners are the noisiest tools. 30 of 31 findings were false, because both repositories hold many Markdown documents with example credentials. TruffleHog's verification confirmed none of them, but it contacts hosts that the target names.
 - Workflow and supply chain tools are precise. zizmor, Checkov, and OSV-Scanner had 1 false finding in 52.
 - ShellCheck's level is a good filter. Its errors and warnings were all true in the sample.
 - Grype is not suited to scanning source. OSV-Scanner reads the manifests that the targets have. Grype stays for container images, which is its design.
+
+The patterns above come from two sample repositories. A different target can have a different mix. The rules that follow from them must hold for any target, and part 2 states them in general terms.
 
 ### Two corrections to step 3
 

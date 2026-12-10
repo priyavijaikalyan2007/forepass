@@ -305,3 +305,18 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - The run used the local copy of `pgvector/pgvector:pg17`, built on 1 October 2026, digest `sha256:ac08538c...`. It ran as the `postgres` user, with no network and data in memory, and was removed afterwards. The owner's running database was not touched.
 - `specs/research/04-experiments/k3/run.sh` replays the ordered drain's SQL in the order of the TLA+ trace. Job 2 completed while the older job 1 was still leased. The model's finding is confirmed at the database level.
 
+## 9 December 2026: noise run, tools in images
+
+### User requests
+
+> yes, go ahead with the noise run.
+
+> you can run trufflehog with network. this may be a per-tool setting so that users can control it. be very careful not to conflate the target repo such as knobby with your work. forepass should run on any target repo, not just knobby. how do we make sure that we watch for and understand any issues with the tools themselves? we don't want to accidentally compromise ourselves or the user becuase a security tool is comporomised. so we should make sure that upgrades are extremely mindful (no automatic, separate upgrade.sh script that user runs etc.). I think its OK to make running dependency istallation optional - it should be done only inside hte container nad the user should specify how that is done (except if it can be inferred by default such as npm install). wdyt?
+
+### Outcome
+
+- Nine tools in images ran on copies of `knobby/apps` and `theme`. The results are in part 2 of `specs/research/04-verification-and-fuzz.md`.
+- `opengrep/opengrep-rules` is archived, with a license that adds the Commons Clause. Grype does not read `.csproj` and skips npm development dependencies.
+- TruffleHog with verification confirmed none of its 20 findings, and it contacted hosts that the target names.
+- The owner's rules on tool network access, upgrades, tool monitoring, and dependency installation are rows in the status record's Draft 4 table.
+
