@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 5: the map pre-pass
 
-- Status: Draft 1, for review by the owner
+- Status: Draft 1, accepted by the owner on 9 December 2026, with the proposed answers to Q1 to Q4
 - Date: 9 December 2026
 - Research step: 5 of 8. The owner changed its scope on 9 December 2026, from a comparison of knowledge layer candidates to a study of the map pre-pass
 - Inputs: the design brief, Draft 3, `specs/research/04-verification-and-fuzz.md`, Draft 1, and the status record's section "Codebase understanding"
@@ -152,6 +152,10 @@ everystate prints TLC's output format and exit codes, so a ForePass parser for T
 | Q2 | Should the pre-pass also map SQL, with graphify's optional SQL grammar? | Yes. Step 8 tests it, because SQL is a tier 1 language |
 | Q3 | Do you accept everystate as the default TLA+ checker, with TLC as a cross-check? | Yes |
 | Q4 | Is it acceptable that the marker index copies the target's code into `.forepass/history`? | Yes, with a note in the report. It is optional |
+
+## Owner answers on 9 December 2026
+
+The owner replied "continue". The agent took this as acceptance of step 5 with the proposed answers: graphify is the source of the code graph under M1, step 8 tests the SQL grammar, everystate is the default TLA+ checker with TLC as a cross-check, and the optional marker index may copy code into `.forepass/history` with a note in the report.
 
 ## Sources
 

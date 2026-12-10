@@ -16,7 +16,8 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, for review by the owner. It studies the map pre-pass. The files are in `specs/research/05-experiments/`
+- Research step 6: `specs/research/06-live-and-cloud.md`, in planning. No live system has been contacted
+- Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
@@ -25,9 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner reviews `specs/research/05-knowledge-layer.md` and answers its four questions. graphify mapped both samples, the map linked K1 and K2 to the search endpoints, and everystate matched TLC.
-
-Research step 6, `06-live-and-cloud.md`, starts after the owner accepts step 5.
+The owner approves the plan for research step 6 before any request reaches knobby.io or the cloud account. The plan names each host, each tool, each request rate, and each credential.
 
 ## Blocked items
 
@@ -84,6 +83,9 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | "ponytail reduces the amount of code that an agent writes." | Repository knowledge layer | Owner decision of 9 December 2026 | Keep ponytail out of ForePass. It belongs to the coding team that owns the target |
 | "`archify-cli` scans a repository into a `.archify/` folder." | Repository knowledge layer | Owner decision of 9 December 2026 | Remove archify from the knowledge layer and from AI exploration. Park the archify diagram skill as a candidate for the later visual report |
 | "Model check (TLA+)" with TLC | Position on formal methods | Owner decision of 9 December 2026 | Name everystate as a candidate model checker that needs no Java. It belongs to verification, not to codebase understanding |
+| No text about graphify's own LLM backend | Repository knowledge layer | M1 of step 5 | graphify runs code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container |
+| No text about reachability | Solution overview, Report outputs | M2 and M3 of step 5 | Reachability has three values: through extracted edges, only through inferred edges, and not found. ForePass detects entry points itself from framework knowledge, and adds `@entrypoint` markers where they exist |
+| No text about Python tool installs | Rules for the tool supply chain | M5 of step 5 | Install Python tools with `--only-binary=:all:` and `--uploaded-prior-to`, so the seven-day rule covers every dependency and no build script runs |
 | "Compare the knowledge layer candidates on a fixed set of outlier queries." | Research plan, step 5 | Owner decision of 9 December 2026 | Step 5 studies the map pre-pass. It runs graphify and the marker index on copies of `knobby/apps` and `theme`, measures coverage, speed, and accuracy, and tests whether the map links findings K1 to K3 to their components and entry points. It also runs `OrderedDrain.tla` through everystate and compares the result with TLC |
 | "Give the code track no network access during a scan." | Rules for the tool supply chain | Owner, 9 December 2026, on step 4 part 2 | Network access is a setting for each tool, which the user controls in the target configuration. The default is none. The setting lists why the tool needs the network. TruffleHog verification is the example: it contacts hosts that the target names |
 | "Do not adopt a tool release that is less than seven days old." and the upgrade rule | Rules for the tool supply chain | Owner, 9 December 2026, on step 4 part 2 | Upgrades are never automatic. A separate script that the user runs, such as `upgrade.sh`, proposes changes to `tools.lock`. It shows the evidence for each tool: digest, signature or attestation, release age, license, maintainers, and the archive state of the repository. It runs the fixture corpus, and it writes nothing until the user confirms. A scan never upgrades a tool |

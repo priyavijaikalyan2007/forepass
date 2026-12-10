@@ -365,3 +365,16 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - `specs/research/05-knowledge-layer.md`, Draft 1. graphify mapped every C# and TypeScript file in both samples, in under 30 seconds each, and skipped vendored libraries by itself. It traced the parser findings to the search endpoints. For K3 it reported a path that a runtime mode closes, so reachability is an upper bound.
 - The marker index is full-text search with markers, not a graph. everystate gave the same results as TLC on the step 4 model.
 
+## 9 December 2026: acceptance of research step 5
+
+### User requests
+
+> continue
+
+> try again
+
+### Outcome
+
+- The agent took "continue" as acceptance of step 5 with the proposed answers to Q1 to Q4, and recorded that assumption in the document.
+- Step 6 planning began. No request reaches a live system before the owner approves the plan.
+
