@@ -306,3 +306,12 @@ The agent now proposes Kimi K3.1 Pro and GLM-5.4. DeepSeek V4.1 Flash is a cheap
 |---|---|---|
 | Q13 | Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third? | Yes. The owner exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` and never pastes them |
 | Q14 | Install Lima from Homebrew and use an Ubuntu 24.04 cloud image, checked against Ubuntu's published SHA-256, for the lab VM? | Yes. The agent reports Lima's version and the image's checksum before the first boot |
+
+## Owner answers on the lab VM and providers, 10 December 2026
+
+- Q13: yes. Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third. The models and the key variables belong in the ForePass configuration, and so do the endpoints, for a user who wants a router such as OpenRouter.
+- Q14: yes. The agent may install Lima and use the Ubuntu 24.04 cloud image.
+
+| # | Effect | Where it goes |
+|---|---|---|
+| E2 | The target configuration names, for each provider: the provider, the model, the endpoint, and the environment variable that holds the key. The endpoint can be the provider's own, a router such as OpenRouter, or a host the user runs. ForePass passes these to whichever framework runs, in that framework's own format. The key never appears in a file or a record | Draft 4, section "AI exploration" and the target configuration |

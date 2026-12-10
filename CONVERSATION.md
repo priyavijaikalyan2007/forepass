@@ -628,3 +628,14 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - AI exploration runs in an isolated full VM. The agent proposes Lima, which serves both macOS and Linux hosts.
 - On Terminal-Bench 4.1, run by one harness for all models, Kimi K3.1 Pro scored 59.7%, GLM-5.4 44.2%, DeepSeek V4.1 Flash 38.5%, and DeepSeek V4 Pro 6.7%. An independent CyberGym run put GLM-5.3 and Kimi K3 level.
 - The agent now proposes Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third. New questions Q13 and Q14.
+
+## 10 December 2026: providers and Lima approved
+
+### User request
+
+> Q13: yes. the models and keys should be part of forepass configruation; probably endpoints too if they want to use openrouter. Q14: yes you can.
+
+### Outcome
+
+- Kimi K3.1 Pro and GLM-5.4 are the providers for step 7. Effect E2: the configuration names provider, model, endpoint, and key variable.
+- The agent starts phase 0 with Lima.
