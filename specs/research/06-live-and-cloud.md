@@ -423,3 +423,59 @@ Three results apply to any target:
 - The document declared no security on any operation. ForePass cannot learn from it which operations are meant to be public. The link stage must read the framework's own markers, such as `[AllowAnonymous]` or a list of public paths, and Knobby uses neither. Its controllers check the session themselves. A target configuration can list the routes that are public by design.
 - An API description is the cheapest map of a live service. 165 requests in about three minutes covered every read operation, where a spider reached a few dozen pages.
 - `POST`, `PUT`, `PATCH`, and `DELETE` operations wait for the read-write profile, and the columns of the matrix that need tokens wait for the build phase.
+
+## Results of phase 6, cloud posture
+
+The phase ran on 10 December 2026 from 12:52:48 to 12:53:48 UTC. `06-experiments/phase6-cloud.sh` repeats it for any GCP project and any read-only service account. The host minted a one-hour access token for `forepass-reader` by impersonation. The container received only that token, through `CLOUDSDK_AUTH_ACCESS_TOKEN` in an environment file that only the user can read. It never saw the owner's own credentials or a key file. Prowler 5.53.0 ran as user 1000.
+
+Prowler ran 118 checks in 55 seconds and reported 62 results: 30 passed and 32 failed. 56 checks reported nothing.
+
+### What Prowler could not see
+
+- The Cloud Resource Manager API is off in the project. Without it, no one can read the project's IAM policy through the API. Prowler gave no warning, and its checks of project bindings reported nothing. A later `gcloud` call by the agent failed with `SERVICE_DISABLED` for the same reason.
+- Prowler 5.53.0 has no checks for Cloud Run. Its GCP services are Compute Engine, Cloud SQL, Cloud Storage, IAM, logging, and 17 others. The ingress setting behind the bypass of the edge gate came from the agent's own `gcloud run services list`.
+
+`gcloud` offered to turn on the API and retry. The command ran without input, so the answer was no. `forepass-reader` has no permission to turn on an API.
+
+### Failed checks
+
+| Group | Results | Kind |
+|---|---|---|
+| Secrets without automatic rotation | 16 | True, low. Most are client secrets and passwords from other systems, which Secret Manager cannot rotate by itself |
+| No log-based metric and alert for 9 kinds of configuration change, and no log sink | 10 | True. These are CIS benchmark controls. Their value for one small project is the owner's decision |
+| Access Approval is off | 1 | Not applicable. Access Approval needs a support plan or Assured Workloads. Prowler rates it High |
+| Cloud Asset Inventory is off | 1 | True, hardening. Prowler rates it High |
+| Service accounts unused for 180 days | 4 | Mixed. See below |
+
+The four results on unused service accounts disagree with what runs:
+
+| Account | Prowler says | What runs |
+|---|---|---|
+| `871965503155-compute@developer` | Unused | `knobby-io` and `modfin` run as it. False |
+| `keycloak-runner` | Unused | `knobbyauth` runs as it. False |
+| `knobby-keycloak-service` | Unused | No service runs as it. Probably true |
+| `modfin-runtime` | Unused | No service runs as it. Probably true |
+
+A fifth result fails `forepass-reader` with the detail "was used over the last 180 days". The status and the detail contradict each other.
+
+### Finding K5: one service account can read every secret
+
+The project's IAM policy, which the owner pasted on 10 December 2026, grants `roles/secretmanager.secretAccessor` on the whole project to two accounts: the default compute account and `knobby-keycloak-service`. The agent's listing shows which account each service runs as:
+
+| Service | Runs as |
+|---|---|
+| `knobby-io` | The default compute account |
+| `modfin` | The default compute account |
+| `knobbyauth` | `keycloak-runner` |
+
+So `modfin`, a separate application, can read all 16 secrets of Knobby, such as the database connection string, the Keycloak admin client secret, the OAuth client secrets, and the MCP handoff key. `knobby-io` can read Keycloak's secrets, which it does not need. `knobby-keycloak-service` has the same reach, and nothing seems to use it.
+
+The fix is a dedicated account for each service, with access to its own secrets only, granted on each secret and not on the project. Prowler did not report this, because it could not read the IAM policy.
+
+### Lessons for any target
+
+- A disabled API makes checks silent. ForePass must report each check that produced no result, with the reason, in its report on coverage. Here 56 of 118 checks were silent.
+- No single cloud tool covers serverless platforms well. ForePass adds its own read-only checks for Cloud Run and its equivalents: ingress, the runtime account, the accounts that services share, and access to secrets.
+- Two applications in one project with one account share their secrets. ForePass reports the reach of each runtime account, by service.
+- A benchmark's level does not fit every project. ForePass marks controls that do not apply, such as Access Approval without a support plan, rather than rating them High.
+- A cloud CLI can offer to change the account. ForePass runs every cloud read without input, as an account that can change nothing.
