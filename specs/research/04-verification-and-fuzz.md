@@ -291,7 +291,7 @@ The C# build loaded the analyzers through `CustomBeforeMicrosoftCommonProps` and
 
 | Tool | Knobby | theme | Read | True | False | Notes |
 |---|---|---|---|---|---|---|
-| ESLint, security plugins | 603 | 2,667 | 19 outside vendored code | 0 | 18 | 1 is unclear. `detect-object-injection` alone gave 2,621 findings, mostly array indexes such as `tabs[i]`. 686 findings in theme came from vendored libraries. 45 more were notices caused by ForePass's own setting `noInlineConfig` |
+| ESLint, security plugins | 603 | 2,870 | 19 outside vendored code | 0 | 18 | 1 is unclear. `detect-object-injection` alone gave 2,621 findings, mostly array indexes such as `tabs[i]`. 686 findings in theme came from vendored libraries, and 203 from files that the copy did not contain. 45 more were notices caused by ForePass's own setting `noInlineConfig` |
 | jscpd | 16.3 percent of lines | 25.3 percent of lines | 0 | | | Not sorted. The count includes Markdown and vendored files |
 | dependency-cruiser, cycles only | 33 | 1 | 5 | 5 | 0 | Real import cycles |
 | knip | 517 | 400 | 6 | 5 | 1 | Unused exports and types were right. The 281 unused files in theme are mostly SCSS that a build script compiles, which knip cannot see |
@@ -304,7 +304,7 @@ The package tools took 15 seconds on Knobby, plus 25 seconds for the build, and 
 
 ### What the second half says
 
-- A few rules make most of the noise. `detect-object-injection` gave 80 percent of the ESLint findings. Three .NET rules, CA1707, CA1848, and CA1873, gave 87 percent of the .NET findings. Line length gave 56 percent of the Markdown findings. The default rule list matters more than the choice of tool, and ForePass should choose it by measured noise.
+- A few rules make most of the noise. `detect-object-injection` gave 75 percent of the ESLint findings. Three .NET rules, CA1707, CA1848, and CA1873, gave 87 percent of the .NET findings. Line length gave 56 percent of the Markdown findings. The default rule list matters more than the choice of tool, and ForePass should choose it by measured noise.
 - Vendored code must be found by its content, not only by folder names. Minified files have very long lines, which a check can detect in any target.
 - The kind of file changes what a finding means. Test files, documents, build scripts, and vendored code need their own treatment.
 - Some rules apply only to new changes. A migration that already ran cannot be made safer. Migration rules should run on migrations that changed since the last run.
