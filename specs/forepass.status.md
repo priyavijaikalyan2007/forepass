@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-Phases 1 to 3 of research step 6 are done and recorded. The cloud listing found the services `knobbyauth` and `modfin`, and showed that Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access. Phase 4 runs on `prod`, `auth`, `static`, `blog`, and one Cloud Run address each of `knobby-io` and `knobbyauth`, without a service token. `modfin` is out of scope, kept for a later validation.
+Phases 1 to 3 of research step 6 are done and recorded. The cloud listing found the services `knobbyauth` and `modfin`, and showed that Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access. Phase 4 runs on `prod.knobby.io`, `auth.knobby.io`, and one Cloud Run address of `knobbyauth`, without a service token. `modfin` is out of scope, kept for a later validation.
 
 ## Blocked items
 
@@ -35,6 +35,7 @@ Phases 1 to 3 of research step 6 are done and recorded. The cloud listing found 
 | All implementation work | The research plan. The brief requires that the research finish first |
 | The choice of knowledge layer | Research step 5, which answers open decision O3 |
 | Draft 4 of the brief | The owner's approval of each change in the list "Text that Draft 4 must change" below |
+| Desktop and mobile applications as targets | The owner's decision on a research step for an artifact track, which checks built packages for Windows, macOS, Linux, iOS, iPadOS, Android, and ChromeOS |
 
 Open decisions O5, O6, and O8 no longer block work. The owner closed them on 10 November 2026.
 

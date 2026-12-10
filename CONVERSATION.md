@@ -468,3 +468,14 @@ No new user request. The agent continued the approved plan.
 
 - The bypass of an edge gate becomes a check for every cloud service, and a row in the status record for the taxonomy and Draft 4.
 - `modfin` stays out of scope for a later validation. Phase 4 runs without a service token.
+
+## 10 December 2026: phase 4 scope, and desktop and mobile applications
+
+### User request
+
+> 0) btw, one quick question: I also build desktop apps & mobile apps - especially for Windows, Mac, Linux, iOS & Android, iPadOS & ChromeOS. What categories of testing are needed for those? For exmple, ensuring there ar eno root kits, ensuring there are no backdoors etc? HOw do we do that? 1) just prod.knobby.io and auth.knobby.io along with knobbyauth origin. do we have to run these now for the noise checking?
+
+### Outcome
+
+- Phase 4 started on `prod.knobby.io`, `auth.knobby.io`, and one Cloud Run address of `knobbyauth`, with 3,095 templates at 2 requests each second.
+- The agent answered the question on desktop and mobile applications in the chat, and proposed an artifact track as a candidate research step. The owner has not decided.
