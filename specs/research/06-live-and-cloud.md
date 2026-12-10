@@ -428,11 +428,11 @@ Three results apply to any target:
 
 The phase ran on 10 December 2026 from 12:52:48 to 12:53:48 UTC. `06-experiments/phase6-cloud.sh` repeats it for any GCP project and any read-only service account. The host minted a one-hour access token for `forepass-reader` by impersonation. The container received only that token, through `CLOUDSDK_AUTH_ACCESS_TOKEN` in an environment file that only the user can read. It never saw the owner's own credentials or a key file. Prowler 5.53.0 ran as user 1000.
 
-Prowler ran 118 checks in 55 seconds and reported 62 results: 30 passed and 32 failed. 56 checks reported nothing.
+Prowler ran 118 checks in 55 seconds and reported 62 results: 30 passed and 32 failed. Those 62 results came from 20 checks. The other 98 checks reported nothing. Draft 1 first said that 56 checks were silent. That number subtracted results from checks, and was wrong.
 
 ### What Prowler could not see
 
-- The Cloud Resource Manager API is off in the project. Without it, no one can read the project's IAM policy through the API. Prowler gave no warning, and its checks of project bindings reported nothing. A later `gcloud` call by the agent failed with `SERVICE_DISABLED` for the same reason.
+- The Cloud Resource Manager API is off in the project. Without it, no one can read the project's IAM policy through the API. Prowler gave no warning, and its 6 checks of project bindings and audit settings reported nothing. A later `gcloud` call by the agent failed with `SERVICE_DISABLED` for the same reason.
 - Prowler 5.53.0 has no checks for Cloud Run. Its GCP services are Compute Engine, Cloud SQL, Cloud Storage, IAM, logging, and 17 others. The ingress setting behind the bypass of the edge gate came from the agent's own `gcloud run services list`.
 
 `gcloud` offered to turn on the API and retry. The command ran without input, so the answer was no. `forepass-reader` has no permission to turn on an API.
@@ -470,11 +470,41 @@ The project's IAM policy, which the owner pasted on 10 December 2026, grants `ro
 
 So `modfin`, a separate application, can read all 16 secrets of Knobby, such as the database connection string, the Keycloak admin client secret, the OAuth client secrets, and the MCP handoff key. `knobby-io` can read Keycloak's own secrets, such as its database password and its bootstrap password, which it does not need. `knobby-keycloak-service` has the same reach, and nothing seems to use it.
 
-The fix is a dedicated account for each service, with access to its own secrets only, granted on each secret and not on the project. Prowler did not report this, because it could not read the IAM policy.
+The fix is a dedicated account for each service, with access to its own secrets only, granted on each secret and not on the project. Prowler did not report this in either run. The section below shows why.
+
+### Second run, with the Cloud Resource Manager API on
+
+The owner turned on the API on 10 December 2026, at the agent's request. The phase ran again from 15:58:50 to 16:00:03 UTC, with the same script, image, and account.
+
+Prowler reported 68 results from 26 checks: 33 passed and 35 failed. Every result of the first run came back the same. The API added 6 checks:
+
+| Check | Result |
+|---|---|
+| Audit logs for data access are on | Fail. True. The project logs no reads of data |
+| Audit logs for Cloud Storage are on | Fail. True, but the project has no bucket |
+| VPC Service Controls cover Cloud Storage | Fail. Not applicable. It needs an organization, and the project has none |
+| No user holds a service role at project level | Pass |
+| Separation of duties for KMS roles | Pass |
+| Separation of duties for service account roles | Pass |
+
+Prowler still missed K5. Its check `iam_sa_no_administrative_privileges` passed all five accounts, because it looks only for owner, editor, and admin roles. Read access to every secret is not an admin role, so no Prowler check covers it. ForePass needs its own check of each runtime account's reach.
+
+The 92 checks that stay silent have nothing to check. A listing of the enabled APIs and one bucket listing, both as `forepass-reader`, show why:
+
+| Service | Silent checks | Reason |
+|---|---|---|
+| Compute Engine | 32 | The API is off. The project uses Cloud Run only |
+| Cloud SQL | 25 | The Cloud SQL Admin API is off |
+| Cloud Storage buckets | 8 | The project has no bucket |
+| Vertex AI, API keys, DNS, KMS, Cloud Functions, App Engine, Dataproc, GKE | 20 | The API is off, or the service has no resource |
+| BigQuery | 3 | The API is on, but the project has no dataset |
+| IAM | 4 | No user-managed keys, no organization, and no workload identity pool |
+
+Prowler does not say which checks were silent, or why. A user cannot tell "nothing to check" from "could not read". Only the first run had the second case.
 
 ### Lessons for any target
 
-- A disabled API makes checks silent. ForePass must report each check that produced no result, with the reason, in its report on coverage. Here 56 of 118 checks were silent.
+- A disabled API makes checks silent. ForePass must report each check that produced no result, with the reason, in its report on coverage. It reads the enabled APIs and the resource listings to tell "nothing to check" from "could not read". Here 98 of 118 checks were silent in the first run and 92 in the second. Only 6 were silent because ForePass could not read.
 - No single cloud tool covers serverless platforms well. ForePass adds its own read-only checks for Cloud Run and its equivalents: ingress, the runtime account, the accounts that services share, and access to secrets.
 - Two applications in one project with one account share their secrets. ForePass reports the reach of each runtime account, by service.
 - A benchmark's level does not fit every project. ForePass marks controls that do not apply, such as Access Approval without a support plan, rather than rating them High.
@@ -520,5 +550,5 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 ## Owner answers on Draft 1, 10 December 2026
 
 - Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. Q5 stays open.
-- Q6: yes. The owner turns on the Cloud Resource Manager API. Phase 6 then runs again with the same script, the same image, and the same account.
+- Q6: yes. The owner turned on the Cloud Resource Manager API. Phase 6 ran again with the same script, the same image, and the same account. The section "Second run, with the Cloud Resource Manager API on" records the result.
 - Q7: yes. The owner accepted step 6.

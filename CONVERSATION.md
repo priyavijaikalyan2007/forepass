@@ -538,3 +538,15 @@ No new user request. The agent finished the approved plan.
 - The agent pointed to the section "Effects on ForePass" in `specs/research/06-live-and-cloud.md`. Q5 stays open.
 - The agent gave the command that turns on the Cloud Resource Manager API. Phase 6 runs again after the owner runs it.
 - The owner accepted step 6.
+
+## 10 December 2026: second run of phase 6
+
+### User request
+
+> command hs been run.
+
+### Outcome
+
+- Prowler ran again with the Cloud Resource Manager API on. It added 6 checks, among them a true failure: no audit logs for data access.
+- Prowler still missed K5, because its IAM check looks only for admin roles.
+- Correction: Draft 1 said 56 checks were silent in the first run. The true number is 98. The other 92 silent checks of the second run have nothing to check, because the project does not use those services.

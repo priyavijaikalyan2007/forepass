@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner answers Q5 of step 6 and turns on the Cloud Resource Manager API in `stellar-zoo-478023-v4`. The agent then runs phase 6 again and records the IAM checks. Then the agent drafts the plan for research step 7, AI exploration.
+The owner answers Q5 of step 6. The agent drafts the plan for research step 7, AI exploration, for the owner to approve.
 
 ## Blocked items
 
@@ -153,6 +153,6 @@ A coding agent can do these tasks now:
 | 9 December 2026 | Research step 4 | Draft 1 of `specs/research/04-verification-and-fuzz.md`. Coyote, TLA+, and SharpFuzz on a copy of Knobby found K1 to K3. K3 was confirmed on PostgreSQL. The noise run measured the selected tools on two samples. The owner set per-tool network access, a user-run upgrade script, and rules for dependency installs and suppressions. The owner accepted the step |
 | 9 December 2026 | Research step 5 | Draft 1 of `specs/research/05-knowledge-layer.md`. graphify mapped both samples and linked K1 and K2 to their endpoints. everystate matched TLC. The owner accepted the step with the proposed answers |
 | 10 December 2026 | Plan for research step 6 | The plan in `specs/research/06-live-and-cloud.md` now lists its inputs for any target. The owner approved the plan. The owner's comment on step 5 makes a tool's LLM capability a passthrough that the user turns on |
-| 10 December 2026 | Research step 6 | Draft 1 of `specs/research/06-live-and-cloud.md`, with six phases on Knobby's deployment and cloud project. Findings K4 and K5, and the bypass of the edge gate at Keycloak's origin. The owner accepted the step and will turn on the Cloud Resource Manager API. Q5 is open. Issues #1 to #3 put Linux, Android, and Windows on hold |
+| 10 December 2026 | Research step 6 | Draft 1 of `specs/research/06-live-and-cloud.md`, with six phases on Knobby's deployment and cloud project. Findings K4 and K5, and the bypass of the edge gate at Keycloak's origin. The owner accepted the step and turned on the Cloud Resource Manager API. A second run of phase 6 added 6 checks and still missed K5. Q5 is open. Issues #1 to #3 put Linux, Android, and Windows on hold |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.
