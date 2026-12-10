@@ -305,3 +305,33 @@ The owner answered on 10 December 2026:
 - `modfin` is a separate application. It stays out of scope, because a later step uses it to validate ForePass.
 - The owner will set up a Cloudflare Access service token when the tool is ready. Phase 4 runs without one. An edge credential is a setting that the user gives for specific hosts or domains, when they need it.
 - The addresses of `knobbyauth` are in scope, because the owner's answer to Q1 included the Cloud Run addresses that serve `auth.knobby.io`.
+
+## Preparation of phase 4, exposure
+
+`06-experiments/phase4-select-templates.py` selects the templates that the read-only profile permits, from any checkout of nuclei-templates. It reads three folders: `http/exposures`, `http/exposed-panels`, and `http/misconfiguration`. It keeps a template only when the template sends plain `GET` requests to the target. It leaves out a template with another method, a request body, a payload list, fuzzing, an out-of-band callback, a request to another host, a flow script, another protocol, or an intrusive tag. The rules read lines, not YAML, and leave a template out when in doubt.
+
+The other folders stay out. `cves` and `vulnerabilities` send exploit attempts, `default-logins` and `token-spray` try credentials, and `osint` contacts third-party sites.
+
+On nuclei-templates v10.5.3, commit `06e2a782a9a17331248f1d5b970e155b825213df`, the filter kept 3,095 templates and left out 206:
+
+| Folder | Kept |
+|---|---|
+| `http/exposures` | 670 |
+| `http/exposed-panels` | 1,572 |
+| `http/misconfiguration` | 853 |
+
+| Reason for leaving out | Templates |
+|---|---|
+| Payload list | 59 |
+| Raw request with another method | 51 |
+| Flow script | 43 |
+| Intrusive tag | 38 |
+| Out-of-band callback | 6 |
+| Request body | 4 |
+| Another protocol | 3 |
+| Request to another host | 1 |
+| Method other than `GET` | 1 |
+
+The list has the SHA-256 `1fea9fdf0e9d1b9cd50860a091967eab89b1f910af8042d3b51439984c3d647d`. Nuclei v3.11.1 validated every template offline, with no network.
+
+The kept templates name about 2,600 distinct paths. At 2 requests each second, one at a time, each host takes about 22 minutes, and six hosts take about 2 hours and 15 minutes.
