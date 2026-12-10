@@ -479,3 +479,15 @@ No new user request. The agent continued the approved plan.
 
 - Phase 4 started on `prod.knobby.io`, `auth.knobby.io`, and one Cloud Run address of `knobbyauth`, with 3,095 templates at 2 requests each second.
 - The agent answered the question on desktop and mobile applications in the chat, and proposed an artifact track as a candidate research step. The owner has not decided.
+
+## 10 December 2026: research step 9, the artifact track
+
+### User request
+
+> 1) Android - yes, include kotlin which also brings in gradle. Apple - swift along is good. 4) we can ignore Windows for now; I don't use Windows anyway. In fact, I would ignore Windows overall unless someone asks for it. yes to (a) on the decisions.
+
+### Outcome
+
+- Research step 9, the artifact track, follows step 8. It covers built packages for Apple platforms, Android, ChromeOS, and Linux, with SLSA checks and optional runtime checks.
+- Kotlin and Gradle join the languages for Android. Apple targets need Swift only. Windows is out unless a user asks for it.
+- The native framework on Linux is still open.
