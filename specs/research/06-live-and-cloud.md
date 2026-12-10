@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. The owner answered Q1 to Q4
+- Status: Draft 1, with results of all six phases, for the owner's review
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -468,7 +468,7 @@ The project's IAM policy, which the owner pasted on 10 December 2026, grants `ro
 | `modfin` | The default compute account |
 | `knobbyauth` | `keycloak-runner` |
 
-So `modfin`, a separate application, can read all 16 secrets of Knobby, such as the database connection string, the Keycloak admin client secret, the OAuth client secrets, and the MCP handoff key. `knobby-io` can read Keycloak's secrets, which it does not need. `knobby-keycloak-service` has the same reach, and nothing seems to use it.
+So `modfin`, a separate application, can read all 16 secrets of Knobby, such as the database connection string, the Keycloak admin client secret, the OAuth client secrets, and the MCP handoff key. `knobby-io` can read Keycloak's own secrets, such as its database password and its bootstrap password, which it does not need. `knobby-keycloak-service` has the same reach, and nothing seems to use it.
 
 The fix is a dedicated account for each service, with access to its own secrets only, granted on each secret and not on the project. Prowler did not report this, because it could not read the IAM policy.
 
@@ -479,3 +479,40 @@ The fix is a dedicated account for each service, with access to its own secrets 
 - Two applications in one project with one account share their secrets. ForePass reports the reach of each runtime account, by service.
 - A benchmark's level does not fit every project. ForePass marks controls that do not apply, such as Access Approval without a support plan, rather than rating them High.
 - A cloud CLI can offer to change the account. ForePass runs every cloud read without input, as an account that can change nothing.
+
+## Summary of step 6
+
+Every phase ran with the read-only profile. The live track sent about 9,500 requests to three hosts in phase 4, and a few hundred to six hosts in the other phases. Each batch is logged with its time and the source address. The cloud track made read calls only, as an account that can change nothing.
+
+| Finding | Track | What it is | Who fixes it |
+|---|---|---|---|
+| Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access | Live and cloud | The edge gate can be bypassed. Keycloak still requires a token | The owner: ingress, or a check at the origin |
+| K4: the OpenAPI document is public | Code and live | The guard runs after NSwag's middleware | The owner, in `api/Program.cs` |
+| K5: one service account can read every secret | Cloud | `modfin` and `knobby-io` share the default compute account, which has project-wide access to secrets | The owner: one account for each service |
+| TLS 1.0, TLS 1.1, and 3DES at the edge, and no CAA record | Live | Cloudflare defaults | The owner, in Cloudflare |
+| No HSTS on the names under `knobby.io` | Live | Waits for the apex and `www` only for preload | The owner, in Cloudflare |
+| The application's CSP holds only `frame-ancestors`, and no `X-Content-Type-Options` | Code and live | Breaks Knobby's `SECURITY_GUIDELINES.md:20` | The owner, in `FramingRefusal.cs` |
+| `demo.knobby.io` answers 525 | Live | A record whose origin is gone or broken | The owner, in Cloudflare DNS |
+
+## Effects on ForePass
+
+| # | Effect | Where it goes |
+|---|---|---|
+| L1 | The user confirms every live host and cloud account. ForePass proposes candidates from the target's files, read in context, from passive discovery, and from a listing of the cloud account's public services. The cloud listing runs before the live phases | Draft 4, sections "Solution overview" and "Rules for production safety" |
+| L2 | Edge credentials are settings for specific hosts, named by kind and by environment variable. ForePass compares each protected path through the edge and at the origin | Draft 4, the live track |
+| L3 | The report groups findings by cause, and labels who can fix each one: the owner or the platform | Draft 4, section "Report outputs" |
+| L4 | Checks know their context: certificate lifetime, TLDs on the HSTS preload list, the owner's own domains, and controls that do not apply | Draft 4, section "Detection methods" |
+| L5 | ForePass counts the requests of each tool itself, because some tools do not | Draft 4, section "Rules for production safety" |
+| L6 | Nuclei runs a list that the read-only filter selects. The filter accepts payload lists that only fill paths. Panel templates run only when a fingerprint names the product | Draft 4, section "Tool candidates" |
+| L7 | The API description drives the checks without a token. The target configuration can list routes that are public by design | Draft 4, the live track |
+| L8 | The code track checks the order of middleware, and the live track confirms such findings with one request | Draft 4, the link stage |
+| L9 | Cloud checks run without input, with a short-lived token only. The report lists silent checks with their reasons. ForePass adds its own checks for serverless ingress, runtime accounts, shared accounts, and access to secrets | Draft 4, the cloud track |
+| L10 | The report states the share of known routes that the spider reached, with the routes from the map pre-pass | Draft 4, the live track |
+
+## Questions for the acceptance of step 6
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q5 | Do you accept effects L1 to L10? | Yes |
+| Q6 | Will you turn on the Cloud Resource Manager API, so that a later run can read the IAM policy? | The owner decides. Phase 6 can run again afterwards |
+| Q7 | Do you accept step 6? | Yes |

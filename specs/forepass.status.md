@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 10 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 6: `specs/research/06-live-and-cloud.md`, plan approved by the owner on 10 December 2026. No live system has been contacted
+- Research step 6: `specs/research/06-live-and-cloud.md`, Draft 1, with the results of all six phases. The experiment files are in `specs/research/06-experiments/`
 - Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-Phases 1 to 3 of research step 6 are done and recorded. The cloud listing found the services `knobbyauth` and `modfin`, and showed that Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access. Phase 4 runs on `prod.knobby.io`, `auth.knobby.io`, and one Cloud Run address of `knobbyauth`, without a service token. `modfin` is out of scope, kept for a later validation.
+The owner reviews `specs/research/06-live-and-cloud.md`, Draft 1, and answers Q5 to Q7. Research step 7, AI exploration, starts after the owner accepts step 6.
 
 ## Blocked items
 

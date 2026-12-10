@@ -513,3 +513,16 @@ No new user request. The agent continued the approved plan.
 
 - A new label, "on hold", and three issues on GitHub: #1 for Linux packages, #2 for Android and ChromeOS, and #3 for Windows. Each issue records the scope for when the hold ends.
 - Step 9 now covers macOS, iOS, and iPadOS, with `rapid` as the sample. Kotlin waits with Android.
+
+## 10 December 2026: phases 4 to 6 of step 6
+
+No new user request. The agent finished the approved plan.
+
+### Outcome
+
+- Phase 4: Nuclei sent 2,989 requests to each of three hosts. All 12 results were true and repeated phase 3. It found no exposed file or panel, and missed the bypass of the edge gate.
+- Finding K4: Knobby serves its whole OpenAPI document without a login, because the guard runs after NSwag's middleware.
+- Phase 5: 154 of 165 `GET` operations answered 401 without a token. The 7 that answered 200 are public by design.
+- Phase 6: Prowler ran 118 checks, and 56 were silent, because the Cloud Resource Manager API is off. Prowler has no Cloud Run checks.
+- Finding K5: `modfin` and `knobby-io` share the default compute account, which can read every secret in the project.
+- Draft 1 of step 6 is ready for review, with effects L1 to L10 and questions Q5 to Q7.
