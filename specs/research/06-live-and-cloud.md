@@ -552,3 +552,83 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 - Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. Q5 stays open.
 - Q6: yes. The owner turned on the Cloud Resource Manager API. Phase 6 ran again with the same script, the same image, and the same account. The section "Second run, with the Cloud Resource Manager API on" records the result.
 - Q7: yes. The owner accepted step 6.
+
+## Follow-up: cloud tools beyond Prowler
+
+The owner asked on 10 December 2026 whether ForePass should extend Prowler, or use a better tool. The agent proposed Steampipe for ForePass's own cloud checks. The owner approved a test, and asked for a look at ScoutSuite and at a read-only mode for Cloud Custodian.
+
+### Why not extensions to Prowler
+
+Prowler 5.53.0 loads custom checks from a folder with `--checks-folder`, for GCP too. A custom check must use one of Prowler's service clients, and Prowler has none for Cloud Run. A Cloud Run check would need a new client inside Prowler's internals, which change between releases. That conflicts with the rule that upgrades are deliberate.
+
+### Steampipe
+
+Steampipe is active. v2.6.0 came out on 8 December 2026, and the GCP plugin v1.15.0 on 2 December 2026. Turbot removed its container image on 13 March 2024, in commit `52af3a31`. Its FAQ says that Turbot does not publish or support a container definition. The last image on `ghcr.io` was built on 6 March 2024.
+
+The test ran the release binary inside `python:3.13-slim`, which the owner had approved in step 5. The owner approved these four items:
+
+| Item | Source | Check |
+|---|---|---|
+| Steampipe v2.6.0, `steampipe_linux_arm64.tar.gz` | GitHub release | SHA-256 `6b7fb08e43580c837d6201762a9379de00b9cd72567e0401cce1863149c16400` matched GitHub and the release's `checksums.txt`. No signature or attestation |
+| Embedded PostgreSQL, `ghcr.io/turbot/steampipe/db:14.24.0` | Downloaded by Steampipe | Digest `sha256:2c6c69d1…`, pinned in the binary. It matched |
+| FDW extension, `ghcr.io/turbot/steampipe/fdw:2.3.0` | Downloaded by Steampipe | Pinned by tag only. The installed digest `sha256:b864204b…` matched the digest the agent read before the run |
+| GCP plugin, `ghcr.io/turbot/steampipe/plugins/turbot/gcp:1.15.0` | Downloaded by Steampipe | Pinned by tag only. The installed digest `sha256:00c51a83…` matched |
+
+`06-experiments/phase6-steampipe.sh` repeats the test for any GCP project. The queries are in `06-experiments/steampipe/`. The container ran as `nobody`, with no capabilities, a read-only root, and Steampipe's whole install on tmpfs. It received only the one-hour token of `forepass-reader`.
+
+Four problems came up before the queries ran:
+
+1. Steampipe needs the variable `USER`, because it is built without cgo.
+2. The embedded PostgreSQL refuses root, and its `initdb` fails for a user ID with no entry in `/etc/passwd`. The image has `nobody`, so the container runs as 65534.
+3. The connection must name the pinned plugin, `gcp@1.15.0`. With `gcp` alone, it looks for `gcp@latest` and stays incomplete.
+4. The plugin asks every Cloud Run region, and fails with 403 on `me-central2`, which needs Google's approval. The script now takes a list of regions from the user. The error reached the report, which is the right behaviour.
+
+The run on 10 December 2026, from 16:26:10 to 16:27:05 UTC, gave these results:
+
+| Query | Result | Matches step 6 |
+|---|---|---|
+| `01-serverless-ingress` | All three services have ingress `INGRESS_TRAFFIC_ALL` | Yes |
+| `02-runtime-accounts` | `knobby-io` and `modfin` run as the default compute account. `knobbyauth` runs as `keycloak-runner` | Yes |
+| `03-shared-accounts` | The default compute account serves two services | Yes, K5 |
+| `04-secret-reach` | The default compute account and `knobby-keycloak-service` can read all 16 secrets. No service runs as `knobby-keycloak-service`. The owner's own account holds `roles/owner` | Yes, K5, with no help from the agent |
+
+Steampipe found K5, which Prowler missed in both runs. It took four short SQL files.
+
+Two gaps remain:
+
+- **Public access without IAM.** The first query reported that no service has a public invoker. That was false. A direct read of the Cloud Run API shows `invokerIamDisabled: true` on `knobbyauth`. That setting makes a service public with no IAM grant. Plugin v1.15.0 has no column for it. ForePass must read the setting from the Cloud Run API, or the plugin must add it.
+- **Grants on one secret.** The plugin's secrets table has no IAM column. The query sees only grants on the whole project. Knobby's grants are all project-wide, so the result is complete here. For other targets, Google's Policy Analyzer can fill the gap. It needs the Cloud Asset API.
+
+### ScoutSuite
+
+ScoutSuite is GPL-2.0 and not archived. Its last release, 5.14.0, came out on 10 May 2024, and its last commit is from the same week. It has 298 open issues. Its GCP rules cover BigQuery, Cloud SQL, Cloud Storage, DNS, Cloud Functions, Compute Engine, GKE, IAM, KMS, Memorystore, and logging. It has no Cloud Run and no Secret Manager. Prowler covers more and is maintained. ForePass does not use ScoutSuite.
+
+### Cloud Custodian
+
+Cloud Custodian is Apache-2.0 and active. 0.9.53.0 came out on 1 October 2026. Its GCP resources include Cloud Run services, jobs, and revisions, with an IAM filter for services, and secrets.
+
+It has a dry run. `custodian run --dryrun` means "Don't execute actions but filter resources", in its own source. A policy without actions only lists resources. Custodian is still built to act. Its GCP actions include deleting a project and replacing a project's IAM policy. Its mode `gcp-audit` deploys a Cloud Function.
+
+### Owner decisions on 10 December 2026
+
+- Steampipe runs ForePass's own cloud checks.
+- Cloud Custodian is an option. ForePass enforces the dry run itself.
+- ForePass can ask users to create a read-only account, and offer guidance on how.
+
+The agent proposes these rules for Custodian. ForePass always passes `--dryrun`. It refuses a policy that holds an action, or that names a mode other than pull. It runs Custodian only with a read-only account. Each rule alone would leave a gap, so ForePass applies all three.
+
+### Effects on ForePass
+
+| # | Effect | Where it goes |
+|---|---|---|
+| L11 | ForePass's own cloud checks are Steampipe queries kept in the ForePass repository. ForePass builds its own Steampipe image from the release binary and a pinned base image. `upgrade.sh` records the binary's SHA-256 and the digests of the database, the FDW extension, and each plugin. The connection names the pinned plugin. The target configuration lists the regions to read | Draft 4, the cloud track and section "Tool candidates" |
+| L12 | Where a plugin lacks a setting, ForePass reads it from the provider's API with the same read-only token. The first case is Cloud Run's `invokerIamDisabled` | Draft 4, the cloud track |
+| L13 | Cloud Custodian is an option. ForePass passes `--dryrun`, refuses policies with actions or with a mode other than pull, and needs a read-only account | Draft 4, the cloud track |
+| L14 | ForePass's documentation explains how to create a read-only account for each provider. For GCP: a service account with `roles/viewer` and `roles/iam.securityReviewer`, used by impersonation with a short token, no key file, and no access to secret values | Draft 4, section "Rules for production safety" |
+| L15 | ScoutSuite is not used. Its GCP coverage is a subset of Prowler's, and its last release is from May 2024 | Draft 4, section "Tool candidates" |
+
+### Question for the owner
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q8 | Do you accept effects L11 to L15? | Yes |

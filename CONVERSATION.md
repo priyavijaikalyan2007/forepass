@@ -550,3 +550,33 @@ No new user request. The agent finished the approved plan.
 - Prowler ran again with the Cloud Resource Manager API on. It added 6 checks, among them a true failure: no audit logs for data access.
 - Prowler still missed K5, because its IAM check looks only for admin roles.
 - Correction: Draft 1 said 56 checks were silent in the first run. The true number is 98. The other 92 silent checks of the second run have nothing to check, because the project does not use those services.
+
+## 10 December 2026: tools for the missing cloud checks
+
+### User request
+
+> for missing prowler checks should we write extensions that we can include from this repo? is there a better tool than prowler for this?
+
+### Outcome
+
+- The agent advised against extensions to Prowler, which has no Cloud Run client. It proposed Steampipe queries kept in the ForePass repository, with Prowler kept for benchmarks.
+
+## 10 December 2026: Steampipe test, ScoutSuite, and Cloud Custodian
+
+### User request
+
+> run the experiment. and then look at scoutesuite once; check if cloud custodian has a read only mode
+
+> is steampipe abandoned or just the images / releases have moved out?
+
+> yes steampipe makes sense; i think we should ahve cloud custodian as an option and enforce the --dry-run option ourselves. we can ask users to create a read-only IAM account if needed and potentialy offer tips on how to do that?
+
+### Outcome
+
+- Steampipe is active. Turbot removed only its container image, in March 2024.
+- The owner approved the Steampipe binary, the embedded database, the FDW extension, and the GCP plugin. All digests matched.
+- Four SQL queries found the ingress setting, the shared account, and K5. Prowler had missed K5.
+- The plugin cannot see Cloud Run's `invokerIamDisabled` or grants on one secret. ForePass reads such settings from the provider's API.
+- ScoutSuite has had no release since May 2024 and does not cover Cloud Run. ForePass does not use it.
+- Cloud Custodian has `--dryrun`. ForePass will enforce it, refuse policies with actions, and require a read-only account.
+- Effects L11 to L15 and Q8 are in `specs/research/06-live-and-cloud.md`.
