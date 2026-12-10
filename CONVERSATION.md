@@ -580,3 +580,14 @@ No new user request. The agent finished the approved plan.
 - ScoutSuite has had no release since May 2024 and does not cover Cloud Run. ForePass does not use it.
 - Cloud Custodian has `--dryrun`. ForePass will enforce it, refuse policies with actions, and require a read-only account.
 - Effects L11 to L15 and Q8 are in `specs/research/06-live-and-cloud.md`.
+
+## 10 December 2026: effects of step 6 accepted
+
+### User request
+
+> yes to q5 and q8
+
+### Outcome
+
+- The owner accepted effects L1 to L15. Step 6 is closed.
+- The agent starts the plan for research step 7, AI exploration.

@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Draft 1, with results of all six phases, accepted by the owner on 10 December 2026. Q5 is open
+- Status: Draft 1, with results of all six phases, accepted by the owner on 10 December 2026, with all questions answered
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -549,7 +549,7 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 
 ## Owner answers on Draft 1, 10 December 2026
 
-- Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. Q5 stays open.
+- Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. The owner then accepted L1 to L10.
 - Q6: yes. The owner turned on the Cloud Resource Manager API. Phase 6 ran again with the same script, the same image, and the same account. The section "Second run, with the Cloud Resource Manager API on" records the result.
 - Q7: yes. The owner accepted step 6.
 
@@ -632,3 +632,5 @@ The agent proposes these rules for Custodian. ForePass always passes `--dryrun`.
 | # | Question | Proposed answer |
 |---|---|---|
 | Q8 | Do you accept effects L11 to L15? | Yes |
+
+The owner accepted L11 to L15 on 10 December 2026.

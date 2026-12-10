@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 10 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 6: `specs/research/06-live-and-cloud.md`, Draft 1, accepted by the owner on 10 December 2026. Q5, on effects L1 to L10, is open. The experiment files are in `specs/research/06-experiments/`
+- Research step 6: `specs/research/06-live-and-cloud.md`, Draft 1, accepted by the owner on 10 December 2026, with effects L1 to L15. The experiment files are in `specs/research/06-experiments/`
 - Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner answers Q5 and Q8 of step 6. The agent drafts the plan for research step 7, AI exploration, for the owner to approve.
+The agent drafts the plan for research step 7, AI exploration, for the owner to approve.
 
 ## Blocked items
 
