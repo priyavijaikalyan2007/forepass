@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 5: `specs/research/05-knowledge-layer.md`, in progress. It studies the map pre-pass
+- Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, for review by the owner. It studies the map pre-pass. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
@@ -25,7 +25,9 @@ Created: 2026
 
 ## Next action
 
-Research step 5 has started. The owner approves the packages and images for graphify and everystate before any install. The marker index comes from this repository.
+The owner reviews `specs/research/05-knowledge-layer.md` and answers its four questions. graphify mapped both samples, the map linked K1 and K2 to the search endpoints, and everystate matched TLC.
+
+Research step 6, `06-live-and-cloud.md`, starts after the owner accepts step 5.
 
 ## Blocked items
 

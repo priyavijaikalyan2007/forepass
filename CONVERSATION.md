@@ -353,3 +353,15 @@ The owner accepted research step 2. The next action is research step 3, the tool
 
 - Step 4 is accepted. Step 5, the study of the map pre-pass, begins with a list of packages and images for the owner to approve.
 
+## 9 December 2026: research step 5
+
+### User request
+
+> yes go
+
+### Outcome
+
+- graphify 0.9.124 and its 30 dependencies were installed from binary wheels no newer than 2 December 2026. everystate 0.4.6 was installed with scripts disabled.
+- `specs/research/05-knowledge-layer.md`, Draft 1. graphify mapped every C# and TypeScript file in both samples, in under 30 seconds each, and skipped vendored libraries by itself. It traced the parser findings to the search endpoints. For K3 it reported a path that a runtime mode closes, so reachability is an upper bound.
+- The marker index is full-text search with markers, not a graph. everystate gave the same results as TLC on the step 4 model.
+

@@ -1,0 +1,160 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 221df2b1-9f4b-4a5b-ad99-2de0e797b0a3
+Created: 2026
+-->
+
+<!-- AGENT: Research step 5 output. Studies the map pre-pass: graphify and the marker index on copies of two repositories, with coverage, speed, accuracy, and a test that links step 4 findings to entry points. It also compares everystate with TLC. Knobby and theme are samples. The conclusions must hold for any target. -->
+
+# ForePass research step 5: the map pre-pass
+
+- Status: Draft 1, for review by the owner
+- Date: 9 December 2026
+- Research step: 5 of 8. The owner changed its scope on 9 December 2026, from a comparison of knowledge layer candidates to a study of the map pre-pass
+- Inputs: the design brief, Draft 3, `specs/research/04-verification-and-fuzz.md`, Draft 1, and the status record's section "Codebase understanding"
+- Targets: read-only copies of `knobby/apps` at commit `37d949d3` and `theme` at commit `90bb7f42`. ForePass changed no file in either repository
+- Next step: research step 6, `06-live-and-cloud.md`. It starts after the owner accepts this document
+
+## Summary
+
+The map pre-pass builds a static map of the target before the checks run. The link stage then places each finding in that map. This step tested whether the candidate tools can do that.
+
+| Question | Answer |
+|---|---|
+| Can graphify map C# and TypeScript? | Yes. It mapped every C#, TypeScript, shell, and Python file in both samples, in 15 and 28 seconds |
+| Is the graph accurate? | 6 of 6 sampled call edges that graphify read directly were right. 5 of 6 inferred call edges were right |
+| Can the map link findings to entry points? | Yes for K1 and K2, which it traced to the search endpoints. K3 shows the limit: the graph reports a path that a runtime condition closes |
+| What does the marker index add? | Full-text search, and named components and entry points where the target has markers. It has no graph |
+| Does everystate agree with TLC? | Yes. Same verdicts, same traces, and the same state counts on the full search |
+
+Four results change the design:
+
+1. Static reachability is an upper bound. The graph cannot see a runtime condition, such as a mode flag. "Reachable" must carry the confidence of the weakest edge on the path, and it never proves that a finding is exploitable.
+2. graphify picks an LLM backend by itself when it finds a provider key in its environment. ForePass must set `GRAPHIFY_BACKEND=none` and pass no keys to the container.
+3. Entry points need ForePass's own detection. graphify finds code, not routes. Framework knowledge from step 2 names the entry points, such as ASP.NET controller actions. Markers help where they exist.
+4. everystate can replace the Java runner for TLA+. It needs no Java, runs offline, and matched TLC on this model. It is four weeks old, so TLC stays as a cross-check in the fixture corpus.
+
+## Method
+
+The owner approved these items on 9 December 2026:
+
+| Item | Version | Provenance | Use |
+|---|---|---|---|
+| `python:3.13-slim` | `sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7`, built 24 November 2026 | Docker build attestations | graphify and the marker index |
+| graphifyy | 0.9.124, 30 November 2026 | PyPI attestation from `Graphify-Labs/graphify`, workflow `publish.yml` | The code graph |
+| everystate | 0.4.6, 1 December 2026 | npm attestation | The TLA+ model checker |
+| The marker index | `scripts/repo-index.py` in this repository | Our own code | Full-text and marker search |
+
+graphify was installed in a virtual environment with `pip install --only-binary=:all: --uploaded-prior-to 2026-12-02T00:00:00Z`. Binary wheels run no build scripts. The date limit applies the seven-day rule to every dependency, not only to graphify. The install has 31 packages: graphify, about 25 tree-sitter grammars, networkx, numpy, RapidFuzz, and PyYAML. `05-experiments/graphify-freeze.txt` records each version, and `05-experiments/run.sh` repeats the installs and the maps.
+
+everystate was installed with `npm install --ignore-scripts`. It has no dependencies and no install scripts.
+
+Every run used the rules of step 4: a user that is not root, no added privileges, a read-only root file system, and a read-only target. Only the installs had network access. graphify ran with `GRAPHIFY_BACKEND=none` and wrote to an output folder through `GRAPHIFY_OUT`. The marker index wrote its database through `_REPO_INDEX_DIR`.
+
+The agent spent about 20 minutes on this step, from the approval to the last measurement.
+
+## graphify
+
+### Coverage
+
+| Kind of file | Knobby, mapped | theme, mapped |
+|---|---|---|
+| C# | 773 of 773 | 3 of 3 |
+| TypeScript | 387 of 387 | 752 of 754 |
+| JavaScript | 16 of 16 | 84 of 161 |
+| Shell | 41 of 41 | 14 of 14 |
+| Python | 15 of 15 | 11 of 11 |
+| SQL | 0 of 237 | none |
+| HTML, CSS, SCSS | 0 of 54 | 0 of 545 |
+
+The 77 JavaScript files that graphify skipped in theme are all vendored libraries in `cdn/lib-retained/`. graphify skipped them by itself. That is the behavior that step 4 asked for.
+
+SQL needs graphify's optional SQL grammar, which this step did not install. graphify builds no nodes for markup or style files.
+
+### Speed and size
+
+| Target | Time | Nodes | Edges | `graph.json` |
+|---|---|---|---|---|
+| Knobby | 15 seconds | 22,098 | 74,516 | 38 MB |
+| theme | 28 seconds | 24,793 | 51,867 | 23 MB |
+
+Every edge has a relation and a confidence. In Knobby, 64,894 edges are "EXTRACTED", read directly from the source, and 9,622 are "INFERRED", derived by resolution. The most common relations are `calls`, `references`, `method`, `contains`, and `imports`.
+
+### Accuracy
+
+The agent sampled 6 `calls` edges of each confidence from Knobby with a fixed seed, and read the source line of each.
+
+| Confidence | Right | Wrong |
+|---|---|---|
+| EXTRACTED | 6 | 0 |
+| INFERRED | 5 | 1 |
+
+The wrong edge resolved `this.graph.zoomToFit()` to the caller's own method of the same name, not to the method on the `graph` object.
+
+### Linking findings to entry points
+
+The agent walked the graph backwards from each finding of step 4, over `calls`, `indirect_call`, and `dispatches_to` edges, and stopped at controllers, drainers, and `Program.cs` in production code.
+
+| Finding | Start | Entry points reached | Matches step 4? |
+|---|---|---|---|
+| K1 and K2, the parser | `QueryText.Parse()` | `SearchController.Run()` and `SearchController.Count()`, through `SearchService` and `QueryCompiler` | Yes. Step 4 found by hand that search reaches the parser |
+| K3, the ordered drain | `PendingJobTableQueue.DrainPartitionExclusivelyAsync()` | `SystemJobsController.Drain()`, through `QueueDrainCoordinator` and `LeasedQueueDrainer` | No. The path exists in the code, but `LeasedQueueDrainer` takes it only when its mode is "ordered", and no production drainer uses that mode |
+
+The K3 path also depends on inferred edges, through the interface `IJobQueue`. A report must show that: "reachable through an inferred edge" is weaker than "reachable through extracted edges".
+
+## The marker index
+
+The marker index of the instructions template is a full-text index of files. It stores each file's path, language, checksum, content, and markers. It has no graph of calls or imports.
+
+| Target | Files | Files with markers | `⚓` components | `[[ ]]` links | `@entrypoint` | Time | Size |
+|---|---|---|---|---|---|---|---|
+| Knobby | 2,406 | 780 | 537 | 720 | 33 | 3 seconds | 50 MB |
+| theme | 1,415 | 853 | 536 | 654 | 162 | 1.5 seconds | 40 MB |
+
+On a target from the template, markers name components and entry points that a call graph cannot infer. On another target, the index is only full-text search. It writes outside the target through `_REPO_INDEX_DIR`, as ForePass needs.
+
+The index stores the full content of each file. A ForePass run writes it to `.forepass/history`, so the output folder holds a copy of the code. The report must say so.
+
+## everystate and TLC
+
+everystate ran on the three configurations of `04-experiments/tla/OrderedDrain.tla`, with no network.
+
+| Configuration | TLC v1.7.4 | everystate 0.4.6 |
+|---|---|---|
+| Two drainers | Violated after 7 states | Violated after 7 states |
+| One drainer | Violated after 8 states. 34 states generated, 23 distinct | Violated after 8 states. 34 states generated, 23 distinct |
+| Two drainers, with the candidate fix | No error. 46,809 states generated, 12,367 distinct, depth 43 | No error. 46,809 states generated, 12,367 distinct, depth 43 |
+
+The counts at the violation with two drainers differ, 75 distinct states in TLC and 35 in everystate, because TLC used 18 workers and everystate used 1. The order of a parallel search changes where it stops. Both runs took under a second.
+
+everystate prints TLC's output format and exit codes, so a ForePass parser for TLC output reads both.
+
+## Effects on ForePass
+
+| # | Effect | Where it goes |
+|---|---|---|
+| M1 | graphify builds the code graph of the pre-pass, code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container | Draft 4, sections "Repository knowledge layer" and "Solution overview" |
+| M2 | Reachability has three values: through extracted edges, only through inferred edges, and not found. None of them hides a finding | Draft 4, the link stage |
+| M3 | ForePass detects entry points itself, from the framework knowledge of step 2, and adds `@entrypoint` markers where the target has them | Draft 4, the map pre-pass |
+| M4 | The marker index is an optional layer for full-text search and named components. It needs no markers to run | Draft 4, section "Repository knowledge layer" |
+| M5 | Install Python tools with `--only-binary=:all:` and `--uploaded-prior-to`, so the seven-day rule covers every dependency and no build script runs | Draft 4, section "Rules for the tool supply chain", and `tools.lock` |
+| M6 | everystate is the default TLA+ checker, and the fixture corpus checks it against TLC on each upgrade | Draft 4, section "Position on formal methods" |
+| M7 | The output folder can hold large files: 38 MB of graph and 50 MB of index for a repository of 2,400 files. The report states the size | Draft 4, section "Report outputs" |
+
+## Questions for the owner
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q1 | Do you accept graphify as the source of the code graph, under effect M1? | Yes |
+| Q2 | Should the pre-pass also map SQL, with graphify's optional SQL grammar? | Yes. Step 8 tests it, because SQL is a tier 1 language |
+| Q3 | Do you accept everystate as the default TLA+ checker, with TLC as a cross-check? | Yes |
+| Q4 | Is it acceptable that the marker index copies the target's code into `.forepass/history`? | Yes, with a note in the report. It is optional |
+
+## Sources
+
+- graphify: https://github.com/Graphify-Labs/graphify, and the package `graphifyy` on PyPI
+- everystate: https://github.com/mattzcarey/everystate, and the package `everystate` on npm
+- The marker index: `scripts/repo-index.py` and `instructions/REPO_INDEX.md` in this repository
