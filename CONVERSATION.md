@@ -591,3 +591,13 @@ No new user request. The agent finished the approved plan.
 
 - The owner accepted effects L1 to L15. Step 6 is closed.
 - The agent starts the plan for research step 7, AI exploration.
+
+## 10 December 2026: plan for step 7
+
+No new user request. The agent drafted the plan after the owner accepted step 6.
+
+### Outcome
+
+- The plan in `specs/research/07-ai-exploration.md` tests Strix and Shannon on a local staging copy of Knobby. PentAGI runs as root with the Docker socket, so it is excluded.
+- Both frameworks want root or an equivalent in their containers. The plan replaces their launch code so that they run under the container rules, and asks the owner to confirm (Q2).
+- Provider access for security work may need each provider's verification first (Q5).

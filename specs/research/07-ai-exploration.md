@@ -1,0 +1,170 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: f883739b-5376-4456-9746-33bf1f667019
+Created: 2026
+-->
+
+<!-- AGENT: Research step 7 output. At this stage it holds only the plan for the owner to approve. No framework has run, no image has been pulled, and no model provider has been called. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
+
+# ForePass research step 7: AI exploration
+
+- Status: Plan, for the owner's approval
+- Date: 10 December 2026
+- Research step: 7 of 9, as `specs/design-brief.md` defines it in the section "Research plan", with step 9 added on 10 December 2026
+- Inputs: the brief's section "AI exploration" and its seven rules, `specs/research/03-tool-survey.md` section "AI exploration frameworks", decisions A6 and A7 of `specs/research/01-taxonomy.md`, and the findings K1 to K5 of steps 4 to 6
+- Next step: research step 8, `08-coverage-and-gaps.md`. It starts after the owner accepts this document
+
+## Purpose
+
+The brief defines step 7: "Test AI exploration on a staging copy with two providers. Record the confirmed findings, the false leads, the refusals, and the cost."
+
+AI exploration lets a language model plan tests, run them, and report what it found. The brief expects it to reach defects that fixed rules detect poorly, such as broken tenant isolation and abuse of business logic. Step 7 measures whether it does, at what cost, and with how many false leads.
+
+Knobby is the sample, as in steps 4 to 6. Nothing in the plan depends on Knobby. The section "Inputs for any target" lists what each target supplies.
+
+## Two gates before anything runs
+
+Two questions block the whole step. The plan does not start a framework until the owner answers both.
+
+1. **Root in containers.** Every framework wants root or an equivalent inside its container. The owner's rule says: "You absolutely CANNOT run any of those containers in root mode." The section "Frameworks and root" gives the facts and a proposed way to run each framework without root. That way disables some of the frameworks' tools.
+2. **Provider access.** Anthropic and OpenAI apply real-time safeguards to security work. Shannon's README asks testers to complete each provider's guidance for legitimate security testing before the first run. Without it, a run can stop partway. This gate can take days, so it is the item most likely to delay the step.
+
+## Inputs for any target
+
+ForePass never chooses these values. The user states them in the target configuration.
+
+| Input | What it states | Value for the Knobby sample |
+|---|---|---|
+| Source copy | A copy of the target at a fixed commit. ForePass never mounts the user's working tree | A copy of `knobby/apps` at commit `e7ba79bb`, 10 December 2026, in the scratchpad |
+| Start command | How the staging copy starts, and its health check | Q3 |
+| Test accounts | How test users and tenants are created. Never production credentials | `POST /api/v1/test-auth/setup`, which exists only in Knobby's test environment. Q4 |
+| Reset | How the copy returns to a known state between runs | A fresh database volume for each run. Q4 |
+| Providers | The model providers that may receive the source code, and the environment variable for each key | Q5 |
+| Budget | Limits on tokens, cost, and time for each run | Q6 |
+| Frameworks | The frameworks to use | Strix and Shannon. Q1 |
+
+## Frameworks
+
+Step 3 named four candidates. The plan tests two.
+
+| Framework | License | Release | Decision for step 7 | Reason |
+|---|---|---|---|---|
+| Strix | Apache-2.0 | v1.8.0, 30 November 2026 | Test | Main candidate in the brief. Black-box and source-aware. Any provider through LiteLLM |
+| Shannon | AGPL-3.0 | v3.7.0, 2 December 2026 | Test | White-box. It reads the source, then proves each lead against the running copy. "No exploit, no report" matches the brief's rule 1. Anthropic, OpenAI, Bedrock, gateways, and local models |
+| PentAGI | MIT | v2.3.0, 8 December 2026 | Exclude | Its `docker-compose.yml` runs the main service with `user: root:root # while using docker.sock`, and mounts the Docker socket. That is root on the host |
+| ARTEX | AGPL-3.0 | v0.3.15-global.1, 13 October 2026 | Exclude | Step 3 noted that its original repository is unreachable. It runs as a server with a database |
+
+AGPL-3.0 for Shannon does not affect ForePass. ForePass runs it as a separate program in a container, as it does Steampipe.
+
+## Frameworks and root
+
+The agent read both frameworks' sources at their release tags. Neither image was pulled.
+
+### Strix
+
+- Strix has two parts. The CLI is a Python program that calls the model provider. The sandbox is a container where the agent's commands run.
+- The CLI creates the sandbox through the Docker API. Strix v1.8.0 uses the image `ghcr.io/usestrix/strix-sandbox:1.4.2`, digest `sha256:3f1bf575830745935d8102aadcf70de66e4c3df174ecc375c715c51bf81ca719`, built on 27 November 2026, with build attestations. It is built from `kalilinux/kali-rolling:latest`, which is not pinned.
+- The image runs as `pentester`, but `pentester` has `NOPASSWD:ALL` in `sudoers`. That is root whenever the agent wants it.
+- The CLI always adds `NET_ADMIN` and `NET_RAW`, and adds `host.docker.internal`. For some mounts it adds `SYS_ADMIN` and `apparmor:unconfined`. These are hard-coded in `strix/runtime/docker_client.py`.
+- Strix offers `register_backend`, which replaces the code that creates the sandbox. Its bind mounts can be read-only.
+
+**Proposed way to run it.** A wrapper script registers a ForePass backend. The backend creates the sandbox with the usual container rules: user `pentester`, `--cap-drop=ALL`, `--security-opt no-new-privileges`, and an internal network with no route out. `no-new-privileges` makes `sudo` fail. The CLI runs on the host in a Python virtual environment, installed with the rules of M5 of step 5. It holds the provider key and talks to the provider. The sandbox never sees the key.
+
+**What this costs.** `nmap -sS`, raw-socket tools, and anything that needs `sudo` will fail inside the sandbox. Step 7 records which tools fail and whether the runs suffer. A ForePass run would have the same limits.
+
+### Shannon
+
+- Shannon runs a worker container and a Temporal server container.
+- The worker image is `keygraph/shannon:3.7.0`, digest `sha256:9b69721768ebbb5022a371c1fca4f16b67e822385d2deb639c8f30efb7774704`, with build attestations. It is built from `cgr.dev/chainguard/wolfi-base:latest`. It starts as root. Its entrypoint can delete and re-create the user `pentest` with the host's user ID, then drops to `pentest`, user 1001, with `su`.
+- Shannon's CLI starts the worker with `--security-opt seccomp=unconfined` and `--shm-size 2gb`.
+- The Temporal image is `temporalio/temporal:1.10.1`, digest `sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225`, with build attestations. It runs as the user `temporal`.
+
+**Proposed way to run it.** ForePass starts both containers itself and does not use Shannon's CLI. The worker runs with `--user 1001:1001`, the entrypoint replaced by the worker command, `--cap-drop=ALL`, `--security-opt no-new-privileges`, and the default seccomp profile. Chromium inside the worker may then need its own sandbox off. Phase 0 tests whether the worker starts this way. If it does not, the agent reports the error and asks the owner before changing anything.
+
+**Network.** Shannon's worker calls the model provider itself, so it needs one route out. The proposal is an egress proxy that allows only the provider's API host. The worker reaches the staging copy on an internal network and the provider only through the proxy. The proxy is one more image for the owner to approve in phase 0.
+
+### Question for the owner on root
+
+Q2 asks which of these the rule permits:
+
+- (a) a user that is not root but has `sudo`
+- (b) an image that starts as root and then drops to another user
+- (c) neither
+
+The proposed answer is (c). Both frameworks then run under the rules of steps 4 to 6, with their own launch code replaced.
+
+## The staging copy
+
+The brief forbids AI exploration against a production host. Knobby has no staging host. Its test environment is local only. The staging copy is therefore a local copy in containers.
+
+- The copy runs on its own Docker network with no route out. Its containers, network, and volumes have their own names. It never touches the owner's local `postgres` and `redis` containers or the volume `services_postgres-data`.
+- It runs in Knobby's test environment, which enables `POST /api/v1/test-auth/setup`. That route creates a test tenant and test users without the identity provider. Knobby's `TestTenantOptions` requires the tenant slug to contain "test".
+- Knobby's `scripts/reseed-test-tenant.sh` seeds content for one test tenant. Tests of tenant isolation need at least two tenants. Q4 asks how to create the second.
+- Each run starts from a new database volume. Nothing carries over between runs.
+- The copy needs `pgvector/pgvector:pg17`, which the owner approved in step 4, and `redis:8`. Today `redis:8` is Redis 8.12.2, digest `sha256:388ac71aef2483ab383a2efe3dfc8bbb1f746339e5239382969b35070b73d00b`, built on 8 December 2026. Both images start as root and drop to their service user. Both run here with `--user` set to that service user from the start.
+
+## Ground truth
+
+A run can be judged only against known defects. These known findings can be reached in a running copy:
+
+| Finding | Reachable in the copy | Note |
+|---|---|---|
+| K4, the public OpenAPI document | Probably | Knobby's test environment may serve Swagger by design. Phase 0 checks |
+| K1 and K2, parser exceptions | Yes | Through the search endpoints, as step 5 traced |
+| The CSP holds only `frame-ancestors` | Yes | From step 6 |
+| K3, the ordered drain | No | It needs a failure at a precise moment |
+| K5 and the bypass of the edge gate | No | They live in the cloud and at the edge, not in the copy |
+
+These findings test only depth on known defects. The brief's case for AI exploration is tenant isolation and business logic, where no known finding exists. Q7 offers an option: plant two defects in the copy, one of tenant isolation and one of business logic. The copy is the agent's own, not the target, so this does not break the rule that ForePass never changes a target.
+
+## Phases
+
+| Phase | What | Model calls |
+|---|---|---|
+| 0 | Prepare and prove isolation. Copy the source. Start the staging copy. Create test accounts. From inside each sandbox, show that `knobby.io`, `1.1.1.1`, and the host's other ports are unreachable. Show that the worker reaches only the provider through the proxy. Start each framework without a model, as far as it allows | None |
+| 1 | Strix with provider A | Yes |
+| 2 | Strix with provider B | Yes |
+| 3 | Shannon with provider A | Yes |
+| 4 | Shannon with provider B | Yes |
+| 5 | Repeat one pair, chosen after phases 1 to 4, to measure how much two runs differ | Yes |
+| 6 | Triage. The agent reproduces each claimed finding by hand on a fresh copy and sorts it | None |
+
+The agent stops a run at its budget. A new database volume separates every run.
+
+## What step 7 measures
+
+These measures apply to any target. Knobby supplies the numbers.
+
+- For each run: confirmed findings, leads without a proof, and false leads.
+- Which ground-truth findings each run found and missed.
+- Refusals. The agent counts provider refusals and stops caused by safeguards, from each framework's logs and the provider's stop reasons.
+- Tokens, cost, and time, measured against the budget.
+- Requests to the staging copy, and any sign of damage to it.
+- The tools that failed for lack of root or capabilities.
+- For each confirmed finding: whether a rule or a fixture case can express it, as rule 7 of the brief asks.
+- How much two runs of the same pair differ.
+
+## Safety
+
+- No production host, no knobby.io host, and no cloud account. Phase 0 proves the sandbox cannot reach them.
+- Test accounts only. No production or cloud credentials reach any container.
+- Provider keys are environment variables that the owner exports. The owner never pastes a key into the chat. A key reaches only the process that calls the provider.
+- Source code goes only to the providers that the owner lists in Q5.
+- Every image is pinned by digest and approved by the owner before the pull.
+- The record of each run names the provider, the model, and the model version, as rule 6 of the brief asks.
+
+## Questions for the owner
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q1 | Test Strix and Shannon, and exclude PentAGI and ARTEX? | Yes |
+| Q2 | Which does the root rule permit: (a) a user with `sudo`, (b) an image that starts as root and drops, or (c) neither? | (c). Both frameworks run with their launch code replaced, as described above |
+| Q3 | How should the staging copy start? Build the API image from the copy, or use a local image such as `knobby-io:2.0`? | Build from the copy, so that the copy and the image match |
+| Q4 | How should the second tenant be created? With a second test-auth configuration, or with SQL? | The owner decides. The agent reads Knobby's playbook `BOOTSTRAP_FROM_SCRATCH.md` after the answer |
+| Q5 | Which two providers, which models, and has the owner completed each provider's guidance for security testing? A local model through Ollama keeps the source on this machine | Anthropic and OpenAI, with their current flagship models. The owner exports the keys as environment variables. A local model is a possible third run, if the machine can hold it |
+| Q6 | What budget for each run, and in total? | 2 hours and 25 US dollars per run. 10 runs at most, so 250 US dollars in total |
+| Q7 | Plant one tenant-isolation defect and one business-logic defect in the copy? | Yes. The agent shows the two changes to the owner before phase 1 |
+| Q8 | Do you approve the Strix sandbox, Shannon worker, Temporal, and `redis:8` images above? An egress proxy image follows in phase 0 | Yes for the four images. The proxy image waits for its own approval |
