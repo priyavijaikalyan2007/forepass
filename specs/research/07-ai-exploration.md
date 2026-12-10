@@ -339,3 +339,20 @@ The proxy is Squid from Ubuntu's signed archive, running on the VM itself. That 
 | # | Effect | Where it goes |
 |---|---|---|
 | E3 | The lab VM turns off the guest's access to the host's loopback, where the VM tool allows it. ForePass probes the VM's reach before every run: the host's loopback, the LAN, production hosts, and the internet. It refuses to start when the probe finds a path that the configuration does not allow | Draft 4, section "AI exploration" |
+
+## Phase 0, part 2: the lab network and the egress proxy
+
+`07-experiments/lab-egress.sh` runs as root inside the VM. It creates the internal Docker network `lab`, 10.77.0.0/24, and installs Squid from Ubuntu's archive on the VM. Squid allows `CONNECT` on port 443 only to the hosts the script names: here `api.moonshot.ai`, `api.z.ai`, and `api.deepseek.com`. Two iptables layers hold the lab bridge: traffic to the VM itself may reach only the proxy port, and traffic to any other interface is dropped.
+
+`07-experiments/lab-probe.py` ran on 10 December 2026 inside a container on `lab`, as `nobody`, with no capabilities and a read-only root:
+
+| Check | Result |
+|---|---|
+| The VM's SSH, through the lab gateway and through its own address | Closed |
+| The host's loopback, through 192.168.5.2 | Closed |
+| The host's LAN address and the LAN gateway | Closed |
+| `1.1.1.1:443`, a Cloudflare address on 443, and `8.8.8.8:53` | Closed |
+| `api.moonshot.ai` through the proxy | Allowed, `200 Connection established` |
+| `prod.knobby.io` through the proxy | Refused, `403 Forbidden` |
+
+Squid's log shows both decisions. A container on `lab` can reach the other containers on `lab` and the providers, and nothing else.
