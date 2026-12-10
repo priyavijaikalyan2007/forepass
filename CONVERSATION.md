@@ -641,3 +641,4 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent starts phase 0 with Lima.
 - Phase 0, part 1: the lab VM runs under Lima 2.3.1. The first probe found that the VM reached the owner's local Postgres and Redis through the host's loopback. `networkOpts.hostLoopback: false` closed that path. The VM still reaches the LAN and the internet. The next layer is a firewall and an egress proxy inside the VM.
 - Phase 0, part 2: an internal Docker network and Squid on the VM. A probe from a container found every direct path closed, the provider allowed through the proxy, and `prod.knobby.io` refused.
+- Phase 0, part 3: the staging copy matches the image, `c2c4c7c4`. The schema build stopped, because Knobby's bootstrap order is circular at that commit. Finding K6. Question Q15 asks how to get the database.

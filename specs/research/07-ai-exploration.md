@@ -356,3 +356,28 @@ The proxy is Squid from Ubuntu's signed archive, running on the VM itself. That 
 | `prod.knobby.io` through the proxy | Refused, `403 Forbidden` |
 
 Squid's log shows both decisions. A container on `lab` can reach the other containers on `lab` and the providers, and nothing else.
+
+## Phase 0, part 3: the staging copy, stopped at the schema
+
+`07-experiments/staging-up.sh` starts a fresh staging copy inside the lab VM. It copies the source, starts the database and Redis on a second internal network, `lab-back`, which only the application joins, and builds the schema with Knobby's own scripts.
+
+- The image `knobby-io:2.0` reports `gitSha` `c2c4c7c4`, built at 11:50:38 UTC on 10 December 2026. The source copy is `git archive` of that commit. Image and copy match.
+- The database image is the approved `pgvector/pgvector` digest from step 4, `sha256:ac08538c…`. The tag `pg17` has since moved to `sha256:5b07d56d…`.
+
+The schema build failed. It followed Knobby's `BOOTSTRAP_FROM_SCRATCH.md`: the baseline, then the migrations dated after it, then the ontology seed and the RBAC seed.
+
+1. Migration `20261022_0001_rbac_rows_the_code_requires.sql` stops with "platform role(s) absent". It needs roles that only the RBAC seed creates, and the playbook runs that seed after all migrations.
+2. The RBAC seed, run next, fails with `column "kind" of relation "permissions" does not exist`. Migration `20261031_0010_permission_kind.sql` adds that column, and the failure in step 1 stopped it from running.
+3. The ontology seed fails the same way, on a column that a later migration adds.
+
+The order is circular, so a database cannot be built from nothing at this commit. The playbook records its last full check on 22 October 2026, before both migrations existed. This is a defect in Knobby's bootstrap, not in the staging copy. The agent reports it to the owner as K6 and does not change Knobby.
+
+| # | Finding | Severity | Evidence |
+|---|---|---|---|
+| K6 | A database cannot be built from nothing by Knobby's playbook at `c2c4c7c4`. Migration `20261022_0001` needs the RBAC seed, and the seed needs migration `20261031_0010` | Medium for operations. A restore from the baseline fails | The run of `staging-up.sh` on 10 December 2026 |
+
+The application started, answered `/api/v1/health/version`, and logged errors for missing tables. Phase 0 waits for the owner's choice in Q15.
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q15 | How should the staging copy get its database? (a) The owner fixes the bootstrap in Knobby. (b) The agent copies the owner's local test database with `pg_dump` into the VM. (c) The agent works around the order in the copy only | (b) for step 7, because it is quick and matches the owner's working state. K6 stays open for the owner |
