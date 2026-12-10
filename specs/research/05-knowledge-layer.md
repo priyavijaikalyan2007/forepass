@@ -24,7 +24,7 @@ The map pre-pass builds a static map of the target before the checks run. The li
 
 | Question | Answer |
 |---|---|
-| Can graphify map C# and TypeScript? | Yes. It mapped every C#, TypeScript, shell, and Python file in both samples, in 15 and 28 seconds |
+| Can graphify map C# and TypeScript? | Yes. It mapped every C#, shell, and Python file, and all but two TypeScript files, in 15 and 28 seconds |
 | Is the graph accurate? | 6 of 6 sampled call edges that graphify read directly were right. 5 of 6 inferred call edges were right |
 | Can the map link findings to entry points? | Yes for K1 and K2, which it traced to the search endpoints. K3 shows the limit: the graph reports a path that a runtime condition closes |
 | What does the marker index add? | Full-text search, and named components and entry points where the target has markers. It has no graph |
@@ -52,9 +52,9 @@ graphify was installed in a virtual environment with `pip install --only-binary=
 
 everystate was installed with `npm install --ignore-scripts`. It has no dependencies and no install scripts.
 
-Every run used the rules of step 4: a user that is not root, no added privileges, a read-only root file system, and a read-only target. Only the installs had network access. graphify ran with `GRAPHIFY_BACKEND=none` and wrote to an output folder through `GRAPHIFY_OUT`. The marker index wrote its database through `_REPO_INDEX_DIR`.
+Every run used the rules of step 4. Each container ran as a user that is not root, with no added privileges, a read-only root file system, and a read-only target. Only the installs had network access. graphify ran with `GRAPHIFY_BACKEND=none` and wrote to an output folder through `GRAPHIFY_OUT`. The marker index wrote its database through `_REPO_INDEX_DIR`.
 
-The agent spent about 20 minutes on this step, from the approval to the last measurement.
+The shell clock shows under 5 minutes from the owner's approval to the last measurement. Writing this document took longer.
 
 ## graphify
 
@@ -70,7 +70,7 @@ The agent spent about 20 minutes on this step, from the approval to the last mea
 | SQL | 0 of 237 | none |
 | HTML, CSS, SCSS | 0 of 54 | 0 of 545 |
 
-The 77 JavaScript files that graphify skipped in theme are all vendored libraries in `cdn/lib-retained/`. graphify skipped them by itself. That is the behavior that step 4 asked for.
+The 77 JavaScript files that graphify skipped in theme are all vendored libraries in `cdn/lib-retained/`. In Knobby, graphify warned that one TypeScript file had a syntax error and extracted it only in part. graphify skipped them by itself. That is the behavior that step 4 asked for.
 
 SQL needs graphify's optional SQL grammar, which this step did not install. graphify builds no nodes for markup or style files.
 
@@ -96,7 +96,7 @@ The wrong edge resolved `this.graph.zoomToFit()` to the caller's own method of t
 
 ### Linking findings to entry points
 
-The agent walked the graph backwards from each finding of step 4, over `calls`, `indirect_call`, and `dispatches_to` edges, and stopped at controllers, drainers, and `Program.cs` in production code.
+The agent walked the graph backwards from each finding of step 4, over `calls`, `indirect_call`, and `dispatches_to` edges. It stopped at controllers, drainers, and `Program.cs` in production code.
 
 | Finding | Start | Entry points reached | Matches step 4? |
 |---|---|---|---|
@@ -128,7 +128,7 @@ everystate ran on the three configurations of `04-experiments/tla/OrderedDrain.t
 | One drainer | Violated after 8 states. 34 states generated, 23 distinct | Violated after 8 states. 34 states generated, 23 distinct |
 | Two drainers, with the candidate fix | No error. 46,809 states generated, 12,367 distinct, depth 43 | No error. 46,809 states generated, 12,367 distinct, depth 43 |
 
-The counts at the violation with two drainers differ, 75 distinct states in TLC and 35 in everystate, because TLC used 18 workers and everystate used 1. The order of a parallel search changes where it stops. Both runs took under a second.
+With two drainers, the counts at the violation differ: 75 distinct states in TLC and 35 in everystate. TLC used 18 workers and everystate used 1. The order of a parallel search changes where it stops. Both runs took under a second.
 
 everystate prints TLC's output format and exit codes, so a ForePass parser for TLC output reads both.
 
