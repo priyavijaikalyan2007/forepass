@@ -335,3 +335,32 @@ On nuclei-templates v10.5.3, commit `06e2a782a9a17331248f1d5b970e155b825213df`, 
 The list has the SHA-256 `1fea9fdf0e9d1b9cd50860a091967eab89b1f910af8042d3b51439984c3d647d`. Nuclei v3.11.1 validated every template offline, with no network.
 
 The kept templates name about 2,600 distinct paths. At 2 requests each second, one at a time, each host takes about 22 minutes, and six hosts take about 2 hours and 15 minutes.
+
+## Results of phase 4, exposure
+
+The owner limited phase 4 to `prod.knobby.io`, `auth.knobby.io`, and the Cloud Run address `knobbyauth-871965503155.asia-southeast1.run.app`. The phase ran on 10 December 2026 from 11:27:27 to 12:44:41 UTC, from `183.83.141.41`. `06-experiments/phase4-exposure.sh` repeats it for any list of hosts. Nuclei v3.11.1 ran as user 65534 with one connection, at most 2 requests each second, no retries, and no out-of-band callbacks.
+
+| Host | Requests | Errors | Time | Results |
+|---|---|---|---|---|
+| `prod.knobby.io` | 2,989 | 14 | 25 minutes 44 seconds | 11 |
+| `auth.knobby.io` | 2,989 | 14 | 25 minutes 39 seconds | 1 |
+| `knobbyauth` Cloud Run address | 2,989 | 14 | 25 minutes 49 seconds | 0 |
+
+Nuclei merged the 3,095 templates into 2,979 requests for each host. Each run took about 26 minutes, a little longer than the estimate of 22.
+
+All 12 results have the level "info":
+
+| Result | Host | Count | Kind |
+|---|---|---|---|
+| Missing headers: `X-Content-Type-Options`, `Strict-Transport-Security`, `Referrer-Policy`, `Permissions-Policy`, the three `Cross-Origin-*` policies, and `X-Permitted-Cross-Domain-Policies` | `prod` | 8 | True. Phase 3 found the first two. The others are hardening without a known attack |
+| A CSP that holds only `frame-ancestors 'self'` | `prod` | 2 | True. The same as phase 3 |
+| Scripts from `static.knobby.io` without `integrity` | `prod` | 1 | True, low. The same as phase 3 |
+| The cookie of Cloudflare Access without `SameSite=Strict` | `auth` | 1 | True, but Cloudflare's to change |
+
+No template found an exposed file, a configuration file, or an administration panel. The selected list holds Keycloak templates, such as `keycloak-admin-panel` and `keycloak-openid-config`. They did not match, because the console redirects to Cloudflare Access or to `auth.knobby.io`, and Nuclei does not follow redirects by default.
+
+Three results apply to any target:
+
+- The list from the read-only filter was precise. It reported nothing false in about 9,000 requests. On this target it added little to phase 3, because the target exposes no common product.
+- Nuclei did not find the bypass of the edge gate. The admin interface answers 401 at the origin, and no template treats that as a finding. The comparison of a protected path through the edge and at the origin must be ForePass's own check.
+- The cost is about 3,000 requests and 26 minutes for each host at 2 requests each second. ForePass should run the panel templates only when the map pre-pass or a fingerprint names a product, and run the exposure and misconfiguration templates on every host.
