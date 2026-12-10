@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-Phase 1 of research step 6 is done. The owner set the final scope and granted the token creator role on the service account. Phase 2, the transport check, is next.
+Phases 1 to 3 of research step 6 are done and recorded. Phase 4, the exposure check with Nuclei, is next. Phase 6 must read the ingress setting of the Keycloak service on Cloud Run.
 
 ## Blocked items
 

@@ -433,3 +433,12 @@ The owner also granted the token creator role on the service account.
 - All commits were pushed to GitHub.
 - `blog.knobby.io` joined the scope.
 - Three `GET` requests showed that `www` serves the placeholder "Under Construction." and that `demo` answers 525: Cloudflare cannot reach a working TLS origin for it.
+
+## 10 December 2026: phases 2 and 3 of step 6
+
+No new user request. The agent continued the approved plan.
+
+### Outcome
+
+- Phase 2: the Cloudflare edge accepts TLS 1.0, TLS 1.1, and 3DES, and the zone has no CAA record. 108 of 144 testssl.sh items come from three settings that the owner controls.
+- Phase 3: no host sends HSTS. The application's CSP holds only `frame-ancestors`, and it sends no `X-Content-Type-Options`, which breaks Knobby's own guideline. The Keycloak console is behind Cloudflare Access. Both Cloud Run addresses serve the application, so Keycloak's own address has not been seen.
