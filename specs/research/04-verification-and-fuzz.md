@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 4: verification and fuzz tests
 
-- Status: Draft 1. Part 1 is answered. Part 2, noise, is complete and is for review by the owner
+- Status: Draft 1, accepted by the owner on 9 December 2026
 - Date: 9 December 2026
 - Research step: 4 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/03-tool-survey.md`, Draft 1

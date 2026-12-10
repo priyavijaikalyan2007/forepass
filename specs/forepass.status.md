@@ -16,7 +16,8 @@ Created: 2026
 - Date of this record: 9 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1 of 2. The owner answered its four questions on 9 December 2026. The experiment files are in `specs/research/04-experiments/`. Part 2, the noise run, is not done
+- Research step 5: `specs/research/05-knowledge-layer.md`, in progress. It studies the map pre-pass
+- Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 2: `specs/research/02-languages.md`, Draft 1, accepted by the owner on 9 December 2026
 - Research step 1: `specs/research/01-taxonomy.md`, Draft 3, accepted by the owner on 9 December 2026. It has 203 known issues in 18 categories, and it sorts 212 guide rules into 59 universal and 153 taste checks
@@ -24,9 +25,7 @@ Created: 2026
 
 ## Next action
 
-The owner reviews part 2 of `specs/research/04-verification-and-fuzz.md`, the noise results, and accepts step 4. The owner decided the question on suppressions on 9 December 2026.
-
-Research step 5 studies the map pre-pass after the owner accepts step 4.
+Research step 5 has started. The owner approves the packages and images for graphify and everystate before any install. The marker index comes from this repository.
 
 ## Blocked items
 

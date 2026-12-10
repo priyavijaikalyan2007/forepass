@@ -343,3 +343,13 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - ForePass honors a suppression comment in the target only when the comment gives a reason. The report lists the others.
 - The decision and the design points from the noise run are rows in the status record's Draft 4 table.
 
+## 9 December 2026: acceptance of research step 4
+
+### User request
+
+> yes go
+
+### Outcome
+
+- Step 4 is accepted. Step 5, the study of the map pre-pass, begins with a list of packages and images for the owner to approve.
+
