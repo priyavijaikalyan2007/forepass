@@ -457,3 +457,14 @@ No new user request. The agent continued the approved plan.
 - Keycloak's admin REST interface answers 401 at its Cloud Run address, but 302 to Cloudflare Access on `auth.knobby.io`. The edge gate can be bypassed. Keycloak still requires a token.
 - The agent proposed rules for edge credentials, after the pattern in `knobby/idp/smoke.sh`.
 - The HSTS alerts on the Cloud Run addresses are false, because `.app` is preloaded. Only HSTS preload needs the apex and `www`.
+
+## 10 December 2026: answers on the edge gate
+
+### User request
+
+> 1) Your finding on keycloak is a good one. We should add that to our list of things to check for in cloud services. agreed on your HSTS points too. 2) modfin is a spearate app. It's good to ignore it for now since we will use it as a validation app later. 3) will do - once the tool is ready, I will set them up. I think again, this is configuration for the user to set for specific domains as required?
+
+### Outcome
+
+- The bypass of an edge gate becomes a check for every cloud service, and a row in the status record for the taxonomy and Draft 4.
+- `modfin` stays out of scope for a later validation. Phase 4 runs without a service token.

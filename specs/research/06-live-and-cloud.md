@@ -295,3 +295,13 @@ The owner has not turned on HSTS for `knobby.io` yet, because the apex and `www`
 - Run the cloud listing of public services before the live phases. The cloud track adds addresses that passive discovery cannot see, and the owner confirms each one.
 - A system can span several repositories. The scope can name more than one, and the map pre-pass reads each.
 - For each service behind a CDN or an access gate, compare a protected path through the edge with the same path at the origin. A difference is a finding of category 13.
+
+### Owner answers on the edge gate and the scope
+
+The owner answered on 10 December 2026:
+
+- The bypass of the edge gate is a check that ForePass runs on every cloud service behind a CDN or an access gate.
+- The owner agreed with the points on HSTS.
+- `modfin` is a separate application. It stays out of scope, because a later step uses it to validate ForePass.
+- The owner will set up a Cloudflare Access service token when the tool is ready. Phase 4 runs without one. An edge credential is a setting that the user gives for specific hosts or domains, when they need it.
+- The addresses of `knobbyauth` are in scope, because the owner's answer to Q1 included the Cloud Run addresses that serve `auth.knobby.io`.
