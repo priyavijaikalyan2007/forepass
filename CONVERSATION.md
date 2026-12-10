@@ -419,3 +419,17 @@ The owner also ran the service account commands. The last one failed, because it
 
 - The scope is `auth`, `prod`, `static`, and the two Cloud Run addresses, all production.
 - Phase 1 ran with passive sources and public DNS only. It found `www`, `blog`, and `demo` with their own DNS records. The owner did not name them. They stay out of scope until the owner decides.
+
+## 10 December 2026: `blog`, `www`, and `demo`
+
+### User request
+
+> Ah. Good catch. I didn't demo had a DNS record; let's check if its a real domain. I forgot about blog.knobby.io. Yes include it, but it is also a statically deployed site on Cloudflare CDN. www.knobby.io should not exist or at lesat there is no content there if I am not mistaken. Check. [...] Push everything so you don't lose work.
+
+The owner also granted the token creator role on the service account.
+
+### Outcome
+
+- All commits were pushed to GitHub.
+- `blog.knobby.io` joined the scope.
+- Three `GET` requests showed that `www` serves the placeholder "Under Construction." and that `demo` answers 525: Cloudflare cannot reach a working TLS origin for it.

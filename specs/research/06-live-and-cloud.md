@@ -164,3 +164,21 @@ Two results apply to any target:
 
 - Passive discovery found two names that neither the target's files nor the owner named. A name that resolves but that the owner does not know is a finding of category 13 in its own right. ForePass reports it and does not test it until the user adds it to the scope.
 - The DNS records point to the CDN, so the CDN hides the origin. The Cloud Run addresses reach the origin directly. Phases 2 and 3 test both paths, because a CDN can add or remove headers.
+
+### The owner's answer, and a check of `www` and `demo`
+
+The owner added `blog.knobby.io` to the scope on 10 December 2026. It is a static site on the Cloudflare CDN. The owner did not know that `demo.knobby.io` had a record, and expected no content at `www.knobby.io`. The owner asked the agent to check both.
+
+The agent sent three `GET` requests, one second apart, at 09:26 UTC from `183.83.141.41`:
+
+| Request | Answer | Meaning |
+|---|---|---|
+| `https://www.knobby.io/cdn-cgi/trace` | 200, from the Cloudflare edge | Shows the source address. No third party is needed |
+| `https://www.knobby.io/` | 200, the 19-byte body "Under Construction.", served by Cloudflare | `www` serves a placeholder page |
+| `https://demo.knobby.io/` | 525 from Cloudflare | Cloudflare cannot complete a TLS handshake with the origin of `demo` |
+
+The 525 means that the `demo` record points to an origin that no longer serves TLS correctly. If that origin is an address that the owner no longer holds, someone else could take it. With Cloudflare's "Full" mode, which does not check the origin certificate, that person could serve content as `demo.knobby.io`. The agent cannot see the origin through the CDN. The owner can check the record in Cloudflare and delete it if it is unused.
+
+For any target, a proxied name that answers 525, 521, or 522 is a finding of category 13: a record that points to an origin that is gone or broken.
+
+The final scope of the live track is `auth`, `prod`, `static`, and `blog` under `knobby.io`, and the two Cloud Run addresses. All of them are production.

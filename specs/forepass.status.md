@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-Phase 1 of research step 6 is done, and no request has reached a host of knobby.io. Before phase 2, the owner decides about `www`, `blog`, and `demo`, and approves a lookup of the source address. The owner grants the token creator role on the service account before phase 6.
+Phase 1 of research step 6 is done. The owner set the final scope and granted the token creator role on the service account. Phase 2, the transport check, is next.
 
 ## Blocked items
 
