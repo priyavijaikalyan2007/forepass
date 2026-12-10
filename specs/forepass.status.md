@@ -24,7 +24,7 @@ Created: 2026
 
 ## Next action
 
-The owner reviews part 2 of `specs/research/04-verification-and-fuzz.md`, the noise results, and accepts step 4. One question is open: whether ForePass honors the target's own inline suppression comments.
+The owner reviews part 2 of `specs/research/04-verification-and-fuzz.md`, the noise results, and accepts step 4. The owner decided the question on suppressions on 9 December 2026.
 
 Research step 5 studies the map pre-pass after the owner accepts step 4.
 
@@ -88,6 +88,9 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | "Do not adopt a tool release that is less than seven days old." and the upgrade rule | Rules for the tool supply chain | Owner, 9 December 2026, on step 4 part 2 | Upgrades are never automatic. A separate script that the user runs, such as `upgrade.sh`, proposes changes to `tools.lock`. It shows the evidence for each tool: digest, signature or attestation, release age, license, maintainers, and the archive state of the repository. It runs the fixture corpus, and it writes nothing until the user confirms. A scan never upgrades a tool |
 | `forepass tools check` reads advisories | Rules for the tool supply chain | Owner, 9 December 2026, on step 4 part 2 | Also watch the tools themselves: advisories for each pinned tool, archived or inactive repositories, license changes, maintainer changes, and tags that move to a new commit. Check each image digest and file checksum before each run, not only at install. Treat tool output as untrusted data: validate SARIF and escape all text in reports |
 | No text about the target's dependencies | Solution overview, Rules for production safety | Owner, 9 December 2026, on step 4 part 2 | Dependency installation is optional and runs only inside a container. ForePass infers a command from the lock file where it can, such as `npm ci --ignore-scripts` or `dotnet restore`. The user can give a different command or turn it off. Install scripts and builds run code from the target, so each needs the user's consent. The report lists the tools that could not run without installation |
+| No text about suppression comments in the target | Report outputs | Owner, 9 December 2026, on step 4 part 2 | ForePass honors a suppression comment in the target only when it gives a reason. The report lists each suppression without a reason |
+| No text about how default rules are chosen | Detection methods, Tool candidates | Noise results of step 4 part 2 | Choose the default rules of each tool by measured noise. Leave out or demote rules such as `security/detect-object-injection`. Naming rules and Markdown style are taste checks |
+| No text about vendored code, file kinds, or changed files | Solution overview, Detection methods | Noise results of step 4 part 2 | Detect vendored and minified files by content, such as very long lines, as well as by folder name. Treat tests, documents, build scripts, and vendored code as separate kinds. Run migration rules only on migrations that changed since the last run |
 
 ## Codebase understanding
 

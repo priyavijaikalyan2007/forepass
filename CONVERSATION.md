@@ -332,3 +332,14 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - Each target's dependencies were installed in a separate container. The scans ran with no network. The C# build loaded the analyzers from outside the target and finished with 0 errors.
 - The results are in part 2 of `specs/research/04-verification-and-fuzz.md`. A few rules made most of the noise, and vendored code, file kind, and already-applied migrations explained much of the rest.
 
+## 9 December 2026: suppressions in the target
+
+### User request
+
+> yes agree
+
+### Outcome
+
+- ForePass honors a suppression comment in the target only when the comment gives a reason. The report lists the others.
+- The decision and the design points from the noise run are rows in the status record's Draft 4 table.
+

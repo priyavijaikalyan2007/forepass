@@ -312,6 +312,10 @@ The package tools took 15 seconds on Knobby, plus 25 seconds for the build, and 
 - Tools lag behind new language releases. typescript-eslint did not support TypeScript 7. The upgrade script must check these version constraints.
 - A restored package folder must keep the same path between the install and the scan, or the build fails.
 
+### Owner decision on suppressions
+
+On 9 December 2026 the owner decided that ForePass honors a suppression comment in the target, such as `eslint-disable` or `#pragma warning disable`, only when the comment gives a reason. The report lists each suppression without a reason. This matches the decision of step 1 that an intentional case needs a suppression with a reason.
+
 ### Two corrections to step 3
 
 - The Opengrep rule set `opengrep/opengrep-rules` is archived, and its last commit was on 26 January 2025. Its license is LGPL-2.1 with the "Commons Clause" condition, which the Open Source Initiative does not approve. The Opengrep engine is active, but it has no maintained open rule set. ForePass must write its own Opengrep rules. Step 3 recorded Opengrep as covering "most pattern and data-flow rows", which holds only for rules that ForePass writes.
