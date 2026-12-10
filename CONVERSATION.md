@@ -491,3 +491,14 @@ No new user request. The agent continued the approved plan.
 - Research step 9, the artifact track, follows step 8. It covers built packages for Apple platforms, Android, ChromeOS, and Linux, with SLSA checks and optional runtime checks.
 - Kotlin and Gradle join the languages for Android. Apple targets need Swift only. Windows is out unless a user asks for it.
 - The native framework on Linux is still open.
+
+## 10 December 2026: Linux applications
+
+### User request
+
+> sounds good. TBH, I don't have any Linux apps ; I don't build any since I work on a Mac. But, what would people commonly use for buidlnig aLinux app. The most popular distros are Debian/Ubuntu based or Fedora/Redhat based.
+
+### Outcome
+
+- The agent listed the common stacks for Linux desktop applications and their package formats.
+- Step 9 checks Linux at the package level, with a public sample. Runtime checks start with Android and the Apple platforms.
