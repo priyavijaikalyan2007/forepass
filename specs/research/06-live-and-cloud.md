@@ -197,16 +197,17 @@ testssl.sh reported 144 items at the levels LOW and MEDIUM. They sort into these
 
 | Group | Items | Kind | Who can fix it |
 |---|---|---|---|
-| TLS 1.0, TLS 1.1, 3DES, and CBC ciphers at the Cloudflare edge | 112 | True | The owner, with one zone setting: the minimum TLS version 1.2 |
+| TLS 1.0, TLS 1.1, and 3DES at the Cloudflare edge | 48 | True | The owner, with one zone setting: the minimum TLS version 1.2 |
+| CBC ciphers in TLS 1.2 at the Cloudflare edge | 52 | True, low | The owner, with Cloudflare's setting for cipher suites |
 | No CAA record for `knobby.io` | 8 | True, low | The owner, with one DNS record |
-| CBC ciphers and session tickets at Google's front end | 14 | True, but not the owner's to change | Google. Only a load balancer with its own TLS policy changes it |
-| Trust through a wildcard certificate, and SHA-1 among the signature algorithms | 8 | Information | No one needs to act |
-| The `blog` certificate expires in 57 days, under testssl.sh's limit of 60 | 2 | False | Cloudflare renews its 90-day certificates by itself |
+| CBC ciphers and session tickets at Google's front end | 16 | True, but not the owner's to change | Google. Only a load balancer with its own TLS policy changes it |
+| Trust through a wildcard certificate, and SHA-1 among the signature algorithms | 16 | Information | No one needs to act |
+| The `blog` certificate expires in 57 days, under testssl.sh's limit of 60 | 4 | False | Cloudflare renews its 90-day certificates by itself |
 
 Every host also had one WARN about the tool's own OpenSSL build. It is not a finding.
 
 Three results apply to any target:
 
-- Group findings by root cause. 120 of the 144 items come from two settings that the owner controls.
+- Group findings by root cause. 108 of the 144 items come from three settings that the owner controls.
 - Label who can act. A finding that only the platform can fix belongs in a separate list.
 - A fixed limit for certificate expiry is wrong for short-lived certificates. The limit must scale with the certificate's lifetime, such as one third of it.
