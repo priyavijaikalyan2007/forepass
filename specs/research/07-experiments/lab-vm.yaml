@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 7b776bda-5217-4a7a-ac5d-f30c762db36f
+# Created: 2026
+
+# AGENT: Research step 7, phase 0. The Lima settings of the lab VM for AI
+# exploration. The VM has its own kernel. Plain mode turns off every mount,
+# every port forward, and Lima's containerd, so the VM sees no host file and
+# the host exposes no guest port. Files go in and out only with
+# "limactl copy". Docker comes from Ubuntu's signed archive, not from a
+# script piped to a shell. Works on a Mac with Apple's Virtualization
+# framework. On a Linux host, set vmType to qemu, which uses KVM.
+
+minimumLimaVersion: 2.0.0
+vmType: vz
+plain: true
+cpus: 6
+memory: 16GiB
+disk: 80GiB
+
+images:
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:50e24e1fb79e89116e939d90aa7738f7af48c442fa1bc2510131e0b39c50348e"
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img"
+  arch: "x86_64"
+  digest: "sha256:04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94"
+
+mounts: []
+
+# The default network lets the guest reach every service on the host's
+# 127.0.0.1, through 192.168.5.2. Phase 0 found the owner's local Postgres
+# and Redis reachable that way. Lima 2.3 added this switch for guests that run
+# untrusted code. It works only with vmType vz.
+networkOpts:
+  hostLoopback: false
+
+ssh:
+  forwardAgent: false
+  forwardX11: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends docker.io
+    systemctl enable --now docker

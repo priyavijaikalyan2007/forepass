@@ -639,3 +639,4 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Kimi K3.1 Pro and GLM-5.4 are the providers for step 7. Effect E2: the configuration names provider, model, endpoint, and key variable.
 - The agent starts phase 0 with Lima.
+- Phase 0, part 1: the lab VM runs under Lima 2.3.1. The first probe found that the VM reached the owner's local Postgres and Redis through the host's loopback. `networkOpts.hostLoopback: false` closed that path. The VM still reaches the LAN and the internet. The next layer is a firewall and an egress proxy inside the VM.

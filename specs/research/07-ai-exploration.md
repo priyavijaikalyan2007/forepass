@@ -315,3 +315,27 @@ The agent now proposes Kimi K3.1 Pro and GLM-5.4. DeepSeek V4.1 Flash is a cheap
 | # | Effect | Where it goes |
 |---|---|---|
 | E2 | The target configuration names, for each provider: the provider, the model, the endpoint, and the environment variable that holds the key. The endpoint can be the provider's own, a router such as OpenRouter, or a host the user runs. ForePass passes these to whichever framework runs, in that framework's own format. The key never appears in a file or a record | Draft 4, section "AI exploration" and the target configuration |
+
+## Phase 0, part 1: the lab VM
+
+The agent installed Lima 2.3.1 from Homebrew on 10 December 2026. Lima 2.3.1 came out on 7 December 2026, three days earlier. That breaks the brief's rule against tool releases younger than seven days. The agent noticed only after the install. The isolation switch below needs Lima 2.3, and 2.3.0 is from 6 November 2026, so a pin to 2.3.0 would also work.
+
+`07-experiments/lab-vm.yaml` holds the VM's settings. The VM uses Apple's Virtualization framework, Ubuntu 24.04 with kernel 6.8, and Docker 29.1.3 from Ubuntu's archive. Lima pins the Ubuntu image by SHA-256, and that value matches Ubuntu's published `SHA256SUMS`. The agent could not check the file's GPG signature, because `gpg` is not installed. Plain mode leaves the VM with no host mount and no port forward.
+
+The first probe, from inside the VM, found a gap:
+
+| Target | Before the fix | After the fix |
+|---|---|---|
+| The host's 127.0.0.1, through 192.168.5.2: the owner's Postgres on 5432, Redis on 6379, OrbStack on 32222, a dotnet process on 52197 | Open | Closed |
+| The host's LAN address, and the LAN gateway | Open | Open |
+| The internet, `prod.knobby.io`, and the provider APIs | Open | Open |
+
+Lima's default network forwards the guest to every service on the host's loopback, even in plain mode. A guest that runs untrusted code could have read the owner's local database. Lima 2.3 added `networkOpts.hostLoopback: false` for this case, and the lab VM now sets it.
+
+The VM itself still reaches the LAN and the internet. The next layer is inside the VM. The frameworks' containers get no route out, except to an egress proxy that allows only the provider hosts. Docker's `DOCKER-USER` chain drops their traffic to the LAN, to 192.168.5.0/24, and to every other address. A container cannot change these rules, because they live in the VM's own network namespace. Only root on the VM could undo them, which needs an escape from a container.
+
+The proxy is Squid from Ubuntu's signed archive, running on the VM itself. That needs no new image.
+
+| # | Effect | Where it goes |
+|---|---|---|
+| E3 | The lab VM turns off the guest's access to the host's loopback, where the VM tool allows it. ForePass probes the VM's reach before every run: the host's loopback, the LAN, production hosts, and the internet. It refuses to start when the probe finds a path that the configuration does not allow | Draft 4, section "AI exploration" |
