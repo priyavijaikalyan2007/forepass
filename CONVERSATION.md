@@ -378,3 +378,20 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - The agent took "continue" as acceptance of step 5 with the proposed answers to Q1 to Q4, and recorded that assumption in the document.
 - Step 6 planning began. No request reaches a live system before the owner approves the plan.
 
+
+## 10 December 2026: plan for research step 6
+
+### User request
+
+> I left one comment in the file regarding how graphify uses LLMs. plan looks good. again, make sure your plan is not knobby specific.
+
+The comment, on the step 5 result about graphify's LLM backend:
+
+> On this: if a tool supports such a capability, we should support that as a passthrough and not impose on our end that they cannot use a LLM. Upto the user to decide this via configuration.
+
+### Outcome
+
+- Step 5 records the comment. The agent proposes rules for any tool with an LLM capability: a setting for each tool, the key only in that tool's container, network access with it, off by default, and a line in the report.
+- The step 6 plan has a new section, "Inputs for any target". Each phase takes its hosts, API description, cloud account, and rates from the target configuration. ForePass can propose candidates from the target's files. Knobby is the sample.
+- The plan also states what step 6 measures for any target.
+- No request reached a live system. Q1 to Q4 of step 6 are still open.

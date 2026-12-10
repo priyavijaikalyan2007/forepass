@@ -7,11 +7,11 @@ File GUID: 55d03efd-f2e9-4df1-a051-8dda62f44f71
 Created: 2026
 -->
 
-<!-- AGENT: Research step 6 output. At this stage it holds only the plan for the owner to approve. No request has reached knobby.io or the cloud account. Results are added after the owner approves the plan. -->
+<!-- AGENT: Research step 6 output. At this stage it holds only the plan for the owner to approve. No request has reached knobby.io or the cloud account. Results are added after the owner approves the plan. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Plan, for approval by the owner. No live system has been contacted
+- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. Q1 to Q4 are open
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -19,13 +19,31 @@ Created: 2026
 
 ## Purpose
 
-Step 6 studies the live track and the cloud track on knobby.io. The live track sends requests to a deployed service from outside, as an attacker does. The cloud track reads cloud settings through the provider's interfaces.
+Step 6 studies the live track and the cloud track. The live track sends requests to a deployed service from outside, as an attacker does. The cloud track reads cloud settings through the provider's interfaces.
+
+Knobby's deployment is the sample, as Knobby's code was in steps 4 and 5. Nothing in the plan depends on Knobby. Each phase takes its inputs from the target configuration, and the section "Inputs for any target" lists them.
 
 The step uses only the read-only profile. The decisions of 10 November 2026 renamed the brief's profile `safe` to `read-only`. Every rule of the brief's section "Rules for production safety" applies.
 
-## Scope that the owner must set
+## Inputs for any target
 
-The agent does not choose the hosts. Knobby's documentation names these hosts, which the owner confirms or removes:
+ForePass never chooses a live host or a cloud account. The user lists them in the target configuration. ForePass can propose candidates from the target's own files, and the user confirms each one.
+
+| Input | Where ForePass can find candidates | If the target has none |
+|---|---|---|
+| Hosts, and the environment of each | Host names in documentation, deploy scripts, infrastructure code, CORS lists, and redirect settings | The live track does not run |
+| The API description | An OpenAPI or Swagger file in the repository, or a path such as `/openapi.json` on a host in scope | Phase 5 does not run, and the report states the gap |
+| The cloud provider and account | Infrastructure code, deploy scripts, and CLI calls such as `gcloud` or `aws` | The cloud track does not run |
+| The credential method | The user's choice, from the methods for that provider | The cloud track does not run |
+| Request rates | ForePass defaults, which the user may lower | The defaults apply |
+
+The proposal of candidates is static. It reads files and makes no request. Step 6 tests it on Knobby by comparing the candidates with the owner's answer to Q1.
+
+The cloud track uses Prowler, which also covers AWS, Azure, and Kubernetes. Step 6 tests GCP only, because the sample runs on GCP. The report of step 6 states that limit.
+
+## Scope that the owner must set for the sample
+
+Knobby's documentation names these hosts, which the owner confirms or removes:
 
 | Host | Named in Knobby's documents | Environment |
 |---|---|---|
@@ -52,7 +70,7 @@ Each phase starts only after the previous one ends. The agent reports the result
 | 2. Transport | testssl.sh | TLS handshakes to port 443 of each host in scope | One host at a time |
 | 3. Headers, cookies, and errors | ZAP baseline scan | `GET` requests from a spider, without a login. Passive rules only. Paths that look like logout or delete are excluded | 2 minutes of spidering for each host |
 | 4. Exposure | Nuclei, with an approved list of templates | `GET` requests for exposed files, documentation pages, and administration panels | 2 requests each second, one at a time |
-| 5. Operations without a token | A small ForePass script | `GET` requests to each operation in the OpenAPI specification, with no token | 1 request each second |
+| 5. Operations without a token | A small script, which reads any OpenAPI 3 description | `GET` requests to each operation in the description, with no token | 1 request each second |
 | 6. Cloud posture | Prowler, GCP provider | Read calls to the GCP interfaces | Prowler's defaults |
 
 Phase 5 is the first column of the brief's authorization matrix. The columns with a low-privilege token and a token from another tenant need synthetic test tenants. They wait for the build phase.
@@ -86,6 +104,15 @@ The brief requires short-lived, read-only credentials and no stored key. On this
 2. The owner creates a service account with those two roles, and the agent impersonates it with a token that lasts one hour. No key file exists.
 
 The second way matches the brief better. The first is quicker.
+
+## What step 6 measures
+
+These measures apply to any target. Knobby supplies the numbers.
+
+- For each phase: the requests sent, the time taken, and the findings, sorted into true, false, and not yet known.
+- For each tool: the settings it needed that a user must supply, and the settings ForePass can propose.
+- The steps that needed a person's judgment. Each one is a point where a ForePass run must stop and ask, or must skip.
+- Any sign that a phase affected the service, such as errors, rate limits, or slower responses.
 
 ## Questions for the owner
 

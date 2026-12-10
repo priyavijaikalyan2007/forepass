@@ -13,10 +13,10 @@ Created: 2026
 
 ## Current state
 
-- Date of this record: 9 December 2026
+- Date of this record: 10 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 6: `specs/research/06-live-and-cloud.md`, in planning. No live system has been contacted
+- Research step 6: `specs/research/06-live-and-cloud.md`, plan approved by the owner on 10 December 2026. No live system has been contacted
 - Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
 - Research step 3: `specs/research/03-tool-survey.md`, Draft 1, accepted by the owner on 9 December 2026
@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner approves the plan for research step 6 before any request reaches knobby.io or the cloud account. The plan names each host, each tool, each request rate, and each credential.
+The owner answers Q1 to Q4 of research step 6 before any request reaches knobby.io or the cloud account. The owner approved the plan on 10 December 2026. The answers set the hosts, the cloud project, the credential method, and the images.
 
 ## Blocked items
 
@@ -83,7 +83,8 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | "ponytail reduces the amount of code that an agent writes." | Repository knowledge layer | Owner decision of 9 December 2026 | Keep ponytail out of ForePass. It belongs to the coding team that owns the target |
 | "`archify-cli` scans a repository into a `.archify/` folder." | Repository knowledge layer | Owner decision of 9 December 2026 | Remove archify from the knowledge layer and from AI exploration. Park the archify diagram skill as a candidate for the later visual report |
 | "Model check (TLA+)" with TLC | Position on formal methods | Owner decision of 9 December 2026 | Name everystate as a candidate model checker that needs no Java. It belongs to verification, not to codebase understanding |
-| No text about graphify's own LLM backend | Repository knowledge layer | M1 of step 5 | graphify runs code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container |
+| No text about graphify's own LLM backend | Repository knowledge layer | M1 of step 5, and the owner's comment of 10 December 2026 | By default graphify runs code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container. The user may turn on its LLM backend in the configuration |
+| No text about tools that can call an LLM | Rules for the tool supply chain, Report outputs | Owner comment of 10 December 2026, on step 5 | ForePass passes a tool's LLM capability through when the user turns it on for that tool. The setting names the provider, the model, and the key. Only that tool's container receives the key and network access. The default is off. The report names each tool that used an LLM |
 | No text about reachability | Solution overview, Report outputs | M2 and M3 of step 5 | Reachability has three values: through extracted edges, only through inferred edges, and not found. ForePass detects entry points itself from framework knowledge, and adds `@entrypoint` markers where they exist |
 | No text about Python tool installs | Rules for the tool supply chain | M5 of step 5 | Install Python tools with `--only-binary=:all:` and `--uploaded-prior-to`, so the seven-day rule covers every dependency and no build script runs |
 | "Compare the knowledge layer candidates on a fixed set of outlier queries." | Research plan, step 5 | Owner decision of 9 December 2026 | Step 5 studies the map pre-pass. It runs graphify and the marker index on copies of `knobby/apps` and `theme`, measures coverage, speed, and accuracy, and tests whether the map links findings K1 to K3 to their components and entry points. It also runs `OrderedDrain.tla` through everystate and compares the result with TLC |
@@ -142,5 +143,8 @@ A coding agent can do these tasks now:
 | 9 December 2026 | Research step 2 | The owner accepted Draft 3 of the taxonomy. Draft 1 of `specs/research/02-languages.md`, from the file types and manifests of eight local repositories. Six questions for the owner |
 | 9 December 2026 | Research step 3 | The owner accepted step 2. Draft 1 of `specs/research/03-tool-survey.md`, from the repositories of 81 tools. Noise is not measured yet |
 | 9 December 2026 | Answers on research step 3 | The owner answered Q1, Q3, Q4, and Q5. Infer# and git-secrets stay inactive, with evidence. Containers need the owner's check of each image and never run as root |
+| 9 December 2026 | Research step 4 | Draft 1 of `specs/research/04-verification-and-fuzz.md`. Coyote, TLA+, and SharpFuzz on a copy of Knobby found K1 to K3. K3 was confirmed on PostgreSQL. The noise run measured the selected tools on two samples. The owner set per-tool network access, a user-run upgrade script, and rules for dependency installs and suppressions. The owner accepted the step |
+| 9 December 2026 | Research step 5 | Draft 1 of `specs/research/05-knowledge-layer.md`. graphify mapped both samples and linked K1 and K2 to their endpoints. everystate matched TLC. The owner accepted the step with the proposed answers |
+| 10 December 2026 | Plan for research step 6 | The plan in `specs/research/06-live-and-cloud.md` now lists its inputs for any target. The owner approved the plan. The owner's comment on step 5 makes a tool's LLM capability a passthrough that the user turns on |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.
