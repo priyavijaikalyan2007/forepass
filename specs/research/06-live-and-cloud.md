@@ -7,11 +7,11 @@ File GUID: 55d03efd-f2e9-4df1-a051-8dda62f44f71
 Created: 2026
 -->
 
-<!-- AGENT: Research step 6 output. At this stage it holds only the plan for the owner to approve. No request has reached knobby.io or the cloud account. Results are added after the owner approves the plan. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
+<!-- AGENT: Research step 6 output. It holds the approved plan, the results of all six phases, and the effects on ForePass. The owner accepted the step on 10 December 2026. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Draft 1, with results of all six phases, for the owner's review
+- Status: Draft 1, with results of all six phases, accepted by the owner on 10 December 2026. Q5 is open
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -516,3 +516,9 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 | Q5 | Do you accept effects L1 to L10? | Yes |
 | Q6 | Will you turn on the Cloud Resource Manager API, so that a later run can read the IAM policy? | The owner decides. Phase 6 can run again afterwards |
 | Q7 | Do you accept step 6? | Yes |
+
+## Owner answers on Draft 1, 10 December 2026
+
+- Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. Q5 stays open.
+- Q6: yes. The owner turns on the Cloud Resource Manager API. Phase 6 then runs again with the same script, the same image, and the same account.
+- Q7: yes. The owner accepted step 6.

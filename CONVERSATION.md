@@ -526,3 +526,15 @@ No new user request. The agent finished the approved plan.
 - Phase 6: Prowler ran 118 checks, and 56 were silent, because the Cloud Resource Manager API is off. Prowler has no Cloud Run checks.
 - Finding K5: `modfin` and `knobby-io` share the default compute account, which can read every secret in the project.
 - Draft 1 of step 6 is ready for review, with effects L1 to L10 and questions Q5 to Q7.
+
+## 10 December 2026: answers on Draft 1 of step 6
+
+### User request
+
+> q5: where are the effects l1 to l10 listed? q6: yes, we can do that. give me a gcloud command to do that. q7: yes.
+
+### Outcome
+
+- The agent pointed to the section "Effects on ForePass" in `specs/research/06-live-and-cloud.md`. Q5 stays open.
+- The agent gave the command that turns on the Cloud Resource Manager API. Phase 6 runs again after the owner runs it.
+- The owner accepted step 6.
