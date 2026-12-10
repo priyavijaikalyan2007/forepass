@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. Q1 is open
+- Status: Plan, approved by the owner on 10 December 2026. No live system has been contacted. The owner answered Q1 to Q4
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
@@ -133,7 +133,34 @@ These measures apply to any target. Knobby supplies the numbers.
 
 The owner approved the plan and asked that it hold for any target. The section "Inputs for any target" answers that.
 
-- Q1: the owner asked for an explanation. The agent rewrote the scope table above from the context of each name. The answer is open.
+- Q1: the owner asked for an explanation. The agent rewrote the scope table above from the context of each name. The owner then set the scope:
+  - `auth.knobby.io`, the Keycloak identity provider. Production.
+  - `prod.knobby.io`, the application. Production.
+  - `static.knobby.io`, static assets on Cloudflare Workers and the Cloudflare CDN, with no custom edge code. Production.
+  - The two Cloud Run addresses, which serve `auth.knobby.io` and `prod.knobby.io`. Production.
+  - `www.knobby.io` and `dev.knobby.io` do not exist yet. Testing is local only, so `test.knobby.io` never exists. The other names from plans are out of scope.
+
+The proposal from Knobby's files found all three hosts and both Cloud Run addresses. It also proposed eight names that do not exist or are out of scope. The owner did not name the apex `knobby.io`, so it stays out of scope. Phase 1 reports whether it resolves.
 - Q2: yes. The project is `stellar-zoo-478023-v4`, and the credential is a one-hour token for a service account with read roles.
 - Q3: yes. The five images and Nuclei templates v10.5.3 are approved.
 - Q4: yes. The columns of the authorization matrix that need tokens wait for the build phase.
+
+## Results of phase 1, discovery
+
+The phase ran on 10 December 2026 from 09:09:03 to 09:10:06 UTC. `06-experiments/phase1-discovery.sh` repeats it for any domain. subfinder ran as user 65534 with a read-only root file system. Its requests went to public sources and public DNS resolvers. No request reached a host of `knobby.io`.
+
+| Name | Sources | Resolves | In the owner's scope |
+|---|---|---|---|
+| `prod.knobby.io` | 4 certificate and DNS sources | Yes, to Cloudflare | Yes |
+| `auth.knobby.io` | 4 | Yes, to Cloudflare | Yes |
+| `static.knobby.io` | 3 | Yes, to Cloudflare | Yes |
+| `www.knobby.io` | 4 | Yes, to Cloudflare | No. The owner says it does not exist yet |
+| `blog.knobby.io` | 4 | Yes, to Cloudflare | No. No file in Knobby names it |
+| `demo.knobby.io` | 4 | Yes, to Cloudflare | No. No file in Knobby names it |
+
+The apex `knobby.io` also resolves to Cloudflare. A random name under `knobby.io` does not resolve, so the zone has no wildcard record. `www`, `blog`, and `demo` have their own DNS records, and certificates name them.
+
+Two results apply to any target:
+
+- Passive discovery found two names that neither the target's files nor the owner named. A name that resolves but that the owner does not know is a finding of category 13 in its own right. ForePass reports it and does not test it until the user adds it to the scope.
+- The DNS records point to the CDN, so the CDN hides the origin. The Cloud Run addresses reach the origin directly. Phases 2 and 3 test both paths, because a CDN can add or remove headers.
