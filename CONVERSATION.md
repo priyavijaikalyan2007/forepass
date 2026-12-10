@@ -616,3 +616,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - No local Knobby image has the tag `latest`. The newest is `knobby-io:2.0`.
 - Kimi K3.1 Pro leads the three on agent benchmarks. DeepSeek is the cheapest. The agent proposed Kimi and DeepSeek V4 Pro, with GLM-5.4 as a third.
 - New questions Q9 to Q13.
+
+## 10 December 2026: full VM and a second look at the models
+
+### User request
+
+> q1: i think the full vm is the right option; we can't rely on everyone having orbstrack installed. you would have to assume a linux host with docker & potentially kvm and/or an macos with apple silicon and apple virtulization. running the ai exploration phase in a vm makse sense to me. q2: yes, running a separate isolated "lab machine vm" makese sense to me. q3: yeah probably I meant knobby-io:2.0; my bad. Q5: the published model cards nad benchmarks are fine but often model providers bench max; from what i have heard or read on the internet, glm seems to do well. can you check? everything else on the questions above looks good except the model options. check agian.
+
+### Outcome
+
+- AI exploration runs in an isolated full VM. The agent proposes Lima, which serves both macOS and Linux hosts.
+- On Terminal-Bench 4.1, run by one harness for all models, Kimi K3.1 Pro scored 59.7%, GLM-5.4 44.2%, DeepSeek V4.1 Flash 38.5%, and DeepSeek V4 Pro 6.7%. An independent CyberGym run put GLM-5.3 and Kimi K3 level.
+- The agent now proposes Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third. New questions Q13 and Q14.

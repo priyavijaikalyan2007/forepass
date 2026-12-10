@@ -16,7 +16,7 @@ Created: 2026
 - Date of this record: 10 December 2026
 - Phase: research. No source code exists. The folder `src/` is empty.
 - Design document: `specs/design-brief.md`, Draft 3. The section "Decisions" records the owner review of 10 November 2026
-- Research step 7: `specs/research/07-ai-exploration.md`, the plan, approved by the owner on 10 December 2026 with changes. Q9 to Q13 are open. Nothing has run
+- Research step 7: `specs/research/07-ai-exploration.md`, the plan, approved by the owner on 10 December 2026 with changes. AI exploration runs in a full lab VM. Q13 and Q14 are open. Nothing has run
 - Research step 6: `specs/research/06-live-and-cloud.md`, Draft 1, accepted by the owner on 10 December 2026, with effects L1 to L15. The experiment files are in `specs/research/06-experiments/`
 - Research step 5: `specs/research/05-knowledge-layer.md`, Draft 1, accepted by the owner on 9 December 2026. The files are in `specs/research/05-experiments/`
 - Research step 4: `specs/research/04-verification-and-fuzz.md`, Draft 1, accepted by the owner on 9 December 2026. The experiment files are in `specs/research/04-experiments/`
@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-The owner answers Q9 to Q13 of step 7, finds out how to create a second test tenant, and exports the provider keys. Phase 0 then starts.
+The owner answers Q13 and Q14 of step 7, finds out how to create a second test tenant, and exports the provider keys. Phase 0 then starts.
 
 ## Blocked items
 
@@ -91,6 +91,7 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | The language tiers of step 2 | Languages | Owner decisions of 10 December 2026 | Apple targets need Swift only. Step 9 reviews the tier of Swift. Kotlin with Gradle joins when Android leaves its hold, in issue #2 |
 | No text about SLSA | Rules for the tool supply chain, Issue categories | Owner decision of 10 December 2026 | Check the target's release provenance in two ways: statically, from the release workflow, and on the shipped files, with `slsa-verifier`, `cosign verify-attestation`, or `gh attestation verify` |
 | No text about edge gates that the origin can bypass | Issue categories 13 and 14, Detection methods | Owner, 10 December 2026, on step 6 | For each cloud service behind a CDN or an access gate, check whether the origin accepts traffic that did not pass the gate. Read the ingress setting in the cloud track. Compare a protected path through the edge and at the origin in the live track. Add the check to the taxonomy as a known issue |
+| "Run the agent in a container that can reach only the target." | AI exploration, rule 2 | Owner decision of 10 December 2026, on step 7 | Run AI exploration in an isolated full VM with its own kernel, on a Linux host with KVM or a Mac on Apple silicon. The user creates the VM, or ForePass creates it with consent. Root inside a container is acceptable only with no privileges on the host, as step 7 defines them |
 | No text about cloud tools beyond Prowler | Tool candidates, the cloud track, Rules for production safety | Owner decisions of 10 December 2026, on step 6 | ForePass's own cloud checks are Steampipe queries in the ForePass repository, run from a ForePass-built image with recorded digests. Settings a plugin lacks are read from the provider's API. Cloud Custodian is an option, always with `--dryrun`, no actions, pull mode only, and a read-only account. The documentation explains how to create a read-only account. ScoutSuite is not used |
 | No text about the order of the live and cloud tracks | Solution overview | Step 6 | The cloud listing of public services runs before the live phases, because it finds addresses that passive discovery cannot see. The owner confirms each one. The scope can name several repositories of one system |
 | No text about tools that can call an LLM | Rules for the tool supply chain, Report outputs | Owner comment of 10 December 2026, on step 5 | ForePass passes a tool's LLM capability through when the user turns it on for that tool. The setting names the provider, the model, and the key. Only that tool's container receives the key and network access. The default is off. The report names each tool that used an LLM |

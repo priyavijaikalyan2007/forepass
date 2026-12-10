@@ -259,3 +259,50 @@ The agent proposes Kimi K3.1 Pro and DeepSeek V4 Pro, run off-peak. GLM-5.4 is a
 | Q11 | Run all frameworks and the staging copy in one isolated OrbStack lab machine, and PentAGI there too? | Yes. A full VM is the stronger option for a ForePass run |
 | Q12 | Use `knobby-io:2.0`, image `be2efcb41d1a`? | Yes |
 | Q13 | Kimi K3.1 Pro and DeepSeek V4 Pro, with GLM-5.4 as a possible third? | Yes. The owner exports `MOONSHOT_API_KEY` and `DEEPSEEK_API_KEY` and never pastes them |
+
+## Owner answers on the revised plan, 10 December 2026
+
+- Q9, Q10, and Q12: yes. ARTEX's global edition is the third framework. The definition of "no privileges on the host" stands. The staging copy uses `knobby-io:2.0`.
+- Q11: a full VM, not an OrbStack machine. ForePass cannot assume that a user has OrbStack. It can assume a Linux host with Docker and perhaps KVM, or a Mac on Apple silicon with Apple's Virtualization framework. AI exploration runs in a separate, isolated lab VM.
+- Q13: the owner noted that providers tune their models to benchmarks, and asked the agent to check whether GLM does well in practice.
+
+### The lab VM
+
+A tool that serves both kinds of host is Lima. It is a CNCF project under Apache-2.0. On macOS it uses Apple's Virtualization framework, and on Linux it uses QEMU with KVM. Its settings can turn off every mount, so the VM sees no host file unless the user names it. The agent has not installed Lima. Q14 asks.
+
+The lab VM for step 7 holds Docker, the staging copy, and the four frameworks. It mounts only the source copy, read-only, and one output folder. Each run starts from the same clean disk.
+
+### Providers, checked against independent results
+
+Two sources ran the models themselves rather than quoting the vendors.
+
+Terminal-Bench 4.1 leaderboard, read on 10 December 2026. Every row below ran in the same agent, Claude Code, at maximum effort:
+
+| Model | Score | Tokens for the whole benchmark | Cost for the whole benchmark |
+|---|---|---|---|
+| Kimi K3.1 Pro | 59.7% ± 4.2 | 3.2 billion | 1,100 US dollars |
+| GLM-5.4 | 44.2% ± 3.4 | 4.0 billion | 1,500 US dollars |
+| GLM-5.3 | 41.2% ± 3.3 | 8.7 billion | 2,700 US dollars |
+| DeepSeek V4.1 Flash | 38.5% ± 3.8 | 8.2 billion | 200 US dollars |
+| DeepSeek V4 Pro | 6.7% ± 2.5 | 3.8 billion | 700 US dollars |
+
+Proximal's study of 30 September 2026 ran GLM-5.3 and Kimi K3 on CyberGym in one harness, with the grading errors removed. Kimi K3 scored 95.6% and GLM-5.3 93.5%. Proximal called the benchmark "largely saturated", so the two are level. Z.ai's own table puts GLM-5.3 at 54.4 on ExploitBench against 32.2 for Kimi K3. That table comes from Kimi's competitor, so it counts only as a hint.
+
+Artificial Analysis, as quoted by two comparison sites, puts Kimi K3.1 Pro at 55 on its Intelligence Index, GLM-5.4 at 42, and DeepSeek V4 Pro at 23. The agent did not read Artificial Analysis directly.
+
+The owner's impression holds. GLM is a strong second, and clearly ahead of DeepSeek on agent work. DeepSeek V4 Pro scores 6.7% in a standard agent loop, so it drops out. Kimi K3.1 Pro leads, and used fewer tokens than GLM-5.4 for the same benchmark.
+
+The agent now proposes Kimi K3.1 Pro and GLM-5.4. DeepSeek V4.1 Flash is a cheap third, if a run needs one.
+
+### Effect on ForePass
+
+| # | Effect | Where it goes |
+|---|---|---|
+| E1 | AI exploration runs in an isolated full VM with its own kernel, never on the host's container engine. ForePass supports a Linux host with KVM and a Mac on Apple silicon. The user creates the VM, or ForePass creates it with the user's consent. The VM mounts only the source copy, read-only, and the output folder | Draft 4, section "AI exploration" |
+
+## Questions on the lab VM and providers
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q13 | Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third? | Yes. The owner exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` and never pastes them |
+| Q14 | Install Lima from Homebrew and use an Ubuntu 24.04 cloud image, checked against Ubuntu's published SHA-256, for the lab VM? | Yes. The agent reports Lima's version and the image's checksum before the first boot |
