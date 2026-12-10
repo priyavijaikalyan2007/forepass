@@ -502,3 +502,14 @@ No new user request. The agent continued the approved plan.
 
 - The agent listed the common stacks for Linux desktop applications and their package formats.
 - Step 9 checks Linux at the package level, with a public sample. Runtime checks start with Android and the Apple platforms.
+
+## 10 December 2026: Linux, Android, and Windows on hold
+
+### User request
+
+> I think we will not worry about Linux for now. Record this as an issue on the repository and put it on hold. Likewise for Android apps and Windows.
+
+### Outcome
+
+- A new label, "on hold", and three issues on GitHub: #1 for Linux packages, #2 for Android and ChromeOS, and #3 for Windows. Each issue records the scope for when the hold ends.
+- Step 9 now covers macOS, iOS, and iPadOS, with `rapid` as the sample. Kotlin waits with Android.
