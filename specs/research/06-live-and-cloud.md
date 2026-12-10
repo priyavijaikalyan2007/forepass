@@ -364,3 +364,24 @@ Three results apply to any target:
 - The list from the read-only filter was precise. It reported nothing false in about 9,000 requests. On this target it added little to phase 3, because the target exposes no common product.
 - Nuclei did not find the bypass of the edge gate. The admin interface answers 401 at the origin, and no template treats that as a finding. The comparison of a protected path through the edge and at the origin must be ForePass's own check.
 - The cost is about 3,000 requests and 26 minutes for each host at 2 requests each second. ForePass should run the panel templates only when the map pre-pass or a fingerprint names a product, and run the exposure and misconfiguration templates on every host.
+
+### A gap in the template filter
+
+The filter left out `http/exposures/apis/swagger-api.yaml`, because it has a payload list. That list holds only paths, such as `/swagger/v1/swagger.json`, for `GET` requests. 59 templates were left out for a payload list, and some of them may be as harmless. The filter must accept a payload list when every request is a `GET` and the payloads fill only the path.
+
+## Finding K4: the OpenAPI document is public
+
+Phase 5 reads the target's API description. Knobby's `api/Program.cs` builds it with NSwag and serves it at `/swagger/v1/swagger.json`. Lines 384 to 417 call `app.UseOpenApi()` and `app.UseSwaggerUi()`, and then add a middleware with the comment "Protect Swagger endpoints with authentication". That middleware checks the session cookie for every path under `/swagger`.
+
+ASP.NET runs middleware in the order of registration. The NSwag middleware answers a request for the document and ends the pipeline, so the guard never runs for it. The live repository has the same order at commit `c2c4c7c4`.
+
+One `GET` without a cookie, on 10 December 2026 at 12:45:54 UTC, confirmed it. `https://prod.knobby.io/swagger/v1/swagger.json` answered 200 with the whole document: OpenAPI 3.0.0, 640,621 bytes, 330 paths, and 428 operations. The operations are 165 `GET`, 130 `POST`, 71 `PUT`, 56 `DELETE`, and 6 `PATCH`.
+
+The document does not let anyone in. But it lists every route, including internal and administrative ones, and the code's own comment says that it must not be public. The fix is to register the guard before `UseOpenApi()` and `UseSwaggerUi()`.
+
+K4 shows the link stage across tracks. The code track can find the order of middleware statically, and the live track confirms it with one request. Nuclei's template for this path was in the gap of the filter above.
+
+Two results apply to any target:
+
+- A check of middleware order applies to every framework with a pipeline, such as ASP.NET, Express, and Spring. A guard that a handler before it can bypass is a finding of the code track.
+- An API description is the input of phase 5. When the target serves it, ForePass records whether it needs a login, and compares that with the target's intent.
