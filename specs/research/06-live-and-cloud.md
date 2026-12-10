@@ -182,3 +182,31 @@ The 525 means that the `demo` record points to an origin that no longer serves T
 For any target, a proxied name that answers 525, 521, or 522 is a finding of category 13: a record that points to an origin that is gone or broken.
 
 The final scope of the live track is `auth`, `prod`, `static`, and `blog` under `knobby.io`, and the two Cloud Run addresses. All of them are production.
+
+## Results of phase 2, transport
+
+The phase ran on 10 December 2026 from 10:25:01 to 10:34:38 UTC, from `183.83.141.41`. `06-experiments/phase2-transport.sh` repeats it for any list of hosts. testssl.sh 3.2 ran as the image's own user, 1000, because the script lives in that user's home folder. It checked protocols, cipher groups, forward secrecy, server preferences, and the certificate, with one address for each host. It took about 95 seconds for each host under amd64 emulation. The vulnerability probes were left out.
+
+| Host | Served by | TLS 1.0 and 1.1 | 3DES | Certificate |
+|---|---|---|---|---|
+| `prod`, `auth`, `static` | Cloudflare | Offered | Offered | `knobby.io` and `*.knobby.io`, valid to 28 February 2027 |
+| `blog` | Cloudflare | Offered | Offered | `blog.knobby.io` and `*.blog.knobby.io`, valid to 6 February 2027 |
+| Both Cloud Run addresses | Google | Not offered | Not offered | Google's shared certificate for `*.a.run.app` and the regional names |
+
+testssl.sh reported 144 items at the levels LOW and MEDIUM. They sort into these groups:
+
+| Group | Items | Kind | Who can fix it |
+|---|---|---|---|
+| TLS 1.0, TLS 1.1, 3DES, and CBC ciphers at the Cloudflare edge | 112 | True | The owner, with one zone setting: the minimum TLS version 1.2 |
+| No CAA record for `knobby.io` | 8 | True, low | The owner, with one DNS record |
+| CBC ciphers and session tickets at Google's front end | 14 | True, but not the owner's to change | Google. Only a load balancer with its own TLS policy changes it |
+| Trust through a wildcard certificate, and SHA-1 among the signature algorithms | 8 | Information | No one needs to act |
+| The `blog` certificate expires in 57 days, under testssl.sh's limit of 60 | 2 | False | Cloudflare renews its 90-day certificates by itself |
+
+Every host also had one WARN about the tool's own OpenSSL build. It is not a finding.
+
+Three results apply to any target:
+
+- Group findings by root cause. 120 of the 144 items come from two settings that the owner controls.
+- Label who can act. A finding that only the platform can fix belongs in a separate list.
+- A fixed limit for certificate expiry is wrong for short-lived certificates. The limit must scale with the certificate's lifetime, such as one third of it.
