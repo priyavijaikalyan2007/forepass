@@ -482,7 +482,7 @@ The fix is a dedicated account for each service, with access to its own secrets 
 
 ## Summary of step 6
 
-Every phase ran with the read-only profile. The live track sent about 9,500 requests to three hosts in phase 4, and a few hundred to six hosts in the other phases. Each batch is logged with its time and the source address. The cloud track made read calls only, as an account that can change nothing.
+Every phase ran with the read-only profile. The live track sent 8,967 requests to three hosts in phase 4, and a few hundred to six hosts in the other phases. Each batch is logged with its time and the source address. The cloud track made read calls only, as an account that can change nothing.
 
 | Finding | Track | What it is | Who fixes it |
 |---|---|---|---|
