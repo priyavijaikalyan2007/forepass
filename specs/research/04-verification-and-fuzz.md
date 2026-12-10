@@ -66,6 +66,7 @@ The owner approved these images and files on 9 December 2026:
 | `tla2tools.jar` | v1.7.4 | SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`, 2,274,532 bytes | TLC |
 | Microsoft.Coyote, Microsoft.Coyote.Test, Microsoft.Coyote.CLI | 1.7.11 | NuGet | Coyote |
 | SharpFuzz, SharpFuzz.CommandLine | 2.3.0 | NuGet | Fuzz |
+| `pgvector/pgvector`, the local copy of `pg17` | Built 1 October 2026 | `sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d` | The check of K3 on PostgreSQL |
 
 The owner also approved a download of the .NET runtime with Microsoft's install script. The run did not use it. It copied the runtime from the approved SDK image instead.
 
@@ -150,7 +151,16 @@ With one drainer, a crash or a timeout between the commit and `FailAsync` leaves
 
 ### How much this matters
 
-The trace is a defect in the model of the code. It is not yet confirmed on PostgreSQL. A test in `integrationtests/` with a real database can confirm it.
+The owner asked for a check on PostgreSQL. `k3/run.sh` replays the SQL of the ordered drain, in the order of the trace, on the image that Knobby uses locally. The result matched the model:
+
+| Step | Result on PostgreSQL 17 |
+|---|---|
+| Control: drainer B tries the lock while drainer A's transaction is open | Refused, as designed |
+| Drainer A takes the lock, claims job 1, and commits after a failure | Job 1 is leased for 5 minutes |
+| Drainer B takes the lock before A calls `FailAsync` | The lock is free, because A's commit released it |
+| Drainer B claims and completes | Job 2 is done, and job 1 is still leased and not done |
+
+The replay runs the SQL statements, not Knobby's C# code. The C# code issues these statements in this order, as the section "Target" describes. The table copies the columns of `sql/migrations/20260815_0001_path_repair_jobs.sql`, without the foreign key to `tenants`.
 
 No production drainer uses this path today. `AuditChainSealingDrainer` declares ordered mode, but it calls its own sealer, not `PendingJobTableQueue`. Only `OrderedDrainTests` uses the ordered path. The gap is latent, and it reaches production when a new ordered queue uses this class.
 
@@ -216,7 +226,7 @@ ForePass reports and does not fix. These are for the owner to weigh.
 |---|---|---|---|
 | K1 | The query parser throws on a number too large for `decimal` | Low. The parser should return a literate error | `fuzz/`, input `size > 99999999999999999999999999999` |
 | K2 | The query parser throws on `?` followed by an emoji, from a defect in the ANTLR C# runtime | Low. The same | `fuzz/`, input `?😀` |
-| K3 | The ordered drain of `PendingJobTableQueue` can process a newer row before an older one after a failure | Informational today, because no production queue uses the path. High for any future audit chain that uses it | `tla/OrderedDrain.tla`, both configurations without the fix |
+| K3 | The ordered drain of `PendingJobTableQueue` can process a newer row before an older one after a failure | Informational today, because no production queue uses the path. High for any future audit chain that uses it | `tla/OrderedDrain.tla`, both configurations without the fix. Confirmed on PostgreSQL 17 by `k3/run.sh` |
 
 ## Effects on ForePass
 
@@ -248,7 +258,7 @@ The noise run is next. It runs the selected tools for C#, TypeScript, SQL, Docke
 | # | Answer |
 |---|---|
 | Q1 | Yes. The three results and the effort figures stand |
-| Q2 | Yes. Confirm K3 against PostgreSQL with the image that Knobby uses locally, `pgvector/pgvector:pg17`. Not done yet: the run needs the owner's check of that image first |
+| Q2 | Yes. Confirm K3 against PostgreSQL with the image that Knobby uses locally, `pgvector/pgvector:pg17`. Done on 9 December 2026. The database behaved as the model predicted |
 | Q3 | Yes. Effects E1 to E7 go to Draft 4 and the survey |
 | Q4 | Yes. ForePass reports a defect in a dependency against the target, and names the dependency |
 

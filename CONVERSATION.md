@@ -294,3 +294,14 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - Research step 5 now studies the map pre-pass on copies of `knobby/apps` and `theme`.
 - The decisions are rows in the status record's table "Text that Draft 4 must change".
 
+## 9 December 2026: check of K3 on PostgreSQL
+
+### User request
+
+> yes, option 1.
+
+### Outcome
+
+- The run used the local copy of `pgvector/pgvector:pg17`, built on 1 October 2026, digest `sha256:ac08538c...`. It ran as the `postgres` user, with no network and data in memory, and was removed afterwards. The owner's running database was not touched.
+- `specs/research/04-experiments/k3/run.sh` replays the ordered drain's SQL in the order of the TLA+ trace. Job 2 completed while the older job 1 was still leased. The model's finding is confirmed at the database level.
+

@@ -24,8 +24,7 @@ Created: 2026
 
 ## Next action
 
-1. The owner checks the image `pgvector/pgvector:pg17` for the confirmation of finding K3. The run needs the image's digest and a user that is not root.
-2. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
+1. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
 
 ## Blocked items
 
