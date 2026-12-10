@@ -406,3 +406,16 @@ The comment, on the step 5 result about graphify's LLM backend:
 
 - The agent read where each candidate host appears in Knobby's files and rewrote the scope table. `test.knobby.io` is an e-mail domain for tests, not a host. `static.knobby.io` and a second Cloud Run address were missing. Several names come only from plans.
 - Q2 to Q4 are recorded. Q1 is still open. No request reached a live system.
+
+## 10 December 2026: scope of step 6 and phase 1
+
+### User requests
+
+> The actual ones for knobby.io are: auth.knobby.io - Keycloak based IdP, prod.knobby.io - The actual app endpoint. static.knobby.io - Cloudflare based static asset hosting (web worker + CDN although we have no speific edge workers). www.knobby.io does not existing yet today. neither does dev.knobby.io. test is local only, so no test.knobby.io ever. auth.knobby.io and prod.knobby.io map to the two run.app endpoint syou have listed.
+
+The owner also ran the service account commands. The last one failed, because it still held the placeholder `<your-gcp-login>`.
+
+### Outcome
+
+- The scope is `auth`, `prod`, `static`, and the two Cloud Run addresses, all production.
+- Phase 1 ran with passive sources and public DNS only. It found `www`, `blog`, and `demo` with their own DNS records. The owner did not name them. They stay out of scope until the owner decides.

@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-The owner answers Q1 of research step 6, the hosts in scope, before any request reaches knobby.io. The owner creates the read-only service account before the cloud track runs. The owner approved the plan and answered Q2 to Q4 on 10 December 2026.
+Phase 1 of research step 6 is done, and no request has reached a host of knobby.io. Before phase 2, the owner decides about `www`, `blog`, and `demo`, and approves a lookup of the source address. The owner grants the token creator role on the service account before phase 6.
 
 ## Blocked items
 
