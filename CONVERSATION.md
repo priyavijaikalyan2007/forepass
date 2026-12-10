@@ -320,3 +320,15 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - TruffleHog with verification confirmed none of its 20 findings, and it contacted hosts that the target names.
 - The owner's rules on tool network access, upgrades, tool monitoring, and dependency installation are rows in the status record's Draft 4 table.
 
+## 9 December 2026: noise run, tools in packages
+
+### User request
+
+> yes looks good to me.
+
+### Outcome
+
+- The npm tools were installed with scripts disabled. TypeScript 6.0.3 replaced 7.0.2, because typescript-eslint does not support TypeScript 7.
+- Each target's dependencies were installed in a separate container. The scans ran with no network. The C# build loaded the analyzers from outside the target and finished with 0 errors.
+- The results are in part 2 of `specs/research/04-verification-and-fuzz.md`. A few rules made most of the noise, and vendored code, file kind, and already-applied migrations explained much of the rest.
+

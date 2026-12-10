@@ -1,0 +1,24 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 2426b0d8-4eaf-40c9-ae3f-fc35c7a37052
+Created: 2026
+-->
+
+<!-- AGENT: Research step 4, part 2. MSBuild properties that ForePass loads into a build of a copy of the target, through CustomBeforeMicrosoftCommonProps, without a change to the target's files. They turn on the .NET analyzers and write one SARIF log for each project. Roslynator is added only when ForePassRoslynatorPath is set, so that a target that already references it does not run it twice. -->
+
+<Project>
+
+  <PropertyGroup>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel Condition="'$(AnalysisLevel)' == ''">latest-recommended</AnalysisLevel>
+    <ErrorLog>$(ForePassSarifFolder)/$(MSBuildProjectName).sarif,version=2.1</ErrorLog>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ForePassRoslynatorPath)' != ''">
+    <Analyzer Include="$(ForePassRoslynatorPath)/*.dll" />
+  </ItemGroup>
+
+</Project>

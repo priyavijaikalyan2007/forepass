@@ -24,7 +24,9 @@ Created: 2026
 
 ## Next action
 
-1. Part 2 of step 4, the noise run, needs the owner's approval of the Opengrep binary and the npm and NuGet packages.
+The owner reviews part 2 of `specs/research/04-verification-and-fuzz.md`, the noise results, and accepts step 4. One question is open: whether ForePass honors the target's own inline suppression comments.
+
+Research step 5 studies the map pre-pass after the owner accepts step 4.
 
 ## Blocked items
 

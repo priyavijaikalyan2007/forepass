@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 4: verification and fuzz tests
 
-- Status: Draft 1. Part 1 is answered. Part 2, noise, has results for the tools in images. The package tools wait for the owner's approval
+- Status: Draft 1. Part 1 is answered. Part 2, noise, is complete and is for review by the owner
 - Date: 9 December 2026
 - Research step: 4 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/03-tool-survey.md`, Draft 1
@@ -280,6 +280,37 @@ Verification also contacts hosts that the target names. For one example connecti
 - Grype is not suited to scanning source. OSV-Scanner reads the manifests that the targets have. Grype stays for container images, which is its design.
 
 The patterns above come from two sample repositories. A different target can have a different mix. The rules that follow from them must hold for any target, and part 2 states them in general terms.
+
+### Results for the tools in packages
+
+The owner approved the packages on 9 December 2026. The tools were installed with `npm install --ignore-scripts` in the Node image. TypeScript 7.0.2 was replaced by 6.0.3, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
+
+Each target's own dependencies were installed in a separate container, into a separate copy: `npm ci --ignore-scripts` where a lock file exists, and `dotnet restore` for the C# solution. Only those installs had network access. The scans ran without it. The script is `noise/run-packages.sh`, with ForePass's own configurations beside it.
+
+The C# build loaded the analyzers through `CustomBeforeMicrosoftCommonProps` and `noise/forepass.analyzers.props`, with no change to the target's files. It finished with 0 errors and wrote one SARIF log for each project. This confirms the method of step 3 on a real target.
+
+| Tool | Knobby | theme | Read | True | False | Notes |
+|---|---|---|---|---|---|---|
+| ESLint, security plugins | 603 | 2,667 | 19 outside vendored code | 0 | 18 | 1 is unclear. `detect-object-injection` alone gave 2,621 findings, mostly array indexes such as `tabs[i]`. 686 findings in theme came from vendored libraries. 45 more were notices caused by ForePass's own setting `noInlineConfig` |
+| jscpd | 16.3 percent of lines | 25.3 percent of lines | 0 | | | Not sorted. The count includes Markdown and vendored files |
+| dependency-cruiser, cycles only | 33 | 1 | 5 | 5 | 0 | Real import cycles |
+| knip | 517 | 400 | 6 | 5 | 1 | Unused exports and types were right. The 281 unused files in theme are mostly SCSS that a build script compiles, which knip cannot see |
+| markdownlint-cli2 | 55,330 | 43,088 | 0 | | | A taste check, off by default. Line length alone gave 55,045 |
+| Squawk | 1,567 | none | 5 | 5 | 0 | Each claim was right, but it applied to migrations that already ran, a schema baseline, and fix scripts |
+| html-validate | 245 | 841 | 6 outside style rules | 5 | 1 | Icon-only links without text, and buttons without `type`. 590 findings are style rules, a matter of taste |
+| .NET analyzers and Roslynator | 7,550 | none | 6 security findings | 0 | 5 | 1 needs review: raw SQL composed in `RelationshipWalk.cs`. 3,553 are naming rules and 3,419 are performance rules |
+
+The package tools took 15 seconds on Knobby, plus 25 seconds for the build, and 24 seconds on theme. The installs took about 2 minutes.
+
+### What the second half says
+
+- A few rules make most of the noise. `detect-object-injection` gave 80 percent of the ESLint findings. Three .NET rules, CA1707, CA1848, and CA1873, gave 87 percent of the .NET findings. Line length gave 56 percent of the Markdown findings. The default rule list matters more than the choice of tool, and ForePass should choose it by measured noise.
+- Vendored code must be found by its content, not only by folder names. Minified files have very long lines, which a check can detect in any target.
+- The kind of file changes what a finding means. Test files, documents, build scripts, and vendored code need their own treatment.
+- Some rules apply only to new changes. A migration that already ran cannot be made safer. Migration rules should run on migrations that changed since the last run.
+- ForePass's own settings can make noise. `noInlineConfig` turned the target's suppression comments into 45 notices.
+- Tools lag behind new language releases. typescript-eslint did not support TypeScript 7. The upgrade script must check these version constraints.
+- A restored package folder must keep the same path between the install and the scan, or the build fails.
 
 ### Two corrections to step 3
 
