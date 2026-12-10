@@ -222,7 +222,7 @@ ZAP reported 58 alert types over the six hosts, with 313 instances. 43 types are
 
 | Group | Alert types | Kind | Who can fix it |
 |---|---|---|---|
-| No `Strict-Transport-Security` header on any host | 6 | True | The owner. Cloudflare's HSTS setting covers the four names under `knobby.io`. The Cloud Run addresses need the application to send it |
+| No `Strict-Transport-Security` header on any host | 6 | True for the four names under `knobby.io`. False for the two Cloud Run addresses, because the whole `.app` domain is on the browsers' HSTS preload list | The owner, with Cloudflare's HSTS setting |
 | The application's CSP holds only `frame-ancestors 'self'`, on `prod` and both Cloud Run addresses | 12 | True | The owner, in `api/Middleware/FramingRefusal.cs:35` |
 | No `X-Content-Type-Options` on the application, and on Keycloak's `robots.txt` | 4 | True | The owner, in the application and in Keycloak |
 | Keycloak's default CSP, and the CSP of `blog` | 8 | True, low | The owner |
@@ -240,7 +240,58 @@ Both Cloud Run addresses serve the application, with the same pages as `prod.kno
 Five results apply to any target:
 
 - Group by server and by setting. 43 alert types come from about eight causes.
+- Check the HSTS preload list before a missing HSTS header is reported. Some top-level domains, such as `.app` and `.dev`, are preloaded as a whole.
 - Know the owner's domains. ZAP calls `static.knobby.io` a cross-domain source, but the owner runs it. The scope lists the owner's domains, and the report lowers the level of such alerts.
 - Compare the edge with the origin. A control at the CDN, such as Cloudflare Access or HSTS, does not protect a direct address of the origin.
 - Link the live track to the code track. A header name in a live finding leads to the code that sets it and to the target's own rule. Here the link is `FramingRefusal.cs:35` and `SECURITY_GUIDELINES.md:20`.
 - A spider that follows links does not cover a script-driven application. The report states the share of known routes that the spider reached. The routes come from the map pre-pass.
+
+## Discovery in the cloud account
+
+The owner said on 10 December 2026 that the Keycloak service runs in the same project, and asked the agent to look again. The owner also pointed to `smoke.sh` in Knobby's second repository, `knobby/idp`, which reaches past Cloudflare Access with a service token.
+
+The agent listed the project's Cloud Run services as the service account `forepass-reader`, through impersonation. This was one read call to the GCP interfaces.
+
+| Service | Ingress | Addresses | Known before |
+|---|---|---|---|
+| `knobby-io` | All | `knobby-io-871965503155.asia-southeast1.run.app`, `knobby-io-5qvdsp73la-as.a.run.app` | Yes, from the files of `knobby/apps` |
+| `knobbyauth` | All | `knobbyauth-871965503155.asia-southeast1.run.app`, `knobbyauth-5qvdsp73la-as.a.run.app` | Only in `knobby/idp/cloudrun.yaml` |
+| `modfin` | All | `modfin-871965503155.asia-southeast1.run.app`, `modfin-5qvdsp73la-as.a.run.app` | No. The owner has not named it |
+
+Passive discovery cannot see these addresses, because they live under Google's domain. Only the cloud account lists them.
+
+### Keycloak's admin interface answers without Cloudflare Access
+
+The agent sent three `GET` requests without a token between 11:14:57 and 11:15:08 UTC, from `183.83.141.41`:
+
+| Request | Answer |
+|---|---|
+| `https://knobbyauth-871965503155.asia-southeast1.run.app/admin/` | 302 to `https://auth.knobby.io/admin/master/console/`, from Keycloak. `KC_HOSTNAME` sends the console back through Cloudflare |
+| `https://knobbyauth-871965503155.asia-southeast1.run.app/admin/realms/master` | 401 from Keycloak itself, through Google's front end |
+| `https://auth.knobby.io/admin/realms/master` | 302 to the Cloudflare Access login |
+
+Cloudflare Access guards the admin REST interface only on `auth.knobby.io`. On the Cloud Run address, the same interface answers directly. Keycloak still requires a token, so the interface is not open. But the edge gate is a layer of defense that an attacker can step around. The cause is the ingress setting "all" on `knobbyauth`, with no check at the origin that a request came through Cloudflare.
+
+The same holds for `knobby-io`. Its Cloud Run addresses serve the application without Cloudflare's protections.
+
+### Credentials for an edge gate
+
+`knobby/idp/smoke.sh` reads a Cloudflare Access service token from two environment variables, `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. It sends the headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`. It passes them to curl through a configuration file in a process substitution, so the secret never appears in the process list. The owner keeps the token in Secret Manager.
+
+The owner asked for the same setting in ForePass. The agent proposes these rules, for any target and any edge gate:
+
+- The target configuration names an edge credential for each host that needs one. It names the kind, such as a Cloudflare Access service token, and the environment variables that hold its parts. It never holds a value.
+- ForePass reads the values at run time and gives them only to the containers of tools that contact that host. It writes them to a file on the container's tmpfs, not to its environment or its command line.
+- No log, report, or request record holds a value. Request records note that an edge credential was used.
+- An edge credential only passes the edge gate. It is not a login to the application, and it does not change the profile. The read-only profile still sends only `GET` requests.
+- With an edge credential, ForePass tests the same paths through the edge and at the origin, so it can show where the gate applies.
+
+### The owner's answer on HSTS
+
+The owner has not turned on HSTS for `knobby.io` yet, because the apex and `www` are not set up. That condition applies to HSTS preload, which needs `includeSubDomains` and the apex. A plain HSTS header on `prod`, `auth`, `static`, and `blog`, without `includeSubDomains`, does not need the apex. The report should say which of the two a fix needs.
+
+### Lessons for any target
+
+- Run the cloud listing of public services before the live phases. The cloud track adds addresses that passive discovery cannot see, and the owner confirms each one.
+- A system can span several repositories. The scope can name more than one, and the map pre-pass reads each.
+- For each service behind a CDN or an access gate, compare a protected path through the edge with the same path at the origin. A difference is a finding of category 13.

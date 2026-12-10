@@ -26,7 +26,7 @@ Created: 2026
 
 ## Next action
 
-Phases 1 to 3 of research step 6 are done and recorded. Phase 4, the exposure check with Nuclei, is next. Phase 6 must read the ingress setting of the Keycloak service on Cloud Run.
+Phases 1 to 3 of research step 6 are done and recorded. The cloud listing found the services `knobbyauth` and `modfin`, and showed that Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access. The owner decides whether `knobbyauth` and `modfin` join the scope of phase 4, and whether phase 4 uses a Cloudflare Access service token.
 
 ## Blocked items
 
@@ -84,6 +84,8 @@ The decisions of 10 November 2026 contradict these passages in `specs/design-bri
 | "`archify-cli` scans a repository into a `.archify/` folder." | Repository knowledge layer | Owner decision of 9 December 2026 | Remove archify from the knowledge layer and from AI exploration. Park the archify diagram skill as a candidate for the later visual report |
 | "Model check (TLA+)" with TLC | Position on formal methods | Owner decision of 9 December 2026 | Name everystate as a candidate model checker that needs no Java. It belongs to verification, not to codebase understanding |
 | No text about graphify's own LLM backend | Repository knowledge layer | M1 of step 5, and the owner's comment of 10 December 2026 | By default graphify runs code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container. The user may turn on its LLM backend in the configuration |
+| No text about edge gates such as Cloudflare Access | Rules for production safety, target configuration | Owner request of 10 December 2026, on step 6 | The target configuration names an edge credential for each host that needs one, by kind and by environment variable, never by value. ForePass gives it only to the containers that contact that host, through a file on tmpfs. No record holds a value. It passes the edge gate only and does not change the profile. ForePass compares protected paths through the edge and at the origin |
+| No text about the order of the live and cloud tracks | Solution overview | Step 6 | The cloud listing of public services runs before the live phases, because it finds addresses that passive discovery cannot see. The owner confirms each one. The scope can name several repositories of one system |
 | No text about tools that can call an LLM | Rules for the tool supply chain, Report outputs | Owner comment of 10 December 2026, on step 5 | ForePass passes a tool's LLM capability through when the user turns it on for that tool. The setting names the provider, the model, and the key. Only that tool's container receives the key and network access. The default is off. The report names each tool that used an LLM |
 | No text about reachability | Solution overview, Report outputs | M2 and M3 of step 5 | Reachability has three values: through extracted edges, only through inferred edges, and not found. ForePass detects entry points itself from framework knowledge, and adds `@entrypoint` markers where they exist |
 | No text about Python tool installs | Rules for the tool supply chain | M5 of step 5 | Install Python tools with `--only-binary=:all:` and `--uploaded-prior-to`, so the seven-day rule covers every dependency and no build script runs |

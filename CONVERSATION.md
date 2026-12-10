@@ -442,3 +442,18 @@ No new user request. The agent continued the approved plan.
 
 - Phase 2: the Cloudflare edge accepts TLS 1.0, TLS 1.1, and 3DES, and the zone has no CAA record. 108 of 144 testssl.sh items come from three settings that the owner controls.
 - Phase 3: no host sends HSTS. The application's CSP holds only `frame-ancestors`, and it sends no `X-Content-Type-Options`, which breaks Knobby's own guideline. The Keycloak console is behind Cloudflare Access. Both Cloud Run addresses serve the application, so Keycloak's own address has not been seen.
+
+## 10 December 2026: Cloud Run discovery and the edge gate
+
+### User requests
+
+> Right. So, yes, the Keycloak admin endpoints are hidden behind cloudflare. You might need more discovery of cloudrun apps in the same project. Check again. It is there. For reaching behind cloudflare, we will need to use a service token. So good to ahve configuration for that too. Check the smoke.sh scripts in ~/Work/knobby/idp on how that works.
+
+> yes, I have not yet added knobby.io to HSTS yet. That requires the root domain (knobby.io) and the ww (www.knobby.io) to be setup which I haven't yet.
+
+### Outcome
+
+- A listing as `forepass-reader` found three Cloud Run services, all with ingress "all": `knobby-io`, `knobbyauth`, and `modfin`.
+- Keycloak's admin REST interface answers 401 at its Cloud Run address, but 302 to Cloudflare Access on `auth.knobby.io`. The edge gate can be bypassed. Keycloak still requires a token.
+- The agent proposed rules for edge credentials, after the pattern in `knobby/idp/smoke.sh`.
+- The HSTS alerts on the Cloud Run addresses are false, because `.app` is preloaded. Only HSTS preload needs the apex and `www`.
