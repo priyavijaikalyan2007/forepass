@@ -381,3 +381,5 @@ The application started, answered `/api/v1/health/version`, and logged errors fo
 | # | Question | Proposed answer |
 |---|---|---|
 | Q15 | How should the staging copy get its database? (a) The owner fixes the bootstrap in Knobby. (b) The agent copies the owner's local test database with `pg_dump` into the VM. (c) The agent works around the order in the copy only | (b) for step 7, because it is quick and matches the owner's working state. K6 stays open for the owner |
+
+The owner answered "continue" on 10 December 2026, and the agent took that as the proposed answer (b) to Q15. No SQL file changed between `c2c4c7c4` and the owner's current commit, so a dump of the owner's local test database matches the image's schema. The dump did not start. The Docker engine of OrbStack on the host stopped answering: `docker ps` and `docker version` hung, and Postgres on 127.0.0.1:5432 accepted TCP but timed out on login. OrbStack had run for 28 days. The agent did not restart it, because the owner's local containers run there.
