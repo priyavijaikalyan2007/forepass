@@ -609,4 +609,4 @@ The reachability probe, run both as `pentester` and as root through `sudo`:
 
 The key result: even as root with `NET_RAW`, the sandbox cannot leave the lab. The bridge's iptables drop its traffic whatever its in-container privilege. E3 is met for Strix. The containment does not depend on dropping the sandbox's capabilities, so the default backend is safe to use.
 
-The provider configuration template is `07-experiments/providers.env.example`, effect E2. The exact model identifiers are confirmed at the start of phase 1, from each provider's documentation.
+The provider configuration template is `07-experiments/providers.env.example`, effect E2. On 11 December 2026 the agent confirmed the identifiers from the providers' documentation: Kimi K3.1 Pro is `kimi-k3.1-pro` at `https://api.moonshot.ai/v1`, and GLM-5.4 is `glm-5.4` at `https://api.z.ai/api/paas/v4`. Both are OpenAI-compatible, and both hosts are on the proxy's allow list. `07-experiments/providers.env.example` holds the filled template.
