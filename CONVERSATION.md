@@ -959,3 +959,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Confirmed Python for the orchestrator: ForePass is glue over external tools, the work is I/O-bound, and it reuses the Python tools graphify, the marker index, and the metrics tool. Rust's security edge is against C and C++, not Python, and the real security control is the isolation, not the host language.
 - The owner chose: finish all research first, then implement a skeleton plus a trufflehog secrets runner.
 - Drafted step 8, `08-coverage-and-gaps.md`: the coverage matrix of the 18 categories against the tiers, plus 11 gaps (G1 to G11) with the lowest level for each (L1 tool, L2 rule, L3 custom). The L3 work, the outlier check and the authorization matrix, is ForePass's main value. Questions Q1 to Q3.
+
+## 11 December 2026: research step 9, the Apple artifact track
+
+### User request
+
+> yes, start step 9.
+
+### Outcome
+
+- Drafted `09-apple-artifact-track.md`. The track checks a built Apple package, not the source: signature, notarization, the hardened runtime, entitlements, privileged components, embedded secrets, a component list, the privacy manifest, export compliance, SLSA provenance, and optional runtime checks in a macOS VM and the Simulator.
+- Grounded it in the real sample. The rapid repository has three Apple apps with least-privilege entitlements, declared export compliance, and privacy manifests. The checks ran on a real built CropPrint.app: it is ad-hoc signed, not hardened, and not notarized, which the track correctly reports as not ready for distribution. A real run targets the Developer ID artifact.
+- Named the tools and levels (A1 to A11), brought back H-26 as checks A8 and A9, and recorded three gaps (A-G1 the macOS-only Apple toolchain, A-G2 a dangerous-entitlement rule set, A-G3 the optional runtime checks). Questions Q1 to Q3.

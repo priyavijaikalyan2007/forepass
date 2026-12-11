@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-The owner chose to finish the research before any ForePass source, and to implement first a skeleton plus a secrets runner (trufflehog), in Python, the brief's choice. ForePass is 18 categories and 64 selected tools, confirmed in steps 1 and 3. Research step 8, `08-coverage-and-gaps.md`, is drafted: the coverage matrix of the 18 categories against the tiers, and 11 gaps, each with the lowest level that closes it. It waits on the owner's answers to Q1 to Q3. Then step 9, the Apple artifact track, and Draft 4 of the brief. Implementation starts after that.
+Research is nearly complete. Step 8 (`08-coverage-and-gaps.md`, the coverage matrix and 11 gaps) is accepted. Step 9 (`09-apple-artifact-track.md`, the Apple artifact track) is drafted: eleven checks on a built macOS, iOS, and iPadOS package, run on real `CropPrint.app` evidence, with the Apple toolchain. It waits on the owner's answers to its Q1 to Q3. Then Draft 4 of the brief folds in the effects of steps 1 to 9, and implementation begins with a Python skeleton plus a trufflehog secrets runner.
 
 ## Blocked items
 
