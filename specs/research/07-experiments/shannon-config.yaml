@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# Created: 2026
+# AGENT: Research step 7. Shannon configuration template for a staging copy
+# of a sample target in the lab. Analysis-only, white-box, for a first bounded
+# pass. Fill in the sign-in lines and the focus paths for the target.
+description: >
+  A multi-tenant web API with a single-page front end, on PostgreSQL. Local
+  staging copy, not production. Emphasise broken authorization and tenant
+  isolation: one tenant's user or admin reaching another tenant's data, and a
+  read-only role performing writes.
+agentic_sast:
+  enabled: "true"
+exploit: "false"
+rules_of_engagement: |
+  - Authorized test of a local staging copy, never production.
+  - Sign in through the target's test sign-in route, not a form: one call
+    gives an admin of the first test tenant, and one gives a read-only viewer.
+    A tenant switch moves a session to another tenant. A pre-issued session
+    is an admin of tenant B. Tenant A and the first test tenant hold their own
+    data.
+  - Focus on authorization and tenant isolation across the target's record
+    routes and the role and permission model.
+  - Throttle to under 5 requests per second per endpoint.
+report:
+  min_severity: low
+  min_confidence: low
