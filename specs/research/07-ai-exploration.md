@@ -891,3 +891,14 @@ The fix is to lock egress at the VM, not per bridge: a rule that drops every con
 ### BaaRai images in the VM
 
 The four BaaRai images are in the VM, pinned by the approved digests: `artex` 8.78 GB, `artex-worker` 445 MB, `artex-runner` 167 MB, `artex-egress-proxy` 158 MB. The VM disk holds 56 GB of 77 GB. The build waits on the owner's answer to Q22, because it changes the lab's iptables.
+
+## Phase 1 prep: the egress lockdown now covers every bridge (Q22 done)
+
+The owner approved Q22: contain our testing so it cannot reach anything outside the target. The lab's egress lockdown was specific to the `lab` bridge. It now holds at the VM.
+
+- Squid listens on every VM interface, on port 3128, and accepts any private-range source. A container on any Docker bridge, including the ones ARTEX makes, reaches Squid through its own bridge gateway.
+- A single iptables rule in `DOCKER-USER` drops every container's traffic that would leave by the external interface, `eth0`. The host's Squid is the only path to the internet, because the host uses the output chain, not forwarding. `07-experiments/lab-egress.sh` carries both changes.
+
+Verified on 11 December 2026. A container on a fresh, non-internal bridge, like the ones ARTEX's runner creates, could not reach `1.1.1.1` or `8.8.8.8`, reached `api.z.ai` only through the proxy, and was refused `prod.knobby.io`. The existing lab and the staging app were unaffected. So any tool's own networks are contained, which suits a general tool and the owner's rule that testing one's own product must not harm anyone else.
+
+ARTEX's runner socket is a declared exception under E6, the second after PentAGI, offset by ARTEX's own per-task sandbox and egress proxy.
