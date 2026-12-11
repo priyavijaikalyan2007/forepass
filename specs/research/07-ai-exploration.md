@@ -833,3 +833,19 @@ The cause is a hypothesis until confirmed. Confirming it means either reading th
 | ARTEX | Yes, global fork | Yes | Not yet. Switch to `BaaRai/ARTEX` proposed, Q20 |
 
 Strix is the one framework running end-to-end today, and it already surfaced a real cross-tenant finding, A1. The next moves are the owner's: debug Shannon (S1), decide the ARTEX edition (Q20), and configure Strix's action gate to confirm the write defects.
+
+## Owner decisions on 11 December 2026: the boundary, per-tool privilege, tool selection, and ARTEX
+
+- **Q21 and the policy, answer (b).** The lab VM is the boundary. Each tool runs with what it needs and nothing more. A tool that needs a relaxation gets it, declared per tool. Shannon is allowed `seccomp=unconfined`, and may be the only tool that is.
+- **Q20, yes.** ForePass uses `BaaRai/ARTEX`, the main project, in place of the global fork.
+- **Tool selection.** ForePass configuration lets the user choose which tools run. A terminal interface comes later.
+
+This refines the Q10 definition. The forbidden list protected the host from the container. Now the VM holds that line, so the in-container hardening is set per tool, to the least each needs:
+
+- Still forbidden, because they would breach the VM itself: `--privileged`, a host or Docker socket (PentAGI stays the one declared exception, inside the VM), the host's network or PID namespace, and mounts beyond the read-only source and the output.
+- Set per tool, to the minimum the tool needs, since the VM contains it: the seccomp profile, AppArmor, and added capabilities. Strix holds `NET_ADMIN` and `NET_RAW`. Shannon holds `SETUID` and `SETGID` for its user drop and runs with `seccomp=unconfined`. Every tool still drops all capabilities first and adds back only what it needs, keeps `no-new-privileges` where it can, and mounts the source read-only.
+
+| # | Effect | Where it goes |
+|---|---|---|
+| E5 | ForePass configuration lists the tools and lets the user select which run. Each tool declares the container settings it needs, and ForePass grants only those, since the VM is the boundary. The record of a run names the tools and their settings | Draft 4, section "AI exploration", and the target configuration |
+| E6 | The container policy is relative to the lab VM boundary. The host-breaching settings stay forbidden. In-container hardening, the seccomp profile and the capabilities, is set per tool to the least it needs. Shannon runs with `seccomp=unconfined`; no other tool does today | Draft 4, section "AI exploration" |

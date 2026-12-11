@@ -808,3 +808,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Likely cause of S1: Shannon's CLI runs the worker with seccomp=unconfined and shm-size 2gb. The Temporal isolate or the browser may need syscalls the default seccomp blocks.
 - seccomp=unconfined conflicts with the Q10 policy, which forbids turning seccomp off. The agent did not test with it, because that breaks the owner's rule. Raised as Q21: a custom seccomp profile, a named exception for Shannon's worker in the VM, or leave Shannon out.
+
+## 11 December 2026: boundary and per-tool privilege (Q21), BaaRai ARTEX (Q20), tool selection
+
+### User request
+
+> treat the VM as the boundary and let the tools run by default with what they need and nothing more. So shannon might be the only tool allowed seccomp=unconfined. forepass configuration should allow the user to select the tools too. ... yes, use the original BaaRai/ARTEX instead.
+
+### Outcome
+
+- Q21 answer (b): the VM is the boundary; each tool gets the least it needs. Shannon is allowed seccomp=unconfined, likely the only one. Recorded as effect E6, a refinement of the Q10 definition.
+- Q20: switch ARTEX to BaaRai/ARTEX.
+- Tool selection becomes ForePass configuration, effect E5. A terminal interface comes later.
