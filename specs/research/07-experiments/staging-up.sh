@@ -79,6 +79,12 @@ else
       ./scripts/migrate-sql.sh test status | tail -2'
 fi
 
+# Knobby's setup-local-stack.sh puts the extensions schema on the database's
+# search path. A dump does not carry that setting, and without it types such
+# as ltree do not resolve.
+docker exec lab-db psql -U "$pg_user" -d "$pg_db" -q \
+  -c "ALTER DATABASE \"$pg_db\" SET search_path TO \"\$user\", public, extensions;"
+
 docker run -d --name lab-app --network lab-back \
   --cap-drop=ALL --security-opt no-new-privileges --read-only --tmpfs /tmp \
   -e ASPNETCORE_ENVIRONMENT=test \

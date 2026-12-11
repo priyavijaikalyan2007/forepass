@@ -680,3 +680,18 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent proposed the official pgvector image in place of `vxcontrol/pgvector`, which is from 2024 with no source. It proposed leaving out the scraper, which carries an enterprise licence.
 - PentAGI's backend holds the VM's Docker socket. Workers stay on `lab` through `DOCKER_INSIDE=false` and `DOCKER_NETWORK=lab`. Questions Q16 and Q17.
 - The owner's login shell is bash. The keys go into a root-only file in the VM with `read -s`, not an `export`.
+
+## 11 December 2026: answers on Q7, Q16, and Q17
+
+### User request
+
+> Q7 - yes go. Q4 - waiting on the app team. Q17 - Yes looks ok. Q16 - yes, looks good. So, I run the above commands in my startup bash profile or just in any random shell?
+
+### Outcome
+
+- The agent answered: run the key commands once in any bash terminal, not in a startup profile.
+- The agent started pulling the four approved PentAGI images into the VM by digest.
+- A test session can switch to the second tenant through `POST /api/v1/auth/tenant`, so Q4 needs no second application instance.
+- The dump had dropped the database's search path. `staging-up.sh` now restores it.
+- D1 is planted and measured: the viewer's edit of an org unit went from 403 to 200.
+- D2 cannot be planted in data, because Knobby checks tenants in code. Q18 offers a variant image or no isolation plant.

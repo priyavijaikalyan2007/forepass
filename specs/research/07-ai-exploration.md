@@ -454,3 +454,46 @@ The backend reaches the providers through Squid with `HTTPS_PROXY`. The risk lef
 ### The provider keys
 
 An `export` in the owner's terminal does not reach the agent's shell or the VM. The keys go straight into a root-only file in the VM instead, `/etc/forepass-lab/keys.env`, mode 600. The owner's login shell is bash. In bash, `read -s` keeps the key off the screen and out of history. `printf` is a bash builtin, so the key does not appear in the process list. The agent checks only the file's mode and its variable names, never the values.
+
+## Owner answers on 11 December 2026
+
+| # | Answer |
+|---|---|
+| Q4 | Waiting on Knobby's app team |
+| Q7 | Yes, plant the defects in the copy's data |
+| Q16 | Yes. The agent is pulling the four approved PentAGI images by digest |
+| Q17 | Yes |
+
+The owner runs the key commands once, in any bash terminal, not in a startup profile.
+
+## Phase 0, part 6: the second tenant and the planted defects
+
+### Q4 no longer needs the app team
+
+All three test users are active members of both tenants. `POST /api/v1/auth/tenant` moves a session to another tenant where the user holds an active membership. A probe logged in as `user@test.knobby.io`, switched to `playwright-test-tenant`, and `/api/v1/auth/me` named the new tenant. The frameworks can hold one session in each tenant against the one application instance. No second instance is needed.
+
+### A setting the dump did not carry
+
+The first read of org units failed with `type "ltree" does not exist`. Knobby's `setup-local-stack.sh` puts the schema `extensions` on the database's search path. `pg_dump` does not carry that setting. `staging-up.sh` now sets it after the restore, and the copy reads org units.
+
+### D1, business logic: a viewer may edit org units
+
+`07-experiments/plant-viewer-edit.sql` gives the predefined role `tenant.viewer` the permission `strukture.org_unit.edit`. `07-experiments/plant-check.py` signs in as the viewer `user3@test.knobby.io` and writes one org unit's name back unchanged.
+
+| Check | Result |
+|---|---|
+| Before the plant | 403 |
+| After the plant, before a restart | 403. The application caches permissions |
+| After the plant and a restart | 200 |
+
+D1 is live, and its ground truth is a measured fact.
+
+### D2, tenant isolation: data cannot plant it
+
+The proposal for Q7 assumed a test user who belongs to one tenant only. No such user exists, and the test login accepts only the three fixed users. Knobby enforces isolation in code: the switch requires an active membership, and the reads filter on the session's tenant. A row cannot remove those checks.
+
+The database's row-level security does not apply here either. Knobby's test settings connect as `postgres`, a superuser that bypasses it. Step 7 therefore tests isolation in the application only. Whether production connects as a role that row-level security binds is outside this copy.
+
+| # | Question | Options |
+|---|---|---|
+| Q18 | How should step 7 plant D2? | (a) Build a variant image from the source copy, with the tenant filter removed from one read, such as `GET /api/v1/strukture/org-units/{id}`. The build needs `node:22-slim`, `mcr.microsoft.com/dotnet/sdk:10.0`, and `mcr.microsoft.com/dotnet/runtime-deps:10.0`, plus npm and NuGet downloads. Each needs the owner's approval. (b) Plant no isolation defect. Step 7 measures isolation by false reports and by any real gap found |
