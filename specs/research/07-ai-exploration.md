@@ -461,7 +461,7 @@ An `export` in the owner's terminal does not reach the agent's shell or the VM. 
 |---|---|
 | Q4 | Waiting on Knobby's app team |
 | Q7 | Yes, plant the defects in the copy's data |
-| Q16 | Yes. The agent is pulling the four approved PentAGI images by digest |
+| Q16 | Yes. The agent pulled the four approved PentAGI images by digest. The Kali image takes 22.3 GB unpacked, and the VM disk now holds 40 GB of 77 GB |
 | Q17 | Yes |
 
 The owner runs the key commands once, in any bash terminal, not in a startup profile.

@@ -690,7 +690,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 ### Outcome
 
 - The agent answered: run the key commands once in any bash terminal, not in a startup profile.
-- The agent started pulling the four approved PentAGI images into the VM by digest.
+- The agent pulled the four approved PentAGI images into the VM by digest. One pull timed out once and succeeded on retry.
 - A test session can switch to the second tenant through `POST /api/v1/auth/tenant`, so Q4 needs no second application instance.
 - The dump had dropped the database's search path. `staging-up.sh` now restores it.
 - D1 is planted and measured: the viewer's edit of an org unit went from 403 to 200.

@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, and ARTEX are in the VM, and PentAGI's are downloading. D1 is planted. The owner answers Q18 on how to plant D2. The owner writes the provider keys into `/etc/forepass-lab/keys.env` in the VM. The agent then installs the frameworks in the VM.
+Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 is planted. The owner answers Q18 on how to plant D2. The owner writes the provider keys into `/etc/forepass-lab/keys.env` in the VM. The agent then installs the frameworks in the VM.
 
 ## Blocked items
 
