@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Phase 0 of step 7 waits for the owner's answer to Q15, on how the staging copy gets its database. The lab VM and its isolation are done. The owner finds out how to create a second test tenant, and exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` before phase 1.
+Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The owner reviews the proposals for Q4 and Q7 and exports `MOONSHOT_API_KEY` and `ZAI_API_KEY`. The agent then installs the four frameworks in the VM. The owner finds out how to create a second test tenant, and exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` before phase 1.
 
 ## Blocked items
 

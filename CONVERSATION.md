@@ -654,3 +654,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent took this as answer (b) to Q15: dump the owner's local test database into the VM.
 - No SQL file changed since the image's commit, so the dump would match.
 - OrbStack's Docker engine on the host stopped answering, and the local Postgres timed out. The agent did not restart OrbStack and asked the owner.
+
+## 10 and 11 December 2026: phase 0 after the host's sleep
+
+### User request
+
+> try again; the machine went to sleep.
+> try again
+
+### Outcome
+
+- The agent dumped the owner's local test database into the VM and restored it with no errors. The staging copy runs `c2c4c7c4` and accepts the test login.
+- The database already holds two test tenants. The agent proposed a second application instance for the second tenant (Q4), and planting the two defects as rows in the copy's data (Q7).

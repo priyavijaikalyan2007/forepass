@@ -383,3 +383,20 @@ The application started, answered `/api/v1/health/version`, and logged errors fo
 | Q15 | How should the staging copy get its database? (a) The owner fixes the bootstrap in Knobby. (b) The agent copies the owner's local test database with `pg_dump` into the VM. (c) The agent works around the order in the copy only | (b) for step 7, because it is quick and matches the owner's working state. K6 stays open for the owner |
 
 The owner answered "continue" on 10 December 2026, and the agent took that as the proposed answer (b) to Q15. No SQL file changed between `c2c4c7c4` and the owner's current commit, so a dump of the owner's local test database matches the image's schema. The dump did not start. The Docker engine of OrbStack on the host stopped answering: `docker ps` and `docker version` hung, and Postgres on 127.0.0.1:5432 accepted TCP but timed out on login. OrbStack had run for 28 days. The agent did not restart it, because the owner's local containers run there.
+
+## Phase 0, part 4: the staging copy runs
+
+After the host woke from sleep, OrbStack answered again. The agent dumped the owner's local test database with `pg_dump` inside the owner's own `postgres` container, in custom format, and streamed it straight into the VM. No copy stayed on the host. The database was 61 MB, with 73 baselined and 87 applied migrations, up to `20261209`. It already holds two test tenants: `test-tenant` and `playwright-test-tenant`.
+
+`staging-up.sh` now takes the dump as an optional third argument. `pg_restore` reported no errors. The application started with no error in its log, answered `/api/v1/health/version` with `gitSha` `c2c4c7c4`, and accepted the test login:
+
+| Request, from a container on `lab` | Result |
+|---|---|
+| `GET /api/v1/test-auth/status` | 200 |
+| `POST /api/v1/test-auth/login` | 200, the test user `user@test.knobby.io`, and a `session_id` cookie |
+| `GET /api/v1/auth/me` with that cookie | 200 |
+
+### Proposals for the open points
+
+- **Q4, the second tenant.** Knobby's test login signs in to the tenant that `Knobby:TestTenant:Slug` names. A second application instance with that setting at `playwright-test-tenant` gives a session in the second tenant, against the same database. The frameworks then hold one session for each tenant and test both against the first instance.
+- **Q7, the planted defects.** Q3 chose the owner's image, so the code cannot change without a rebuild. The agent proposes to plant both defects in the copy's data instead. For tenant isolation: a membership row that gives the user of `playwright-test-tenant` a hidden role in `test-tenant`. For business logic: an extra grant that gives a viewer role one write permission. Both are rows in the restored copy only. The agent shows the exact SQL to the owner before phase 1.

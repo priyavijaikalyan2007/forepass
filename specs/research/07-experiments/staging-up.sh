@@ -16,12 +16,17 @@
 # target repository. This script is specific to the Knobby sample. A ForePass
 # run takes these steps from the target configuration.
 #
-# Usage: staging-up.sh <source-copy-dir> <app-image>
+# With a third argument, the database comes from a pg_dump archive in custom
+# format instead of the playbook. Phase 0 needed this because the playbook's
+# order is circular at the sample's commit (finding K6).
+#
+# Usage: staging-up.sh <source-copy-dir> <app-image> [<pg_dump-archive>]
 
 set -euo pipefail
 
 src="$1"
 app_image="$2"
+dump="${3:-}"
 pg_image="pgvector/pgvector@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d"
 redis_image="redis@sha256:388ac71aef2483ab383a2efe3dfc8bbb1f746339e5239382969b35070b73d00b"
 settings="$src/api/appsettings.test.json"
@@ -49,21 +54,30 @@ until docker exec lab-db pg_isready -U "$pg_user" -d "$pg_db" -q; do sleep 1; do
 sleep 2
 until docker exec lab-db pg_isready -U "$pg_user" -d "$pg_db" -q; do sleep 1; done
 
-# The extensions, in the schemas that Knobby's setup-local-stack.sh uses.
-sed -n "/^docker exec -i \"\$PG_CONTAINER\" psql .*<<'SQL'$/,/^SQL$/p" "$src/scripts/setup-local-stack.sh" \
-  | sed '1d;$d' | docker exec -i lab-db psql -U "$pg_user" -d "$pg_db" -v ON_ERROR_STOP=1 -q
-
-# The schema and the seeds, with Knobby's own scripts, from a tools container.
-docker run --rm --network lab-back --cap-drop=ALL --security-opt no-new-privileges \
-  -v "$src":/src -w /src --entrypoint bash "$pg_image" -c '
-    set -e
-    base=$(ls sql/schema/*_baseline.sql | head -1)
-    ./runsql.sh test "$base" > /tmp/baseline.log 2>&1 || { tail -20 /tmp/baseline.log; exit 1; }
-    ./scripts/migrate-sql.sh test baseline-through 20260802_0001_audit_logs_immutability.sql
-    ./scripts/migrate-sql.sh test apply | tail -3
-    ./runsql.sh test sql/seed/ontology_full_seed.sql | tail -1
-    ./runsql.sh test sql/seed/rbac_platform_seed.sql | tail -1
-    ./scripts/migrate-sql.sh test status | tail -2'
+if [ -n "$dump" ]; then
+  # Owners and grants are left out. The application connects as the
+  # database's superuser, as Knobby's test settings do.
+  docker exec -i lab-db pg_restore -U "$pg_user" -d "$pg_db" --no-owner --no-acl < "$dump" \
+    > /tmp/restore.log 2>&1 || true
+  echo "pg_restore reported $(grep -c 'error:' /tmp/restore.log) errors; first ones:"
+  grep 'error:' /tmp/restore.log | head -5 || true
+else
+  # The extensions, in the schemas that Knobby's setup-local-stack.sh uses.
+  sed -n "/^docker exec -i \"\$PG_CONTAINER\" psql .*<<'SQL'$/,/^SQL$/p" "$src/scripts/setup-local-stack.sh" \
+    | sed '1d;$d' | docker exec -i lab-db psql -U "$pg_user" -d "$pg_db" -v ON_ERROR_STOP=1 -q
+  
+  # The schema and the seeds, with Knobby's own scripts, from a tools container.
+  docker run --rm --network lab-back --cap-drop=ALL --security-opt no-new-privileges \
+    -v "$src":/src -w /src --entrypoint bash "$pg_image" -c '
+      set -e
+      base=$(ls sql/schema/*_baseline.sql | head -1)
+      ./runsql.sh test "$base" > /tmp/baseline.log 2>&1 || { tail -20 /tmp/baseline.log; exit 1; }
+      ./scripts/migrate-sql.sh test baseline-through 20260802_0001_audit_logs_immutability.sql
+      ./scripts/migrate-sql.sh test apply | tail -3
+      ./runsql.sh test sql/seed/ontology_full_seed.sql | tail -1
+      ./runsql.sh test sql/seed/rbac_platform_seed.sql | tail -1
+      ./scripts/migrate-sql.sh test status | tail -2'
+fi
 
 docker run -d --name lab-app --network lab-back \
   --cap-drop=ALL --security-opt no-new-privileges --read-only --tmpfs /tmp \
