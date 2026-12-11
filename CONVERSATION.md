@@ -861,3 +861,14 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Shannon S1 diagnosed and fixed: the masked error was a pre-workflow failure on the fresh-workspace path. Passing --workspace advances past it; the workflow runs and fails only at the model step with a dummy key. shannon-run.sh now passes --workspace and mounts a writable workspaces dir. Full run awaits a funded provider.
 - BaaRai/ARTEX will not run on the arm64 VM: the runner gives "exec format error". The image claims arm64 but carries a non-arm64 binary. Recorded as a cross-platform finding, Q23: emulate, use the jiwoochris fork, wait for a fix, or run on amd64.
 - Two blockers now: providers down, and BaaRai arm64 broken. Strix works; Shannon fixed pending provider; D1/D2 still tool-unconfirmed.
+
+## 11 December 2026: ARTEX defaults to the fork on arm64 (Q23 resolved)
+
+### User request
+
+> if the global fork is an exact replica, then let us just default to that instead, especially if it is actively maintained. will that work?
+
+### Outcome
+
+- Corrected: the fork is not an exact replica. It is v0.3.15 (BaaRai is v0.7.1), a single container without BaaRai's runner/sandbox/egress/budgets. But it is maintained (6,279 stars, active 19 November), runs on arm64, and is simpler (no socket exception). ForePass's VM egress and container rules provide containment.
+- Decision: ARTEX defaults to jiwoochris/artex-global on arm64; BaaRai is the amd64 option; the edition is a per-host ForePass config default (E5). The actual run still waits on a funded provider.

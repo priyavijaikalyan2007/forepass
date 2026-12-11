@@ -945,3 +945,17 @@ This is a cross-platform finding. BaaRai/ARTEX does not run on an Apple-silicon 
 - ARTEX: BaaRai's arm64 image is broken on this host, so ARTEX needs a decision, Q23.
 
 Strix runs end-to-end and found A1. Shannon's S1 is fixed and waits only on a funded provider. The planted defects D1 and D2 are still unconfirmed by a tool, because every run so far was cut short by a provider limit.
+
+## Q23 resolved: the fork is the arm64 default, BaaRai the amd64 option
+
+The owner asked to default to the global fork. One correction: the fork is not an exact replica of BaaRai. It is an older edition, `v0.3.15` against BaaRai's `v0.7.1`, a single container with PostgreSQL, without BaaRai's runner, per-task sandbox, egress proxy, and scope, approval, and budget controls. It is a real, maintained project, 6,279 stars, last active 19 November 2026, and framed for defensive use.
+
+It will work. It runs on arm64, proven and contained earlier, and it is simpler to run: one container, so no Docker-socket exception, unlike BaaRai's runner. Its fewer built-in safety rails matter less here, because ForePass's VM egress lockdown and container rules provide the containment for any tool.
+
+The decision:
+
+- ARTEX defaults to `jiwoochris/artex-global` on arm64, the host this lab runs on.
+- BaaRai/ARTEX stays the option on a Linux amd64 host, where it runs natively and its own sandbox and budgets add to ForePass's containment.
+- The ARTEX edition is a ForePass configuration value, with a per-host default, which fits effect E5, the tool selection.
+
+The BaaRai images remain in the VM, broken on arm64, taking about 9.5 GB. The agent can remove them to reclaim space, since they re-pull on an amd64 host. This resolves Q23. The actual ARTEX run still waits on a funded provider, the same gate as Strix and Shannon.
