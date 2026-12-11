@@ -1001,3 +1001,13 @@ Step 7 surfaces a design point for ForePass. The three frameworks are not equall
 - **ARTEX** is a web tool: a server and an interactive interface, driven through an API, not a one-shot command.
 
 So a usable ForePass does not weight the three equally. Strix is the dependable engine today. Shannon and ARTEX each need more integration, Shannon through its CLI, ARTEX through its API.
+
+## Shannon via its CLI: setup on the VM
+
+To run Shannon's CLI, the reliable orchestrator, the VM gained:
+
+- Node 22.23.5, the newest release at least 7 days old, downloaded from nodejs.org and verified against the published SHA-256. Node 18, the Ubuntu default, was too old: a CLI dependency uses `styleText` from `node:util`, a Node 20+ API.
+- `docker compose` 2.40.3 and the CLI itself, `@keygraph/shannon@3.7.0`, by npm, which the owner's rules allow as an inferred default.
+- The lab user joined the `docker` group, so the CLI runs without sudo, which it refuses. A command runs it with the group active through `sg docker -c`.
+
+The CLI reads the provider from the environment, `SHANNON_AI_MODEL`, `SHANNON_AI_BASE_URL`, and `SHANNON_AI_API_KEY`. The key stays in the VM. Q22 contains any network the CLI creates, so the CLI managing its own Temporal and worker is safe. The remaining work is to reconcile the CLI's networking with the lab: the worker it spawns must reach the target `lab-app` and the provider through the proxy.
