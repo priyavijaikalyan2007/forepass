@@ -630,3 +630,15 @@ The enterprise users have no test sign-in. A caller makes its own session, match
 | # | Decision | Effect |
 |---|---|---|
 | Q4 | Use the enterprise test tenants from `seed-local-test-tenants.sh`, with disjoint users, as the isolation substrate | The agent seeds them into the staging copy, moves the D2 ground truth to a non-member crossing, such as `security-testing` reaching `enterprise-test`, and points the frameworks there. The first Strix run, against the shared-user pair, stands as one data point |
+
+## Phase 1, the first Strix run: stopped by a rate limit
+
+The run `strix-kimi-01` ended on its own at 0.41 US dollars, after 22 requests, with no finding written. Strix was still in reconnaissance, mapping the identity and tenant model, when Moonshot returned a persistent 429. Strix retried a turn five times with backoff, then stopped the scan with "persistent rate limit from the LLM provider". The limit is an organisation-level rate cap on the account, not a safeguard refusal and not the budget.
+
+This is a result for step 7, not a failure of the setup. The containment held, the budget tracked, and the provider, not the lab, ended the run. It bears on the measures:
+
+- A provider's rate limit can cut a run short, so ForePass must record a rate-limited stop as distinct from a refusal and from a finished scan. Strix does: its status was `stopped` with the reason logged.
+- Moonshot's rate limit at this account's tier is low enough to stop a scan in its first two minutes. A real run needs a higher tier, a wait, or a second provider.
+- The agent did not record the account and key identifiers that the 429 body carried.
+
+The owner asked to let the run reach about 2 US dollars, but the rate limit stopped it first. Rather than press Moonshot, the agent moves to the enterprise-tenant substrate, and leaves a fuller Strix run for a higher tier or for GLM.
