@@ -64,6 +64,6 @@ docker run -d --name shannon-worker --network shannon-infra \
   -v "$out/workspaces":/app/workspaces \
   ${CONFIG_FILE:+-v "$CONFIG_FILE":/config.yaml:ro} \
   "$worker_image" \
-  node apps/worker/dist/temporal/worker.js "$target" /target --task-queue "fp-$label" ${CONFIG_FILE:+--config /config.yaml} >/dev/null
+  node apps/worker/dist/temporal/worker.js "$target" /target --task-queue "fp-$label" --workspace "$label" ${CONFIG_FILE:+--config /config.yaml} >/dev/null
 docker network connect lab shannon-worker
 echo "shannon-worker started for $label; follow with: docker logs -f shannon-worker"
