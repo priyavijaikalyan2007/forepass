@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. Strix runs end-to-end on GLM (found A1). Owner decided: VM is the boundary, per-tool least privilege, Shannon may use seccomp=unconfined (Q21), switch to BaaRai/ARTEX (Q20), tool selection is config. Next: run Shannon with seccomp=unconfined, and set up BaaRai/ARTEX. Strix action-gate config still open.
+Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. Strix runs end-to-end on GLM (found A1). Owner decided: VM is the boundary, per-tool least privilege, Shannon may use seccomp=unconfined (Q21), switch to BaaRai/ARTEX (Q20), tool selection is config. Next: run Shannon with seccomp=unconfined, and set up BaaRai/ARTEX. Strix action-gate config still open. All runs are defensive mode only: the user's own product, to fortify it.
 
 ## Blocked items
 

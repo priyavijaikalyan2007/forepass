@@ -849,3 +849,7 @@ This refines the Q10 definition. The forbidden list protected the host from the 
 |---|---|---|
 | E5 | ForePass configuration lists the tools and lets the user select which run. Each tool declares the container settings it needs, and ForePass grants only those, since the VM is the boundary. The record of a run names the tools and their settings | Draft 4, section "AI exploration", and the target configuration |
 | E6 | The container policy is relative to the lab VM boundary. The host-breaching settings stay forbidden. In-container hardening, the seccomp profile and the capabilities, is set per tool to the least it needs. Shannon runs with `seccomp=unconfined`; no other tool does today | Draft 4, section "AI exploration" |
+
+## Governing principle: defensive mode only
+
+ForePass runs these tools in defensive mode only. The target is always the user's own product, with authorization, to find and fix the user's own defects before an attacker does. ForePass never runs them against a third party, and never against production. Step 7 targets only the staging copy of Knobby, which the owner owns. The frameworks are offensive engines, but the use is defensive: fortifying one's own product. This holds for every tool, Strix, Shannon, and ARTEX alike, and the scope rules and the lab's egress block anything outside the target.
