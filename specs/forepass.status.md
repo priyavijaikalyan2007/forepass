@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. Next: full runs against the staging copy on GLM, then triage. Kimi is rate-limited at this tier.
+Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. First full run done: Strix on GLM completed at $2.41 and surfaced a real cross-tenant leak (A1), confirmed on the clean image. D1 and D2 unconfirmed (Strix recon-only by default). Next: re-run Strix with state-changing actions enabled, then Shannon and ARTEX.
 
 ## Blocked items
 

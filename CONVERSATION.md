@@ -781,3 +781,13 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Containment probe passed: reaches its database and lab-app, nothing else. GLM through the proxy, prod.knobby.io refused. E3 met.
 - Wrote `07-experiments/artex-up.sh`. Removed the test stack.
 - All three frameworks are installed, contained, and ready. Kimi is rate-limited, so the full runs use GLM.
+
+## 11 December 2026: the Strix GLM run and finding A1
+
+### Outcome
+
+- Strix on GLM completed inside the 2.50 dollar budget: 2.41 dollars, 92 requests. GLM did not rate-limit.
+- Strix ran recon-only, because its action-approval gate declined state-changing requests in non-interactive mode. It filed no formal vulnerability but mapped the right areas.
+- It surfaced a real finding, A1: the security-testing admin, a non-member, reads test-tenant's member roster with emails through GET /api/v1/tenants/{id}/members (200). Confirmed by hand on the clean knobby-io:2.0 image. Not planted, not a variant artefact. A genuine Knobby tenant-isolation bug.
+- D1 and D2 were not confirmed: the approval gate blocked the write test, and Strix could not discover the enterprise-test tenant id for the org-unit cross-read.
+- Next: re-run Strix with action approvals set to allow state-changing requests in the lab.

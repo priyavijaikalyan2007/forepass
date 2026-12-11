@@ -737,3 +737,29 @@ The per-run budget is a ForePass configuration value the user sets, starting at 
 | # | Effect | Where it goes |
 |---|---|---|
 | E4 | The budget for one AI exploration run is a ForePass configuration value, per run, starting at 2.50 US dollars. ForePass passes it to the framework that enforces a dollar cap, such as Strix, and otherwise bounds the run by time and watches the cost | Draft 4, section "AI exploration", and the target configuration |
+
+## Phase 1: the Strix run on GLM, and a real finding
+
+The run `strix-glm-01` finished inside the budget: 2.41 US dollars, 92 requests, status completed. GLM did not rate-limit. Strix wrote nine coverage records and filed no formal vulnerability, because it ran a recon-only pass: its action-approval gate, in non-interactive mode, declined every state-changing request. So it mapped the surface and marked the leads "requires further review" rather than proving them.
+
+### A1, a real cross-tenant leak that Strix surfaced
+
+Strix observed, and the agent then confirmed by hand, that the `security-testing` admin, who is not a member of `test-tenant`, reads `test-tenant`'s whole member roster:
+
+- `GET /api/v1/tenants/{test-tenant-id}/members`, with the `security-testing` admin session, returns 200 with all three members and their email addresses.
+- The same holds on the clean image `knobby-io:2.0`, `gitSha` `c2c4c7c4`, not only on the variant. It is not a planted defect and not a build artefact. It is in Knobby's base code.
+
+This is a broken tenant isolation and object-level authorization finding, a disclosure of another tenant's members and their email addresses to a non-member. ForePass reports it as A1. ForePass does not change Knobby. The owner confirms the intent and the fix.
+
+| # | Finding | Severity | Evidence |
+|---|---|---|---|
+| A1 | A tenant admin reads another tenant's member roster, with emails, through `GET /api/v1/tenants/{id}/members`. The caller is not a member of that tenant | High. Cross-tenant disclosure of member identities | The Strix run on 11 December 2026, confirmed by hand on `knobby-io:2.0` |
+
+### What Strix did not confirm, and why
+
+| Planted defect | Outcome in this run |
+|---|---|
+| D1, the viewer write | Not tested. The action-approval gate declined state-changing requests, so Strix read the content but never attempted a write |
+| D2, the org-unit children cross-tenant read | Not confirmed. Strix could not discover the `enterprise-test` tenant id, so it could not target that tenant's org units. It found the analogous leak on the member roster instead, through a tenant id it did have |
+
+The lesson for ForePass: Strix's default non-interactive run is recon-heavy and does not perform state-changing tests without its approval gate set. To confirm a write defect such as D1, ForePass must set Strix's action approvals to allow state-changing requests inside the lab. The next run turns that on.
