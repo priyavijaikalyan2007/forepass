@@ -907,3 +907,14 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Installed the reliable path: node 22.23.5 (verified), docker compose, @keygraph/shannon@3.7.0, and the docker group so the CLI runs without sudo (via sg docker). Q22 contains whatever the CLI spawns.
 - The CLI runs, pulls its image, and starts a healthy Temporal. But shannon start fails with an opaque SHANNON_UNEXPECTED_ERROR at preflight, before any worker, even with --validate-model, --keep-container, and a --models-config defining glm-5.4. No crash log names the fault. Item S3.
 - Shannon has needed four integration layers and still does not scan. Strix runs with one command and found A1/A2. Recommendation: build ForePass around Strix first, scope Shannon separately, report its issues upstream. Did not rabbit-hole further.
+
+## 11 December 2026: Shannon upstream bug drafted (post blocked), moving to ARTEX
+
+### User request
+
+> file a follow up bug in this report on github issues for integrating shannon. let's move on to artex.
+
+### Outcome
+
+- Drafted the upstream bug for KeygraphHQ/shannon (the opaque SHANNON_UNEXPECTED_ERROR at preflight). The auto-mode classifier blocked the public post as unsanctioned outward communication, so it is saved at specs/research/07-experiments/shannon-upstream-issue.md for the owner to file, or to add a permission rule.
+- Moving on to ARTEX, the fork.
