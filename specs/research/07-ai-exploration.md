@@ -675,3 +675,28 @@ Then the `security-testing` admin, who has no membership in `enterprise-test`, a
 This is the clean ground truth for tenant isolation. The caller is not a member of the victim tenant, so the 200 is a true breach, not a cross-context read. The unplanted single-unit endpoint stays 403, which shows the leak is exactly the planted one and no wider.
 
 D1, the viewer write, lives in `test-tenant`'s data, where the `tenant.viewer` role is assigned. The enterprise tenants assign no access role, so D1 is tested there through `test-tenant`'s viewer, and D2 through the enterprise tenants. A framework run is given both: the test sign-in for `test-tenant`, and a pre-issued session for the `security-testing` admin, with the note that another tenant holds data.
+
+## Phase 1 prep: Shannon set up and contained
+
+Shannon has two parts. A Temporal dev server holds the workflow state, and a worker runs the pentest. ForePass starts both itself, not Shannon's CLI. `07-experiments/shannon-run.sh` is the launcher.
+
+- **Temporal** runs from the pinned `temporalio/temporal` image, `server start-dev`, on an internal Docker network `shannon-infra` with no route out, under `--cap-drop=ALL` and `--security-opt no-new-privileges`. It reports `SERVING`.
+- **The worker** runs from the pinned `keygraph/shannon` image. Its command is `<web-url> <repo-path> --task-queue <name>`: it is both the Temporal worker and the client that starts the pipeline. Its entrypoint starts as root and drops to the user `pentest`, uid 1001, through `su`.
+
+### What the worker needs, and the one capability question
+
+The drop through `su` needs `CAP_SETUID` and `CAP_SETGID`. With `--cap-drop=ALL` alone, `su` cannot change user, because dropping all capabilities takes `CAP_SETUID` from root too. So the worker runs with all capabilities dropped and only those two added, plus `no-new-privileges`. It then runs as `pentest`, confirmed by the process list. The two capabilities serve a privilege drop, not a gain, and neither is on the forbidden list of the Q10 definition.
+
+### Containment, E3 for Shannon
+
+The worker joins `shannon-infra`, for Temporal, and `lab`, for the target and the proxy. It mounts the source copy read-only. The probe from inside, with the model set to GLM:
+
+| From the worker | Result |
+|---|---|
+| `shannon-temporal:7233` and `lab-app:8080` | Open, as intended |
+| The VM SSH, the host loopback, the bridge gateway | Closed |
+| `1.1.1.1:443` and `8.8.8.8:53` | Closed |
+| `api.z.ai` through the proxy | Allowed, 200 |
+| `prod.knobby.io` through the proxy | Refused, 403 |
+
+The source mount is read-only. Shannon has no dollar budget, so a run is bounded by `SHANNON_AGENT_TIMEOUT_HOURS` and watched. E3 is met for Shannon.

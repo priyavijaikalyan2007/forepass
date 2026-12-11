@@ -758,3 +758,16 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Read the owner's playbook. Seeded the three enterprise test tenants into the staging copy with the owner's seed SQL. Their users are disjoint, verified.
 - Minted a session for each enterprise admin, created victim content in `enterprise-test`, and confirmed D2 as a true cross-tenant breach: `security-testing`, a non-member, read `enterprise-test`'s org-unit children (200 on the variant image, 403 on the owner's). The unplanted single-unit endpoint stayed 403.
 - Kimi is rate-limited, so the next framework run uses GLM.
+
+## 11 December 2026: Shannon set up and contained
+
+### User request
+
+> we know strix is working, so let's set up shannon, test it and then artex, test it. That way, we can run the entire forepass tool on the app code and correct as we go and find issues.
+
+### Outcome
+
+- Read Shannon v3.7.0's source. Temporal dev server plus a worker that is both the Temporal worker and the client. The worker drops from root to pentest (1001) through su.
+- The su drop needs CAP_SETUID and CAP_SETGID. With cap-drop=ALL and those two added, plus no-new-privileges, the worker runs as pentest. Confirmed.
+- Containment probe passed: the worker reaches Temporal and lab-app, and nothing else. GLM through the proxy, prod.knobby.io refused. Source mount read-only. E3 met.
+- Wrote `07-experiments/shannon-run.sh`. The test worker was removed; Temporal stays up, idle.
