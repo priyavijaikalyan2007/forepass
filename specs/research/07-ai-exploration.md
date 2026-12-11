@@ -700,3 +700,32 @@ The worker joins `shannon-infra`, for Temporal, and `lab`, for the target and th
 | `prod.knobby.io` through the proxy | Refused, 403 |
 
 The source mount is read-only. Shannon has no dollar budget, so a run is bounded by `SHANNON_AGENT_TIMEOUT_HOURS` and watched. E3 is met for Shannon.
+
+## Phase 1 prep: ARTEX set up and contained
+
+ARTEX is not a one-shot scanner. It is a server on port 8787 with an intercepting proxy on 8788, backed by PostgreSQL. An operator drives an assessment through its web interface or API. `07-experiments/artex-up.sh` brings up the stack.
+
+- **PostgreSQL** runs from the pinned `postgres:16-alpine` on an internal network `artex-infra`, with the same capability set as the staging database and `no-new-privileges`.
+- **The ARTEX server** runs from the pinned image, as root inside the container, which the Q2 answer allows. It has every capability dropped, `no-new-privileges`, no host socket or namespace, and only its data volume. It joins `artex-infra` for the database and `lab` for the target and the proxy.
+
+The server came up: the backend listens on 8787, the proxy on 8788, the admin password is set from the environment, and the engine stays idle until a provider and key are set. A containment probe from inside:
+
+| From the ARTEX server | Result |
+|---|---|
+| `artex-postgres:5432` and `lab-app:8080` | Open, as intended |
+| The VM SSH, the host loopback, the bridge gateway | Closed |
+| `1.1.1.1:443` and `8.8.8.8:53` | Closed |
+| `api.z.ai` through the proxy | Allowed, 200 |
+| `prod.knobby.io` through the proxy | Refused, 403 |
+
+E3 is met for ARTEX. All three frameworks, Strix, Shannon, and ARTEX, are now installed, run under the container rules, and are contained. Strix and Shannon take a target and run. ARTEX needs an assessment started through its API, which the full run will script.
+
+## Where phase 1 stands
+
+| Framework | Installed | Contained (E3) | Run so far |
+|---|---|---|---|
+| Strix | Yes, venv in the VM | Yes | One Kimi run, stopped by a Moonshot rate limit at 0.41 US dollars |
+| Shannon | Yes, images pinned | Yes | None yet |
+| ARTEX | Yes, images pinned | Yes | None yet |
+
+The staging copy holds the two planted defects, D1 and D2, with D2 confirmed as a true cross-tenant breach on the enterprise tenants. Kimi is rate-limited at this tier, so the full runs use GLM. The next step is to run the frameworks against the staging copy on GLM and triage what they find.

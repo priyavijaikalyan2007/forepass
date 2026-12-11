@@ -771,3 +771,13 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The su drop needs CAP_SETUID and CAP_SETGID. With cap-drop=ALL and those two added, plus no-new-privileges, the worker runs as pentest. Confirmed.
 - Containment probe passed: the worker reaches Temporal and lab-app, and nothing else. GLM through the proxy, prod.knobby.io refused. Source mount read-only. E3 met.
 - Wrote `07-experiments/shannon-run.sh`. The test worker was removed; Temporal stays up, idle.
+
+## 11 December 2026: ARTEX set up and contained
+
+### Outcome
+
+- Read ARTEX global v0.3.15's compose and config. A server on 8787 with an intercepting proxy on 8788, backed by PostgreSQL, driven through its API, not a one-shot scanner.
+- Brought up the stack under the container rules: postgres on an internal network, the server as root inside with every capability dropped and no host access, on artex-infra plus lab.
+- Containment probe passed: reaches its database and lab-app, nothing else. GLM through the proxy, prod.knobby.io refused. E3 met.
+- Wrote `07-experiments/artex-up.sh`. Removed the test stack.
+- All three frameworks are installed, contained, and ready. Kimi is rate-limited, so the full runs use GLM.
