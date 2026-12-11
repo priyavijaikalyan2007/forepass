@@ -820,3 +820,16 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Q21 answer (b): the VM is the boundary; each tool gets the least it needs. Shannon is allowed seccomp=unconfined, likely the only one. Recorded as effect E6, a refinement of the Q10 definition.
 - Q20: switch ARTEX to BaaRai/ARTEX.
 - Tool selection becomes ForePass configuration, effect E5. A terminal interface comes later.
+
+## 11 December 2026: BaaRai images pulled; defensive-only and general-tool notes
+
+### User requests
+
+> only in defensive mode remember; we are only fortifying our own product.
+> forepass itself is a tool - so knobby is just the example; others will use it on their own code.
+
+### Outcome
+
+- Recorded the defensive-mode-only principle and that ForePass is a general tool with Knobby as the example target.
+- Shannon: seccomp=unconfined did not fix S1, so seccomp is ruled out; S1 needs a focused debug pass.
+- BaaRai/ARTEX: pulled the four approved images by digest. Its runner needs the Docker socket (declared exception under E6), and it makes its own networks, so the VM egress lockdown must cover every bridge. Raised as Q22 before changing the lab iptables.

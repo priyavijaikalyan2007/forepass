@@ -887,3 +887,7 @@ The fix is to lock egress at the VM, not per bridge: a rule that drops every con
 | # | Question | Proposed answer |
 |---|---|---|
 | Q22 | Generalise the VM egress lockdown to cover every Docker bridge, not only `br-lab`, so any tool's own networks are contained, and treat ARTEX's runner socket as a declared exception under E6, as PentAGI is? | Yes. The agent generalises the iptables rule, keeps ARTEX's own egress proxy as a second layer, and configures ARTEX's budgets to the per-run dollar limit |
+
+### BaaRai images in the VM
+
+The four BaaRai images are in the VM, pinned by the approved digests: `artex` 8.78 GB, `artex-worker` 445 MB, `artex-runner` 167 MB, `artex-egress-proxy` 158 MB. The VM disk holds 56 GB of 77 GB. The build waits on the owner's answer to Q22, because it changes the lab's iptables.
