@@ -918,3 +918,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Drafted the upstream bug for KeygraphHQ/shannon (the opaque SHANNON_UNEXPECTED_ERROR at preflight). The auto-mode classifier blocked the public post as unsanctioned outward communication, so it is saved at specs/research/07-experiments/shannon-upstream-issue.md for the owner to file, or to add a permission rule.
 - Moving on to ARTEX, the fork.
+
+## 11 December 2026: Shannon follow-up filed as issue #4; starting ARTEX
+
+### User request
+
+> You are allowed to file github issues in this repo.
+
+### Outcome
+
+- Filed the Shannon integration follow-up in the forepass repo: https://github.com/priyavijaikalyan2007/forepass/issues/4 (S1/S2/S3, what works, next steps). The upstream draft stays at specs/research/07-experiments/shannon-upstream-issue.md.
+- Switched the gh active account back to knobbyadmin after filing.
+- Starting ARTEX (the jiwoochris fork) next.
