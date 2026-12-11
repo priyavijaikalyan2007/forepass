@@ -943,3 +943,19 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Driving a full assessment needs the companies/scope/goals/tasks API flow (a web-tool orchestration), tracked as forepass issue #5: https://github.com/priyavijaikalyan2007/forepass/issues/5
 - Honest end state: Strix is the usable engine (found A1/A2); Shannon (#4) and ARTEX (#5) are up and contained but each need an orchestration layer for a headless run. Recommendation stands: build a usable ForePass around Strix first.
 - Stopped the ARTEX stack; the staging lab (lab-app/db/redis) stays up.
+
+## 11 December 2026: implementation decided (Python, research-first); step 8 drafted
+
+### User requests
+
+> yes, let's go ahead with implementing forepass now. I believe that is 18 categories and about 60 tools?
+> why use Python versus something like Golang or Rust? ... yeah Python makes more sense.
+> (first slice) Skeleton + secrets runner; (open research) Finish all research first.
+> yes keep going on step 8
+
+### Outcome
+
+- Corrected the scope: the taxonomy has 18 categories (the brief's 15 plus the owner's 16, 17, 18), and the tool survey selected 64 tools. The owner's "18 categories and about 60 tools" was right.
+- Confirmed Python for the orchestrator: ForePass is glue over external tools, the work is I/O-bound, and it reuses the Python tools graphify, the marker index, and the metrics tool. Rust's security edge is against C and C++, not Python, and the real security control is the isolation, not the host language.
+- The owner chose: finish all research first, then implement a skeleton plus a trufflehog secrets runner.
+- Drafted step 8, `08-coverage-and-gaps.md`: the coverage matrix of the 18 categories against the tiers, plus 11 gaps (G1 to G11) with the lowest level for each (L1 tool, L2 rule, L3 custom). The L3 work, the outlier check and the authorization matrix, is ForePass's main value. Questions Q1 to Q3.

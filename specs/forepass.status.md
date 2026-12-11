@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Step 7. Strix is the proven, working AI-exploration engine: it runs headless and contained on GLM and found real findings A1 and A2. Shannon is a severe integration outlier: after four layers of setup (seccomp, workspace orchestration, node 22 plus the CLI, a pi models-config), its CLI still fails opaquely at preflight, item S3. The recommendation to the owner: build ForePass's first usable state around Strix, and scope Shannon separately, reporting its issues to Keygraph. ARTEX, the fork, is set up and contained and waits behind this decision. All runs stay defensive mode only, on the owner's own product.
+The owner chose to finish the research before any ForePass source, and to implement first a skeleton plus a secrets runner (trufflehog), in Python, the brief's choice. ForePass is 18 categories and 64 selected tools, confirmed in steps 1 and 3. Research step 8, `08-coverage-and-gaps.md`, is drafted: the coverage matrix of the 18 categories against the tiers, and 11 gaps, each with the lowest level that closes it. It waits on the owner's answers to Q1 to Q3. Then step 9, the Apple artifact track, and Draft 4 of the brief. Implementation starts after that.
 
 ## Blocked items
 
