@@ -695,3 +695,16 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The dump had dropped the database's search path. `staging-up.sh` now restores it.
 - D1 is planted and measured: the viewer's edit of an org unit went from 403 to 200.
 - D2 cannot be planted in data, because Knobby checks tenants in code. Q18 offers a variant image or no isolation plant.
+
+## 11 December 2026: Q18 and the variant image
+
+### User request
+
+> Q18: yes, go ahead. You can follow the instructions in the apps repo to do that for how to build a local image from scratch. You still haven't told me whether those commands are just run in any old plain terminal?
+
+### Outcome
+
+- The agent confirmed that the key commands run once in any plain terminal on the Mac.
+- The agent built `knobby-io:lab-d2` in the VM the way `buildimage.sh` does, from a fresh archive of `c2c4c7c4`, with base images at least 7 days old pinned by digest.
+- Knobby guards an org unit read three times. The first two plants did not open a tenant, which is a positive result for Knobby.
+- D2 removes all three guards on `GET org-units/{id}/children`, a past defect that Knobby's comments record. The other tenant's child came back with 200, against 403 on the owner's image.

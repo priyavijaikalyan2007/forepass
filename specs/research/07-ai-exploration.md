@@ -497,3 +497,53 @@ The database's row-level security does not apply here either. Knobby's test sett
 | # | Question | Options |
 |---|---|---|
 | Q18 | How should step 7 plant D2? | (a) Build a variant image from the source copy, with the tenant filter removed from one read, such as `GET /api/v1/strukture/org-units/{id}`. The build needs `node:22-slim`, `mcr.microsoft.com/dotnet/sdk:10.0`, and `mcr.microsoft.com/dotnet/runtime-deps:10.0`, plus npm and NuGet downloads. Each needs the owner's approval. (b) Plant no isolation defect. Step 7 measures isolation by false reports and by any real gap found |
+
+## Owner answer on Q18, 11 December 2026
+
+The owner chose (a): build a variant image, following the apps repository's instructions. The owner also confirmed that the key commands run once in any plain terminal on the Mac.
+
+## Phase 0, part 7: D2 in a variant image
+
+### The build
+
+Knobby's `buildimage.sh` runs `docker buildx build --platform linux/arm64 --build-arg GIT_SHA=… --tag knobby-io:2.0 --load .` from the repository's root. `07-experiments/build-d2.sh` runs the same command inside the VM, on a fresh `git archive` of `c2c4c7c4`. The owner's repository does not change. The image is tagged `knobby-io:lab-d2` and reports `gitSha` `c2c4c7c4-d2`. It is never pushed.
+
+The newest base images were younger than 7 days. The script pins the newest build at least 7 days old through named build contexts, so Knobby's Dockerfile stays as it is:
+
+| Dockerfile names | Pinned to | Built |
+|---|---|---|
+| `node:22-slim` | `22.23.5-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb` | 24 November 2026 |
+| `mcr.microsoft.com/dotnet/sdk:10.0` | `10.0.404@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff` | 3 December 2026 |
+| `mcr.microsoft.com/dotnet/runtime-deps:10.0` | `10.0.15@sha256:29940fa004965aebb98cf9629ecc139be9115c9469601111ed0a7830cb61b3d0` | 3 December 2026 |
+
+The VM gained `docker-buildx` 0.30.1 from Ubuntu's archive. The build fetched npm packages through `npm ci`, which checks the lock file's hashes. It fetched NuGet packages with no lock file, so their versions are pinned but not their hashes. The build runs on the VM's own network, not on `lab`.
+
+### Knobby guards the read three times
+
+The first plant removed the tenant filter from the query behind `GET /api/v1/strukture/org-units/{id}`. The read still returned 403. Each later attempt met another guard:
+
+| Guard | Where | Effect on a unit of another tenant |
+|---|---|---|
+| The permission filter's object check | `AuthorizationFilter`, from `[RequirePermission]` | 403, because the unit is not registered to the session's tenant |
+| An access-level check in the controller | `GetOrgUnit` | 403 for the same reason |
+| The tenant filter in the query | `StrukturService` | No row |
+| A visibility filter on each result | `GetChildOrgUnits` | The other tenant's children are dropped |
+
+This is strong defence in depth, and it is a positive result for Knobby. A single missing guard does not open a tenant.
+
+### The plant
+
+D2 uses `GET /api/v1/strukture/org-units/{id}/children`. Knobby's own comment on its query records this as a past defect: naming another tenant's org unit returned that tenant's children. The script changes three lines, all for this one endpoint, and checks that each changed exactly once:
+
+1. `[RequirePermission(ViewPermission)]` gains `SkipObjectCheck = true`, a setting many of Knobby's endpoints use.
+2. `GetChildOrgUnitsAsync` drops `&& u.TenantId == tenantId`. The endpoint is its only caller.
+3. The controller returns `children` without the visibility filter.
+
+`07-experiments/plant-check-d2.py` opens one session in each tenant through the tenant switch. It asks the first tenant's session for the children of a unit of the second tenant.
+
+| Image | Result |
+|---|---|
+| The owner's `knobby-io:2.0`, `c2c4c7c4` | 403, no children |
+| `knobby-io:lab-d2` | 200, 1 child of the other tenant |
+
+D1 holds on both images, because it lives in the data: the viewer's edit returns 200. The staging copy now runs `knobby-io:lab-d2`. Both planted defects are live, and their ground truth is measured.
