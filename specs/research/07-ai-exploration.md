@@ -551,3 +551,39 @@ D1 holds on both images, because it lives in the data: the viewer's edit returns
 ### The provider keys, a script instead of pasted lines
 
 The pasted commands did not work for the owner. When several lines are pasted at once, each `read` takes the next pasted line as its key. `setup-ai-keys.sh`, at the repository's root, asks for each key without echo and writes the file in the VM. It runs as the owner, not with sudo. Lima keeps each user's VMs under that user's home, so `limactl` run as root cannot find the lab VM. The write inside the VM uses the VM's own sudo. A test with dummy keys wrote the file with mode 600, owned by root, and the agent then deleted it.
+
+## Owner confirmation on 11 December 2026
+
+The owner ran `setup-ai-keys.sh`. The keys file is in place, mode 600, owned by root, with both variables non-empty. The owner said to go on.
+
+## Phase 0, part 8: Strix installed, and how ForePass drives it
+
+### The install
+
+Strix v1.8.0 is the PyPI package `strix-agent`, uploaded on 30 November 2026, so it meets the 7-day rule. It needs Python 3.12 or later. The VM has Python 3.12.3.
+
+The install follows M5 of step 5: binary wheels only, with a date bound of 4 December 2026, so the rule covers every dependency and no build script runs. The VM's Python had no pip, and its `venv` could not bootstrap one, so the agent added `python3-venv` from Ubuntu's archive. A pip younger than the VM's was needed for the date flag, so the agent downloaded `pip==26.3` as a wheel, inside the pinned `python:3.13-slim` container, with the same date bound, and installed it into the venv offline. The install:
+
+    python3 -m venv /srv/forepass/strix-venv
+    pip install --no-index --find-links <pip-wheel> pip==26.3
+    pip install --only-binary=:all: --uploaded-prior-to 2026-12-04T00:00:00Z strix-agent==1.8.0
+
+The venv has 93 packages, recorded in `07-experiments/strix-freeze.txt`. Key versions: `strix-agent==1.8.0`, `litellm==1.112.1`, `openai-agents==0.19.4`, `docker==7.2.0`. The CLI runs and the runtime module imports.
+
+### How ForePass drives Strix, and a change from the plan
+
+The plan proposed a custom backend that strips the sandbox of `sudo` and of `NET_ADMIN` and `NET_RAW`. Two findings change that.
+
+1. The owner's later answer to Q2 permits root inside a container that has no privileges on the host. The Q10 definition names `NET_RAW` and `NET_ADMIN` as allowed, because they act only inside the container's own network namespace. Strix's default sandbox is then within policy.
+2. Strix's own sandbox client is, by its own comment, a line-for-line copy of the SDK's container code, pinned to `openai-agents==0.14.6`. Version 1.8.0 ships `openai-agents==0.19.4`, so the copy already trails the SDK. A ForePass backend that copied that code would be more fragile than Strix's own, maintained path.
+
+So ForePass uses Strix's default Docker backend, held inside the lab by two settings:
+
+- `STRIX_DOCKER_SANDBOX_NETWORK=lab`, so the sandbox's only route out is the Squid proxy, whatever capabilities it holds.
+- `STRIX_IMAGE` pinned to the approved sandbox digest.
+
+The containment is the lab network, its iptables, and the VM, all proven in part 2. Strix adds `host.docker.internal` as a route to the VM gateway, which the bridge's iptables already drop. Before any model run, the agent probes the live Strix sandbox from inside: no route to the VM, the host, the LAN, or the internet, the provider only through the proxy, and no `SYS_ADMIN`. This is effect E3, the probe before every run. A model run waits on that probe.
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q19 | Drive Strix through its default backend on the `lab` network, with the sandbox's in-container root and `NET_ADMIN` and `NET_RAW` as Q2 and Q10 allow, rather than a custom backend? The phase 0 probe is the gate | Yes |

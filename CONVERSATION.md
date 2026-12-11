@@ -720,3 +720,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent agreed on a script, with one change: it runs as the owner, not with sudo. The file is inside the VM, and `limactl` as root cannot find the owner's VMs.
 - The likely failure was the paste: each `read` took the next pasted line as its key.
 - `setup-ai-keys.sh` asks for each key without echo and refuses to run as root. A test with dummy keys passed, and the agent deleted the test file.
+
+## 11 December 2026: keys confirmed, Strix installed
+
+### User request
+
+> ok that worked. go for it.
+
+### Outcome
+
+- The keys file checks out: mode 600, root, both variables non-empty.
+- Strix v1.8.0 (`strix-agent`) installed in a VM venv under M5: binary-only, date-bounded to 4 December 2026, 93 packages, frozen to `07-experiments/strix-freeze.txt`.
+- Reading the backend code changed the plan. The owner's Q2 and Q10 answers allow in-container root and `NET_ADMIN`/`NET_RAW`, and Strix's sandbox client is a fragile SDK copy that already trails its own pin. So ForePass drives Strix's default backend on the `lab` network with a pinned image, not a custom backend. Question Q19. The phase 0 probe is the gate before any run.
