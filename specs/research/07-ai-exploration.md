@@ -983,3 +983,21 @@ A1 and A2 share a root cause: the Tenants controller does not check that the cal
 Strix spent its budget confirming A2, a real and more serious issue, and did not separately confirm the planted D1, the viewer write, or D2, the org-unit children read. The run proved the tool can perform and confirm state-changing tests, since it proved A2's write. So the mutation setting works. D1 and D2 remain as controls for a later run or for the other frameworks.
 
 This is the headline result for step 7 so far. AI exploration, Strix on GLM with mutation allowed, found two real broken-access-control findings in Knobby's own code, A1 and A2, that were not planted, and proved A2 with a concrete cross-tenant write. The run stayed inside 2.50 US dollars.
+
+## Shannon's direct-worker path is unreliable (S2)
+
+Shannon's worker is the combined worker and client. Driven directly, it intermittently throws at `Worker.create` or `client.workflow.start`, which the `finally` masks with the connection-close error. The same invocation that once ran the workflow now fails before it, with Temporal healthy. So the direct-worker path has a startup race that Shannon's own CLI coordinates around, by starting the worker and waiting for readiness before submitting the workflow.
+
+| # | Open item | Note |
+|---|---|---|
+| S2 | Shannon's direct-worker invocation is racy at startup. The robust path is Shannon's CLI, which coordinates the worker and the client. The CLI drives Docker, so under the VM-boundary rule it would run in the VM with the socket, like PentAGI and ARTEX on amd64 | Shannon is installed and contained. Only reliable orchestration is open |
+
+### How the three frameworks differ in headless drivability
+
+Step 7 surfaces a design point for ForePass. The three frameworks are not equally easy to run headless and contained:
+
+- **Strix** has a clean command-line interface. It runs headless, takes a budget, and writes a report. It is the natural first engine for ForePass, and it found the real A1 and A2.
+- **Shannon** is built around Temporal and its own CLI. Driven by its worker directly it is racy, S2. The reliable path is its CLI, which needs the Docker socket, a VM-boundary exception.
+- **ARTEX** is a web tool: a server and an interactive interface, driven through an API, not a one-shot command.
+
+So a usable ForePass does not weight the three equally. Strix is the dependable engine today. Shannon and ARTEX each need more integration, Shannon through its CLI, ARTEX through its API.
