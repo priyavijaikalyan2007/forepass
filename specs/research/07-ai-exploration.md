@@ -610,3 +610,23 @@ The reachability probe, run both as `pentester` and as root through `sudo`:
 The key result: even as root with `NET_RAW`, the sandbox cannot leave the lab. The bridge's iptables drop its traffic whatever its in-container privilege. E3 is met for Strix. The containment does not depend on dropping the sandbox's capabilities, so the default backend is safe to use.
 
 The provider configuration template is `07-experiments/providers.env.example`, effect E2. On 11 December 2026 the agent confirmed the identifiers from the providers' documentation: Kimi K3.1 Pro is `kimi-k3.1-pro` at `https://api.moonshot.ai/v1`, and GLM-5.4 is `glm-5.4` at `https://api.z.ai/api/paas/v4`. Both are OpenAI-compatible, and both hosts are on the proxy's allow list. `07-experiments/providers.env.example` holds the filled template.
+
+## Phase 1 starts: Strix with Kimi, and a better substrate for Q4
+
+### The first Strix run
+
+The agent validated the keys at no cost: both answer their model list, `kimi-k3.1-pro` and `glm-5.4` are present, and the CLI reaches each provider through the proxy. `07-experiments/strix-run.sh` runs Strix against the staging copy. It reads the key from the root file, sets the sandbox network to `lab` and the image to the pinned digest, routes the CLI through the proxy, and passes the per-token prices so the budget is enforced.
+
+The run `strix-kimi-01` started on 11 December 2026. The sandbox came up on `lab` from the pinned image. Strix loaded its reconnaissance, IDOR, and API-spec skills and called Kimi through the proxy. LiteLLM could not fetch its remote price map, which the proxy blocks, so Strix used the prices the run set. The budget tracks: 0.08 US dollars after four requests, against the 5 dollar cap, which the coordinator enforces at `cost >= max_budget_usd`.
+
+### Q4, resolved by the owner's playbook
+
+`apps/playbooks/LOCAL_TEST_TENANTS.md` gives the right answer. A script, `scripts/seed-local-test-tenants.sh`, adds three enterprise test tenants, `enterprise-test`, `security-testing`, and `perf-testing`. Each has its own admin, member, and viewer, and no user belongs to two of them. So one tenant's user reaching another's data is a true isolation violation.
+
+This is a stronger substrate than the pair the agent first used. `test-tenant` and `playwright-test-tenant` share the same three users, so a "cross-tenant" read there is only a cross-context read by a member of both. The enterprise tenants, with disjoint users, are the correct ground truth for tenant isolation.
+
+The enterprise users have no test sign-in. A caller makes its own session, matching the tenant's verified domain.
+
+| # | Decision | Effect |
+|---|---|---|
+| Q4 | Use the enterprise test tenants from `seed-local-test-tenants.sh`, with disjoint users, as the isolation substrate | The agent seeds them into the staging copy, moves the D2 ground truth to a non-member crossing, such as `security-testing` reaching `enterprise-test`, and points the frameworks there. The first Strix run, against the shared-user pair, stands as one data point |
