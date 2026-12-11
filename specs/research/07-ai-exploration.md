@@ -795,3 +795,25 @@ Pinned digests for approval, resolved 11 December 2026 (arm64):
 - `ghcr.io/baarai/artex-runner@sha256:03d03bf029ab6677bf86fe7b23407bc4b3b0c8a956fb90f55980f325208585db`
 - `ghcr.io/baarai/artex-worker@sha256:0efc4bc0e47030fc28226ed847555e2f678911c5a532b7e9fbfac46fca39a096`
 - `ghcr.io/baarai/artex-egress-proxy@sha256:b35a44889be630f52670b4072f2bc11b56083e2b4ea9b6cd44373ccbf2b5f3f8`
+
+## Phase 1: Shannon run, an open orchestration item
+
+Shannon's worker is contained and starts correctly, but a first scan, invoked by running the worker image directly, does not complete. The worker connects to Temporal, parses the config, and builds the workflow bundle, then fails with "Cannot close connection while Workers hold a reference to it" and exits.
+
+Reading `apps/worker/src/temporal/worker.ts` explains it. The worker is a combined worker and client. Its `run` function starts the worker polling, then calls `client.workflow.start`. If anything after the worker is created throws, the `finally` block calls `connection.close` while the worker still holds the connection, and that call throws the message above, which replaces the real error. The real error is saved to the workspace by `persistStartupError`, which this run did not capture.
+
+So the true cause is masked, somewhere at or just after `client.workflow.start`. The fix needs one more debug pass: capture the persisted startup error, or run the worker with a patch that logs the original error before the connection closes. The Shannon CLI normally orchestrates this, but ForePass drives the containers itself to hold the container rules, so the CLI path is not used.
+
+| # | Open item | Note |
+|---|---|---|
+| S1 | Shannon's direct-worker scan fails at workflow start with a masked error. Unmask it by reading the persisted startup error, then fix the invocation | Shannon is installed and contained. Only the scan orchestration is open. Tracked to come back to, like the Strix action gate |
+
+## Where phase 1 stands now
+
+| Framework | Installed | Contained | End-to-end run |
+|---|---|---|---|
+| Strix | Yes | Yes | Yes, on GLM. Found A1. Recon-only by default, action gate tracked |
+| Shannon | Yes | Yes | No. Scan orchestration open, item S1 |
+| ARTEX | Yes, global fork | Yes | Not yet. Switch to `BaaRai/ARTEX` proposed, Q20 |
+
+Strix is the one framework running end-to-end today, and it already surfaced a real cross-tenant finding, A1. The next moves are the owner's: debug Shannon (S1), decide the ARTEX edition (Q20), and configure Strix's action gate to confirm the write defects.

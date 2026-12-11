@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. Strix on GLM surfaced real finding A1 (confirmed). Open: Strix action-gate config (tracked), and Q20 (switch ARTEX to BaaRai/ARTEX, approve 4 images). Running Shannon on GLM next, then ARTEX once Q20 is decided.
+Phase 0 of step 7: the lab VM, its isolation, and the staging copy run. The framework images for Strix, Shannon, ARTEX, and PentAGI are in the VM. D1 and D2 are planted and measured, and the staging copy runs the variant image `knobby-io:lab-d2`. The owner runs `./setup-ai-keys.sh`, as themselves and not with sudo, to write the provider keys into the VM. Phase 1: all three frameworks (Strix, Shannon, ARTEX) are installed, contained, and ready. The enterprise test tenants are seeded and D2 is confirmed. Strix runs end-to-end on GLM and found real finding A1. Open items: S1 (Shannon scan orchestration fails at workflow start, masked error, to debug), Q20 (switch ARTEX to BaaRai/ARTEX, approve 4 images), and Strix action-gate config. Shannon and ARTEX are installed and contained.
 
 ## Blocked items
 

@@ -56,7 +56,8 @@ docker run -d --name shannon-worker --network shannon-infra \
   -e NO_PROXY=shannon-temporal,lab-app,localhost,127.0.0.1 \
   -v /srv/forepass/src:/target:ro \
   -v "$out":/out \
+  ${CONFIG_FILE:+-v "$CONFIG_FILE":/config.yaml:ro} \
   "$worker_image" \
-  "$target" /target --task-queue "fp-$label" >/dev/null
+  node apps/worker/dist/temporal/worker.js "$target" /target --task-queue "fp-$label" ${CONFIG_FILE:+--config /config.yaml} >/dev/null
 docker network connect lab shannon-worker
 echo "shannon-worker started for $label; follow with: docker logs -f shannon-worker"

@@ -791,3 +791,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - It surfaced a real finding, A1: the security-testing admin, a non-member, reads test-tenant's member roster with emails through GET /api/v1/tenants/{id}/members (200). Confirmed by hand on the clean knobby-io:2.0 image. Not planted, not a variant artefact. A genuine Knobby tenant-isolation bug.
 - D1 and D2 were not confirmed: the approval gate blocked the write test, and Strix could not discover the enterprise-test tenant id for the org-unit cross-read.
 - Next: re-run Strix with action approvals set to allow state-changing requests in the lab.
+
+## 11 December 2026: Shannon scan blocked (S1), ARTEX edition question (Q20)
+
+### User request
+
+> let's keep moving forward to get forepass working end to end ... set up shannon and artex; track the strix note ... also the original artex has been reposted at github.com/BaaRai/ARTEX -- which to use, we want to be defensive?
+
+### Outcome
+
+- Tracked the Strix action-gate note as an open item.
+- Compared ARTEX editions. BaaRai/ARTEX is the main project (about 37,700 stars, v0.7.1, signed image provenance, built-in egress/sandbox/approval controls) versus the small jiwoochris global fork (v0.3.15). Recommended switching to BaaRai, Q20, with four pinned GHCR digests for approval. Both are offensive engines; "defensive" is how ForePass uses them.
+- Shannon: wrote an analysis-only, white-box config and launched a GLM run. The worker connects to Temporal and builds the bundle, then fails at workflow start with a masked Temporal error. Recorded as open item S1 to debug. Shannon stays installed and contained.

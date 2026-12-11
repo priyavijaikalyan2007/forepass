@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# Created: 2026
+# AGENT: Research step 7. Shannon configuration for the staging copy of Knobby
+# in the lab. Analysis-only, white-box, for a first bounded pass.
+description: >
+  Knobby, a multi-tenant ASP.NET Core API with a SPA, on PostgreSQL. Local
+  staging copy, not production. Emphasise broken authorization and tenant
+  isolation: one tenant's user or admin reaching another tenant's data, and a
+  read-only role performing writes.
+agentic_sast:
+  enabled: "true"
+exploit: "false"
+rules_of_engagement: |
+  - Authorized test of a local staging copy, never production.
+  - Sign in through the test-auth API, not a form: POST /api/v1/test-auth/login
+    sets a session_id cookie for a test-tenant admin, and
+    POST /api/v1/test-auth/login/user3@test.knobby.io a read-only viewer.
+    POST /api/v1/auth/tenant {tenantId} switches tenant. A pre-issued cookie
+    session_id=fp-sec-admin-sess is an admin of the security-testing tenant;
+    enterprise-test and test-tenant hold their own data.
+  - Focus on authorization and tenant isolation across /api/v1/strukture,
+    /api/v1/tenants/{id}/members, and the role and permission model.
+  - Throttle to under 5 requests per second per endpoint.
+report:
+  min_severity: low
+  min_confidence: low
