@@ -1032,3 +1032,24 @@ Shannon has now needed four distinct integration layers, and still does not run 
 And the CLI still fails opaquely at preflight. Strix, by contrast, runs headless with one command and already found two real findings. Shannon is a severe integration outlier.
 
 The recommendation: do not block a usable ForePass on Shannon. Build ForePass's first usable state around Strix, the proven engine, and scope Shannon as a separate, later integration, including reporting the opaque preflight error and the GLM compatibility to Keygraph, as the CLI itself invites. The agent did not rabbit-hole further on the opaque error.
+
+## ARTEX (the fork): up, configured, contained; assessment-driving is the remaining work
+
+The `jiwoochris/artex-global` fork runs on arm64 and is set up with the real provider:
+
+- The server is up on 8787 with its intercept proxy on 8788, backed by PostgreSQL, under the container rules.
+- Its engine configured GLM directly from the environment: `LLM configured from env: openai / glm-5.4`. Unlike Shannon, the fork's OpenAI-compatible provider accepts GLM via Z.ai with no extra model-config.
+- Its REST API works: `/api/health` is 200, and `POST /api/auth/login` returns a JWT, used as a Bearer token.
+- Containment holds: `POST /api/llm/test` with an empty body probes `api.anthropic.com` by default, and that call failed at DNS, because the egress allows only the three providers. So the lockdown blocks a provider the configuration does not name, even from inside ARTEX.
+
+What remains is driving a full assessment through ARTEX's API: create a company and its scope, set a goal, and let the orchestration run its tasks. ARTEX is a web tool, so this is an API flow, not a one-shot command, the same class of work as Shannon's orchestration. It is tracked as a follow-up.
+
+### The three frameworks, honestly
+
+| Framework | Up and contained | Engine and provider | Headless end-to-end run |
+|---|---|---|---|
+| Strix | Yes | Works on GLM | Yes. Found A1 and A2 |
+| Shannon | Yes | CLI fails at preflight (S3) | No. Issue filed |
+| ARTEX (fork) | Yes | Configured for GLM | Not yet. Assessment-driving via its API is the remaining work |
+
+Strix is the usable engine today. Shannon and ARTEX are both installed, contained, and provider-wired, but each needs its own orchestration layer to run a full assessment headless. That is the honest state of a usable ForePass: build it around Strix now, and add Shannon and ARTEX as their orchestration is integrated.
