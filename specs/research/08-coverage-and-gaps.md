@@ -46,7 +46,7 @@ Each row names the category, its main detection method, the tools at L1, and the
 | 1 | Code security | Pattern match, data-flow | Opengrep (all tier 1). C#: .NET analyzers, Roslynator, Security Code Scan. Python: Bandit, Ruff. JS and TS: ESLint with typescript-eslint, eslint-plugin-security, eslint-plugin-no-unsanitized. Secrets: gitleaks, TruffleHog, detect-secrets. Imports: CodeQL, GitHub secret scanning | L1 for most rows. L2 for some guide rules |
 | 2 | Supply chain and system | Advisory lookup, configuration | osv-scanner, pip-audit, Syft, Grype, retire.js, ScanCode, Checkov, hadolint, zizmor, actionlint, ShellCheck, OpenSSF Scorecard, GuardDog. Imports: Dependabot | L1. Trivy stays out of the core after CVE-2026-33634. The license allow-list needs target configuration (G10) |
 | 3 | AI-specific security | Runtime probe, AI exploration | garak, promptfoo, assay. AI exploration: Strix | L1 for the probes. Strix is the working exploration engine. Shannon and ARTEX are tracked in issues 4 and 5 |
-| 4 | Concurrency correctness | Systematic test, model check | Coyote (.NET), TLA+ | L3 for T04-01. Infer# is inactive and excluded, so data races have no L1 tool outside .NET (G1) |
+| 4 | Concurrency correctness | Systematic test, model check | Coyote (.NET, systematic test of a written path, proposal P-02), TLA+ (model check) | Gap for T04-01. Data races have no automatic detector in any language, because Infer#, the only static race analyzer, is excluded (G1). Coyote does not scan for races. T08-12 resource leaks keep Opengrep and the .NET analyzers at L1 |
 | 5 | Contracts and interfaces | Specification lint and comparison | vacuum, Spectral (OpenAPI), oasdiff (OpenAPI diff), buf (Protobuf) | L1 |
 | 6 | Maintainability | Clone detection, complexity | jscpd, PMD CPD, knip (JS and TS), vulture (Python), the template metrics tool. Optional: SonarQube Community Build (class B) | L1. The complexity limits come from the guides, as settings |
 | 7 | Architecture conformance | Outlier check, specification comparison | dependency-cruiser (JS and TS), import-linter (Python), graphify (all), the marker index | L3. The outlier check and drift are custom (G2, G3). The graphify SQL grammar is a gap (G8) |
@@ -68,7 +68,7 @@ The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-1
 
 | # | Gap | Lowest level | Plan |
 |---|---|---|---|
-| G1 | Data races and related concurrency defects, T04-01 and T08-12, have no L1 tool. Infer# is inactive since 2023 and excluded | L3, or Coyote for .NET only | Proposal P-02: Coyote covers .NET. For other languages, a custom analyzer or no coverage. Record the limit in `not-tested.md` |
+| G1 | Data races, T04-01, have no automatic detector. Infer#, the only static data-flow race analyzer, is excluded for being inactive since 2023. Coyote does not scan for races. It runs a systematic test of one written path, so it is a different method | A written Coyote systematic test for each risky path, .NET only, through proposal P-02. Otherwise L3 or no coverage | ForePass reports a missing Coyote test for an optimistic-concurrency or retry path (T04-08). It does not detect an unknown race across the code. The limit goes in `not-tested.md`. T08-12, resource leaks, is not part of this gap, because Opengrep and the .NET analyzers cover it |
 | G2 | The outlier or inconsistency check, 30 known issues, including the authorization matrix | L3 | A custom analyzer on the knowledge layer, decision O3 and graphify. 19 issues need L3. For 11, an Opengrep rule or a cloud query finds first candidates at L2. The main original value |
 | G3 | Architecture drift, T07-05: a designed component missing, or an undesigned component present | L3, partly checkable | A custom comparison of the stated design against graphify's graph |
 | G4 | Performance rows: a query in a loop, an unbounded read. T08-08 needs the schema | L3 for the custom rows, L2 for the Opengrep rows | Opengrep rules find simple shapes. A graphify query finds the query-in-loop shape |
@@ -88,7 +88,7 @@ The matrix shows that tools cover most rows at L1, and new rules cover most guid
 - Architecture drift (G3), the performance shapes (G4), and the marker checks (G5).
 - The GCP checks that Prowler lacks (G6), as a separate thread offered upstream.
 
-Every category reaches at least L2. Only category 4 for languages other than .NET (G1) risks no coverage, and ForePass records that in `not-tested.md`.
+Every category reaches at least L2, with one exception. Data-race detection, T04-01 and gap G1, has no automatic tool in any language now that Infer# is excluded. For .NET, a written Coyote systematic test covers a named path. ForePass records the race-detection limit in `not-tested.md`.
 
 ## Effects on ForePass
 
