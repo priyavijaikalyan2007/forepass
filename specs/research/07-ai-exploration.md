@@ -923,3 +923,25 @@ Running the worker with `--workspace <name>` and the workspaces directory mounte
 So S1 was a failure in `startScan` before the workflow, on the fresh-workspace path, masked by the connection close in `finally`. Naming a workspace with `--workspace` takes a different path that succeeds, and the workflow runs. `07-experiments/shannon-run.sh` now passes `--workspace` and mounts a workspaces directory owned by the worker's user.
 
 S1 is understood and the invocation is fixed. A full Shannon scan cannot be confirmed yet, because both providers are blocked. It waits on a funded provider, the same gate as the other model runs.
+
+## BaaRai/ARTEX arm64 image is broken on Apple silicon
+
+Bringing up `BaaRai/ARTEX` on the lab VM, the runner would not start: `exec /usr/local/bin/artex-runner: exec format error`. The lab VM is arm64, on Apple's Virtualization framework. The image's manifest and its config both declare `architecture: arm64, os: linux`, yet the binary inside is not arm64. So BaaRai's v0.7.1 arm64 image is mislabelled: an arm64 tag carrying a non-arm64 binary. The VM has no qemu emulation, so it cannot run an amd64 binary either.
+
+This is a cross-platform finding. BaaRai/ARTEX does not run on an Apple-silicon host as published. The options:
+
+- (a) Install `qemu-user-static` and binfmt in the VM and run BaaRai's amd64 images under emulation. Slow, and an emulated security tool and its spawned containers may behave unpredictably.
+- (b) Keep the `jiwoochris/artex-global` fork, which is built for arm64 and ran and was contained earlier. It is older, v0.3.15.
+- (c) Report the arm64 defect to BaaRai and wait for a fixed image.
+- (d) Run ForePass's AI exploration on a Linux amd64 host, where BaaRai runs natively. ForePass supports that host.
+
+| # | Question | Options |
+|---|---|---|
+| Q23 | How to handle ARTEX on Apple silicon, given BaaRai's arm64 image is broken? | (a) emulate amd64 in the VM, (b) use the `jiwoochris/artex-global` fork on arm64, (c) wait for a fixed BaaRai image, or (d) run on an amd64 host |
+
+## Two blockers now hold the model runs and ARTEX
+
+- Providers: Kimi is rate-limited and GLM is out of balance, so no model run can proceed until the owner funds a provider.
+- ARTEX: BaaRai's arm64 image is broken on this host, so ARTEX needs a decision, Q23.
+
+Strix runs end-to-end and found A1. Shannon's S1 is fixed and waits only on a funded provider. The planted defects D1 and D2 are still unconfirmed by a tool, because every run so far was cut short by a provider limit.

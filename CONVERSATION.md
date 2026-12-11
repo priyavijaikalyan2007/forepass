@@ -853,3 +853,11 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - strix-glm-02 stopped at 1.56 dollars on a Z.ai 429 "insufficient balance", not the budget. No confirmed finding written.
 - Both providers are now unusable: Kimi rate-limited, GLM out of balance. Recorded as a distinct provider-stop class.
 - Model runs are blocked until the owner recharges Z.ai or Moonshot resets. Provider-independent work continues: Shannon S1 debug and the ARTEX build/containment.
+
+## 11 December 2026: Shannon S1 fixed; BaaRai ARTEX arm64 image broken
+
+### Outcome
+
+- Shannon S1 diagnosed and fixed: the masked error was a pre-workflow failure on the fresh-workspace path. Passing --workspace advances past it; the workflow runs and fails only at the model step with a dummy key. shannon-run.sh now passes --workspace and mounts a writable workspaces dir. Full run awaits a funded provider.
+- BaaRai/ARTEX will not run on the arm64 VM: the runner gives "exec format error". The image claims arm64 but carries a non-arm64 binary. Recorded as a cross-platform finding, Q23: emulate, use the jiwoochris fork, wait for a fix, or run on amd64.
+- Two blockers now: providers down, and BaaRai arm64 broken. Strix works; Shannon fixed pending provider; D1/D2 still tool-unconfirmed.
