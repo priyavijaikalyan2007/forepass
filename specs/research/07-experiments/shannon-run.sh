@@ -42,7 +42,8 @@ if [ "$(docker inspect -f '{{.State.Running}}' shannon-temporal 2>/dev/null)" !=
 fi
 
 out=/srv/forepass/shannon-runs/$label
-mkdir -p "$out"
+mkdir -p "$out/workspaces"
+chown -R 1001:1001 "$out/workspaces"
 
 docker rm -f shannon-worker >/dev/null 2>&1 || true
 # Shannon declares seccomp=unconfined and a 2 GiB shared-memory segment: its
@@ -60,6 +61,7 @@ docker run -d --name shannon-worker --network shannon-infra \
   -e NO_PROXY=shannon-temporal,lab-app,localhost,127.0.0.1 \
   -v /srv/forepass/src:/target:ro \
   -v "$out":/out \
+  -v "$out/workspaces":/app/workspaces \
   ${CONFIG_FILE:+-v "$CONFIG_FILE":/config.yaml:ro} \
   "$worker_image" \
   node apps/worker/dist/temporal/worker.js "$target" /target --task-queue "fp-$label" ${CONFIG_FILE:+--config /config.yaml} >/dev/null
