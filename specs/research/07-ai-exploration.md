@@ -642,3 +642,19 @@ This is a result for step 7, not a failure of the setup. The containment held, t
 - The agent did not record the account and key identifiers that the 429 body carried.
 
 The owner asked to let the run reach about 2 US dollars, but the rate limit stopped it first. Rather than press Moonshot, the agent moves to the enterprise-tenant substrate, and leaves a fuller Strix run for a higher tier or for GLM.
+
+## Phase 1 prep: the enterprise tenants are in the staging copy
+
+The agent ran the owner's seed SQL, `sql/seed/local_test_tenants_seed.sql`, against the staging database, with the confirmation setting the owner's script sets. The two guards passed, because the copy holds only test-slugged tenants. The copy now holds five tenants:
+
+| Slug | Type | Roles | Users |
+|---|---|---|---|
+| test-tenant | PROJECT | ADMIN, MEMBER, VIEWER | 3, shared with playwright |
+| playwright-test-tenant | PROJECT | ADMIN, MEMBER, VIEWER | 3, shared with test-tenant |
+| enterprise-test | ENTERPRISE | ADMIN, MEMBER, VIEWER | 3, its own |
+| security-testing | ENTERPRISE | ADMIN, MEMBER, VIEWER | 3, its own |
+| perf-testing | ENTERPRISE | ADMIN, MEMBER, VIEWER | 3, its own |
+
+No user belongs to two of the enterprise tenants, confirmed by query. So one enterprise tenant's user reaching another's data is a true isolation breach. The seed also built each enterprise tenant's audit and search partitions, so audited writes in them work.
+
+The enterprise users have no test sign-in. The next step is to mint a session for one, the way a test harness would, so a framework can hold a session in `security-testing` and try to reach `enterprise-test`.
