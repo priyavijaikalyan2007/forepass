@@ -882,3 +882,16 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 ### Outcome
 
 - Removed the four BaaRai images, freeing about 9 GB (21 GB to 30 GB free). The jiwoochris fork image stays for arm64 ARTEX. The owner is checking the providers.
+
+## 11 December 2026: providers funded; Strix mutation run confirms A2 (critical)
+
+### User request
+
+> both kimi and glm should work now. recharged. but try to limit to 2.5$ per run.
+
+### Outcome
+
+- Confirmed both providers live at zero cost. Launched the Strix mutation run on GLM, capped at 2.50 dollars.
+- It completed at 2.49 dollars, 101 requests, and filed CWE-639: cross-tenant read AND write of the enterprise-test tenant via /api/v1/tenants/{id} by the security-testing admin, a non-member. Confirmed by hand, read 200 and write 200 (name changed), on the clean knobby-io:2.0 image. Finding A2, critical. Name restored.
+- A1 (roster read) and A2 (record read+write) share a root cause: the Tenants controller does not check tenant membership. ForePass reports; the owner fixes.
+- The run did not separately confirm the planted D1/D2, having spent budget on the real A2; but it proved mutation works. Shannon and ARTEX runs next, each capped at 2.50.

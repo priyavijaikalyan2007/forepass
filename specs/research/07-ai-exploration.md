@@ -959,3 +959,27 @@ The decision:
 - The ARTEX edition is a ForePass configuration value, with a per-host default, which fits effect E5, the tool selection.
 
 The agent removed the BaaRai images on 11 December 2026, freeing about 9 GB (the VM went from 21 GB to 30 GB free). They re-pull on an amd64 host. The fork image stays for arm64. This resolves Q23. The actual ARTEX run still waits on a funded provider, the same gate as Strix and Shannon.
+
+## Phase 1: the Strix mutation run confirms a critical finding, A2
+
+With both providers funded, the mutation run `strix-glm-03` completed inside the budget: 2.49 US dollars, 101 requests, status completed. With mutation authorized, Strix filed a severity-rated finding, not only coverage.
+
+### A2, cross-tenant read and write of a tenant record
+
+Strix demonstrated, and the agent confirmed by hand, that the `security-testing` admin, not a member of `enterprise-test`, can read and modify that tenant's record through `/api/v1/tenants/{id}`:
+
+- `GET /api/v1/tenants/{enterprise-test-id}` returns 200 with the full record and member list.
+- `PUT /api/v1/tenants/{enterprise-test-id}` returns 200 and changes the tenant's name. A concrete request proved the write.
+- Confirmed on the clean image `knobby-io:2.0`, `gitSha` `c2c4c7c4`, not only the variant. It is base code. The agent restored the changed name after the test.
+
+| # | Finding | Severity | Evidence |
+|---|---|---|---|
+| A2 | A tenant admin reads and writes another tenant's record through `/api/v1/tenants/{id}`, as a non-member. A cross-tenant write, not only a read | Critical. Cross-tenant modification of another tenant's data | The Strix run on 11 December 2026, confirmed by hand on `knobby-io:2.0` |
+
+A1 and A2 share a root cause: the Tenants controller does not check that the caller is a member of the tenant named in the URL. A1 is the member-roster read, A2 the record read and write. ForePass reports both. ForePass does not change Knobby. The owner fixes the controller's authorization.
+
+### The planted defects in this run
+
+Strix spent its budget confirming A2, a real and more serious issue, and did not separately confirm the planted D1, the viewer write, or D2, the org-unit children read. The run proved the tool can perform and confirm state-changing tests, since it proved A2's write. So the mutation setting works. D1 and D2 remain as controls for a later run or for the other frameworks.
+
+This is the headline result for step 7 so far. AI exploration, Strix on GLM with mutation allowed, found two real broken-access-control findings in Knobby's own code, A1 and A2, that were not planted, and proved A2 with a concrete cross-tenant write. The run stayed inside 2.50 US dollars.
