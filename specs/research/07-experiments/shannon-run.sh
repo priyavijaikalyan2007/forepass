@@ -45,8 +45,12 @@ out=/srv/forepass/shannon-runs/$label
 mkdir -p "$out"
 
 docker rm -f shannon-worker >/dev/null 2>&1 || true
+# Shannon declares seccomp=unconfined and a 2 GiB shared-memory segment: its
+# Temporal workflow isolate and its browser need syscalls the default seccomp
+# profile blocks. The lab VM is the boundary (effect E6). All capabilities are
+# still dropped, with only SETUID and SETGID added for the user drop.
 docker run -d --name shannon-worker --network shannon-infra \
-  --cap-drop=ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges \
+  --cap-drop=ALL --cap-add SETUID --cap-add SETGID --security-opt seccomp=unconfined --shm-size 2gb \
   -e TEMPORAL_ADDRESS=shannon-temporal:7233 \
   -e SHANNON_AI_MODEL="$model" \
   -e SHANNON_AI_BASE_URL="$base" \

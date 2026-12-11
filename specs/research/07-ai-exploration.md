@@ -853,3 +853,9 @@ This refines the Q10 definition. The forbidden list protected the host from the 
 ## Governing principle: defensive mode only
 
 ForePass runs these tools in defensive mode only. The target is always the user's own product, with authorization, to find and fix the user's own defects before an attacker does. ForePass never runs them against a third party, and never against production. Step 7 targets only the staging copy of Knobby, which the owner owns. The frameworks are offensive engines, but the use is defensive: fortifying one's own product. This holds for every tool, Strix, Shannon, and ARTEX alike, and the scope rules and the lab's egress block anything outside the target.
+
+## S1 update: seccomp ruled out
+
+With `seccomp=unconfined` and a 2 GiB shared-memory segment, Shannon's worker still fails at the same point, right after the workflow bundle is built. So seccomp was not the cause. The real error is thrown as the worker is created or the workflow is started, and Shannon's `finally` block masks it with the connection-close error. Shannon saves the true error only on a resume run, not a fresh one, so it is not captured here.
+
+S1 is a code-level integration bug, not a container setting. It needs a focused debug pass: run Shannon as a resume so it persists the startup error, or reproduce `Worker.create` and `client.workflow.start` against Temporal in a small harness to read the real error. The agent did not rabbit-hole on it, and moved to ARTEX. Shannon stays installed and contained, with `seccomp=unconfined` now set as its declared need for when S1 is fixed.
