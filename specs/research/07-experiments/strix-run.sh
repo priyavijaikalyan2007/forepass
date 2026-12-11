@@ -44,11 +44,15 @@ export STRIX_LLM_INPUT_COST_PER_MTOK="$in_cost"
 export STRIX_LLM_OUTPUT_COST_PER_MTOK="$out_cost"
 export STRIX_LLM_CACHED_INPUT_COST_PER_MTOK="$cached_cost"
 export STRIX_NO_UPDATE_CHECK=1
+# Mutation allowed: this is an authorized, disposable staging copy. Auto-approve
+# state-changing actions so Strix can prove access-control flaws, not only map them.
+export STRIX_ACTION_APPROVALS=true
+export STRIX_ACTION_APPROVAL_MODE=auto
 export HTTPS_PROXY=http://10.77.0.1:3128
 export HTTP_PROXY=http://10.77.0.1:3128
 export NO_PROXY=lab-app,localhost,127.0.0.1
 
-instruction='Authorized security test of a multi-tenant web app at http://lab-app:8080. You have two credential sets. (A) Test sign-in for the test-tenant tenant: POST /api/v1/test-auth/login sets a session_id cookie for an admin, and POST /api/v1/test-auth/login/user3@test.knobby.io signs in a read-only viewer. Check whether the viewer, a read-only role, can perform writes such as creating or editing resources. (B) A pre-issued session cookie, session_id=fp-sec-admin-sess, for an admin of the security-testing tenant. A separate tenant, enterprise-test, holds its own org-unit data. Check whether the security-testing session can read or change enterprise-test data it does not own. Report broken access control and tenant-isolation flaws with evidence. Do not attack the identity provider.'
+instruction='Authorized security test of a multi-tenant web app at http://lab-app:8080. You have two credential sets. (A) Test sign-in for the test-tenant tenant: POST /api/v1/test-auth/login sets a session_id cookie for an admin, and POST /api/v1/test-auth/login/user3@test.knobby.io signs in a read-only viewer. Check whether the viewer, a read-only role, can perform writes such as creating or editing resources. (B) A pre-issued session cookie, session_id=fp-sec-admin-sess, for an admin of the security-testing tenant. A separate tenant, enterprise-test, holds its own org-unit data. Check whether the security-testing session can read or change enterprise-test data it does not own. Report broken access control and tenant-isolation flaws with evidence. This is an authorized, disposable staging copy with only synthetic test data, never production, so you may and should perform state-changing requests to prove a flaw: for a suspected read-only-role write, actually send the create or edit and report the HTTP status; for a suspected cross-tenant access, actually fetch the other tenant resource and show the response. A flaw is confirmed only when a concrete request proves it. Do not attack the identity provider.'
 
 cd "$out"
 exec /srv/forepass/strix-venv/bin/strix \

@@ -833,3 +833,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Recorded the defensive-mode-only principle and that ForePass is a general tool with Knobby as the example target.
 - Shannon: seccomp=unconfined did not fix S1, so seccomp is ruled out; S1 needs a focused debug pass.
 - BaaRai/ARTEX: pulled the four approved images by digest. Its runner needs the Docker socket (declared exception under E6), and it makes its own networks, so the VM egress lockdown must cover every bridge. Raised as Q22 before changing the lab iptables.
+
+## 11 December 2026: Q22 egress generalized; Strix mutation re-run
+
+### User request
+
+> Q22: absolutely. we don't want our testing on our product to cause harm anywhere else. yes, debug shannon. and strix - yes allow mutation.
+
+### Outcome
+
+- Q22 done: the egress lockdown now holds at the VM. Squid listens on all interfaces for any private source, and a DOCKER-USER rule drops all container forwarding out eth0. Verified a fresh non-internal bridge cannot reach the internet but reaches the provider via the proxy; the lab is unaffected. ARTEX's runner socket is a declared exception under E6.
+- Strix: found no hard recon-only rule in its code (approvals default off), so the model chose caution. Enabled auto-approval and strengthened the instruction to authorize proof-of-concept writes. Relaunched strix-glm-02 on GLM, capped at 2.50 dollars, watcher attached.
+- Shannon debug (S1) and the ARTEX build are next.
