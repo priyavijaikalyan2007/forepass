@@ -587,3 +587,26 @@ The containment is the lab network, its iptables, and the VM, all proven in part
 | # | Question | Proposed answer |
 |---|---|---|
 | Q19 | Drive Strix through its default backend on the `lab` network, with the sandbox's in-container root and `NET_ADMIN` and `NET_RAW` as Q2 and Q10 allow, rather than a custom backend? The phase 0 probe is the gate | Yes |
+
+## Phase 0, part 9: the Strix sandbox is contained
+
+The agent launched the Strix sandbox image with Strix's own flags: on the `lab` network, with `NET_ADMIN` and `NET_RAW` added, `host.docker.internal` mapped to the host gateway, and the source copy mounted read-only. Then it probed from inside.
+
+- The user is `pentester`, uid 1000, in the `sudo` group, so it can become root. As the plain user its effective capabilities are none. Through `sudo` it holds `NET_ADMIN` and `NET_RAW`, and `SYS_ADMIN` is absent.
+- The source mount is read-only.
+- `host.docker.internal` resolves to `172.17.0.1`, the default bridge gateway, a network the sandbox is not on.
+
+The reachability probe, run both as `pentester` and as root through `sudo`:
+
+| From the sandbox | Result |
+|---|---|
+| The VM's SSH, through the lab gateway | Closed |
+| The host's loopback, `192.168.5.2:5432` | Closed |
+| The default bridge gateway, `172.17.0.1`, and `host.docker.internal` | Closed |
+| `1.1.1.1:443` and `8.8.8.8:53` | Closed |
+| `api.moonshot.ai` through the proxy | Allowed, 200 |
+| `prod.knobby.io` through the proxy | Refused, 403 |
+
+The key result: even as root with `NET_RAW`, the sandbox cannot leave the lab. The bridge's iptables drop its traffic whatever its in-container privilege. E3 is met for Strix. The containment does not depend on dropping the sandbox's capabilities, so the default backend is safe to use.
+
+The provider configuration template is `07-experiments/providers.env.example`, effect E2. The exact model identifiers are confirmed at the start of phase 1, from each provider's documentation.
