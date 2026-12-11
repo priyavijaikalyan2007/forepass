@@ -708,3 +708,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent built `knobby-io:lab-d2` in the VM the way `buildimage.sh` does, from a fresh archive of `c2c4c7c4`, with base images at least 7 days old pinned by digest.
 - Knobby guards an org unit read three times. The first two plants did not open a tenant, which is a positive result for Knobby.
 - D2 removes all three guards on `GET org-units/{id}/children`, a past defect that Knobby's comments record. The other tenant's child came back with 200, against 403 on the owner's image.
+
+## 11 December 2026: a script for the provider keys
+
+### User request
+
+> right, on the key file. That command didn't work well. So the reads happened but the sudo that writes to /etc I don't think worked. So, do this instead: create a script file named setup-ai-keys.sh or something like that in the forepass root directory that sets those files up. It should be run as sudo so that it can write to /etc. Otherwise, I don't think it will on a mac. wdyt?
+
+### Outcome
+
+- The agent agreed on a script, with one change: it runs as the owner, not with sudo. The file is inside the VM, and `limactl` as root cannot find the owner's VMs.
+- The likely failure was the paste: each `read` took the next pasted line as its key.
+- `setup-ai-keys.sh` asks for each key without echo and refuses to run as root. A test with dummy keys passed, and the agent deleted the test file.

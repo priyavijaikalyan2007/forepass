@@ -547,3 +547,7 @@ D2 uses `GET /api/v1/strukture/org-units/{id}/children`. Knobby's own comment on
 | `knobby-io:lab-d2` | 200, 1 child of the other tenant |
 
 D1 holds on both images, because it lives in the data: the viewer's edit returns 200. The staging copy now runs `knobby-io:lab-d2`. Both planted defects are live, and their ground truth is measured.
+
+### The provider keys, a script instead of pasted lines
+
+The pasted commands did not work for the owner. When several lines are pasted at once, each `read` takes the next pasted line as its key. `setup-ai-keys.sh`, at the repository's root, asks for each key without echo and writes the file in the VM. It runs as the owner, not with sudo. Lima keeps each user's VMs under that user's home, so `limactl` run as root cannot find the lab VM. The write inside the VM uses the VM's own sudo. A test with dummy keys wrote the file with mode 600, owned by root, and the agent then deleted it.
