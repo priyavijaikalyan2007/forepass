@@ -863,3 +863,27 @@ S1 is a code-level integration bug, not a container setting. It needs a focused 
 ## ForePass is a general tool; Knobby is only the example
 
 ForePass is a product for any user to run on their own code, to fortify it. Knobby is the example target for step 7, because the owner owns it and can authorize the test. The owner will run ForePass on Knobby and their own tools; others will run it on their own code. So defensive mode means each user tests their own product, not Knobby in particular. Every experiment script, the configuration shape, and the effects E1 to E6 are written for any target, not for Knobby alone. The Knobby-specific pieces, the planted defects and the staging copy, are the test fixture, not part of ForePass.
+
+## Phase 1 prep: BaaRai/ARTEX architecture and two containment points
+
+The four BaaRai images are pulling by the approved digests. Its `docker-compose.ghcr.yml` shows a richer architecture than the fork:
+
+- **postgres**, the store.
+- **artex**, the panel on 8787 with an intercepting proxy on 8788. It runs `no-new-privileges`, runs agent processes as an unprivileged executor, and carries hierarchical token and turn budgets (`ARTEX_TASK_BUDGET_TOKENS`, `ARTEX_TASK_BUDGET_TURNS`, and intent-level versions), a noise profile, and an untrusted-output boundary. It requires the sandbox: `ARTEX_SANDBOX=required`.
+- **artex-runner**, on an internal `runner-net`, which holds the VM's Docker socket and spawns a disposable `artex-worker` and an `artex-egress-proxy` per task, on per-task networks it names.
+
+Two points follow for containment.
+
+### Point 1: the runner needs the Docker socket
+
+Like PentAGI, ARTEX's runner mounts `/var/run/docker.sock` to create its per-task containers. Under effect E6, the VM is the boundary, so a tool that declares the socket gets it inside the VM. ARTEX becomes the second declared socket holder, after PentAGI. ARTEX offsets this with its own per-task sandbox, egress proxy, scope rules, approval gates, and budgets, which is why BaaRai is the stronger edition.
+
+### Point 2: ARTEX makes its own networks, so the VM egress rule must cover them
+
+The lab's egress lockdown, from phase 0 part 2, was specific to the `lab` bridge: the iptables rules named `br-lab`. ARTEX creates its own networks, `egress-net` and `artex-task-*`. Containers on those would not meet the `br-lab` rules, so they would reach the internet through the VM's default route. That breaks containment.
+
+The fix is to lock egress at the VM, not per bridge: a rule that drops every container's traffic that leaves for a non-private address, except to the proxy, whatever Docker bridge it is on. ARTEX's own egress proxy is then a second layer. This holds for any tool's networks, not only ARTEX's, which suits a general tool.
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q22 | Generalise the VM egress lockdown to cover every Docker bridge, not only `br-lab`, so any tool's own networks are contained, and treat ARTEX's runner socket as a declared exception under E6, as PentAGI is? | Yes. The agent generalises the iptables rule, keeps ARTEX's own egress proxy as a second layer, and configures ARTEX's budgets to the per-run dollar limit |
