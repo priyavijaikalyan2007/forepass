@@ -915,3 +915,11 @@ Both providers are now unusable for a model run:
 This is a result for step 7. A run can stop for a provider reason that is neither a refusal nor the budget: a rate limit or an exhausted balance. ForePass must record each distinctly, and a user must keep the provider funded and within its tier. Until the owner recharges Z.ai, or the Moonshot limit resets or its tier rises, no model run can proceed.
 
 What does not need a provider, and so continues: debugging Shannon's S1, which fails before any model call, and building and containment-testing ARTEX. The model runs wait on a funded provider.
+
+## S1 diagnosed: a pre-workflow failure, advanced past with --workspace
+
+Running the worker with `--workspace <name>` and the workspaces directory mounted, the masked error did not appear. Instead the workflow `pentestPipelineWorkflow` ran and then failed at a scan step with a permanent error. That run used a dummy key, so the failing step is the first model call, which is expected with no valid key.
+
+So S1 was a failure in `startScan` before the workflow, on the fresh-workspace path, masked by the connection close in `finally`. Naming a workspace with `--workspace` takes a different path that succeeds, and the workflow runs. `07-experiments/shannon-run.sh` now passes `--workspace` and mounts a workspaces directory owned by the worker's user.
+
+S1 is understood and the invocation is fixed. A full Shannon scan cannot be confirmed yet, because both providers are blocked. It waits on a funded provider, the same gate as the other model runs.
