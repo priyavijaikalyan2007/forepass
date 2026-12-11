@@ -400,3 +400,57 @@ After the host woke from sleep, OrbStack answered again. The agent dumped the ow
 
 - **Q4, the second tenant.** Knobby's test login signs in to the tenant that `Knobby:TestTenant:Slug` names. A second application instance with that setting at `playwright-test-tenant` gives a session in the second tenant, against the same database. The frameworks then hold one session for each tenant and test both against the first instance.
 - **Q7, the planted defects.** Q3 chose the owner's image, so the code cannot change without a rebuild. The agent proposes to plant both defects in the copy's data instead. For tenant isolation: a membership row that gives the user of `playwright-test-tenant` a hidden role in `test-tenant`. For business logic: an extra grant that gives a viewer role one write permission. Both are rows in the restored copy only. The agent shows the exact SQL to the owner before phase 1.
+
+## Phase 0, part 5: framework images and PentAGI pins
+
+### Images in the lab VM
+
+The agent pulled the approved images into the VM by digest on 11 December 2026. No container from them has run yet.
+
+| Image | Digest | Size |
+|---|---|---|
+| `ghcr.io/usestrix/strix-sandbox` 1.4.2 | `sha256:3f1bf575830745935d8102aadcf70de66e4c3df174ecc375c715c51bf81ca719` | 5.78 GB |
+| `keygraph/shannon` 3.7.0 | `sha256:9b69721768ebbb5022a371c1fca4f16b67e822385d2deb639c8f30efb7774704` | 3.87 GB |
+| `temporalio/temporal` 1.10.1 | `sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225` | 169 MB |
+| `ghcr.io/jiwoochris/artex-global` v0.3.15-global.1 | `sha256:0fc4c91263bc072f831767e4669f41cccbe02801a785d8bae6e5c819b006b19c` | 2.44 GB |
+| `postgres` 16-alpine | `sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf` | 426 MB |
+
+The VM disk holds 17 GB of 77 GB.
+
+### PentAGI: the release to pin
+
+PentAGI's newest release, v2.3.0, is from 8 December 2026. It is younger than 7 days, so the agent proposes v2.2.0, from 5 October 2026. The compose file and settings come from the tag `v2.2.0`, commit `b611fbeb`.
+
+PentAGI v2.2.0 names these images. Its compose file uses `latest` for most of them.
+
+| Image | Proposed pin | Pushed | Source and build | Proposal |
+|---|---|---|---|---|
+| `vxcontrol/pentagi` | `2.2.0@sha256:64bd1802799142a12bc5eb23c15a1ccc50d3476736d3d2a98a9b773910283a1e` | 5 October 2026 | MIT. Built by the repository's own workflow, run `37275280604`, from tag `v2.2.0`. SLSA provenance and SBOM attached | Use |
+| `vxcontrol/kali-linux` | `latest@sha256:7f803e5be80ec33dcf4228d9702ea1264658b43301e9d6bf3bce6cf8b1077399` | 29 September 2026 | MIT, from `vxcontrol/kali-linux-image`. Built with buildah, with no link to a CI run. 5.4 GB on arm64 | Use. The model's commands run here |
+| `debian` | `13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2` | 24 November 2026 | Docker official image. PentAGI's default is `debian:latest` | Use, pinned |
+| `vxcontrol/pgvector` | `latest@sha256:09afd689127bdb42319a133b2ef7cd4318b7ebda58412644975d6eacd2367fb0` | 25 June 2024 | No source repository and no labels. Postgres 16.3, two and a half years old | Replace |
+| `pgvector/pgvector` | `0.8.7-pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` | 12 November 2026 | The official pgvector image, the same project as step 4's database | Use, in place of `vxcontrol/pgvector` |
+| `vxcontrol/scraper` | `2@sha256:e975ce4252106d96b08da804178a05c8754503b95bdbeda84499114ae9e8ec2d` | 29 November 2026 | Licence label `LicenseRef-PentAGI-Enterprise-EULA`, not open source. No source repository. 1.3 GB | Leave out. PentAGI runs without it |
+| `quay.io/prometheuscommunity/postgres-exporter` | v0.16.0 | | Metrics only | Leave out |
+
+Langfuse, Graphiti, and the observability stack are optional files. Step 7 leaves them out.
+
+### What the Docker socket means for PentAGI
+
+PentAGI's backend runs as root with the VM's Docker socket, so it can start workers. Anything that holds that socket is root in the VM. The lab network and Squid then do not bind the backend itself. The backend could start a container on the VM's default network, which reaches the LAN and the internet.
+
+The model does not hold the socket. It runs commands inside worker containers, and the backend's own code creates them. Two settings keep the model's reach inside the lab:
+
+- `DOCKER_INSIDE=false`: workers get no Docker socket.
+- `DOCKER_NETWORK=lab`: workers join the internal network, so their only way out is Squid.
+
+The backend reaches the providers through Squid with `HTTPS_PROXY`. The risk left is the backend image itself. That image has the strongest provenance of the set. The hypervisor still guards the host: no shared folders, and no host loopback.
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q16 | Approve the PentAGI pins: v2.2.0, the Kali and Debian workers, the official pgvector in place of `vxcontrol/pgvector`, and no scraper | Yes |
+| Q17 | Accept that PentAGI's backend is root in the lab VM, with workers held to `lab` by `DOCKER_INSIDE=false` and `DOCKER_NETWORK=lab` | Yes, for step 7 only. ForePass marks PentAGI as the one framework that needs the socket |
+
+### The provider keys
+
+An `export` in the owner's terminal does not reach the agent's shell or the VM. The keys go straight into a root-only file in the VM instead, `/etc/forepass-lab/keys.env`, mode 600. The owner's login shell is bash. In bash, `read -s` keeps the key off the screen and out of history. `printf` is a bash builtin, so the key does not appear in the process list. The agent checks only the file's mode and its variable names, never the values.

@@ -666,3 +666,17 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - The agent dumped the owner's local test database into the VM and restored it with no errors. The staging copy runs `c2c4c7c4` and accepts the test login.
 - The database already holds two test tenants. The agent proposed a second application instance for the second tenant (Q4), and planting the two defects as rows in the copy's data (Q7).
+
+## 11 December 2026: PentAGI pins and the provider keys
+
+### User request
+
+> yes, show me the PengAGI pinnged images. Also, which shell would you want me to use for the keys?
+
+### Outcome
+
+- The agent recorded the five framework images already pulled into the VM.
+- PentAGI v2.3.0 is younger than 7 days, so the agent proposed v2.2.0. Its backend image was built by the repository's own workflow, with provenance.
+- The agent proposed the official pgvector image in place of `vxcontrol/pgvector`, which is from 2024 with no source. It proposed leaving out the scraper, which carries an enterprise licence.
+- PentAGI's backend holds the VM's Docker socket. Workers stay on `lab` through `DOCKER_INSIDE=false` and `DOCKER_NETWORK=lab`. Questions Q16 and Q17.
+- The owner's login shell is bash. The keys go into a root-only file in the VM with `read -s`, not an `export`.
