@@ -27,7 +27,7 @@ Created: 2026
 
 ## Next action
 
-Step 7, phase 1. Strix runs end-to-end, contained, and found real findings A1 and A2. Containment is fully proven: the VM, the VM-wide egress lockdown, and per-tool least privilege. Two frameworks are harder to drive headless: Shannon is racy on its direct-worker path and wants its CLI (S2), and ARTEX is a web tool driven by an API. A decision is open: continue proving Shannon, by its CLI, and ARTEX, by its API, inside research, or treat Strix as the proven engine and move toward the implementation of a minimal ForePass that wraps it, adding the others by their proper paths. The owner decides the direction.
+Step 7. Strix is the proven, working AI-exploration engine: it runs headless and contained on GLM and found real findings A1 and A2. Shannon is a severe integration outlier: after four layers of setup (seccomp, workspace orchestration, node 22 plus the CLI, a pi models-config), its CLI still fails opaquely at preflight, item S3. The recommendation to the owner: build ForePass's first usable state around Strix, and scope Shannon separately, reporting its issues to Keygraph. ARTEX, the fork, is set up and contained and waits behind this decision. All runs stay defensive mode only, on the owner's own product.
 
 ## Blocked items
 

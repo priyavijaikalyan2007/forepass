@@ -895,3 +895,15 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - It completed at 2.49 dollars, 101 requests, and filed CWE-639: cross-tenant read AND write of the enterprise-test tenant via /api/v1/tenants/{id} by the security-testing admin, a non-member. Confirmed by hand, read 200 and write 200 (name changed), on the clean knobby-io:2.0 image. Finding A2, critical. Name restored.
 - A1 (roster read) and A2 (record read+write) share a root cause: the Tenants controller does not check tenant membership. ForePass reports; the owner fixes.
 - The run did not separately confirm the planted D1/D2, having spent budget on the real A2; but it proved mutation works. Shannon and ARTEX runs next, each capped at 2.50.
+
+## 11 December 2026: Shannon CLI installed but fails opaquely at preflight (S3)
+
+### User request
+
+> let's get shannon working now that q22 is done and it has a cli.
+
+### Outcome
+
+- Installed the reliable path: node 22.23.5 (verified), docker compose, @keygraph/shannon@3.7.0, and the docker group so the CLI runs without sudo (via sg docker). Q22 contains whatever the CLI spawns.
+- The CLI runs, pulls its image, and starts a healthy Temporal. But shannon start fails with an opaque SHANNON_UNEXPECTED_ERROR at preflight, before any worker, even with --validate-model, --keep-container, and a --models-config defining glm-5.4. No crash log names the fault. Item S3.
+- Shannon has needed four integration layers and still does not scan. Strix runs with one command and found A1/A2. Recommendation: build ForePass around Strix first, scope Shannon separately, report its issues upstream. Did not rabbit-hole further.

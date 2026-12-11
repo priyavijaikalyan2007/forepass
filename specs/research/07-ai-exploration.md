@@ -1011,3 +1011,24 @@ To run Shannon's CLI, the reliable orchestrator, the VM gained:
 - The lab user joined the `docker` group, so the CLI runs without sudo, which it refuses. A command runs it with the group active through `sg docker -c`.
 
 The CLI reads the provider from the environment, `SHANNON_AI_MODEL`, `SHANNON_AI_BASE_URL`, and `SHANNON_AI_API_KEY`. The key stays in the VM. Q22 contains any network the CLI creates, so the CLI managing its own Temporal and worker is safe. The remaining work is to reconcile the CLI's networking with the lab: the worker it spawns must reach the target `lab-app` and the provider through the proxy.
+
+## Shannon CLI: runs, but fails opaquely at preflight (S3)
+
+The CLI is installed and works far enough to pull its image and start a healthy Temporal. But `shannon start` fails with a generic `SHANNON_UNEXPECTED_ERROR` at preflight, before any worker is spawned. The same happens with `--validate-model`, with `--keep-container`, and with a custom `--models-config` defining `glm-5.4` as a Z.ai `openai-completions` model. No worker container is created, and no crash log is written that names the fault. The terminal interface swallows the real error.
+
+| # | Open item | Note |
+|---|---|---|
+| S3 | Shannon's CLI fails at preflight with an opaque error, even for `--validate-model` with a `--models-config`. The real error is not surfaced without instrumenting the minified CLI | The CLI, Temporal, and the docker-group setup all work. Only the preflight fault is open |
+
+### The honest bottom line on Shannon
+
+Shannon has now needed four distinct integration layers, and still does not run a scan:
+
+1. `seccomp=unconfined` and a shared-memory segment for its Temporal isolate.
+2. The `--workspace` orchestration path, to get past the racy direct-worker start.
+3. Node 22, the docker group, and the CLI on the VM.
+4. A pi `--models-config` for GLM, which the catalogue does not carry.
+
+And the CLI still fails opaquely at preflight. Strix, by contrast, runs headless with one command and already found two real findings. Shannon is a severe integration outlier.
+
+The recommendation: do not block a usable ForePass on Shannon. Build ForePass's first usable state around Strix, the proven engine, and scope Shannon as a separate, later integration, including reporting the opaque preflight error and the GLM compatibility to Keygraph, as the CLI itself invites. The agent did not rabbit-hole further on the opaque error.
