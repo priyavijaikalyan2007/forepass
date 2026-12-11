@@ -958,4 +958,4 @@ The decision:
 - BaaRai/ARTEX stays the option on a Linux amd64 host, where it runs natively and its own sandbox and budgets add to ForePass's containment.
 - The ARTEX edition is a ForePass configuration value, with a per-host default, which fits effect E5, the tool selection.
 
-The BaaRai images remain in the VM, broken on arm64, taking about 9.5 GB. The agent can remove them to reclaim space, since they re-pull on an amd64 host. This resolves Q23. The actual ARTEX run still waits on a funded provider, the same gate as Strix and Shannon.
+The agent removed the BaaRai images on 11 December 2026, freeing about 9 GB (the VM went from 21 GB to 30 GB free). They re-pull on an amd64 host. The fork image stays for arm64. This resolves Q23. The actual ARTEX run still waits on a funded provider, the same gate as Strix and Shannon.

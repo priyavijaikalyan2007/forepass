@@ -872,3 +872,13 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Corrected: the fork is not an exact replica. It is v0.3.15 (BaaRai is v0.7.1), a single container without BaaRai's runner/sandbox/egress/budgets. But it is maintained (6,279 stars, active 19 November), runs on arm64, and is simpler (no socket exception). ForePass's VM egress and container rules provide containment.
 - Decision: ARTEX defaults to jiwoochris/artex-global on arm64; BaaRai is the amd64 option; the edition is a per-host ForePass config default (E5). The actual run still waits on a funded provider.
+
+## 11 December 2026: removed the BaaRai images
+
+### User request
+
+> yes, remove the baarai images please. i will look at the providers now.
+
+### Outcome
+
+- Removed the four BaaRai images, freeing about 9 GB (21 GB to 30 GB free). The jiwoochris fork image stays for arm64 ARTEX. The owner is checking the providers.
