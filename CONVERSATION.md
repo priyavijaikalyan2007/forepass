@@ -930,3 +930,16 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Filed the Shannon integration follow-up in the forepass repo: https://github.com/priyavijaikalyan2007/forepass/issues/4 (S1/S2/S3, what works, next steps). The upstream draft stays at specs/research/07-experiments/shannon-upstream-issue.md.
 - Switched the gh active account back to knobbyadmin after filing.
 - Starting ARTEX (the jiwoochris fork) next.
+
+## 11 December 2026: ARTEX fork up + contained + GLM-configured; issue #5 filed
+
+### User request
+
+> let's move on to artex.
+
+### Outcome
+
+- Brought up the ARTEX fork with the real key. Its engine configured GLM from env (openai/glm-5.4) with no extra model-config, unlike Shannon. API auth works (JWT). Containment verified: its default Anthropic probe is blocked by the egress.
+- Driving a full assessment needs the companies/scope/goals/tasks API flow (a web-tool orchestration), tracked as forepass issue #5: https://github.com/priyavijaikalyan2007/forepass/issues/5
+- Honest end state: Strix is the usable engine (found A1/A2); Shannon (#4) and ARTEX (#5) are up and contained but each need an orchestration layer for a headless run. Recommendation stands: build a usable ForePass around Strix first.
+- Stopped the ARTEX stack; the staging lab (lab-app/db/redis) stays up.
