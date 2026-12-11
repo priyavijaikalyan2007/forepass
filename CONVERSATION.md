@@ -803,3 +803,8 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Tracked the Strix action-gate note as an open item.
 - Compared ARTEX editions. BaaRai/ARTEX is the main project (about 37,700 stars, v0.7.1, signed image provenance, built-in egress/sandbox/approval controls) versus the small jiwoochris global fork (v0.3.15). Recommended switching to BaaRai, Q20, with four pinned GHCR digests for approval. Both are offensive engines; "defensive" is how ForePass uses them.
 - Shannon: wrote an analysis-only, white-box config and launched a GLM run. The worker connects to Temporal and builds the bundle, then fails at workflow start with a masked Temporal error. Recorded as open item S1 to debug. Shannon stays installed and contained.
+
+### S1 cause and a policy conflict (Q21)
+
+- Likely cause of S1: Shannon's CLI runs the worker with seccomp=unconfined and shm-size 2gb. The Temporal isolate or the browser may need syscalls the default seccomp blocks.
+- seccomp=unconfined conflicts with the Q10 policy, which forbids turning seccomp off. The agent did not test with it, because that breaks the owner's rule. Raised as Q21: a custom seccomp profile, a named exception for Shannon's worker in the VM, or leave Shannon out.

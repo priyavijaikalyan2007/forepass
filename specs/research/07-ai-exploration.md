@@ -808,6 +808,22 @@ So the true cause is masked, somewhere at or just after `client.workflow.start`.
 |---|---|---|
 | S1 | Shannon's direct-worker scan fails at workflow start with a masked error. Unmask it by reading the persisted startup error, then fix the invocation | Shannon is installed and contained. Only the scan orchestration is open. Tracked to come back to, like the Strix action gate |
 
+### A likely cause of S1, and a policy conflict
+
+Shannon's own CLI starts the worker with `--security-opt seccomp=unconfined` and `--shm-size 2gb`. The Temporal worker runs each workflow in a separate V8 isolate, and Shannon also drives a browser, either of which may need syscalls the default seccomp profile blocks. That fits the symptom: the worker builds the bundle, then fails as it creates the worker or starts the workflow.
+
+This is a direct conflict with the Q10 definition, which forbids turning seccomp off. The agent did not test with `seccomp=unconfined`, because that would break the owner's container policy. The conflict needs the owner's decision:
+
+- (a) Run Shannon under a custom seccomp profile that allows only the syscalls its isolate and browser need, not a fully unconfined one. This keeps most of the policy.
+- (b) Allow `seccomp=unconfined` for Shannon's worker alone, inside the lab VM, as a named exception, since the VM is the boundary.
+- (c) Leave Shannon out if neither is acceptable.
+
+The cause is a hypothesis until confirmed. Confirming it means either reading the persisted startup error on a resume run, or, with the owner's consent, one test with `seccomp=unconfined` to see whether the scan then proceeds.
+
+| # | Question | Options |
+|---|---|---|
+| Q21 | How should Shannon's seccomp need be met? | (a) a custom seccomp profile, (b) `seccomp=unconfined` for Shannon's worker in the lab VM as a named exception, or (c) leave Shannon out |
+
 ## Where phase 1 stands now
 
 | Framework | Installed | Contained | End-to-end run |
