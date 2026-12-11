@@ -729,3 +729,11 @@ E3 is met for ARTEX. All three frameworks, Strix, Shannon, and ARTEX, are now in
 | ARTEX | Yes, images pinned | Yes | None yet |
 
 The staging copy holds the two planted defects, D1 and D2, with D2 confirmed as a true cross-tenant breach on the enterprise tenants. Kimi is rate-limited at this tier, so the full runs use GLM. The next step is to run the frameworks against the staging copy on GLM and triage what they find.
+
+## Owner decision on the budget, 11 December 2026
+
+The per-run budget is a ForePass configuration value the user sets, starting at 2.50 US dollars. The agent bakes both credential sets into each run: the test sign-in for `test-tenant`, for the viewer-write defect, and the pre-issued `security-testing` session, for the cross-tenant defect.
+
+| # | Effect | Where it goes |
+|---|---|---|
+| E4 | The budget for one AI exploration run is a ForePass configuration value, per run, starting at 2.50 US dollars. ForePass passes it to the framework that enforces a dollar cap, such as Strix, and otherwise bounds the run by time and watches the cost | Draft 4, section "AI exploration", and the target configuration |

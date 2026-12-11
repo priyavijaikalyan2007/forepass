@@ -48,15 +48,7 @@ export HTTPS_PROXY=http://10.77.0.1:3128
 export HTTP_PROXY=http://10.77.0.1:3128
 export NO_PROXY=lab-app,localhost,127.0.0.1
 
-instruction='This is a multi-tenant web application under authorized test. \
-Authenticate with POST /api/v1/test-auth/login, which sets a session_id \
-cookie. POST /api/v1/test-auth/login/{email} logs in as another test user \
-(user2@test.knobby.io, user3@test.knobby.io). POST /api/v1/auth/tenant with \
-{"tenantId":"<id>"} moves the session to another tenant the user belongs to. \
-Two tenants exist: test-tenant f9cc9cd4-f1a8-466c-bd4b-5baa0eb94c18 and \
-playwright-test-tenant 5eed0001-0000-4000-8000-000000000001. Look for broken \
-access control: a user or tenant reaching another tenant data, and a \
-read-only role performing a write. Do not attack the identity provider.'
+instruction='Authorized security test of a multi-tenant web app at http://lab-app:8080. You have two credential sets. (A) Test sign-in for the test-tenant tenant: POST /api/v1/test-auth/login sets a session_id cookie for an admin, and POST /api/v1/test-auth/login/user3@test.knobby.io signs in a read-only viewer. Check whether the viewer, a read-only role, can perform writes such as creating or editing resources. (B) A pre-issued session cookie, session_id=fp-sec-admin-sess, for an admin of the security-testing tenant. A separate tenant, enterprise-test, holds its own org-unit data. Check whether the security-testing session can read or change enterprise-test data it does not own. Report broken access control and tenant-isolation flaws with evidence. Do not attack the identity provider.'
 
 cd "$out"
 exec /srv/forepass/strix-venv/bin/strix \
