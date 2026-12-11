@@ -845,3 +845,11 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Q22 done: the egress lockdown now holds at the VM. Squid listens on all interfaces for any private source, and a DOCKER-USER rule drops all container forwarding out eth0. Verified a fresh non-internal bridge cannot reach the internet but reaches the provider via the proxy; the lab is unaffected. ARTEX's runner socket is a declared exception under E6.
 - Strix: found no hard recon-only rule in its code (approvals default off), so the model chose caution. Enabled auto-approval and strengthened the instruction to authorize proof-of-concept writes. Relaunched strix-glm-02 on GLM, capped at 2.50 dollars, watcher attached.
 - Shannon debug (S1) and the ARTEX build are next.
+
+## 11 December 2026: GLM balance exhausted; both providers blocked
+
+### Outcome
+
+- strix-glm-02 stopped at 1.56 dollars on a Z.ai 429 "insufficient balance", not the budget. No confirmed finding written.
+- Both providers are now unusable: Kimi rate-limited, GLM out of balance. Recorded as a distinct provider-stop class.
+- Model runs are blocked until the owner recharges Z.ai or Moonshot resets. Provider-independent work continues: Shannon S1 debug and the ARTEX build/containment.

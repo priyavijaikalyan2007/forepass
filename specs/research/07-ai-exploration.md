@@ -902,3 +902,16 @@ The owner approved Q22: contain our testing so it cannot reach anything outside 
 Verified on 11 December 2026. A container on a fresh, non-internal bridge, like the ones ARTEX's runner creates, could not reach `1.1.1.1` or `8.8.8.8`, reached `api.z.ai` only through the proxy, and was refused `prod.knobby.io`. The existing lab and the staging app were unaffected. So any tool's own networks are contained, which suits a general tool and the owner's rule that testing one's own product must not harm anyone else.
 
 ARTEX's runner socket is a declared exception under E6, the second after PentAGI, offset by ARTEX's own per-task sandbox and egress proxy.
+
+## Phase 1: both providers now blocked, and a lesson for budgets
+
+The Strix mutation run, `strix-glm-02`, stopped at 1.56 US dollars after 68 requests, not on the budget but on a provider error: Z.ai returned 429 with "Insufficient balance or no resource package. Please recharge." The GLM account ran out of credit mid-run. It wrote no confirmed finding before stopping, so D1 and D2 are still unconfirmed by a tool.
+
+Both providers are now unusable for a model run:
+
+- Kimi, through Moonshot: an organisation-level rate limit, seen on 11 December 2026.
+- GLM, through Z.ai: insufficient balance, seen on 11 December 2026.
+
+This is a result for step 7. A run can stop for a provider reason that is neither a refusal nor the budget: a rate limit or an exhausted balance. ForePass must record each distinctly, and a user must keep the provider funded and within its tier. Until the owner recharges Z.ai, or the Moonshot limit resets or its tier rises, no model run can proceed.
+
+What does not need a provider, and so continues: debugging Shannon's S1, which fails before any model call, and building and containment-testing ARTEX. The model runs wait on a funded provider.
