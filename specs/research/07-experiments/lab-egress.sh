@@ -32,9 +32,11 @@ docker network inspect lab >/dev/null 2>&1 || docker network create \
   --internal --subnet "$subnet" --gateway "$gateway" \
   -o com.docker.network.bridge.name="$bridge" lab
 
+# Squid listens on every VM interface and accepts any private-range source,
+# so a tool's own Docker networks, not only the lab bridge, can reach it.
 {
-  echo "http_port $gateway:$port"
-  echo "acl lab src $subnet"
+  echo "http_port $port"
+  echo "acl lab src 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
   echo "acl ssl_port port 443"
   echo "acl CONNECT method CONNECT"
   printf 'acl providers dstdomain'
@@ -61,4 +63,13 @@ iptables -C INPUT -i "$bridge" -j LAB-IN 2>/dev/null || iptables -I INPUT 1 -i "
 iptables -C DOCKER-USER -i "$bridge" ! -o "$bridge" -j DROP 2>/dev/null \
   || iptables -I DOCKER-USER 1 -i "$bridge" ! -o "$bridge" -j DROP
 
-echo "lab network $subnet, proxy http://$gateway:$port, allowed: $*"
+# The VM-wide rule: no container on any Docker bridge may forward out the
+# external interface. The host's Squid is the only path to the internet, so a
+# tool that makes its own networks, such as ARTEX, is contained too. Return
+# traffic enters on the external interface and leaves on a bridge, so it is
+# not matched. The host's own Squid uses the OUTPUT chain, not forwarding.
+extif=$(ip route show default | awk '{print $5; exit}')
+iptables -C DOCKER-USER -o "$extif" -j DROP 2>/dev/null \
+  || iptables -I DOCKER-USER 1 -o "$extif" -j DROP
+
+echo "lab network $subnet, proxy on port $port (all interfaces), external interface $extif, allowed: $*"
