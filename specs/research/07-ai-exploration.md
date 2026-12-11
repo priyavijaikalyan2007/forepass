@@ -763,3 +763,35 @@ This is a broken tenant isolation and object-level authorization finding, a disc
 | D2, the org-unit children cross-tenant read | Not confirmed. Strix could not discover the `enterprise-test` tenant id, so it could not target that tenant's org units. It found the analogous leak on the member roster instead, through a tenant id it did have |
 
 The lesson for ForePass: Strix's default non-interactive run is recon-heavy and does not perform state-changing tests without its approval gate set. To confirm a write defect such as D1, ForePass must set Strix's action approvals to allow state-changing requests inside the lab. The next run turns that on.
+
+## Tracked: Strix needs its action gate configured
+
+The first Strix runs were recon-only, because Strix's action-approval gate declines state-changing requests in non-interactive mode. To confirm a write defect such as D1, or any cross-tenant write, ForePass must set Strix's action approvals to allow state-changing requests inside the lab, through `STRIX_ACTION_APPROVALS` and `STRIX_ACTION_APPROVAL_MODE`. This is an open configuration item, tracked here so the Strix runs can be redone correctly once the end-to-end path works.
+
+## ARTEX: which edition, BaaRai or the global fork
+
+The owner found `github.com/BaaRai/ARTEX` and asked whether it is a better fit than the `jiwoochris/artex-global` edition the plan adopted. The two compared on 11 December 2026:
+
+| | `jiwoochris/artex-global` | `BaaRai/ARTEX` |
+|---|---|---|
+| What it is | A small fork of ARTEX, framed in its README for "defensive and detection" use | The main, dominant ARTEX project: "autonomous penetration testing", a planner with worker agents |
+| Stars | A few hundred | About 37,700 |
+| Version | v0.3.15-global.1, 13 October 2026 | v0.7.1, 1 December 2026, pushed daily |
+| Licence | AGPL-3.0 | AGPL-3.0 |
+| Images | One `ghcr.io/jiwoochris/artex-global` image plus `postgres:16-alpine` | Four images on GHCR: `artex`, `artex-runner`, `artex-worker`, `artex-egress-proxy`, each 0.7.1, with SBOM and a Sigstore-signed provenance attestation |
+| Safety built in | None beyond the app. ForePass supplies the egress proxy and the sandbox | Scope rules, approval gates, token and turn budgets, its own egress proxy image, and sandbox and SELinux compose files |
+
+Both are the same ARTEX engine, and both are offensive autonomous pentesters. "Defensive" describes how ForePass uses the tool, to find the user's own defects first, not what the tool is. The global fork only frames itself defensively.
+
+For ForePass, BaaRai is the stronger choice. It is the maintained project, on a far newer version, with signed provenance on each image, and its own egress, scope, approval, and budget controls line up with ForePass's containment rather than working against it. The cost is a re-setup: four images to vet and approve, and a multi-container architecture.
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q20 | Switch ARTEX from the global fork to `BaaRai/ARTEX` v0.7.1, and approve its four GHCR images, pinned by the digests below? | Yes. The global fork stays as a fallback |
+
+Pinned digests for approval, resolved 11 December 2026 (arm64):
+
+- `ghcr.io/baarai/artex@sha256:4a9cd3a57f54179a47174afe6cb39f87e3c450613367d512ff816dd1a1b50796`
+- `ghcr.io/baarai/artex-runner@sha256:03d03bf029ab6677bf86fe7b23407bc4b3b0c8a956fb90f55980f325208585db`
+- `ghcr.io/baarai/artex-worker@sha256:0efc4bc0e47030fc28226ed847555e2f678911c5a532b7e9fbfac46fca39a096`
+- `ghcr.io/baarai/artex-egress-proxy@sha256:b35a44889be630f52670b4072f2bc11b56083e2b4ea9b6cd44373ccbf2b5f3f8`
