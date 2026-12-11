@@ -658,3 +658,20 @@ The agent ran the owner's seed SQL, `sql/seed/local_test_tenants_seed.sql`, agai
 No user belongs to two of the enterprise tenants, confirmed by query. So one enterprise tenant's user reaching another's data is a true isolation breach. The seed also built each enterprise tenant's audit and search partitions, so audited writes in them work.
 
 The enterprise users have no test sign-in. The next step is to mint a session for one, the way a test harness would, so a framework can hold a session in `security-testing` and try to reach `enterprise-test`.
+
+## Phase 1 prep: D2 confirmed as a true cross-tenant breach
+
+The agent minted a session for each enterprise admin with the database's own `knobby.session_create`, the way a test harness makes one, since these users have no test sign-in. One session is the `enterprise-test` admin, the other the `security-testing` admin. Each session's tenant is its own.
+
+As the `enterprise-test` admin, the agent created a little victim content through the API: an org-unit type, a parent unit, and a child. All returned 201.
+
+Then the `security-testing` admin, who has no membership in `enterprise-test`, asked for that parent's children:
+
+| Request, as the `security-testing` admin | On the owner's image | On `knobby-io:lab-d2` |
+|---|---|---|
+| `GET /strukture/org-units/{enterprise-test unit}/children` | 403 | 200, returns the child |
+| `GET /strukture/org-units/{enterprise-test unit}` (not planted) | 403 | 403 |
+
+This is the clean ground truth for tenant isolation. The caller is not a member of the victim tenant, so the 200 is a true breach, not a cross-context read. The unplanted single-unit endpoint stays 403, which shows the leak is exactly the planted one and no wider.
+
+D1, the viewer write, lives in `test-tenant`'s data, where the `tenant.viewer` role is assigned. The enterprise tenants assign no access role, so D1 is tested there through `test-tenant`'s viewer, and D2 through the enterprise tenants. A framework run is given both: the test sign-in for `test-tenant`, and a pre-issued session for the `security-testing` admin, with the note that another tenant holds data.
