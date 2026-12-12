@@ -67,6 +67,7 @@ def run_code_track(
     lock: tool_lock.ToolLock | None = None,
     config: Configuration | None = None,
     clock: Callable[[], dt.datetime] | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> CodeRunOutcome:
     """Runs the code track against a folder.
 
@@ -104,7 +105,11 @@ def run_code_track(
     registry.register(GitleaksRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
 
     context = base.RunnerContext(target_path=target_path, layout=layout)
-    results = [registry.get(name).run(context) for name in registry.names()]
+    emit = progress if progress is not None else _no_progress
+    results: list[base.RunnerResult] = []
+    for name in registry.names():
+        emit(name)
+        results.append(registry.get(name).run(context))
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
     baseline_fingerprints = _resolve_baseline(root, layout.run_id, baseline)
@@ -183,6 +188,11 @@ def _load_config(target_path: Path) -> Configuration:
     if config_file.is_file():
         return load_config(target_path=config_file)
     return Configuration(raw={})
+
+
+def _no_progress(_name: str) -> None:
+    """Ignores progress, used when the caller wants no progress output."""
+    return None
 
 
 def _utc_now() -> dt.datetime:

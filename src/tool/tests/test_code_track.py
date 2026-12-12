@@ -74,6 +74,24 @@ def test_a_clean_scan_passes(tmp_path: Path) -> None:
     assert outcome.exit_code == 0
 
 
+def test_progress_is_reported_for_each_runner(tmp_path: Path) -> None:
+    # Arrange
+    seen: list[str] = []
+
+    # Act
+    code.run_code_track(
+        target=str(tmp_path),
+        command_runner=_FakeCommandRunner(""),
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+        progress=seen.append,
+    )
+
+    # Assert: the pinned runner reported progress before it ran.
+    assert "trufflehog" in seen
+
+
 def test_a_missing_folder_raises(tmp_path: Path) -> None:
     with pytest.raises(ForePassError):
         code.run_code_track(

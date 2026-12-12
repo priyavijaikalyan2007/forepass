@@ -114,6 +114,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             output_root=args.out,
             baseline=args.baseline,
             force_success=args.force_success,
+            progress=_print_progress,
         )
     except ForePassError as error:
         print(str(error), file=sys.stderr)
@@ -121,6 +122,12 @@ def _handle_code(args: argparse.Namespace) -> int:
 
     _print_code_outcome(outcome)
     return outcome.exit_code
+
+
+def _print_progress(name: str) -> None:
+    """Prints a progress line to stderr so a running scan shows activity."""
+    # Diagnostics go to stderr, so stdout stays clean for results.
+    print(f"Running {name} ...", file=sys.stderr, flush=True)
 
 
 def _print_code_outcome(outcome: object) -> None:
