@@ -6,32 +6,37 @@
 # Created: 2026
 
 # COMPONENT: ForePassCodeTrack
-# PURPOSE: Runs the code-track runners against a folder and writes the run reports.
-# RELATES: [[ForePassTracks]] [[ForePassRunner]] [[ForePassRunWriter]]
-# FLOW: cli code -> run_code_track -> runners -> run_writer -> exit code
+# PURPOSE: Runs the code-track runners, normalizes the findings, and writes the reports.
+# RELATES: [[ForePassTracks]] [[ForePassRunner]] [[ForePassNormalizerCore]] [[ForePassRunWriter]]
+# FLOW: cli code -> run_code_track -> runners -> normalize -> run_writer -> exit code
 # SECURITY: Writes only inside the output folder. The runners scan in hardened containers.
 
 """The code track.
 
-The code track runs the code-track runners against a folder, writes the reports,
-and returns an exit code. The first runner is the secrets runner, TruffleHog.
-More runners join in build order. The track fails on a high finding by default,
-unless the caller forces success.
+The code track runs the code-track runners against a folder, normalizes their
+findings (deduplicate, suppress, and label against a baseline), writes the
+reports, and returns an exit code. The first runner is the secrets runner,
+TruffleHog. By default the baseline is the previous run under the output folder,
+so a second run shows only what is new. The track fails on a new high finding by
+default, unless the caller forces success.
 """
 
 import datetime as dt
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import output_layout, process, tool_lock
-from forepass.core.configuration import Configuration
+from forepass.core.configuration import Configuration, load as load_config
 from forepass.core.errors import ForePassError
+from forepass.normalizer import core as normalizer
 from forepass.reports import run_writer
 from forepass.runners import base
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
 
 _HIGH_LEVEL = "error"
+_FINGERPRINT_KEY = "forepass/v1"
 
 
 @dataclass(frozen=True)
@@ -41,11 +46,13 @@ class CodeRunOutcome:
     Attributes:
         layout: The output layout, which names the run directory.
         results: The result of each runner.
+        report: The normalized findings, fixed fingerprints, and suppressions.
         exit_code: The process exit code the command should return.
     """
 
     layout: output_layout.OutputLayout
     results: list[base.RunnerResult]
+    report: normalizer.NormalizationReport
     exit_code: int
 
 
@@ -53,6 +60,7 @@ def run_code_track(
     *,
     target: str,
     output_root: str | None = None,
+    baseline: str | None = None,
     force_success: bool = False,
     command_runner: process.CommandRunner | None = None,
     lock: tool_lock.ToolLock | None = None,
@@ -64,6 +72,8 @@ def run_code_track(
     Args:
         target: The folder to examine.
         output_root: The output folder, or None for the default in the target.
+        baseline: A baseline run directory or findings file, or None to use the
+            latest previous run under the output folder.
         force_success: When true, the run always returns exit code zero.
         command_runner: The subprocess boundary, injected for tests.
         lock: The pinned tools, or None to load tools.lock.
@@ -71,7 +81,7 @@ def run_code_track(
         clock: A clock for the run identifier, injected for tests.
 
     Returns:
-        The outcome, with the layout, the results, and the exit code.
+        The outcome, with the layout, the results, the report, and the exit code.
 
     Raises:
         ForePassError: If the target is not a folder, or tools.lock is missing.
@@ -85,7 +95,7 @@ def run_code_track(
     layout = output_layout.for_run(root, now)
 
     resolved_lock = lock or tool_lock.load(_find_tools_lock())
-    resolved_config = config or Configuration(raw={})
+    resolved_config = config or _load_config(target_path)
     runner = command_runner or process.SubprocessRunner()
 
     registry = base.RunnerRegistry()
@@ -93,30 +103,84 @@ def run_code_track(
 
     context = base.RunnerContext(target_path=target_path, layout=layout)
     results = [registry.get(name).run(context) for name in registry.names()]
-    run_writer.write_run(layout, results)
 
-    return CodeRunOutcome(layout=layout, results=results, exit_code=_exit_code(results, force_success=force_success))
+    suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
+    baseline_fingerprints = _resolve_baseline(root, layout.run_id, baseline)
+    report = normalizer.normalize(results, baseline=baseline_fingerprints, suppressions=suppressions)
+
+    run_writer.write_run(layout, report, results)
+    return CodeRunOutcome(
+        layout=layout,
+        results=results,
+        report=report,
+        exit_code=_exit_code(report, force_success=force_success),
+    )
 
 
-def _exit_code(results: list[base.RunnerResult], *, force_success: bool) -> int:
-    """Returns zero unless a high finding is present and success is not forced."""
+def _exit_code(report: normalizer.NormalizationReport, *, force_success: bool) -> int:
+    """Returns one when a new high finding is present, unless success is forced."""
     if force_success:
         return 0
-    for result in results:
-        if _has_high_finding(result):
+    for finding in report.findings:
+        if finding.state is normalizer.FindingState.NEW and finding.result.get("level") == _HIGH_LEVEL:
             return 1
     return 0
 
 
-def _has_high_finding(result: base.RunnerResult) -> bool:
-    """Returns whether a ran result carries a finding at the high level."""
-    if result.status is not base.RunnerStatus.RAN or result.sarif is None:
-        return False
-    for run in result.sarif.get("runs", []):
-        for sarif_result in run.get("results", []):
-            if sarif_result.get("level") == _HIGH_LEVEL:
-                return True
-    return False
+def _resolve_baseline(output_root: Path, current_run_id: str, explicit: str | None) -> frozenset[str]:
+    """Resolves the baseline fingerprints from an explicit path or the last run."""
+    sarif_path = _baseline_sarif_path(output_root, current_run_id, explicit)
+    if sarif_path is None or not sarif_path.is_file():
+        return frozenset()
+    return _fingerprints_from_sarif(sarif_path)
+
+
+def _baseline_sarif_path(output_root: Path, current_run_id: str, explicit: str | None) -> Path | None:
+    """Returns the findings file to use as the baseline, or None."""
+    if explicit is not None:
+        candidate = Path(explicit).resolve()
+        return candidate / "findings.sarif" if candidate.is_dir() else candidate
+    previous = _latest_previous_run(output_root, current_run_id)
+    return previous / "findings.sarif" if previous is not None else None
+
+
+def _latest_previous_run(output_root: Path, current_run_id: str) -> Path | None:
+    """Returns the most recent run directory under the output folder, if any."""
+    if not output_root.is_dir():
+        return None
+    runs = sorted(
+        (path for path in output_root.glob("run-*") if path.is_dir() and path.name != current_run_id),
+        key=lambda path: path.name,
+    )
+    return runs[-1] if runs else None
+
+
+def _fingerprints_from_sarif(path: Path) -> frozenset[str]:
+    """Reads the ForePass fingerprints from a findings file."""
+    try:
+        log = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return frozenset()
+    fingerprints: set[str] = set()
+    for run in log.get("runs", []):
+        for result in run.get("results", []):
+            value = result.get("partialFingerprints", {}).get(_FINGERPRINT_KEY)
+            if isinstance(value, str):
+                fingerprints.add(value)
+    return frozenset(fingerprints)
+
+
+def _load_config(target_path: Path) -> Configuration:
+    """Loads the per-target configuration file when the target has one.
+
+    ForePass reads `forepass.toml` from the target root as the per-target layer.
+    The global and per-folder layers join in a later slice. A target without the
+    file uses the defaults.
+    """
+    config_file = target_path / "forepass.toml"
+    if config_file.is_file():
+        return load_config(target_path=config_file)
+    return Configuration(raw={})
 
 
 def _utc_now() -> dt.datetime:

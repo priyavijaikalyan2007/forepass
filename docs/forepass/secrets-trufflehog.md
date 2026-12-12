@@ -35,10 +35,30 @@ unless you pass `--out <DIR>`.
 
 ## What it writes
 
-- `findings.sarif`: every finding, with a rule, a file, a line, and a stable
-  fingerprint.
-- `summary.md`: the counts by level and the status of each runner.
+- `findings.sarif`: every finding, with a rule, a file, a line, a stable
+  fingerprint, and its baseline state.
+- `summary.md`: the counts by state and by level, the active suppressions and
+  how many findings they removed, and the status of each runner.
 - `not-tested.md`: the runners that did not run, with the reason.
+- `diff.md`: the change from the baseline, as the new and the fixed findings.
+
+## The baseline and the diff
+
+ForePass labels each finding against a baseline. By default the baseline is the
+previous run in the output folder, so a second run shows only what is new.
+Pass `--baseline <RUN_OR_FILE>` to compare against a specific run instead.
+
+## Quieting noise
+
+A noisy rule can be suppressed in `forepass.toml` in the target. A suppression
+removes a finding from later runs, and the summary records how many it removed,
+so nothing is hidden in silence.
+
+```toml
+[[suppressions]]
+rule = "secret.github"
+paths = ["vendor/"]
+```
 
 Each finding has a rule like `secret.aws` or `secret.privatekey`, named after
 the detector.

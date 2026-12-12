@@ -6,17 +6,17 @@
 # Created: 2026
 
 # COMPONENT: ForePassRunWriter
-# PURPOSE: Writes the SARIF, summary, and not-tested files for one run.
-# RELATES: [[ForePassReports]] [[ForePassOutputLayout]] [[ForePassSarif]]
-# FLOW: Track -> write_run(layout, results) -> files in the output folder
-# SECURITY: Writes only through the layout guard, so nothing escapes the output folder.
+# PURPOSE: Writes the SARIF, summary, not-tested, and diff files for one run.
+# RELATES: [[ForePassReports]] [[ForePassOutputLayout]] [[ForePassNormalizerCore]]
+# FLOW: Track -> normalize -> write_run(layout, report, results) -> files
+# SECURITY: Writes only through the layout guard, and reports every suppression.
 
 """The run report writer.
 
-This writer takes the runner results for one run and writes three files: the
-combined SARIF, a human summary, and the not-tested report. It writes every
-file through the layout's containment guard, so a write cannot escape the output
-folder. The prose follows instructions/LANGUAGE.md.
+This writer takes the normalization report and the raw runner results and writes
+the report files: the combined SARIF, a human summary, the not-tested report,
+and the diff from the baseline. It writes every file through the layout's
+containment guard. The prose follows instructions/LANGUAGE.md.
 """
 
 import json
@@ -25,17 +25,23 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
+from forepass.normalizer.core import FindingState, NormalizationReport
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
 
 
-def write_run(layout: OutputLayout, results: Sequence[base.RunnerResult]) -> dict[str, Path]:
+def write_run(
+    layout: OutputLayout,
+    report: NormalizationReport,
+    results: Sequence[base.RunnerResult],
+) -> dict[str, Path]:
     """Writes the report files for one run.
 
     Args:
         layout: The output layout for the run.
-        results: The results of each runner.
+        report: The normalized findings, fixed fingerprints, and suppressions.
+        results: The raw results of each runner, used for the not-tested report.
 
     Returns:
         A mapping of the logical report name to the path written.
@@ -44,9 +50,10 @@ def write_run(layout: OutputLayout, results: Sequence[base.RunnerResult]) -> dic
     layout.run_dir.mkdir(parents=True, exist_ok=True)
 
     written: dict[str, Path] = {}
-    written["findings"] = _write(layout, "findings", _findings_sarif(results))
-    written["summary"] = _write(layout, "summary", _summary_markdown(results))
+    written["findings"] = _write(layout, "findings", _findings_sarif(report))
+    written["summary"] = _write(layout, "summary", _summary_markdown(report, results))
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
+    written["diff"] = _write(layout, "diff", _diff_markdown(report))
     return written
 
 
@@ -57,31 +64,47 @@ def _write(layout: OutputLayout, name: str, content: str) -> Path:
     return path
 
 
-def _findings_sarif(results: Sequence[base.RunnerResult]) -> str:
-    """Combines each ran result's SARIF run into one SARIF log."""
+def _findings_sarif(report: NormalizationReport) -> str:
+    """Builds one SARIF log, with a run per tool, from the present findings."""
+    by_tool: dict[str, list] = {}
+    for finding in report.findings:
+        by_tool.setdefault(finding.tool_name, []).append(finding)
+
     runs: list[dict] = []
-    for result in results:
-        if result.status is base.RunnerStatus.RAN and result.sarif is not None:
-            runs.extend(result.sarif.get("runs", []))
+    for tool_name, findings in by_tool.items():
+        rules: dict[str, dict] = {}
+        for finding in findings:
+            rules.setdefault(finding.rule_id, {"id": finding.rule_id})
+        runs.append(
+            {
+                "tool": {"driver": {"name": tool_name, "rules": list(rules.values())}},
+                "results": [finding.result for finding in findings],
+            }
+        )
+
     log = {"version": sarif.SARIF_VERSION, "$schema": sarif.SARIF_SCHEMA, "runs": runs}
     return json.dumps(log, indent=2, sort_keys=True) + "\n"
 
 
-def _summary_markdown(results: Sequence[base.RunnerResult]) -> str:
-    """Builds the human summary: counts by level and the status of each runner."""
-    counts = _level_counts(results)
-    lines = ["# ForePass run summary", ""]
-    lines.append("## Findings by level")
+def _summary_markdown(report: NormalizationReport, results: Sequence[base.RunnerResult]) -> str:
+    """Builds the human summary: counts, suppressions, and runner status."""
+    counts = report.counts_by_state()
+    levels = _level_counts(report)
+
+    lines = ["# ForePass run summary", "", "## Findings by state", ""]
+    lines += [f"- new: {counts['new']}", f"- existing: {counts['existing']}", f"- fixed: {counts['fixed']}", ""]
+    lines += ["## Findings by level", ""]
+    lines += [f"- {level}: {levels[level]}" for level in _LEVELS]
+    lines += ["", "## Suppressions", ""]
+    lines.append(f"Active suppressions removed {report.suppressed_count()} finding(s).")
     lines.append("")
-    for level in _LEVELS:
-        lines.append(f"- {level}: {counts[level]}")
-    lines.append("")
-    lines.append("## Runners")
-    lines.append("")
-    lines.append("| Runner | Tool | Status | Note |")
-    lines.append("|---|---|---|---|")
+    for suppressed in report.suppressed:
+        lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}")
+    if report.suppressed:
+        lines.append("")
+    lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
-        lines.append(f"| secrets | {result.tool_id} | {result.status.name} | {result.message} |")
+        lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -89,29 +112,41 @@ def _summary_markdown(results: Sequence[base.RunnerResult]) -> str:
 def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
     """Lists the runners that did not run, with the reason."""
     lines = ["# What this run did not test", ""]
-    not_run = [r for r in results if r.status is not base.RunnerStatus.RAN]
+    not_run = [result for result in results if result.status is not base.RunnerStatus.RAN]
     if not not_run:
-        lines.append("Every runner in this run completed.")
-        lines.append("")
+        lines += ["Every runner in this run completed.", ""]
         return "\n".join(lines)
 
-    lines.append("These runners did not produce findings. The report records why.")
-    lines.append("")
+    lines += ["These runners did not produce findings. The report records why.", ""]
     for result in not_run:
         lines.append(f"- {result.tool_id} ({result.status.name}): {result.message}")
     lines.append("")
     return "\n".join(lines)
 
 
-def _level_counts(results: Sequence[base.RunnerResult]) -> dict[str, int]:
-    """Counts the SARIF results by level across every ran result."""
+def _diff_markdown(report: NormalizationReport) -> str:
+    """Builds the diff from the baseline: the new and the fixed findings."""
+    new_findings = [finding for finding in report.findings if finding.state is FindingState.NEW]
+    lines = ["# Change from the baseline", ""]
+    if not new_findings and not report.fixed:
+        lines += ["No change from the baseline.", ""]
+        return "\n".join(lines)
+
+    lines += [f"## New findings ({len(new_findings)})", ""]
+    for finding in new_findings:
+        lines.append(f"- {finding.rule_id} {finding.uri}")
+    lines += ["", f"## Fixed findings ({len(report.fixed)})", ""]
+    for fingerprint in report.fixed:
+        lines.append(f"- {fingerprint[:16]}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _level_counts(report: NormalizationReport) -> dict[str, int]:
+    """Counts the present findings by level."""
     counts = {level: 0 for level in _LEVELS}
-    for result in results:
-        if result.status is not base.RunnerStatus.RAN or result.sarif is None:
-            continue
-        for run in result.sarif.get("runs", []):
-            for sarif_result in run.get("results", []):
-                level = sarif_result.get("level", "warning")
-                if level in counts:
-                    counts[level] += 1
+    for finding in report.findings:
+        level = finding.result.get("level", "warning")
+        if level in counts:
+            counts[level] += 1
     return counts

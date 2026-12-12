@@ -26,6 +26,7 @@ Created: 2026
 - User documentation in `docs/forepass/`: an overview with install and run steps, and a configuration page covering the three layers, the tightens-only rule, and the settings.
 - The `forepass code <FOLDER>` command now runs. It executes the secrets runner (TruffleHog, in a pinned hardened container) and writes `findings.sarif`, `summary.md`, and `not-tested.md`. A doc page describes it.
 - The subprocess boundary, the hardened container invocation builder for Docker and Podman, the shared SARIF builder with stable fingerprints, the `tools.lock` entry for TruffleHog, and the run report writer.
+- The normalizer: it deduplicates findings, applies suppressions from `forepass.toml`, and labels each finding against a baseline. A second run defaults to comparing against the previous run, so it shows only what is new. New outputs: `diff.md`, the baseline state in `findings.sarif`, and the state and suppression counts in `summary.md`. The `--baseline` option compares against a specific run.
 
 ### Changed
 

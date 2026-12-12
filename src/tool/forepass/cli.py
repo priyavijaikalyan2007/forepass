@@ -88,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "code":
             subparser.add_argument("--out", help="Write the run outside the target, in this folder")
             subparser.add_argument(
+                "--baseline",
+                help="A baseline run directory or findings file to compare against",
+            )
+            subparser.add_argument(
                 "--force-success",
                 action="store_true",
                 help="Always exit with status zero, even when there is a finding",
@@ -108,6 +112,7 @@ def _handle_code(args: argparse.Namespace) -> int:
         outcome = code.run_code_track(
             target=args.target,
             output_root=args.out,
+            baseline=args.baseline,
             force_success=args.force_success,
         )
     except ForePassError as error:
