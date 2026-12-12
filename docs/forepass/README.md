@@ -41,6 +41,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
   in the code track.
 - [Secrets scanning with gitleaks](secrets-gitleaks.md): the second secrets
   runner, run alongside TruffleHog.
+- [Secrets scanning with detect-secrets](secrets-detect-secrets.md): the third
+  secrets runner, from a self-built image.
 
 Pages for each tool and each category are added as the tools are integrated.
 

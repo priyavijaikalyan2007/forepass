@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: a95100e7-cec4-42e3-890b-c7fb1a9238e9
+# Created: 2026
+
+# COMPONENT: ForePassDetectSecretsConverter
+# PURPOSE: Converts detect-secrets JSON output into ForePass findings.
+# RELATES: [[ForePassDetectSecretsRunner]] [[ForePassSarif]]
+# FLOW: detect-secrets stdout -> to_findings -> list of sarif.Finding
+# SECURITY: Reads the type, line, and hashed secret only. detect-secrets stores no raw secret.
+
+"""The detect-secrets output converter.
+
+detect-secrets prints a results map of filename to a list of findings. Each
+finding has a type, a line number, and a hashed secret. This converter reads
+those fields. detect-secrets never stores the raw secret, only its hash, so no
+secret value reaches a report.
+"""
+
+import json
+import re
+
+from forepass.core import sarif
+
+_SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
+
+
+def to_findings(stdout: str, *, mount_prefix: str = "/target") -> list[sarif.Finding]:
+    """Converts detect-secrets JSON output into findings.
+
+    Args:
+        stdout: The detect-secrets standard output, a JSON object with a
+            "results" map.
+        mount_prefix: A path prefix to strip from a filename, in case the scan
+            reported an absolute path.
+
+    Returns:
+        The findings parsed from the output. Malformed output yields no findings.
+    """
+    results = _results(stdout)
+    findings: list[sarif.Finding] = []
+    for file_findings in results.values():
+        if not isinstance(file_findings, list):
+            continue
+        for record in file_findings:
+            if isinstance(record, dict):
+                finding = _finding_from_record(record, mount_prefix)
+                if finding is not None:
+                    findings.append(finding)
+    return findings
+
+
+def _results(stdout: str) -> dict:
+    """Parses the output and returns its results map, or an empty mapping."""
+    text = stdout.strip()
+    if not text:
+        return {}
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    results = document.get("results") if isinstance(document, dict) else None
+    return results if isinstance(results, dict) else {}
+
+
+def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | None:
+    """Builds a finding from one detect-secrets record, or None when it has no file."""
+    file_path = record.get("filename")
+    if not isinstance(file_path, str) or not file_path:
+        return None
+
+    secret_type = str(record.get("type") or "unknown")
+    slug = _slug(secret_type)
+    verified = bool(record.get("is_verified"))
+    hashed = record.get("hashed_secret")
+    status = "verified" if verified else "unverified"
+
+    return sarif.Finding(
+        rule_id=f"secret.{slug}",
+        message=f"{secret_type} detected ({status}).",
+        uri=_strip_prefix(file_path, mount_prefix),
+        start_line=_line_number(record),
+        level="error" if verified else "warning",
+        fingerprint_key=f"{slug}:{hashed}" if isinstance(hashed, str) else None,
+    )
+
+
+def _slug(text: str) -> str:
+    """Returns a lowercase, hyphenated slug of a detector type."""
+    return _SLUG_PATTERN.sub("-", text.lower()).strip("-") or "unknown"
+
+
+def _line_number(record: dict) -> int | None:
+    """Returns a positive line number, or None."""
+    line = record.get("line_number")
+    if isinstance(line, bool):
+        return None
+    return line if isinstance(line, int) and line > 0 else None
+
+
+def _strip_prefix(path: str, prefix: str) -> str:
+    """Removes a mount prefix and any leading ./ or / from a filename."""
+    trimmed = path[len(prefix):] if path.startswith(prefix) else path
+    trimmed = trimmed.lstrip("/")
+    return trimmed[2:] if trimmed.startswith("./") else trimmed

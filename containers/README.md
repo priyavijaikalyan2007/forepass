@@ -1,0 +1,39 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: bd627644-f9f8-4c9e-8e3f-b200e312f4eb
+Created: 2026
+-->
+
+<!-- AGENT: How to build the self-built tool images for ForePass. -->
+
+# Self-built tool images
+
+Most tools ship an official container image, which ForePass pins by digest in
+`tools.lock`. A few tools have no official image, such as detect-secrets, a
+Python tool. For these, ForePass checks in a Dockerfile and a build script, so a
+user builds the image themselves. In the future these images may be published to
+a container registry, which would turn the local tag into a pinned digest.
+
+Each self-built image has its own folder here, with a `Dockerfile` and a
+`build.sh`. The Dockerfile pins the base image by digest and the tool by
+version, and it installs binary wheels only, so no build script runs.
+
+## Build an image
+
+```bash
+./containers/detect-secrets/build.sh
+```
+
+Set `FOREPASS_CONTAINER_RUNTIME=podman` to build with Podman instead of Docker.
+
+A runner whose self-built image is not present reports a skip with a hint to run
+the build script, so the run continues and the report records it.
+
+## Images
+
+| Tool | Folder | Tag |
+|---|---|---|
+| detect-secrets | `detect-secrets/` | `forepass/detect-secrets:1.5.0` |

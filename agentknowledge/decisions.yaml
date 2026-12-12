@@ -82,3 +82,17 @@ decisions:
       secrets converter identifies a finding by its detector and redacted value.
       A full baseline and the configurable finding level come in a later slice.
     files: [src/tool/forepass/tracks/code.py, src/tool/forepass/runners/secrets/trufflehog_sarif.py]
+  - id: ADR-007
+    title: Tools without an official image are self-built from a checked-in Dockerfile
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      Some tools, such as detect-secrets, have no official container image. Per
+      the user's instruction of 12 December 2026, ForePass does not build the
+      image on the fly. It checks a Dockerfile and a build script into
+      containers/<tool>/, so a user builds the image. The Dockerfile pins the
+      base image by digest and the tool by version and installs binary wheels
+      only. tools.lock references the local tag with a self-built digest
+      sentinel. A runner whose image is absent skips with a build hint. Later,
+      publishing to a registry turns the tag into a pinned digest.
+    files: [containers/README.md, containers/detect-secrets/Dockerfile, containers/detect-secrets/build.sh, src/tool/forepass/runners/secrets/detect_secrets.py]

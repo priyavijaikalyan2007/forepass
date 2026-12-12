@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: fce435f6-68f7-4259-94c2-2e5ea938f75e
+# Created: 2026
+
+# A self-built image for detect-secrets, a tool with no official container image.
+# ForePass checks this Dockerfile in so a user can build the image. The base
+# image and the tool version are pinned. Only binary wheels install, so no build
+# script runs, per the supply-chain rules.
+
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+
+# Install detect-secrets as a pinned binary wheel only. Apache-2.0, class A.
+RUN pip install --no-cache-dir --only-binary=:all: detect-secrets==1.5.0
+
+# Run as a non-root user. ForePass also sets the user at run time.
+RUN useradd --create-home --uid 1000 forepass
+USER forepass
+
+ENTRYPOINT ["detect-secrets"]

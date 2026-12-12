@@ -30,6 +30,7 @@ Created: 2026
 - `agent-brief.md`, the findings grouped by the fix that removes them, and `report.html`, a self-contained page to open in a browser. The `summary.md` now lists the findings as a table, not only counts.
 - A second secrets runner, gitleaks, run in the code track alongside TruffleHog, pinned by digest and run offline. It never emits the secret or the match.
 - A scan now prints `Running <tool> ...` to standard error as each runner starts, so a long run shows activity instead of looking stuck.
+- A third secrets runner, detect-secrets, run from a self-built image. Its Dockerfile and build script are checked in under `containers/detect-secrets/`, so you build the image yourself. The runner skips with a build hint when the image is absent.
 
 ### Changed
 

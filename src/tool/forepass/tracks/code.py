@@ -33,6 +33,7 @@ from forepass.core.errors import ForePassError
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_writer
 from forepass.runners import base
+from forepass.runners.secrets.detect_secrets import DetectSecretsRunner
 from forepass.runners.secrets.gitleaks import GitleaksRunner
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
 
@@ -103,6 +104,7 @@ def run_code_track(
     registry = base.RunnerRegistry()
     registry.register(TruffleHogRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(GitleaksRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(DetectSecretsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
 
     context = base.RunnerContext(target_path=target_path, layout=layout)
     emit = progress if progress is not None else _no_progress
