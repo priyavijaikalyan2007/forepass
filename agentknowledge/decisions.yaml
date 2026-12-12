@@ -30,3 +30,14 @@ decisions:
       implemented until its track is built. This keeps the interface stable
       from the first commit and keeps analysis logic out of the CLI.
     files: [src/tool/forepass/cli.py]
+  - id: ADR-003
+    title: tools.lock is a TOML file read with the standard library tomllib
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      The brief requires tools.lock to pin each tool's version, digest, and
+      license class. TOML matches pyproject.toml and parses with the standard
+      library tomllib on Python 3.11 and later, so the read path needs no
+      dependency. The write path, used by the upgrade command, comes later and
+      will add a TOML writer then. Each entry is a [tools.<id>] table.
+    files: [src/tool/forepass/tool_lock.py]
