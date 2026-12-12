@@ -48,8 +48,8 @@ class TruffleHogRunner:
 
     @property
     def name(self) -> str:
-        """Returns the runner name for the secrets concern."""
-        return "secrets"
+        """Returns the unique runner name, which is the tool identifier."""
+        return self._TOOL_ID
 
     @property
     def tool_id(self) -> str:

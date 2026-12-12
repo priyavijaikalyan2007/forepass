@@ -39,6 +39,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
   settings they hold.
 - [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
   in the code track.
+- [Secrets scanning with gitleaks](secrets-gitleaks.md): the second secrets
+  runner, run alongside TruffleHog.
 
 Pages for each tool and each category are added as the tools are integrated.
 

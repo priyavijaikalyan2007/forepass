@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 88a24b0a-25fd-420d-8efc-6cf7f2c91dd0
+# Created: 2026
+
+# COMPONENT: ForePassGitleaksTests
+# PURPOSE: Verifies the gitleaks runner and its output-to-SARIF converter.
+# RELATES: [[ForePassGitleaksRunner]]
+# FLOW: pytest -> GitleaksRunner.run with a fake command runner -> RunnerResult
+
+"""Tests for the gitleaks secrets runner and its converter.
+
+The canned output matches the real gitleaks JSON shape observed from v8.30.1,
+including the Secret and Match fields, which the converter must never emit.
+"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.runners import base
+from forepass.runners.secrets import gitleaks, gitleaks_sarif
+
+_RAW_SECRET = "-----BEGIN RSA PRIVATE KEY-----MIIEraw-----END RSA PRIVATE KEY-----"
+
+_CANNED_OUTPUT = json.dumps(
+    [
+        {
+            "RuleID": "private-key",
+            "Description": "Private Key",
+            "File": "/target/throwaway.pem",
+            "StartLine": 1,
+            "Fingerprint": "/target/throwaway.pem:private-key:1",
+            "Secret": _RAW_SECRET,
+            "Match": _RAW_SECRET,
+        }
+    ]
+)
+
+_LOCK = tool_lock.loads(
+    '[tools.gitleaks]\nversion = "8.30.1"\ndigest = "sha256:c00b"\n'
+    'license_class = "A"\nsource = "ghcr.io/gitleaks/gitleaks@sha256:c00b"\n'
+)
+
+
+class _FakeCommandRunner:
+    def __init__(self, result: process.CommandResult | None = None, raises: Exception | None = None) -> None:
+        self._result = result or process.CommandResult(exit_code=0, stdout="", stderr="")
+        self._raises = raises
+        self.argv: list[str] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.argv = list(args)
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+
+def _context(tmp_path: Path) -> base.RunnerContext:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    return base.RunnerContext(target_path=tmp_path, layout=layout)
+
+
+def _runner(command_runner: _FakeCommandRunner) -> gitleaks.GitleaksRunner:
+    return gitleaks.GitleaksRunner(
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        command_runner=command_runner,
+    )
+
+
+def test_converter_parses_and_strips_the_mount_prefix() -> None:
+    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.rule_id == "secret.private-key"
+    assert finding.uri == "throwaway.pem"
+    assert finding.start_line == 1
+    assert finding.fingerprint_key == "throwaway.pem:private-key:1"
+
+
+def test_converter_never_reads_the_raw_secret() -> None:
+    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    assert _RAW_SECRET not in findings[0].message
+    assert _RAW_SECRET not in (findings[0].fingerprint_key or "")
+
+
+def test_runner_identity() -> None:
+    runner = _runner(_FakeCommandRunner())
+    assert runner.name == "gitleaks"
+    assert isinstance(runner, base.Runner)
+
+
+def test_run_converts_output_to_sarif(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    result = _runner(fake).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert len(result.sarif["runs"][0]["results"]) == 1
+
+
+def test_run_never_emits_a_raw_secret(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    result = _runner(fake).run(_context(tmp_path))
+    assert _RAW_SECRET not in json.dumps(result.sarif)
+
+
+def test_run_builds_a_pinned_offline_command(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout="[]", stderr=""))
+    _runner(fake).run(_context(tmp_path))
+    argv = fake.argv
+    assert "ghcr.io/gitleaks/gitleaks@sha256:c00b" in argv
+    assert "dir" in argv and "/target" in argv
+    assert argv[argv.index("--network") + 1] == "none"
+    assert any(part.endswith(":/target:ro") for part in argv)
+
+
+def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(raises=process.CommandNotFoundError("docker not found"))
+    assert _runner(fake).run(_context(tmp_path)).status is base.RunnerStatus.SKIPPED

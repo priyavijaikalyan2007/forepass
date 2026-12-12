@@ -105,7 +105,7 @@ def test_converter_uses_the_redacted_value_not_the_raw_secret() -> None:
 
 def test_runner_identity(tmp_path: Path) -> None:
     runner = _runner(_FakeCommandRunner())
-    assert runner.name == "secrets"
+    assert runner.name == "trufflehog"
     assert runner.tool_id == "trufflehog"
     assert isinstance(runner, base.Runner)
 

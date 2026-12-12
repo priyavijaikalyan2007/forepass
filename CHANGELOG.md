@@ -28,6 +28,7 @@ Created: 2026
 - The subprocess boundary, the hardened container invocation builder for Docker and Podman, the shared SARIF builder with stable fingerprints, the `tools.lock` entry for TruffleHog, and the run report writer.
 - The normalizer: it deduplicates findings, applies suppressions from `forepass.toml`, and labels each finding against a baseline. A second run defaults to comparing against the previous run, so it shows only what is new. New outputs: `diff.md`, the baseline state in `findings.sarif`, and the state and suppression counts in `summary.md`. The `--baseline` option compares against a specific run.
 - `agent-brief.md`, the findings grouped by the fix that removes them, and `report.html`, a self-contained page to open in a browser. The `summary.md` now lists the findings as a table, not only counts.
+- A second secrets runner, gitleaks, run in the code track alongside TruffleHog, pinned by digest and run offline. It never emits the secret or the match.
 
 ### Changed
 

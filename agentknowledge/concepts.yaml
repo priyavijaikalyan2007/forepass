@@ -76,3 +76,11 @@ concepts:
     definition: Renders report.html, a self-contained page with the counts and findings, openable in a browser. Every piece of tool text is escaped.
     anchor_file: src/tool/forepass/reports/html_report.py
     related: [ForePassReports, ForePassNormalizerCore]
+  - name: ForePassGitleaksRunner
+    definition: The second secrets runner. It runs the digest-pinned gitleaks image offline in a hardened container and converts the JSON output to SARIF.
+    anchor_file: src/tool/forepass/runners/secrets/gitleaks.py
+    related: [ForePassRunner, ForePassContainer, ForePassGitleaksConverter]
+  - name: ForePassGitleaksConverter
+    definition: Converts gitleaks JSON into findings. It reads the rule, file, line, and gitleaks fingerprint, never the secret or the match.
+    anchor_file: src/tool/forepass/runners/secrets/gitleaks_sarif.py
+    related: [ForePassGitleaksRunner, ForePassSarif]
