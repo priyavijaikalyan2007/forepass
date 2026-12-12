@@ -18,21 +18,21 @@ concepts:
     related: [ForePassPackage]
   - name: ForePassErrors
     definition: The error hierarchy whose base type the command line catches and reports, with messages that name the problem and the next step.
-    anchor_file: src/tool/forepass/errors.py
+    anchor_file: src/tool/forepass/core/errors.py
     related: [ForePassPackage]
   - name: ForePassOutputLayout
     definition: The run directory and report-file layout, plus the guard that refuses any write path outside the one output folder.
-    anchor_file: src/tool/forepass/output_layout.py
+    anchor_file: src/tool/forepass/core/output_layout.py
     related: [ForePassPackage, ForePassErrors]
   - name: ForePassRunner
     definition: The runner contract (a thin adapter that starts one tool and converts its output to SARIF), the RunnerResult and RunnerContext types, and the registry that maps a runner name to its runner.
-    anchor_file: src/tool/forepass/runner.py
+    anchor_file: src/tool/forepass/runners/base.py
     related: [ForePassPackage, ForePassOutputLayout]
   - name: ForePassToolLock
     definition: The tools.lock format and its loader. Each entry pins a tool's version, digest, and license class, so a scan runs a known artifact rather than a moving tag.
-    anchor_file: src/tool/forepass/tool_lock.py
+    anchor_file: src/tool/forepass/core/tool_lock.py
     related: [ForePassPackage, ForePassRunner]
   - name: ForePassConfiguration
     definition: The layered configuration (global, per-target, per-folder) and the tightens-only merge. A single classification table marks each setting neutral, permission, or limit and sets its merge strategy.
-    anchor_file: src/tool/forepass/configuration.py
+    anchor_file: src/tool/forepass/core/configuration.py
     related: [ForePassPackage, ForePassToolLock]

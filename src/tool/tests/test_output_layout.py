@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from forepass import output_layout
-from forepass.errors import ForePassError, OutputPathError
+from forepass.core import output_layout
+from forepass.core.errors import ForePassError, OutputPathError
 
 
 def test_run_dir_and_map_dir_compose_from_root_and_id(tmp_path: Path) -> None:

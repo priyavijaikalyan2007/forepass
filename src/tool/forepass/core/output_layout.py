@@ -23,7 +23,7 @@ import datetime as dt
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.errors import ForePassError, OutputPathError
+from forepass.core.errors import ForePassError, OutputPathError
 
 # The output folder sits inside the target by default, under .forepass/history.
 DEFAULT_OUTPUT_SUBPATH = Path(".forepass") / "history"

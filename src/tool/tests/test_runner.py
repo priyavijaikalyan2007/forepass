@@ -16,8 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from forepass import output_layout, runner
-from forepass.errors import ForePassError
+from forepass.core import output_layout
+from forepass.core.errors import ForePassError
+from forepass.runners import base as runner
 
 
 class _FakeRunner:

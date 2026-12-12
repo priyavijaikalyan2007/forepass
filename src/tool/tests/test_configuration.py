@@ -20,9 +20,9 @@ from pathlib import Path
 
 import pytest
 
-from forepass import configuration
-from forepass.configuration import Layer
-from forepass.errors import ForePassError
+from forepass.core import configuration
+from forepass.core.configuration import Layer
+from forepass.core.errors import ForePassError
 
 
 def _merge(*layers: tuple[Layer, dict]) -> dict:

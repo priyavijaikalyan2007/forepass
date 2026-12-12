@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 
-from forepass.errors import ForePassError
+from forepass.core.errors import ForePassError
 
 # The default AI exploration budget, in United States dollars, per decision D20.
 DEFAULT_BUDGET = 2.50

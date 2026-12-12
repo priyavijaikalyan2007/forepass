@@ -22,3 +22,7 @@ Created: 2026
 - The runner interface: the runner contract, a run result that records whether a tool ran, was skipped, or failed, and a registry that maps each runner name to its runner.
 - The `tools.lock` format and its loader. Each entry pins a tool's version, digest, and license class, read from TOML and validated with clear errors.
 - The configuration hierarchy: a global file, a per-target file, and per-folder files, merged under a tightens-only rule. Only the per-target file grants a permission, and a global or folder file can only make a setting stricter.
+
+### Changed
+
+- Organized the package: cross-cutting infrastructure under `forepass.core`, and runners under `forepass.runners`, grouped by detection concern. Each tool's output-to-SARIF converter lives beside its runner. Behavior is unchanged.
