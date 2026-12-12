@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 2e45c9b0-6505-45b5-95df-7a4becf2ba82
+# Created: 2026
+
+# The pinned tools for ForePass. Each entry records the exact version, the image
+# digest, and the license class. A scan runs the pinned digest, never a moving
+# tag. The command "forepass tools upgrade" maintains this file. Do not edit a
+# digest by hand without verifying provenance and the seven-day age rule.
+
+[tools.trufflehog]
+version = "3.100.1"
+digest = "sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
+license_class = "A"
+source = "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
