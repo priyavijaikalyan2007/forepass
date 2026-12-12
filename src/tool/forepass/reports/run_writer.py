@@ -26,6 +26,7 @@ from pathlib import Path
 from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.core import FindingState, NormalizationReport
+from forepass.reports import agent_brief, html_report
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
@@ -52,8 +53,10 @@ def write_run(
     written: dict[str, Path] = {}
     written["findings"] = _write(layout, "findings", _findings_sarif(report))
     written["summary"] = _write(layout, "summary", _summary_markdown(report, results))
+    written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
     written["diff"] = _write(layout, "diff", _diff_markdown(report))
+    written["report"] = _write(layout, "report", html_report.render(report, results, run_id=layout.run_id))
     return written
 
 
@@ -102,11 +105,36 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
         lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}")
     if report.suppressed:
         lines.append("")
+    lines += _findings_lines(report)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
         lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
     lines.append("")
     return "\n".join(lines)
+
+
+def _findings_lines(report: NormalizationReport) -> list[str]:
+    """Builds the findings table for the summary, or a clean-run note."""
+    lines = ["## Findings", ""]
+    if not report.findings:
+        lines += ["This run reported no findings.", ""]
+        return lines
+    lines += ["| State | Level | Rule | Location |", "|---|---|---|---|"]
+    for finding in report.findings:
+        level = finding.result.get("level", "warning")
+        lines.append(f"| {finding.state.value} | {level} | {finding.rule_id} | {_location(finding)} |")
+    lines.append("")
+    return lines
+
+
+def _location(finding) -> str:
+    """Returns the finding location as a file and an optional line."""
+    locations = finding.result.get("locations", [])
+    if not locations:
+        return finding.uri
+    region = locations[0].get("physicalLocation", {}).get("region", {})
+    line = region.get("startLine")
+    return f"{finding.uri}:{line}" if isinstance(line, int) else finding.uri
 
 
 def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:

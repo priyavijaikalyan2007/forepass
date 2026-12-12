@@ -37,10 +37,14 @@ unless you pass `--out <DIR>`.
 
 - `findings.sarif`: every finding, with a rule, a file, a line, a stable
   fingerprint, and its baseline state.
-- `summary.md`: the counts by state and by level, the active suppressions and
-  how many findings they removed, and the status of each runner.
+- `summary.md`: the counts by state and by level, the findings as a table, the
+  active suppressions and how many findings they removed, and the runner status.
+- `agent-brief.md`: the findings grouped by the fix that removes them, for a
+  coding agent to act on a cluster at once.
 - `not-tested.md`: the runners that did not run, with the reason.
 - `diff.md`: the change from the baseline, as the new and the fixed findings.
+- `report.html`: a self-contained page to open in a browser, with the counts
+  and the findings. A standard SARIF viewer can open `findings.sarif` instead.
 
 ## The baseline and the diff
 

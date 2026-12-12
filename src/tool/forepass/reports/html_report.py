@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 234d7585-1f99-4157-8333-d8742c78c733
+# Created: 2026
+
+# COMPONENT: ForePassHtmlReport
+# PURPOSE: Renders a self-contained HTML report for one run, to open in a browser.
+# RELATES: [[ForePassReports]] [[ForePassNormalizerCore]]
+# FLOW: run_writer -> html_report.render(report, results, run_id) -> HTML string
+# SECURITY: Escapes every piece of tool text, because tool output is untrusted.
+
+"""The self-contained HTML report.
+
+This writer renders one run as a single HTML file with no external stylesheet or
+script, so a reader opens it in a browser without a server. Every piece of tool
+text is escaped, because tool output is untrusted. The page supports a light and
+a dark color scheme.
+"""
+
+from collections.abc import Sequence
+from html import escape
+
+from forepass.normalizer.core import NormalizationReport, NormalizedFinding
+from forepass.runners import base
+
+_STYLE = """
+:root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #666; --line: #ddd; --error: #b00020; --warning: #8a6d00; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --bg: #1a1a1a; --muted: #999; --line: #333; --error: #ff6b6b; --warning: #e0b000; } }
+body { font-family: ui-sans-serif, system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 24px; line-height: 1.5; }
+main { max-width: 960px; margin: 0 auto; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2rem; }
+.counts { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
+.counts li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+.counts strong { font-size: 1.25rem; display: block; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.level-error { color: var(--error); font-weight: 600; } .level-warning { color: var(--warning); }
+.muted { color: var(--muted); } code { font-family: ui-monospace, monospace; }
+"""
+
+
+def render(report: NormalizationReport, results: Sequence[base.RunnerResult], *, run_id: str) -> str:
+    """Renders the run as a self-contained HTML document.
+
+    Args:
+        report: The normalized findings for the run.
+        results: The raw runner results, used for the not-tested section.
+        run_id: The run identifier, shown in the title and heading.
+
+    Returns:
+        The complete HTML document as a string.
+    """
+    counts = report.counts_by_state()
+    parts = [
+        "<!doctype html>",
+        '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>ForePass run {escape(run_id)}</title>",
+        f"<style>{_STYLE}</style></head><body><main>",
+        f"<h1>ForePass run <code>{escape(run_id)}</code></h1>",
+        _counts_section(counts, report),
+        _findings_section(report.findings),
+        _suppressions_section(report),
+        _not_tested_section(results),
+        "</main></body></html>",
+    ]
+    return "\n".join(parts)
+
+
+def _counts_section(counts: dict[str, int], report: NormalizationReport) -> str:
+    """Renders the count cards for the run."""
+    cards = [
+        ("new", counts["new"]),
+        ("existing", counts["existing"]),
+        ("fixed", counts["fixed"]),
+        ("suppressed", report.suppressed_count()),
+    ]
+    items = "".join(f"<li><strong>{value}</strong>{escape(label)}</li>" for label, value in cards)
+    return f'<ul class="counts">{items}</ul>'
+
+
+def _findings_section(findings: Sequence[NormalizedFinding]) -> str:
+    """Renders the findings table, or a clean-run note."""
+    if not findings:
+        return '<h2>Findings</h2><p class="muted">This run reported no findings.</p>'
+    rows = "".join(_finding_row(finding) for finding in findings)
+    header = "<tr><th>State</th><th>Level</th><th>Rule</th><th>Location</th></tr>"
+    return f"<h2>Findings</h2><table>{header}{rows}</table>"
+
+
+def _finding_row(finding: NormalizedFinding) -> str:
+    """Renders one findings-table row with every field escaped."""
+    level = str(finding.result.get("level", "warning"))
+    location = escape(finding.uri)
+    line = _start_line(finding)
+    if line is not None:
+        location += f":{line}"
+    return (
+        f"<tr><td>{escape(finding.state.value)}</td>"
+        f'<td class="level-{escape(level)}">{escape(level)}</td>'
+        f"<td><code>{escape(finding.rule_id)}</code></td>"
+        f"<td><code>{location}</code></td></tr>"
+    )
+
+
+def _suppressions_section(report: NormalizationReport) -> str:
+    """Renders the suppressions that removed findings, for transparency."""
+    if not report.suppressed:
+        return ""
+    items = "".join(
+        f"<li><code>{escape(item.rule_id)}</code> {escape(item.uri)}</li>" for item in report.suppressed
+    )
+    return f"<h2>Suppressed ({report.suppressed_count()})</h2><ul>{items}</ul>"
+
+
+def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
+    """Renders the runners that did not run, with the reason."""
+    not_run = [result for result in results if result.status is not base.RunnerStatus.RAN]
+    if not not_run:
+        return ""
+    items = "".join(
+        f"<li><code>{escape(result.tool_id)}</code> ({escape(result.status.name)}): {escape(result.message)}</li>"
+        for result in not_run
+    )
+    return f"<h2>Not tested</h2><ul>{items}</ul>"
+
+
+def _start_line(finding: NormalizedFinding) -> int | None:
+    """Returns the start line of a finding, or None when it has none."""
+    locations = finding.result.get("locations", [])
+    if not locations:
+        return None
+    region = locations[0].get("physicalLocation", {}).get("region", {})
+    line = region.get("startLine")
+    return line if isinstance(line, int) else None

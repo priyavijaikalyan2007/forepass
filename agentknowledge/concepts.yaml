@@ -68,3 +68,11 @@ concepts:
     definition: Merges runner SARIF results, deduplicates by fingerprint, applies the suppression list (recording what it removed), and labels each finding new, existing, or fixed against a baseline.
     anchor_file: src/tool/forepass/normalizer/core.py
     related: [ForePassNormalizer, ForePassRunner, ForePassSarif]
+  - name: ForePassAgentBrief
+    definition: Renders agent-brief.md, the findings grouped by the fix that removes them (keyed by rule, one remedy per rule), so an agent acts on a cluster.
+    anchor_file: src/tool/forepass/reports/agent_brief.py
+    related: [ForePassReports, ForePassNormalizerCore]
+  - name: ForePassHtmlReport
+    definition: Renders report.html, a self-contained page with the counts and findings, openable in a browser. Every piece of tool text is escaped.
+    anchor_file: src/tool/forepass/reports/html_report.py
+    related: [ForePassReports, ForePassNormalizerCore]

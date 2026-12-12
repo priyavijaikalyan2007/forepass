@@ -49,9 +49,11 @@ def test_write_run_creates_the_report_files(tmp_path: Path) -> None:
     written = run_writer.write_run(layout, _report(results), results)
     assert layout.report_path("findings").exists()
     assert layout.report_path("summary").exists()
+    assert layout.report_path("agent_brief").exists()
     assert layout.report_path("not_tested").exists()
     assert layout.report_path("diff").exists()
-    assert "diff" in written
+    assert layout.report_path("report").exists()
+    assert "report" in written
 
 
 def test_findings_sarif_holds_the_present_findings(tmp_path: Path) -> None:
@@ -71,6 +73,9 @@ def test_summary_reports_counts_suppressions_and_runner_status(tmp_path: Path) -
     assert "trufflehog" in summary
     assert "new: 1" in summary
     assert "suppressions removed 0" in summary.lower()
+    # The summary lists the actual finding, not only counts.
+    assert "secret.aws" in summary
+    assert "a.py:1" in summary
 
 
 def test_not_tested_lists_a_skipped_runner(tmp_path: Path) -> None:
