@@ -23,6 +23,8 @@ Created: 2026
 - The `tools.lock` format and its loader. Each entry pins a tool's version, digest, and license class, read from TOML and validated with clear errors.
 - The configuration hierarchy: a global file, a per-target file, and per-folder files, merged under a tightens-only rule. Only the per-target file grants a permission, and a global or folder file can only make a setting stricter.
 
+- User documentation in `docs/forepass/`: an overview with install and run steps, and a configuration page covering the three layers, the tightens-only rule, and the settings.
+
 ### Changed
 
 - Organized the package: cross-cutting infrastructure under `forepass.core`, and runners under `forepass.runners`, grouped by detection concern. Each tool's output-to-SARIF converter lives beside its runner. Behavior is unchanged.
