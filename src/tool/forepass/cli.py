@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: d44cc691-3f67-412c-a3ed-53641ef04aac
+# Created: 2026
+
+# COMPONENT: ForePassCli
+# PURPOSE: Parses the ForePass command line and dispatches to one track or operation.
+# RELATES: [[ForePassPackage]]
+# FLOW: Operation script -> cli.cli -> cli.main -> command handler
+# SECURITY: Writes results to stdout and diagnostics to stderr. Holds no credential.
+
+"""The ForePass command-line entry point.
+
+This module is a thin command line. It parses arguments and dispatches to a
+handler. The analysis logic lives in the track and runner modules, not here.
+Each command is registered now and reports that it is not implemented until
+its track is built, in the order that the brief's build order states.
+"""
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+
+from forepass import __version__
+
+# COMMANDS lists each command, its help line, and the positional names it takes.
+# A command with no track yet still parses, so the interface is stable early.
+_COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "code": ("Run the code track against a folder", ("target",)),
+    "live": ("Run the live track against a deployed service", ("target",)),
+    "cloud": ("Run the cloud track against a cloud account", ("target",)),
+    "artifact": ("Run the artifact track against a built package", ("target",)),
+    "explore": ("Run AI exploration against a code folder or a staging URL", ("target",)),
+    "diff": ("Compare two runs and report the change", ("previous", "current")),
+    "tools": ("Check or upgrade the pinned tools", ("action",)),
+    "pack": ("Build the pre-engagement pack from the latest runs", ("target",)),
+}
+
+_NOT_IMPLEMENTED_EXIT = 2
+
+
+# @entrypoint
+def main(argv: Sequence[str] | None = None) -> int:
+    """Parses arguments and runs one command.
+
+    Args:
+        argv: The argument list without the program name. None reads sys.argv.
+
+    Returns:
+        The process exit code. Zero means success. Two means a usage problem
+        or a command whose track is not implemented yet.
+    """
+    parser = build_parser()
+
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exit_signal:
+        return _exit_code_of(exit_signal)
+
+    handler: Callable[[argparse.Namespace], int] | None = getattr(args, "handler", None)
+    if handler is None:
+        parser.print_help(sys.stderr)
+        return _NOT_IMPLEMENTED_EXIT
+
+    return handler(args)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Builds the argument parser with one subcommand for each ForePass command."""
+    parser = argparse.ArgumentParser(
+        prog="forepass",
+        description="ForePass, the security pre-pass that runs before the expert pass.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"forepass {__version__}",
+    )
+
+    subcommands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    for name, (help_text, positionals) in _COMMANDS.items():
+        subparser = subcommands.add_parser(name, help=help_text)
+        for positional in positionals:
+            subparser.add_argument(positional)
+        subparser.set_defaults(handler=_make_not_implemented_handler(name))
+
+    return parser
+
+
+def _make_not_implemented_handler(command: str) -> Callable[[argparse.Namespace], int]:
+    """Returns a handler that reports an unbuilt command without failing hard."""
+
+    def handler(_args: argparse.Namespace) -> int:
+        # LITERATE_ERRORS: Name the command and point to where the plan lives.
+        print(
+            f"The '{command}' command is not implemented yet. "
+            "ForePass is still being built. "
+            "See the build order in specs/design-brief.md for the sequence.",
+            file=sys.stderr,
+        )
+        return _NOT_IMPLEMENTED_EXIT
+
+    return handler
+
+
+def _exit_code_of(exit_signal: SystemExit) -> int:
+    """Converts a SystemExit raised by argparse into an integer exit code."""
+    if exit_signal.code is None:
+        return 0
+    if isinstance(exit_signal.code, int):
+        return exit_signal.code
+    return _NOT_IMPLEMENTED_EXIT
+
+
+def cli() -> None:
+    """Runs ForePass as an installed console script and sets the process exit code."""
+    sys.exit(main())

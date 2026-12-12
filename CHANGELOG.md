@@ -1,0 +1,19 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 57dab66c-ebe6-4575-b810-48730564a07a
+Created: 2026
+-->
+
+<!-- AGENT: User-visible changes to ForePass, newest date first. -->
+
+# Changelog
+
+## 2026-12-12
+
+### Added
+
+- The ForePass Python package skeleton at `src/tool/forepass/`, with a thin command-line entry point `forepass` that registers the code, live, cloud, artifact, explore, diff, tools, and pack commands. Each command reports that it is not implemented yet until its track is built.
+- The first pytest suite for the command line. The script `./test.sh` now runs it.

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 865b6ed3-5f44-4419-8b5e-78413007e482
+# Created: 2026
+
+# AGENT: Data models mapped to code files, tables, and relationships.
+
+entities: []

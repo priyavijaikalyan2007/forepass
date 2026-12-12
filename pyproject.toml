@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: cdc1949d-a7c3-4f01-a57f-791430d66e4d
+# Created: 2026
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forepass"
+version = "0.0.1"
+description = "ForePass, the security pre-pass that runs before the expert pass."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+authors = [
+    { name = "Priya Vijai Kalyan", email = "priyavijai.kalyan2007@proton.me" },
+    { name = "Outcrop Inc" },
+]
+
+[project.scripts]
+forepass = "forepass.cli:cli"
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis"]
+
+[tool.setuptools.packages.find]
+where = ["src/tool"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src/tool"]
+testpaths = ["src/tool/tests"]
+addopts = "-q"

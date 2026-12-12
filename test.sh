@@ -36,8 +36,8 @@ trap 'fail "Unexpected command failure at line ${LINENO}."' ERR
 # Explain supported arguments without running the operation.
 usage()
 {
-    printf '%s\n' 'Usage: ./test.sh' 'Run configured component and cross-component tests.' 'Configure project-specific options when you implement this operation.'
-    printf '%s\n' 'This placeholder does no project work. Read SETUP.md before implementing it.'
+    printf '%s\n' 'Usage: ./test.sh' 'Run the ForePass tool test suite with pytest.'
+    printf '%s\n' 'It uses .venv when present, otherwise the system python3.'
 }
 
 # Validate input before any future build, cleanup, database, or deployment command.
@@ -48,17 +48,21 @@ main()
         return 0
     fi
     if [[ $# -gt 0 ]]; then
-        fail 'This placeholder accepts only --help.' 2
+        fail 'This operation accepts only --help.' 2
     fi
-    local environment_label=""
-    log INFO "test selected${environment_label}."
-    # TODO: Implement this operation using verified component commands from PROJECT.md.
-    # Keep command arguments in arrays. Stop after a failed prerequisite.
-    # Example: if ! "${repository_root}/scripts/component-command.sh"; then
-    #              fail 'Component operation failed. Check its documented prerequisites.'
-    #          fi
-    # Log success only after actual work completes. Keep secrets out of logs and arguments.
-    fail 'TODO: Configure test.sh. See SETUP.md and PROJECT.md.' 2
+    log INFO "test selected."
+
+    # Prefer the local virtual environment. Fall back to the system interpreter.
+    local python_bin="${repository_root}/.venv/bin/python"
+    if [[ ! -x "${python_bin}" ]]; then
+        python_bin="python3"
+    fi
+
+    log INFO "Running the tool test suite with pytest."
+    if ! ( cd -- "${repository_root}" && "${python_bin}" -m pytest ); then
+        fail 'The tool test suite failed.'
+    fi
+    log INFO "test completed."
 }
 
 main "$@"

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 9e10b46b-a3ad-4ff7-bd9a-8e33431eca89
+# Created: 2026
+
+# AGENT: Architectural Decision Records for ForePass implementation.
+
+decisions:
+  - id: ADR-001
+    title: Implement ForePass in Python with a src/tool package layout
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      The design brief decides Python (D17). The tool component source path is
+      src/. The package lives at src/tool/forepass/, per the brief's repository
+      layout. pytest is the test framework, per instructions/python/PYTHON.md.
+      A local .venv holds the dev tools because the brief forbids a tool release
+      less than seven days old for product runners, but dev bootstrapping is
+      separate from the pinned runner tools.
+    files: [pyproject.toml, src/tool/forepass/__init__.py, src/tool/forepass/cli.py]
+  - id: ADR-002
+    title: The command line is a thin dispatcher with a stable command set
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      cli.py registers every command from the brief now (code, live, cloud,
+      artifact, explore, diff, tools, pack) and reports that each is not
+      implemented until its track is built. This keeps the interface stable
+      from the first commit and keeps analysis logic out of the CLI.
+    files: [src/tool/forepass/cli.py]

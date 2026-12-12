@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 54b425fd-9f20-4930-ad93-2e1431c41d4b
+# Created: 2026
+
+# COMPONENT: ForePassCliTests
+# PURPOSE: Verifies the command-line contract of the ForePass entry point.
+# RELATES: [[ForePassCli]]
+# FLOW: pytest -> forepass.cli.main -> exit code and messages
+
+"""Tests for the ForePass command-line entry point."""
+
+import pytest
+
+from forepass import __version__, cli
+
+
+def test_version_flag_prints_version_and_returns_zero(capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange, Act
+    exit_code = cli.main(["--version"])
+
+    # Assert
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert __version__ in captured.out
+
+
+def test_no_subcommand_prints_help_and_returns_two(capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange, Act
+    exit_code = cli.main([])
+
+    # Assert
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "usage" in captured.err.lower()
+
+
+def test_known_but_unimplemented_command_returns_two(capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange, Act
+    exit_code = cli.main(["code", "some-folder"])
+
+    # Assert
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "not implemented" in captured.err.lower()
+
+
+def test_unknown_command_returns_two() -> None:
+    # Arrange, Act
+    exit_code = cli.main(["no-such-command"])
+
+    # Assert
+    assert exit_code == 2
