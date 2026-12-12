@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: bde3d01d-a306-4feb-a7a3-d5a7a5f1f078
+# Created: 2026
+
+# COMPONENT: ForePassContainerTests
+# PURPOSE: Verifies the hardened container run command built for docker and podman.
+# RELATES: [[ForePassContainer]]
+# FLOW: pytest -> container.build_run_command -> argv
+
+"""Tests for the ForePass container invocation builder."""
+
+from pathlib import Path
+
+import pytest
+
+from forepass.core import container
+from forepass.core.errors import ForePassError
+
+_IMAGE = "ghcr.io/trufflesecurity/trufflehog@sha256:abc"
+
+
+def _build(**overrides) -> list[str]:
+    defaults = dict(runtime="docker", image=_IMAGE, command=["filesystem", "/target"])
+    defaults.update(overrides)
+    return container.build_run_command(**defaults)
+
+
+def test_command_starts_with_the_runtime_and_run() -> None:
+    argv = _build()
+    assert argv[0] == "docker"
+    assert argv[1] == "run"
+
+
+def test_podman_runtime_is_supported() -> None:
+    argv = _build(runtime="podman")
+    assert argv[0] == "podman"
+
+
+def test_unsupported_runtime_raises() -> None:
+    with pytest.raises(ForePassError):
+        _build(runtime="chroot")
+
+
+def test_hardening_flags_are_present_by_default() -> None:
+    argv = _build()
+    joined = " ".join(argv)
+    assert "--rm" in argv
+    assert "--read-only" in argv
+    assert "--cap-drop" in argv and "ALL" in argv
+    assert "no-new-privileges" in joined
+    # Network is off by default.
+    assert "--network" in argv
+    assert argv[argv.index("--network") + 1] == "none"
+
+
+def test_runs_as_a_non_root_user() -> None:
+    argv = _build()
+    user_value = argv[argv.index("--user") + 1]
+    # A user:group pair, and not the root user.
+    assert ":" in user_value
+    assert not user_value.startswith("0:")
+
+
+def test_network_can_be_opened_for_a_named_need() -> None:
+    argv = _build(network="bridge")
+    assert argv[argv.index("--network") + 1] == "bridge"
+
+
+def test_read_only_mount_renders_ro(tmp_path: Path) -> None:
+    mount = container.Mount(source=tmp_path, target="/target", read_only=True)
+    argv = _build(mounts=[mount])
+    volume_value = argv[argv.index("--volume") + 1]
+    assert volume_value == f"{tmp_path}:/target:ro"
+
+
+def test_writable_mount_renders_rw(tmp_path: Path) -> None:
+    mount = container.Mount(source=tmp_path, target="/out", read_only=False)
+    argv = _build(mounts=[mount])
+    volume_value = argv[argv.index("--volume") + 1]
+    assert volume_value == f"{tmp_path}:/out:rw"
+
+
+def test_image_precedes_the_tool_command() -> None:
+    argv = _build(command=["filesystem", "/target", "--json"])
+    image_index = argv.index(_IMAGE)
+    assert argv[image_index + 1:] == ["filesystem", "/target", "--json"]

@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 0775e441-ec6c-467e-ae7f-40dee9752491
+# Created: 2026
+
+# COMPONENT: ForePassContainer
+# PURPOSE: Builds a hardened docker or podman run command for a digest-pinned tool image.
+# RELATES: [[ForePassPackage]] [[ForePassProcess]]
+# FLOW: Runner -> container.build_run_command -> argv -> CommandRunner.run
+# SECURITY: No root, no added privileges, read-only root filesystem, network off by default.
+
+"""The container invocation builder for ForePass.
+
+Every tool runs in a container, per the brief's supply-chain rules. This module
+builds the run command for docker or podman, which take compatible flags. The
+defaults are hardened: the container runs as a non-root user with no added
+privileges, a read-only root filesystem, and no network. A runner opens the
+network only when the target's configuration grants it for that tool.
+"""
+
+import os
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from forepass.core.errors import ForePassError
+
+_SUPPORTED_RUNTIMES = ("docker", "podman")
+
+# The network value that turns off all network access.
+NETWORK_NONE = "none"
+
+
+@dataclass(frozen=True)
+class Mount:
+    """A bind mount from the host into the container.
+
+    Attributes:
+        source: The host path to mount.
+        target: The path inside the container.
+        read_only: Whether the mount is read-only. The default is read-only.
+    """
+
+    source: Path
+    target: str
+    read_only: bool = True
+
+
+def build_run_command(
+    *,
+    runtime: str,
+    image: str,
+    command: Sequence[str],
+    mounts: Sequence[Mount] = (),
+    network: str = NETWORK_NONE,
+    user: str | None = None,
+    workdir: str | None = None,
+) -> list[str]:
+    """Builds a hardened container run command.
+
+    Args:
+        runtime: The container runtime, "docker" or "podman".
+        image: The digest-pinned image reference.
+        command: The tool's own arguments, run inside the container.
+        mounts: The bind mounts, read-only by default.
+        network: The network mode. The default is "none".
+        user: The user and group, as "uid:gid". The default is the host user,
+            which is not root on a developer machine.
+        workdir: The working directory inside the container, if any.
+
+    Returns:
+        The full argument vector for the runtime.
+
+    Raises:
+        ForePassError: If the runtime is not supported.
+    """
+    if runtime not in _SUPPORTED_RUNTIMES:
+        supported = ", ".join(_SUPPORTED_RUNTIMES)
+        raise ForePassError(
+            f"The container runtime '{runtime}' is not supported. Use one of: {supported}."
+        )
+
+    argv: list[str] = [
+        runtime,
+        "run",
+        "--rm",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--tmpfs",
+        "/tmp",
+        "--network",
+        network,
+        "--user",
+        user or _default_user(),
+    ]
+
+    for mount in mounts:
+        mode = "ro" if mount.read_only else "rw"
+        argv += ["--volume", f"{mount.source}:{mount.target}:{mode}"]
+
+    if workdir is not None:
+        argv += ["--workdir", workdir]
+
+    argv.append(image)
+    argv += list(command)
+    return argv
+
+
+def _default_user() -> str:
+    """Returns the host user and group as "uid:gid", or a non-root fallback."""
+    get_uid = getattr(os, "getuid", None)
+    get_gid = getattr(os, "getgid", None)
+    if get_uid is None or get_gid is None:
+        # On a platform without POSIX ids, use a fixed non-root pair.
+        return "1000:1000"
+    return f"{get_uid()}:{get_gid()}"

@@ -40,3 +40,7 @@ concepts:
     definition: The subprocess boundary. A CommandRunner runs an external command as a sequence with no shell; the default SubprocessRunner captures output and maps a missing command or timeout to a literate error.
     anchor_file: src/tool/forepass/core/process.py
     related: [ForePassPackage, ForePassRunner]
+  - name: ForePassContainer
+    definition: Builds the hardened docker or podman run command for a digest-pinned tool image. Defaults: non-root user, no added privileges, read-only root filesystem, network off, read-only bind mounts.
+    anchor_file: src/tool/forepass/core/container.py
+    related: [ForePassPackage, ForePassProcess]

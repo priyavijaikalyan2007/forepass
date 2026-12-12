@@ -38,6 +38,10 @@ DEFAULT_BUDGET = 2.50
 # The default minimum tool age in days, per the seven-day rule in the brief.
 DEFAULT_MIN_TOOL_AGE_DAYS = 7
 
+# The default container runtime. Docker is the default, and Podman is supported.
+DEFAULT_CONTAINER_RUNTIME = "docker"
+_SUPPORTED_CONTAINER_RUNTIMES = ("docker", "podman")
+
 
 class Layer(Enum):
     """A configuration layer, from the widest default to the narrowest scope."""
@@ -79,6 +83,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     # Neutral settings grant no access.
     "output_folder": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "baseline_store": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "container_runtime": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "rule_settings": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.DICT_MERGE),
     "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
@@ -130,6 +135,22 @@ class Configuration:
         """Returns the suppression list, or an empty list when unset."""
         value = self.raw.get("suppressions")
         return list(value) if isinstance(value, list) else []
+
+    def container_runtime(self) -> str:
+        """Returns the container runtime, or the default when unset.
+
+        Raises:
+            ForePassError: If the configured runtime is not supported.
+        """
+        value = self.raw.get("container_runtime")
+        if value is None:
+            return DEFAULT_CONTAINER_RUNTIME
+        if value not in _SUPPORTED_CONTAINER_RUNTIMES:
+            supported = ", ".join(_SUPPORTED_CONTAINER_RUNTIMES)
+            raise ForePassError(
+                f"The container runtime '{value}' is not supported. Use one of: {supported}."
+            )
+        return str(value)
 
 
 def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[str, object]:

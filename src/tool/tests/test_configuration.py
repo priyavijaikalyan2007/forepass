@@ -137,6 +137,22 @@ def test_min_tool_age_days_accessor_defaults_to_seven() -> None:
     assert config.min_tool_age_days() == 7
 
 
+def test_container_runtime_defaults_to_docker() -> None:
+    config = configuration.Configuration(raw={})
+    assert config.container_runtime() == "docker"
+
+
+def test_container_runtime_returns_a_supported_choice() -> None:
+    config = configuration.Configuration(raw={"container_runtime": "podman"})
+    assert config.container_runtime() == "podman"
+
+
+def test_container_runtime_rejects_an_unsupported_choice() -> None:
+    config = configuration.Configuration(raw={"container_runtime": "chroot"})
+    with pytest.raises(ForePassError):
+        config.container_runtime()
+
+
 # ---- Loading from files ----
 
 def test_load_merges_global_target_and_folder_files(tmp_path: Path) -> None:
