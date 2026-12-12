@@ -28,3 +28,7 @@ concepts:
     definition: The runner contract (a thin adapter that starts one tool and converts its output to SARIF), the RunnerResult and RunnerContext types, and the registry that maps a runner name to its runner.
     anchor_file: src/tool/forepass/runner.py
     related: [ForePassPackage, ForePassOutputLayout]
+  - name: ForePassToolLock
+    definition: The tools.lock format and its loader. Each entry pins a tool's version, digest, and license class, so a scan runs a known artifact rather than a moving tag.
+    anchor_file: src/tool/forepass/tool_lock.py
+    related: [ForePassPackage, ForePassRunner]
