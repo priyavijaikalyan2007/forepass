@@ -36,3 +36,7 @@ concepts:
     definition: The layered configuration (global, per-target, per-folder) and the tightens-only merge. A single classification table marks each setting neutral, permission, or limit and sets its merge strategy.
     anchor_file: src/tool/forepass/core/configuration.py
     related: [ForePassPackage, ForePassToolLock]
+  - name: ForePassProcess
+    definition: The subprocess boundary. A CommandRunner runs an external command as a sequence with no shell; the default SubprocessRunner captures output and maps a missing command or timeout to a literate error.
+    anchor_file: src/tool/forepass/core/process.py
+    related: [ForePassPackage, ForePassRunner]
