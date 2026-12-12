@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 3f80188a-abb8-407d-961d-c6b930204c97
+# Created: 2026
+
+# COMPONENT: ForePassCodeTrackTests
+# PURPOSE: Verifies the code track orchestration, outputs, and exit code.
+# RELATES: [[ForePassCodeTrack]]
+# FLOW: pytest -> run_code_track with a fake command runner -> CodeRunOutcome
+
+"""Tests for the code track."""
+
+import datetime as dt
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from forepass.core import configuration, process, tool_lock
+from forepass.core.errors import ForePassError
+from forepass.tracks import code
+
+_LOCK = tool_lock.loads(
+    '[tools.trufflehog]\nversion = "3.100.1"\ndigest = "sha256:9c7a"\n'
+    'license_class = "A"\nsource = "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a"\n'
+)
+
+_HIGH_OUTPUT = (
+    '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/a.py","line":1}}},'
+    '"DetectorName":"AWS","Verified":true,"Raw":"AKIA","Redacted":"AKIA****"}'
+)
+
+
+class _FakeCommandRunner:
+    def __init__(self, stdout: str = "") -> None:
+        self._stdout = stdout
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        return process.CommandResult(exit_code=0, stdout=self._stdout, stderr="")
+
+
+def _run(target: Path, stdout: str, *, force_success: bool = False) -> code.CodeRunOutcome:
+    return code.run_code_track(
+        target=str(target),
+        force_success=force_success,
+        command_runner=_FakeCommandRunner(stdout),
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+
+
+def test_run_writes_the_reports_under_the_run_directory(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _HIGH_OUTPUT)
+    assert outcome.layout.report_path("findings").exists()
+    assert outcome.layout.report_path("summary").exists()
+    assert outcome.layout.run_dir.is_dir()
+
+
+def test_a_high_finding_fails_the_run(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _HIGH_OUTPUT)
+    assert outcome.exit_code == 1
+
+
+def test_force_success_overrides_a_high_finding(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _HIGH_OUTPUT, force_success=True)
+    assert outcome.exit_code == 0
+
+
+def test_a_clean_scan_passes(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, "")
+    assert outcome.exit_code == 0
+
+
+def test_a_missing_folder_raises(tmp_path: Path) -> None:
+    with pytest.raises(ForePassError):
+        code.run_code_track(
+            target=str(tmp_path / "no-such-folder"),
+            command_runner=_FakeCommandRunner(""),
+            lock=_LOCK,
+            config=configuration.Configuration(raw={}),
+        )

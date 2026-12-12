@@ -70,3 +70,15 @@ decisions:
       in a separate converters folder. A folder per tool is used only when a tool
       needs several modules.
     files: [src/tool/forepass/core/__init__.py, src/tool/forepass/runners/__init__.py, src/tool/forepass/runners/secrets/__init__.py]
+  - id: ADR-006
+    title: The code track fails on a high finding by default and a report never holds a raw secret
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      The code track exits with status one when a finding at the high level (a
+      verified secret) is present, unless --force-success is set, per open
+      decision O2. With no network, TruffleHog verification is off, so findings
+      are warnings and a scan passes. A report never contains a raw secret; the
+      secrets converter identifies a finding by its detector and redacted value.
+      A full baseline and the configurable finding level come in a later slice.
+    files: [src/tool/forepass/tracks/code.py, src/tool/forepass/runners/secrets/trufflehog_sarif.py]

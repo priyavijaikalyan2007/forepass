@@ -1,0 +1,69 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 7eaafb72-7436-497c-88fc-b9a2cb51f24d
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for the secrets runner, which uses TruffleHog. -->
+
+# Secrets scanning with TruffleHog
+
+The secrets runner finds committed secrets in a code folder. It uses TruffleHog,
+which ForePass runs in a container from a pinned digest.
+
+## What you need
+
+- Docker or Podman. The default is Docker. Set `container_runtime` in the
+  configuration to choose Podman.
+- A `tools.lock` file that pins TruffleHog. The repository ships one.
+
+ForePass runs the tool in a hardened container: a non-root user, a read-only
+root filesystem, no added privileges, and no network by default.
+
+## Run it
+
+```bash
+forepass code <FOLDER>
+```
+
+This runs the code track against the folder. The secrets runner is part of that
+track. ForePass writes the run to `.forepass/history/<run>` inside the folder,
+unless you pass `--out <DIR>`.
+
+## What it writes
+
+- `findings.sarif`: every finding, with a rule, a file, a line, and a stable
+  fingerprint.
+- `summary.md`: the counts by level and the status of each runner.
+- `not-tested.md`: the runners that did not run, with the reason.
+
+Each finding has a rule like `secret.aws` or `secret.privatekey`, named after
+the detector.
+
+## Verification and the network
+
+TruffleHog can verify a secret by contacting the provider. Verification needs
+network access, which is off by default. Without the network, ForePass disables
+verification, and every finding is reported as a warning rather than an error.
+
+To allow verification for a target, grant the network to TruffleHog in the
+per-target configuration. Only the per-target file may grant the network.
+
+```toml
+[network]
+trufflehog = "bridge"
+```
+
+## Exit status
+
+By default the run exits with status zero unless there is a finding at the high
+level, which is a verified secret. The option `--force-success` always exits
+with status zero.
+
+## What is never written
+
+ForePass never writes a raw secret to a report. The report identifies a finding
+by its detector and its redacted value, not by the secret itself.

@@ -39,12 +39,22 @@ def test_no_subcommand_prints_help_and_returns_two(capsys: pytest.CaptureFixture
 
 def test_known_but_unimplemented_command_returns_two(capsys: pytest.CaptureFixture[str]) -> None:
     # Arrange, Act
-    exit_code = cli.main(["code", "some-folder"])
+    exit_code = cli.main(["cloud", "gcp:example"])
 
     # Assert
     captured = capsys.readouterr()
     assert exit_code == 2
     assert "not implemented" in captured.err.lower()
+
+
+def test_code_with_a_missing_folder_reports_an_error(capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange, Act
+    exit_code = cli.main(["code", "/no/such/forepass/folder"])
+
+    # Assert
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "not a directory" in captured.err.lower()
 
 
 def test_unknown_command_returns_two() -> None:

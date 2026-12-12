@@ -56,3 +56,11 @@ concepts:
     definition: Converts TruffleHog JSON-line output into findings. It reads the redacted value for the fingerprint and never the raw secret.
     anchor_file: src/tool/forepass/runners/secrets/trufflehog_sarif.py
     related: [ForePassTruffleHogRunner, ForePassSarif]
+  - name: ForePassRunWriter
+    definition: Writes the report files for one run. It combines each ran runner's SARIF into findings.sarif, writes summary.md and not-tested.md, and writes only through the output-layout guard.
+    anchor_file: src/tool/forepass/reports/run_writer.py
+    related: [ForePassReports, ForePassOutputLayout, ForePassSarif]
+  - name: ForePassCodeTrack
+    definition: Orchestrates the code-track runners against a folder, writes the reports, and returns an exit code. It fails on a high finding by default unless success is forced.
+    anchor_file: src/tool/forepass/tracks/code.py
+    related: [ForePassTracks, ForePassRunner, ForePassRunWriter]

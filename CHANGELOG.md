@@ -24,6 +24,8 @@ Created: 2026
 - The configuration hierarchy: a global file, a per-target file, and per-folder files, merged under a tightens-only rule. Only the per-target file grants a permission, and a global or folder file can only make a setting stricter.
 
 - User documentation in `docs/forepass/`: an overview with install and run steps, and a configuration page covering the three layers, the tightens-only rule, and the settings.
+- The `forepass code <FOLDER>` command now runs. It executes the secrets runner (TruffleHog, in a pinned hardened container) and writes `findings.sarif`, `summary.md`, and `not-tested.md`. A doc page describes it.
+- The subprocess boundary, the hardened container invocation builder for Docker and Podman, the shared SARIF builder with stable fingerprints, the `tools.lock` entry for TruffleHog, and the run report writer.
 
 ### Changed
 

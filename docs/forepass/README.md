@@ -30,13 +30,15 @@ the target, and it never commits.
 
 ForePass is under construction. The command line registers every command, and
 each command runs as its track is built. A command that is not built yet prints
-a message and exits with status 2. This page and the pages below grow as each
-tool is integrated.
+a message and exits with status 2. The `code` command runs today, with the
+secrets runner. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
 
 - [Configuration](configuration.md): the three configuration layers and the
   settings they hold.
+- [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
+  in the code track.
 
 Pages for each tool and each category are added as the tools are integrated.
 

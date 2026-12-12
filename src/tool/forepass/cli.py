@@ -24,6 +24,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 from forepass import __version__
+from forepass.core.errors import ForePassError
 
 # COMMANDS lists each command, its help line, and the positional names it takes.
 # A command with no track yet still parses, so the interface is stable early.
@@ -84,9 +85,45 @@ def build_parser() -> argparse.ArgumentParser:
         subparser = subcommands.add_parser(name, help=help_text)
         for positional in positionals:
             subparser.add_argument(positional)
-        subparser.set_defaults(handler=_make_not_implemented_handler(name))
+        if name == "code":
+            subparser.add_argument("--out", help="Write the run outside the target, in this folder")
+            subparser.add_argument(
+                "--force-success",
+                action="store_true",
+                help="Always exit with status zero, even when there is a finding",
+            )
+            subparser.set_defaults(handler=_handle_code)
+        else:
+            subparser.set_defaults(handler=_make_not_implemented_handler(name))
 
     return parser
+
+
+def _handle_code(args: argparse.Namespace) -> int:
+    """Runs the code track and reports where the run was written."""
+    # The track is imported here so the command line stays light to load.
+    from forepass.tracks import code
+
+    try:
+        outcome = code.run_code_track(
+            target=args.target,
+            output_root=args.out,
+            force_success=args.force_success,
+        )
+    except ForePassError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    _print_code_outcome(outcome)
+    return outcome.exit_code
+
+
+def _print_code_outcome(outcome: object) -> None:
+    """Prints a short summary of a code-track run to stdout."""
+    run_dir = getattr(outcome, "layout").run_dir
+    print(f"ForePass wrote the run to {run_dir}")
+    for result in getattr(outcome, "results"):
+        print(f"  {result.tool_id}: {result.status.name} - {result.message}")
 
 
 def _make_not_implemented_handler(command: str) -> Callable[[argparse.Namespace], int]:

@@ -45,3 +45,6 @@ specs/research/04-experiments/**/obj/
 .coverage
 htmlcov/
 *.egg-info/
+
+# Local throwaway scan target (never committed)
+.sample-target/
