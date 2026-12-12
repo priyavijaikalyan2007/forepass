@@ -32,8 +32,8 @@ The matrix draws on the taxonomy of step 1, the tiers of step 2, the tool survey
 | Tier | Languages and artifacts |
 |---|---|
 | 1 | C#, TypeScript, JavaScript, Python, SQL (PostgreSQL), Dockerfiles and base images, shell, CI workflows, Markdown |
-| 2 | HTML, CSS, SCSS |
-| 3 | Java, Go, Swift, Rust |
+| 2 | HTML, CSS, SCSS, and Java for the universal security checks only |
+| 3 | Go, Swift, Rust |
 
 A tier is complete when each applicable category has a runner for each language in the tier. Tiers apply to each language, not to each repository. The shell, CI workflow, and Markdown additions follow step 2.
 
