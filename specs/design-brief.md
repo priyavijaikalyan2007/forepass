@@ -709,7 +709,7 @@ One limit shapes any answer. A tool that runs on a compromised host cannot fully
 
 Part of this chain is already in the brief. The artifact track checks release provenance with SLSA. The cloud track checks production posture. The tool supply-chain rules stop a container from running as root on the host. What is new is the integrity of the developer and build machine, and of the runtime host itself.
 
-A fair answer needs a survey of the defensive tools, which would be research step 10. Candidate directions are host introspection with osquery, and boot and firmware integrity through the platform's attestation. A further direction imports findings from an endpoint detection product as a class C source. The work stays defensive and examines only the user's own machines.
+A fair answer needs a survey of the defensive tools, which would be research step 10, tracked in issue #6. Candidate directions are host introspection with osquery, and boot and firmware integrity through the platform's attestation. A further direction imports findings from an endpoint detection product as a class C source. The work stays defensive and examines only the user's own machines.
 
 ## Assumptions, risks, and unknowns
 
@@ -815,7 +815,7 @@ This open decision is new on 12 December 2026:
 
 | # | Question | Decision |
 |---|---|---|
-| O9 | Should ForePass secure the machine and the environment it runs on, from storage to deployment to runtime, and can it do so honestly when a compromised host can tamper with ForePass itself? | Open. The section "Machine and environment integrity" states the scope question and the trust-root limit. A proposed research step 10 would survey the defensive tools. The user decides the scope. O9 does not block the build order. It blocks only research step 10 |
+| O9 | Should ForePass secure the machine and the environment it runs on, from storage to deployment to runtime, and can it do so honestly when a compromised host can tamper with ForePass itself? | Open. The section "Machine and environment integrity" states the scope question and the trust-root limit. A proposed research step 10 would survey the defensive tools. The user decides the scope. O9 does not block the build order. It blocks only research step 10, which is tracked in issue #6 |
 
 Open decision O7 is closed. Decision D15 answers it. Open decision O9 is the one open decision.
 
@@ -833,7 +833,7 @@ Each step produced one document in `specs/research/`. Each step was accepted bef
 8. Build the coverage matrix of the 18 categories, and name the lowest level for each gap. Output: `08-coverage-and-gaps.md`. Accepted on 11 December 2026.
 9. Build the artifact track for built packages on macOS, iOS, and iPadOS. The sample is `rapid`. Linux, Android with ChromeOS, and Windows are on hold, in issues #1, #2, and #3. Output: `09-apple-artifact-track.md`. Accepted 11 December 2026.
 
-A proposed step 10 would survey host and environment integrity, if the review accepts the scope in open decision O9. It would cover the developer machine, the build machine, and the runtime host, and it would stay defensive.
+A proposed step 10 would survey host and environment integrity, if the review accepts the scope in open decision O9. It would cover the developer machine, the build machine, and the runtime host, and it would stay defensive. It is tracked in issue #6.
 
 ## Build order after the research
 
