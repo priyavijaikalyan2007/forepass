@@ -17,3 +17,5 @@ Created: 2026
 
 - The ForePass Python package skeleton at `src/tool/forepass/`, with a thin command-line entry point `forepass` that registers the code, live, cloud, artifact, explore, diff, tools, and pack commands. Each command reports that it is not implemented yet until its track is built.
 - The first pytest suite for the command line. The script `./test.sh` now runs it.
+- The output layout for a run: the run and map directories, the report-file names, and a containment guard that refuses any write path outside the one output folder.
+- A base error type for ForePass, so the command line reports deliberate failures with a clear message.

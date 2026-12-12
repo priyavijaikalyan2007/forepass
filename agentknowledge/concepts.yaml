@@ -16,3 +16,11 @@ concepts:
     definition: The thin command line that parses arguments and dispatches to one track or operation. It holds no analysis logic.
     anchor_file: src/tool/forepass/cli.py
     related: [ForePassPackage]
+  - name: ForePassErrors
+    definition: The error hierarchy whose base type the command line catches and reports, with messages that name the problem and the next step.
+    anchor_file: src/tool/forepass/errors.py
+    related: [ForePassPackage]
+  - name: ForePassOutputLayout
+    definition: The run directory and report-file layout, plus the guard that refuses any write path outside the one output folder.
+    anchor_file: src/tool/forepass/output_layout.py
+    related: [ForePassPackage, ForePassErrors]
