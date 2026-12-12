@@ -97,7 +97,7 @@ Every category reaches at least L2, with one exception. Data-race detection, T04
 | F1 | ForePass ships three layers: the selected L1 tools, the L2 rule packs for the guide and taste checks, and the L3 custom analyzers for the outlier check, the authorization matrix, architecture drift, and the performance shapes. The `not-tested.md` report names every category, language, and asset a run did not examine, including the G1 concurrency gap | Draft 4, section "Coverage", and `not-tested.md` |
 | F2 | The GCP checks that Prowler lacks are a separate thread of work, written as Prowler custom checks or Steampipe queries from the CIS GCP benchmark, and offered to the Prowler project under its Apache-2.0 license | Draft 4, section "Cloud" |
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
