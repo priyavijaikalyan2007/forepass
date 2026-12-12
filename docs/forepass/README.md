@@ -1,0 +1,73 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 1a0a99ad-5ec4-42b6-92f9-f1c85e266fe8
+Created: 2026
+-->
+
+<!-- AGENT: User documentation index for ForePass. Overview, install, and how to run. -->
+
+# ForePass
+
+ForePass is the security pre-pass that runs before the expert pass. It examines
+a target and reports defects that a coding agent can act on. A clean run does
+not prove that a target is secure. ForePass finds only the defects that its
+tools can detect.
+
+ForePass examines four kinds of target:
+
+- A code folder.
+- A live URL.
+- A cloud account.
+- A built package.
+
+ForePass writes only to one output folder. It never changes any other file in
+the target, and it never commits.
+
+## State of the build
+
+ForePass is under construction. The command line registers every command, and
+each command runs as its track is built. A command that is not built yet prints
+a message and exits with status 2. This page and the pages below grow as each
+tool is integrated.
+
+## Documentation
+
+- [Configuration](configuration.md): the three configuration layers and the
+  settings they hold.
+
+Pages for each tool and each category are added as the tools are integrated.
+
+## Install for development
+
+ForePass is a Python package. The development tools live in a local virtual
+environment.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+```
+
+## Run the tests
+
+```bash
+./test.sh
+```
+
+## Run ForePass
+
+The command is `forepass`. Each command names a track or an operation.
+
+```bash
+forepass --version
+forepass code <FOLDER>        # run the code track against a folder
+forepass live <URL> --profile read-only
+forepass cloud gcp:<PROJECT_OR_ORG>
+forepass artifact <PACKAGE>
+forepass diff <PREVIOUS> <CURRENT>
+```
+
+The common options are `--out <DIR>`, `--baseline <LOCATION>`, and `--profile`.
+By default ForePass writes to `.forepass/history` inside the target.
