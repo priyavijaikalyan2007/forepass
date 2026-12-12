@@ -64,3 +64,7 @@ concepts:
     definition: Orchestrates the code-track runners against a folder, writes the reports, and returns an exit code. It fails on a high finding by default unless success is forced.
     anchor_file: src/tool/forepass/tracks/code.py
     related: [ForePassTracks, ForePassRunner, ForePassRunWriter]
+  - name: ForePassNormalizerCore
+    definition: Merges runner SARIF results, deduplicates by fingerprint, applies the suppression list (recording what it removed), and labels each finding new, existing, or fixed against a baseline.
+    anchor_file: src/tool/forepass/normalizer/core.py
+    related: [ForePassNormalizer, ForePassRunner, ForePassSarif]

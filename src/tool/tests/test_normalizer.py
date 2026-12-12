@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 808e84b9-6c0f-4562-9c96-f8084e0cc9c9
+# Created: 2026
+
+# COMPONENT: ForePassNormalizerTests
+# PURPOSE: Verifies deduplication, suppression, and baseline labeling.
+# RELATES: [[ForePassNormalizerCore]]
+# FLOW: pytest -> normalizer.normalize -> NormalizationReport
+
+"""Tests for the normalizer core."""
+
+from forepass.core import sarif
+from forepass.normalizer import core as normalizer
+from forepass.runners import base
+
+
+def _finding(rule_id: str, uri: str, key: str) -> sarif.Finding:
+    return sarif.Finding(rule_id=rule_id, message="A secret.", uri=uri, start_line=1, level="warning", fingerprint_key=key)
+
+
+def _result(findings: list[sarif.Finding], tool: str = "trufflehog") -> base.RunnerResult:
+    log = sarif.build_log(tool, findings)
+    return base.RunnerResult(tool_id=tool, status=base.RunnerStatus.RAN, sarif=log, message="")
+
+
+def _fp(finding: sarif.Finding, tool: str = "trufflehog") -> str:
+    return sarif.fingerprint(tool, finding)
+
+
+def test_deduplicates_by_fingerprint() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    # The same finding reported by two runs collapses to one.
+    report = normalizer.normalize([_result([finding]), _result([finding])])
+    assert len(report.findings) == 1
+
+
+def test_labels_new_against_an_empty_baseline() -> None:
+    report = normalizer.normalize([_result([_finding("secret.aws", "a.py", "AKIA")])])
+    assert report.findings[0].state is normalizer.FindingState.NEW
+    assert report.findings[0].result["baselineState"] == "new"
+
+
+def test_labels_existing_against_a_matching_baseline() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize([_result([finding])], baseline={_fp(finding)})
+    assert report.findings[0].state is normalizer.FindingState.EXISTING
+    assert report.findings[0].result["baselineState"] == "unchanged"
+
+
+def test_reports_a_fixed_finding_from_the_baseline() -> None:
+    present = _finding("secret.aws", "a.py", "AKIA")
+    gone = _finding("secret.gcp", "b.py", "GONE")
+    report = normalizer.normalize([_result([present])], baseline={_fp(present), _fp(gone)})
+    assert _fp(gone) in report.fixed
+    assert _fp(present) not in report.fixed
+
+
+def test_suppression_by_rule_drops_and_records() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    suppression = normalizer.Suppression(rule="secret.aws")
+    report = normalizer.normalize([_result([finding])], suppressions=[suppression])
+    assert report.findings == []
+    assert len(report.suppressed) == 1
+    assert report.suppressed[0].rule_id == "secret.aws"
+
+
+def test_suppression_by_tool() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize(
+        [_result([finding])],
+        suppressions=[normalizer.Suppression(rule="*", tool="trufflehog")],
+    )
+    assert report.findings == []
+
+
+def test_suppression_by_path_prefix() -> None:
+    keep = _finding("secret.aws", "src/app.py", "A")
+    drop = _finding("secret.aws", "vendor/lib.py", "B")
+    report = normalizer.normalize(
+        [_result([keep, drop])],
+        suppressions=[normalizer.Suppression(rule="*", paths=("vendor/",))],
+    )
+    uris = [f.uri for f in report.findings]
+    assert uris == ["src/app.py"]
+    assert report.suppressed[0].uri == "vendor/lib.py"
+
+
+def test_counts_by_state() -> None:
+    existing = _finding("secret.aws", "a.py", "A")
+    fresh = _finding("secret.gcp", "b.py", "B")
+    report = normalizer.normalize([_result([existing, fresh])], baseline={_fp(existing)})
+    counts = report.counts_by_state()
+    assert counts["new"] == 1
+    assert counts["existing"] == 1
+
+
+def test_suppressions_from_config_parses_dicts() -> None:
+    raw = [{"rule": "secret.aws", "tool": "trufflehog", "paths": ["vendor/"]}]
+    suppressions = normalizer.suppressions_from_config(raw)
+    assert suppressions[0].rule == "secret.aws"
+    assert suppressions[0].tool == "trufflehog"
+    assert suppressions[0].paths == ("vendor/",)
