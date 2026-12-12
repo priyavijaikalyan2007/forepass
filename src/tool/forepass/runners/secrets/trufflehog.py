@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 91e99513-6591-4ecd-a4f3-40d83a3fb721
+# Created: 2026
+
+# COMPONENT: ForePassTruffleHogRunner
+# PURPOSE: Runs the pinned TruffleHog image against a folder and returns SARIF.
+# RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassTruffleHogConverter]]
+# FLOW: code track -> TruffleHogRunner.run -> container -> CommandRunner -> converter -> SARIF
+# SECURITY: Scans in a hardened container. Verification needs network, which is off by default.
+
+"""The TruffleHog secrets runner.
+
+TruffleHog detects committed secrets. This runner runs the digest-pinned image
+from tools.lock against the target folder, in a hardened container, and converts
+the output to SARIF. Verification contacts provider hosts, so it needs network
+access. The default is no network, in which case the runner disables
+verification. The runner never fails hard when the runtime is missing; it
+reports a skip so the run can continue and the report can record it.
+"""
+
+from forepass.core import container, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base
+from forepass.runners.secrets import trufflehog_sarif
+
+
+class TruffleHogRunner:
+    """Runs TruffleHog for the secrets concern."""
+
+    _TOOL_ID = "trufflehog"
+    _MOUNT_TARGET = "/target"
+    _INFO_URI = "https://github.com/trufflesecurity/trufflehog"
+    _TIMEOUT_SECONDS = 1800.0
+
+    def __init__(
+        self,
+        lock: tool_lock.ToolLock,
+        config: Configuration,
+        command_runner: process.CommandRunner,
+    ) -> None:
+        self._lock = lock
+        self._config = config
+        self._command_runner = command_runner
+
+    @property
+    def name(self) -> str:
+        """Returns the runner name for the secrets concern."""
+        return "secrets"
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the pinned tool identifier."""
+        return self._TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Runs TruffleHog against the target folder and returns the result."""
+        try:
+            locked = self._lock.get(self._TOOL_ID)
+        except ForePassError as error:
+            return self._skipped(f"TruffleHog is not pinned in tools.lock: {error}")
+
+        argv = self._build_argv(locked, context)
+        try:
+            result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
+        except process.CommandNotFoundError as error:
+            return self._skipped(f"The container runtime is not available: {error}")
+        except process.CommandTimeoutError as error:
+            return self._failed(str(error))
+
+        if result.exit_code != 0 and not result.stdout.strip():
+            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            return self._failed(f"TruffleHog did not run: {detail}")
+
+        findings = trufflehog_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
+        return base.RunnerResult(
+            tool_id=self._TOOL_ID,
+            status=base.RunnerStatus.RAN,
+            sarif=log,
+            message=f"TruffleHog reported {len(findings)} secret finding(s).",
+        )
+
+    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
+        """Builds the hardened container command for the scan."""
+        network = self._network_mode()
+        tool_args = ["filesystem", self._MOUNT_TARGET, "--json", "--no-update"]
+        if network == container.NETWORK_NONE:
+            tool_args.append("--no-verification")
+
+        mount = container.Mount(
+            source=context.target_path.resolve(),
+            target=self._MOUNT_TARGET,
+            read_only=True,
+        )
+        return container.build_run_command(
+            runtime=self._config.container_runtime(),
+            image=locked.source or locked.digest,
+            command=tool_args,
+            mounts=[mount],
+            network=network,
+        )
+
+    def _network_mode(self) -> str:
+        """Returns the network mode for TruffleHog, or none when not granted."""
+        network_map = self._config.raw.get("network")
+        if not isinstance(network_map, dict):
+            return container.NETWORK_NONE
+        mode = network_map.get(self._TOOL_ID)
+        return mode if isinstance(mode, str) and mode else container.NETWORK_NONE
+
+    def _skipped(self, message: str) -> base.RunnerResult:
+        """Returns a skipped result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None, message=message)
+
+    def _failed(self, message: str) -> base.RunnerResult:
+        """Returns a failed result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)

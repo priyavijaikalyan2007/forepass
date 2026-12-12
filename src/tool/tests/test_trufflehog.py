@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 7cf4f71e-6398-4372-8bb7-e5886ab5d191
+# Created: 2026
+
+# COMPONENT: ForePassTruffleHogTests
+# PURPOSE: Verifies the TruffleHog runner and its output-to-SARIF converter.
+# RELATES: [[ForePassTruffleHogRunner]]
+# FLOW: pytest -> TruffleHogRunner.run with a fake command runner -> RunnerResult
+
+"""Tests for the TruffleHog secrets runner and its converter.
+
+The command runner is a double, so these tests need no container. They feed
+canned TruffleHog JSONL and verify the conversion, the run command, and that a
+raw secret never reaches the output.
+"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.runners import base
+from forepass.runners.secrets import trufflehog, trufflehog_sarif
+
+_RAW_SECRET = "AKIAIOSFODNN7EXAMPLE"
+
+_CANNED_OUTPUT = "\n".join(
+    [
+        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/src/config.py","line":12}}},'
+        '"DetectorName":"AWS","Verified":true,"Raw":"' + _RAW_SECRET + '","Redacted":"AKIA****************"}',
+        "",
+        "progress: not json at all",
+        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/app/secrets.py","line":3}}},'
+        '"DetectorName":"GCP","Verified":false,"Raw":"ya29.secret","Redacted":"ya29.****"}',
+    ]
+)
+
+_LOCK = tool_lock.loads(
+    '[tools.trufflehog]\n'
+    'version = "3.100.1"\n'
+    'digest = "sha256:9c7a"\n'
+    'license_class = "A"\n'
+    'source = "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a"\n'
+)
+
+
+class _FakeCommandRunner:
+    """A command runner double that records its argv and returns a canned result."""
+
+    def __init__(self, result: process.CommandResult | None = None, raises: Exception | None = None) -> None:
+        self._result = result or process.CommandResult(exit_code=0, stdout="", stderr="")
+        self._raises = raises
+        self.argv: list[str] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.argv = list(args)
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+
+def _context(tmp_path: Path) -> base.RunnerContext:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    return base.RunnerContext(target_path=tmp_path, layout=layout)
+
+
+def _runner(command_runner: _FakeCommandRunner) -> trufflehog.TruffleHogRunner:
+    return trufflehog.TruffleHogRunner(
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        command_runner=command_runner,
+    )
+
+
+# ---- The converter ----
+
+def test_converter_parses_findings_and_strips_the_mount_prefix() -> None:
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    assert len(findings) == 2
+    first = findings[0]
+    assert first.rule_id == "secret.aws"
+    assert first.uri == "src/config.py"
+    assert first.start_line == 12
+    assert first.level == "error"  # verified
+
+
+def test_converter_marks_an_unverified_finding_as_a_warning() -> None:
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    gcp = findings[1]
+    assert gcp.rule_id == "secret.gcp"
+    assert gcp.level == "warning"
+
+
+def test_converter_uses_the_redacted_value_not_the_raw_secret() -> None:
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    for finding in findings:
+        assert _RAW_SECRET not in (finding.fingerprint_key or "")
+        assert _RAW_SECRET not in finding.message
+
+
+# ---- The runner ----
+
+def test_runner_identity(tmp_path: Path) -> None:
+    runner = _runner(_FakeCommandRunner())
+    assert runner.name == "secrets"
+    assert runner.tool_id == "trufflehog"
+    assert isinstance(runner, base.Runner)
+
+
+def test_run_converts_output_to_sarif(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    result = _runner(fake).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert len(result.sarif["runs"][0]["results"]) == 2
+
+
+def test_run_never_emits_a_raw_secret(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    result = _runner(fake).run(_context(tmp_path))
+    assert _RAW_SECRET not in json.dumps(result.sarif)
+
+
+def test_run_builds_a_hardened_pinned_command(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout="", stderr=""))
+    _runner(fake).run(_context(tmp_path))
+    argv = fake.argv
+    assert argv[0] == "docker"
+    assert "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a" in argv
+    assert "filesystem" in argv and "/target" in argv and "--json" in argv
+    # Network is off by default, so verification is disabled.
+    assert "--no-verification" in argv
+    assert argv[argv.index("--network") + 1] == "none"
+    assert any(part.endswith(":/target:ro") for part in argv)
+
+
+def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(raises=process.CommandNotFoundError("docker not found"))
+    result = _runner(fake).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.SKIPPED
+
+
+def test_run_fails_when_the_container_errors(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=1, stdout="", stderr="no such image"))
+    result = _runner(fake).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.FAILED

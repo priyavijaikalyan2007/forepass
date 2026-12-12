@@ -48,3 +48,11 @@ concepts:
     definition: The shared SARIF 2.1.0 builder. It turns a list of Finding objects into a SARIF log and computes a stable partial fingerprint per finding, using a tool-provided key when present so a fingerprint survives a line move.
     anchor_file: src/tool/forepass/core/sarif.py
     related: [ForePassPackage, ForePassRunner]
+  - name: ForePassTruffleHogRunner
+    definition: The secrets runner. It runs the digest-pinned TruffleHog image in a hardened container against a folder and converts the output to SARIF. Verification needs network, which is off by default.
+    anchor_file: src/tool/forepass/runners/secrets/trufflehog.py
+    related: [ForePassRunner, ForePassContainer, ForePassTruffleHogConverter]
+  - name: ForePassTruffleHogConverter
+    definition: Converts TruffleHog JSON-line output into findings. It reads the redacted value for the fingerprint and never the raw secret.
+    anchor_file: src/tool/forepass/runners/secrets/trufflehog_sarif.py
+    related: [ForePassTruffleHogRunner, ForePassSarif]
