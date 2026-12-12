@@ -30,3 +30,11 @@ version = "1.5.0"
 digest = "self-built"
 license_class = "A"
 source = "forepass/detect-secrets:1.5.0"
+
+# Opengrep ships a signed binary and no official image. ForePass builds it from
+# containers/opengrep/Dockerfile.
+[tools.opengrep]
+version = "2.1.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/opengrep:2.1.0"

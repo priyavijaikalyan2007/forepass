@@ -37,3 +37,4 @@ the build script, so the run continues and the report records it.
 | Tool | Folder | Tag |
 |---|---|---|
 | detect-secrets | `detect-secrets/` | `forepass/detect-secrets:1.5.0` |
+| opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
