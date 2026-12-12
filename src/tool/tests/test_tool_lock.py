@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from forepass import tool_lock
-from forepass.errors import ForePassError
+from forepass.core import tool_lock
+from forepass.core.errors import ForePassError
 
 _ONE_TOOL = """
 [tools.trufflehog]

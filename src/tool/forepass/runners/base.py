@@ -25,8 +25,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from forepass.errors import ForePassError
-from forepass.output_layout import OutputLayout
+from forepass.core.errors import ForePassError
+from forepass.core.output_layout import OutputLayout
 
 
 class RunnerStatus(Enum):

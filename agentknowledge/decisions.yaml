@@ -40,7 +40,7 @@ decisions:
       library tomllib on Python 3.11 and later, so the read path needs no
       dependency. The write path, used by the upgrade command, comes later and
       will add a TOML writer then. Each entry is a [tools.<id>] table.
-    files: [src/tool/forepass/tool_lock.py]
+    files: [src/tool/forepass/core/tool_lock.py]
   - id: ADR-004
     title: Configuration merges under a tightens-only rule driven by one classification table
     date: 2026-12-12
@@ -55,4 +55,18 @@ decisions:
       tightens by taking the minimum, a floor (the seven-day tool-age rule)
       tightens by taking the maximum. Defaults live in the accessors, never in
       the merged mapping.
-    files: [src/tool/forepass/configuration.py]
+    files: [src/tool/forepass/core/configuration.py]
+  - id: ADR-005
+    title: Group infrastructure under core and runners by detection concern, with converters beside their runner
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      Cross-cutting infrastructure lives in forepass.core (errors, output_layout,
+      configuration, tool_lock, and later sarif and process). Runners live in
+      forepass.runners: base holds the contract and registry, and each detection
+      concern has a subpackage (such as secrets) with one module per tool runner.
+      A tool's output-to-SARIF converter lives beside its runner, because each
+      tool's format is unique. Shared SARIF construction lives in core.sarif, not
+      in a separate converters folder. A folder per tool is used only when a tool
+      needs several modules.
+    files: [src/tool/forepass/core/__init__.py, src/tool/forepass/runners/__init__.py, src/tool/forepass/runners/secrets/__init__.py]

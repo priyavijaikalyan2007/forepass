@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from forepass.errors import ForePassError
+from forepass.core.errors import ForePassError
 
 
 class LicenseClass(Enum):
