@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b8d0325f-2386-4a09-bd50-daa433163a11
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepRunner
+# PURPOSE: Runs the self-built Opengrep image against a folder with a rule set and returns SARIF.
+# RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassOpengrepConverter]]
+# FLOW: code track -> OpengrepRunner.run -> container -> CommandRunner -> converter -> SARIF
+# SECURITY: Scans offline in a hardened container with a read-only rule set mount.
+
+"""The Opengrep static-analysis runner.
+
+Opengrep finds code-security patterns across the tier-1 languages. ForePass runs
+the self-built image against the target, with the ForePass rule set mounted
+read-only, offline. It converts Opengrep's SARIF to ForePass findings. When the
+image is not built, it skips with a hint to run the build script.
+"""
+
+from pathlib import Path
+
+from forepass.core import container, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base
+from forepass.runners.code_security import opengrep_sarif
+
+_IMAGE_MISSING_MARKERS = (
+    "unable to find image",
+    "no such image",
+    "manifest unknown",
+    "pull access denied",
+    "image not known",
+)
+
+
+class OpengrepRunner:
+    """Runs Opengrep for the code-security concern."""
+
+    _TOOL_ID = "opengrep"
+    _MOUNT_TARGET = "/target"
+    _MOUNT_RULES = "/rules"
+    _INFO_URI = "https://github.com/opengrep/opengrep"
+    _BUILD_HINT = "Build it with containers/opengrep/build.sh."
+    _TIMEOUT_SECONDS = 3600.0
+
+    def __init__(
+        self,
+        lock: tool_lock.ToolLock,
+        config: Configuration,
+        command_runner: process.CommandRunner,
+        rules_dir: Path,
+    ) -> None:
+        self._lock = lock
+        self._config = config
+        self._command_runner = command_runner
+        self._rules_dir = rules_dir
+
+    @property
+    def name(self) -> str:
+        """Returns the unique runner name, which is the tool identifier."""
+        return self._TOOL_ID
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the pinned tool identifier."""
+        return self._TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Runs Opengrep against the target folder and returns the result."""
+        try:
+            locked = self._lock.get(self._TOOL_ID)
+        except ForePassError as error:
+            return self._skipped(f"Opengrep is not pinned in tools.lock: {error}")
+
+        if not self._rules_dir.is_dir():
+            return self._skipped(f"The Opengrep rule set is missing at {self._rules_dir}.")
+
+        argv = self._build_argv(locked, context)
+        try:
+            result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
+        except process.CommandNotFoundError as error:
+            return self._skipped(f"The container runtime is not available: {error}")
+        except process.CommandTimeoutError as error:
+            return self._failed(str(error))
+
+        findings = opengrep_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        if not findings and not _looks_like_sarif(result.stdout):
+            if _image_is_missing(result.stderr):
+                return self._skipped(f"The Opengrep image is not built. {self._BUILD_HINT}")
+            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            return self._failed(f"Opengrep did not run: {detail}")
+
+        log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
+        return base.RunnerResult(
+            tool_id=self._TOOL_ID,
+            status=base.RunnerStatus.RAN,
+            sarif=log,
+            message=f"Opengrep reported {len(findings)} finding(s).",
+        )
+
+    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
+        """Builds the hardened, offline container command for the scan."""
+        tool_args = [
+            "scan",
+            "--config",
+            self._MOUNT_RULES,
+            self._MOUNT_TARGET,
+            "--sarif",
+            "--no-rewrite-rule-ids",
+        ]
+        mounts = [
+            container.Mount(source=context.target_path.resolve(), target=self._MOUNT_TARGET, read_only=True),
+            container.Mount(source=self._rules_dir.resolve(), target=self._MOUNT_RULES, read_only=True),
+        ]
+        return container.build_run_command(
+            runtime=self._config.container_runtime(),
+            image=locked.source or locked.digest,
+            command=tool_args,
+            mounts=mounts,
+            network=container.NETWORK_NONE,
+        )
+
+    def _skipped(self, message: str) -> base.RunnerResult:
+        """Returns a skipped result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None, message=message)
+
+    def _failed(self, message: str) -> base.RunnerResult:
+        """Returns a failed result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+def _looks_like_sarif(stdout: str) -> bool:
+    """Returns whether stdout looks like a SARIF log, even with no findings."""
+    return '"runs"' in stdout and '"version"' in stdout
+
+
+def _image_is_missing(stderr: str) -> bool:
+    """Returns whether the runtime error means the image was not built or found."""
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)

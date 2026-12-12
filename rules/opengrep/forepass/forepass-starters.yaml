@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 17923c32-a927-48c2-a659-40630c211f02
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepStarterRules
+# PURPOSE: A small ForePass-authored Opengrep rule set for tier-1 languages.
+# RELATES: [[ForePassOpengrepRunner]]
+# SECURITY: Flags patterns that run arbitrary code or enable command injection.
+
+# These are the first ForePass-authored rules. They grow by measured noise.
+# They cover a few high-signal patterns across the tier-1 languages.
+
+rules:
+  - id: forepass.python.dangerous-eval
+    languages: [python]
+    severity: WARNING
+    message: >
+      eval runs arbitrary code. Do not pass untrusted input to it. Use a bounded
+      parser or an explicit mapping instead.
+    patterns:
+      - pattern: eval(...)
+
+  - id: forepass.python.subprocess-shell-true
+    languages: [python]
+    severity: WARNING
+    message: >
+      subprocess with shell=True can enable command injection. Pass the arguments
+      as a sequence and do not use a shell.
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+
+  - id: forepass.javascript.dangerous-eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >
+      eval runs arbitrary code. Avoid it. Use a safe parser or an explicit
+      mapping instead.
+    patterns:
+      - pattern: eval(...)

@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: a03f86c2-80c8-4d84-9cf5-d35e0a61c1fd
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepConverter
+# PURPOSE: Converts the Opengrep SARIF output into ForePass findings.
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassSarif]]
+# FLOW: Opengrep SARIF stdout -> to_findings -> list of sarif.Finding
+# SECURITY: Reads the rule, file, line, and message. It escapes nothing here; the writers escape.
+
+"""The Opengrep output converter.
+
+Opengrep writes SARIF. This converter reads that SARIF and produces ForePass
+findings, so Opengrep joins the same normalizer and fingerprints as the other
+runners. It strips the mount prefix from each path and defaults a missing level
+to a warning.
+"""
+
+import json
+
+from forepass.core import sarif
+
+_LEVELS = {"error", "warning", "note"}
+
+
+def to_findings(stdout: str, *, mount_prefix: str = "/target") -> list[sarif.Finding]:
+    """Converts the Opengrep SARIF output into findings.
+
+    Args:
+        stdout: The Opengrep standard output, a SARIF log.
+        mount_prefix: The path at which the target was mounted, stripped from
+            each file path so the report is target-relative.
+
+    Returns:
+        The findings parsed from the SARIF. Malformed output yields no findings.
+    """
+    runs = _runs(stdout)
+    findings: list[sarif.Finding] = []
+    for run in runs:
+        for result in run.get("results", []):
+            if isinstance(result, dict):
+                finding = _finding_from_result(result, mount_prefix)
+                if finding is not None:
+                    findings.append(finding)
+    return findings
+
+
+def _runs(stdout: str) -> list:
+    """Parses the SARIF log and returns its runs, or an empty list."""
+    text = stdout.strip()
+    if not text:
+        return []
+    try:
+        log = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    runs = log.get("runs") if isinstance(log, dict) else None
+    return runs if isinstance(runs, list) else []
+
+
+def _finding_from_result(result: dict, mount_prefix: str) -> sarif.Finding | None:
+    """Builds a finding from one Opengrep SARIF result, or None when it has no location."""
+    location = _physical_location(result)
+    if location is None:
+        return None
+
+    uri = location.get("artifactLocation", {}).get("uri")
+    if not isinstance(uri, str) or not uri:
+        return None
+
+    rule_id = str(result.get("ruleId") or "opengrep.unknown")
+    message = result.get("message", {}).get("text")
+    level = result.get("level")
+
+    return sarif.Finding(
+        rule_id=rule_id,
+        message=message if isinstance(message, str) and message else rule_id,
+        uri=_strip_prefix(uri, mount_prefix),
+        start_line=_start_line(location),
+        level=level if level in _LEVELS else "warning",
+    )
+
+
+def _physical_location(result: dict) -> dict | None:
+    """Returns the first physical location of a result, or None."""
+    locations = result.get("locations", [])
+    if not locations:
+        return None
+    physical = locations[0].get("physicalLocation")
+    return physical if isinstance(physical, dict) else None
+
+
+def _start_line(location: dict) -> int | None:
+    """Returns the start line of a location, or None."""
+    line = location.get("region", {}).get("startLine")
+    if isinstance(line, bool):
+        return None
+    return line if isinstance(line, int) and line > 0 else None
+
+
+def _strip_prefix(path: str, prefix: str) -> str:
+    """Removes the mount prefix and any leading slash from a path."""
+    trimmed = path[len(prefix):] if path.startswith(prefix) else path
+    return trimmed.lstrip("/")

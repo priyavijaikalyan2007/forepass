@@ -43,6 +43,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
   runner, run alongside TruffleHog.
 - [Secrets scanning with detect-secrets](secrets-detect-secrets.md): the third
   secrets runner, from a self-built image.
+- [Static analysis with Opengrep](code-security-opengrep.md): the default static
+  analyzer, with a bundled rule set.
 
 Pages for each tool and each category are added as the tools are integrated.
 

@@ -92,3 +92,11 @@ concepts:
     definition: Converts the detect-secrets results map into findings. It reads the type, line, and hashed secret, never a raw secret.
     anchor_file: src/tool/forepass/runners/secrets/detect_secrets_sarif.py
     related: [ForePassDetectSecretsRunner, ForePassSarif]
+  - name: ForePassOpengrepRunner
+    definition: The default static analyzer. It runs the self-built Opengrep image offline against a folder with the bundled rule set and converts the SARIF to findings.
+    anchor_file: src/tool/forepass/runners/code_security/opengrep.py
+    related: [ForePassRunner, ForePassContainer, ForePassOpengrepConverter]
+  - name: ForePassOpengrepConverter
+    definition: Converts the Opengrep SARIF output into findings, stripping the mount prefix and defaulting a missing level to a warning.
+    anchor_file: src/tool/forepass/runners/code_security/opengrep_sarif.py
+    related: [ForePassOpengrepRunner, ForePassSarif]

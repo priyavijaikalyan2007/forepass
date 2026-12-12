@@ -31,6 +31,7 @@ Created: 2026
 - A second secrets runner, gitleaks, run in the code track alongside TruffleHog, pinned by digest and run offline. It never emits the secret or the match.
 - A scan now prints `Running <tool> ...` to standard error as each runner starts, so a long run shows activity instead of looking stuck.
 - A third secrets runner, detect-secrets, run from a self-built image. Its Dockerfile and build script are checked in under `containers/detect-secrets/`, so you build the image yourself. The runner skips with a build hint when the image is absent.
+- Static analysis with Opengrep, the default static analyzer, run from a self-built image against a bundled rule set in `rules/opengrep/`. The rule set is ForePass-authored GPL rules plus vendored MIT community packs (generic, Go, Java) with attribution. The broad Commons-Clause packs are bring-your-own, not vendored.
 
 ### Changed
 

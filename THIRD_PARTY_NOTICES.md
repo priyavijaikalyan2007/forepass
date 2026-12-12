@@ -24,3 +24,12 @@ The license texts under LICENSES/ and instructions/templates/repository/licenses
 New project material follows the root LICENSE, subject to existing third-party and file-specific notices.
 
 [TODO: Add notices for other dependencies and copied content when those materials enter the project.]
+
+## Vendored Opengrep rule packs (under rules/opengrep/vendor)
+
+These community rule packs are vendored unmodified under the MIT license. Each
+keeps its own LICENSE and NOTICE.md in its directory.
+
+- elttam/semgrep-rules (commit 2442685), MIT, https://github.com/elttam/semgrep-rules
+- dgryski/semgrep-go (commit db0227c), MIT, https://github.com/dgryski/semgrep-go
+- federicodotta/semgrep-rules (commit 51b9b69), MIT, https://github.com/federicodotta/semgrep-rules

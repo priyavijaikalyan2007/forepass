@@ -33,6 +33,7 @@ from forepass.core.errors import ForePassError
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_writer
 from forepass.runners import base
+from forepass.runners.code_security.opengrep import OpengrepRunner
 from forepass.runners.secrets.detect_secrets import DetectSecretsRunner
 from forepass.runners.secrets.gitleaks import GitleaksRunner
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
@@ -105,6 +106,14 @@ def run_code_track(
     registry.register(TruffleHogRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(GitleaksRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DetectSecretsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(
+        OpengrepRunner(
+            lock=resolved_lock,
+            config=resolved_config,
+            command_runner=runner,
+            rules_dir=_default_rules_dir(),
+        )
+    )
 
     context = base.RunnerContext(target_path=target_path, layout=layout)
     emit = progress if progress is not None else _no_progress
@@ -195,6 +204,14 @@ def _load_config(target_path: Path) -> Configuration:
 def _no_progress(_name: str) -> None:
     """Ignores progress, used when the caller wants no progress output."""
     return None
+
+
+def _default_rules_dir() -> Path:
+    """Returns the bundled Opengrep rules directory, beside tools.lock."""
+    try:
+        return _find_tools_lock().parent / "rules" / "opengrep"
+    except ForePassError:
+        return Path("rules") / "opengrep"
 
 
 def _utc_now() -> dt.datetime:

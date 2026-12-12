@@ -1,0 +1,145 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 0bc47794-e09d-4977-9e56-c2ece563da7a
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepTests
+# PURPOSE: Verifies the Opengrep runner and its SARIF converter.
+# RELATES: [[ForePassOpengrepRunner]]
+# FLOW: pytest -> OpengrepRunner.run with a fake command runner -> RunnerResult
+
+"""Tests for the Opengrep runner and its converter.
+
+The canned output matches the real Opengrep 2.1.0 SARIF shape: results carry a
+ruleId, a message, and a physical location with a /target-prefixed path, and no
+result-level severity.
+"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.runners import base
+from forepass.runners.code_security import opengrep, opengrep_sarif
+
+_SARIF = json.dumps(
+    {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "opengrep"}},
+                "results": [
+                    {
+                        "ruleId": "forepass.python.dangerous-eval",
+                        "message": {"text": "eval runs arbitrary code."},
+                        "locations": [
+                            {"physicalLocation": {"artifactLocation": {"uri": "/target/app.py"}, "region": {"startLine": 1}}}
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+)
+
+_EMPTY_SARIF = '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"opengrep"}},"results":[]}]}'
+
+_LOCK = tool_lock.loads(
+    '[tools.opengrep]\nversion = "2.1.0"\ndigest = "self-built"\n'
+    'license_class = "A"\nsource = "forepass/opengrep:2.1.0"\n'
+)
+
+
+class _FakeCommandRunner:
+    def __init__(self, result: process.CommandResult | None = None, raises: Exception | None = None) -> None:
+        self._result = result or process.CommandResult(exit_code=0, stdout="", stderr="")
+        self._raises = raises
+        self.argv: list[str] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.argv = list(args)
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+
+def _context(tmp_path: Path) -> base.RunnerContext:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    return base.RunnerContext(target_path=tmp_path, layout=layout)
+
+
+def _runner(command_runner: _FakeCommandRunner, rules_dir: Path) -> opengrep.OpengrepRunner:
+    return opengrep.OpengrepRunner(
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        command_runner=command_runner,
+        rules_dir=rules_dir,
+    )
+
+
+def test_converter_parses_and_strips_the_mount_prefix() -> None:
+    findings = opengrep_sarif.to_findings(_SARIF, mount_prefix="/target")
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.rule_id == "forepass.python.dangerous-eval"
+    assert finding.uri == "app.py"
+    assert finding.start_line == 1
+    assert finding.level == "warning"  # defaulted, since Opengrep sets no result level
+
+
+def test_runner_identity(tmp_path: Path) -> None:
+    runner = _runner(_FakeCommandRunner(), tmp_path)
+    assert runner.name == "opengrep"
+    assert isinstance(runner, base.Runner)
+
+
+def test_run_converts_sarif(tmp_path: Path) -> None:
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_SARIF, stderr=""))
+    result = _runner(fake, rules).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert len(result.sarif["runs"][0]["results"]) == 1
+
+
+def test_run_with_no_findings_still_ran(tmp_path: Path) -> None:
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_EMPTY_SARIF, stderr=""))
+    result = _runner(fake, rules).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert result.sarif["runs"][0]["results"] == []
+
+
+def test_run_builds_the_pinned_offline_command(tmp_path: Path) -> None:
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_EMPTY_SARIF, stderr=""))
+    _runner(fake, rules).run(_context(tmp_path))
+    argv = fake.argv
+    assert "forepass/opengrep:2.1.0" in argv
+    assert "scan" in argv and "--sarif" in argv and "--no-rewrite-rule-ids" in argv
+    assert argv[argv.index("--config") + 1] == "/rules"
+    assert argv[argv.index("--network") + 1] == "none"
+    assert any(part.endswith(":/target:ro") for part in argv)
+    assert any(part.endswith(":/rules:ro") for part in argv)
+
+
+def test_run_skips_when_the_rules_are_missing(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_SARIF, stderr=""))
+    result = _runner(fake, tmp_path / "no-rules").run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.SKIPPED
+
+
+def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    fake = _FakeCommandRunner(
+        process.CommandResult(exit_code=125, stdout="", stderr="Unable to find image 'forepass/opengrep:2.1.0' locally")
+    )
+    result = _runner(fake, rules).run(_context(tmp_path))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "build" in result.message.lower()

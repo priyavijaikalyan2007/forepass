@@ -96,3 +96,17 @@ decisions:
       sentinel. A runner whose image is absent skips with a build hint. Later,
       publishing to a registry turns the tag into a pinned digest.
     files: [containers/README.md, containers/detect-secrets/Dockerfile, containers/detect-secrets/build.sh, src/tool/forepass/runners/secrets/detect_secrets.py]
+  - id: ADR-008
+    title: ForePass ships only open-licensed Opengrep rules and vendors no Commons-Clause pack
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      Opengrep needs a rule set. The broad community packs (opengrep-rules,
+      semgrep-rules) carry a Commons Clause, which is not an open source license
+      and is incompatible with the GPL, so ForePass does not vendor them. ForePass
+      ships a small GPL rule set under rules/opengrep/forepass and vendors MIT
+      community packs (elttam, dgryski, federicodotta) under rules/opengrep/vendor
+      with attribution. A user who accepts the Commons Clause can bring their own
+      copy of the broad packs, tracked in issue #19. Trail of Bits is AGPL and
+      GPL-compatible, available as an opt-in bring-your-own pack.
+    files: [rules/opengrep/README.md, rules/opengrep/forepass/forepass-starters.yaml, src/tool/forepass/runners/code_security/opengrep.py]
