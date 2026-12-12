@@ -11,8 +11,8 @@ Created: 2026
 
 # ForePass design brief
 
-- Status: Draft 4, for review. This draft folds in the effects of research steps 1 to 9
-- Date: 11 December 2026
+- Status: Draft 5, for review. This draft folds in research steps 1 to 9 and the review comments of 12 December 2026
+- Date: 12 December 2026
 - Owner: Outcrop Inc (Priya and Vijai Kalyan)
 - Repository: https://github.com/priyavijaikalyan2007/forepass
 - Readers: engineers, the coding agents that implement this repository, and teams evaluating ForePass
@@ -21,33 +21,21 @@ Created: 2026
 
 ForePass is the product name. The command and the repository have the name `forepass`.
 
-## Changes from Draft 3
+## Changes from Draft 4
 
-Draft 4 folds in the research of steps 1 to 9 and the decisions of 9 and 10 December 2026. It also resolves the contradictions that Draft 3 left for Draft 4. The table groups each change by the section it affects.
+Draft 5 folds in the five review comments of 12 December 2026 and records one new open question. The table groups each change by the section it affects. The brief history of Drafts 3 and 4 lives in `specs/forepass.status.md` and in commit `54ed263`.
 
 | # | Section | Change |
 |---|---|---|
-| 1 | Summary, Scope, Solution overview | ForePass writes only to one output folder in the target, by default `.forepass/history`, and never changes any other file. The default next action is a review of this draft, not research step 1 |
-| 2 | Solution overview | ForePass has four tracks: code, live, cloud, and artifact. A map pre-pass runs before the checks, and a link stage runs after them. The cloud listing of public services runs before the live phases |
-| 3 | Terms | New terms: artifact track, map pre-pass, link stage, target configuration, taste check, universal check, mutation test, and discovery run. The term track now covers four tracks, and the term target now includes a built package |
-| 4 | Command-line interface | New command `forepass artifact`. New options `--force-fail-on-findings --finding-level`, `--force-success`, and `--enable-github-codeql`. The profiles `safe` and `staging` become `read-only` and `read-write` |
-| 5 | Command-line interface, Repository layout | A new section, "Target configuration", defines the configuration sections |
-| 6 | Issue categories | The taxonomy has 18 categories. Draft 3 had 15. Categories 16 to 18 are resilience and cloud design patterns, data integrity, and accessibility |
-| 7 | Detection methods | Add metric threshold, file presence check, prose lint, advisory lookup, clone detection, and the database consistency query |
-| 8 | Language tiers | Tier 1 adds shell scripts, Markdown, GitHub Actions workflows, and dependency manifests. Tier 2 adds SCSS, and Java for the universal security checks only. Tier 3 keeps Go, Swift, and Rust. Tiers apply to each language, not to each repository |
-| 9 | Tool license policy, Tool candidates | SonarQube Community Build is class A, because its license is LGPL-3.0. The candidate table becomes a selected-tool table that points to `03-tool-survey.md` and `tools.lock` |
-| 10 | Tool candidates | Name Grype and Syft for images. Remove Infer# and CAI as inactive. Name the .NET analyzers and Roslynator. Add accessibility tools. Add ARTEX as an AI exploration candidate |
-| 11 | Fuzz tests | New rules: replay each crash without instrumentation, group crashes by stack, and check each harness against a broken copy. A proposed fuzz target states its property in plain words |
-| 12 | Mutation testing | A new section. Mutation testing is a separate category of run on a copy outside the target, for a weekly run |
-| 13 | AI exploration | AI exploration runs in an isolated full virtual machine. The provider list applies to hosted providers only. A local model is permitted by default |
-| 14 | Artifact track | A new section. The artifact track checks a built package. It covers Apple packages and container images |
-| 15 | Position on formal methods | Data races have no tool at level L1. Name everystate as a model checker that needs no Java. Correct the TLA+ generation finding |
-| 16 | Repository knowledge layer | The knowledge layer is the map pre-pass and the link stage. Keep ponytail and archify out of ForePass. graphify runs code only by default |
-| 17 | Rules for production safety | Add edge-gate handling and the origin-bypass check. The authorization matrix calls one request for each role the target defines |
-| 18 | Rules for the tool supply chain | Add: no container runs as root, each runs with an init process and a telemetry opt-out, per-tool network settings, SLSA provenance checks, the per-tool LLM passthrough, and the Python install rules |
-| 19 | Report outputs | Add the quantum-vulnerable cryptography inventory and the report of each tool that used a language model |
-| 20 | Decisions | Close open decision O3. Add decisions D17 to D22 for the choices of 9 and 10 December 2026. Remove the Draft 3 note that the brief contradicts itself |
-| 21 | Research plan | The plan has nine steps. Step 9 is the artifact track |
+| 1 | Command-line interface, Run comparison | New command `forepass diff`. The option `--baseline` now takes a baseline store location or a run identifier |
+| 2 | Configuration | Configuration is hierarchical: a global file at the tool location, a per-target file, and optional per-folder overrides. The global file can only tighten, and it cannot grant a permission |
+| 3 | Configuration, Report outputs | A suppression list drops known-noise findings in later runs, separate from the accepted-risk register. A new suppression of any kind appears in `summary.md` and in the diff |
+| 4 | Report outputs, Run comparison | New outputs: a self-contained `report.html` and a `diff.md`. The file `findings.sarif` carries the SARIF baseline state of each finding |
+| 5 | Tool license policy, AI exploration | A licensed user can run a class C tool as an optional runner when it emits SARIF, and, for a tool that sends code off the machine, when the target configuration permits the provider. CodeQL stays import-only under D12 |
+| 6 | Report outputs, Decisions | ForePass runs no language model in its own code. The per-tool passthrough stays the only model use, and it is off by default. Report prose is templated and follows `instructions/LANGUAGE.md` |
+| 7 | Language tiers, Selected tools | The deferred tier-2 Java survey in `03-tool-survey.md` names SpotBugs with Find Security Bugs, OWASP Dependency-Check, PMD, and Checkstyle as candidates |
+| 8 | Decisions | Add decisions D23 to D28 for the choices of 12 December 2026. Record open decision O9, the machine-integrity question |
+| 9 | Research plan | A proposed step 10 covers host and environment integrity, if the scope is accepted |
 
 ## Summary
 
@@ -61,7 +49,7 @@ The expected value is measurable. When an external tester runs the usual automat
 
 The main risks are tool noise, false confidence from clean scans, compromise of the scanners, compromise of the ForePass packages, and loss of source code to a model provider. The sections on production safety, the tool supply chain, package publishing, and AI exploration state the controls.
 
-The decisions of this brief were confirmed through the reviews of 10 November, 9 December, and 10 December 2026. The next action is a review of this draft. After Draft 4 is accepted, implementation begins with the Python skeleton and the first runner.
+The decisions of this brief were confirmed through the reviews of 10 November, 9 December, 10 December, and 12 December 2026. The next action is a review of this draft. After Draft 5 is accepted, implementation begins with the Python skeleton and the first runner.
 
 ## Terms
 
@@ -80,9 +68,12 @@ This brief uses each term below with one meaning.
 | Lead | A possible defect that an AI model reported and that no repeatable proof confirms yet |
 | Proof | A repeatable record that shows a defect: a failing test, or a request and its response |
 | Fingerprint | A stable identifier that lets two runs recognize the same finding |
-| Baseline | The findings of an earlier run, used to label each finding as new, existing, or fixed |
+| Baseline | The findings of an earlier run, used to label each finding as new, existing, changed, or fixed |
 | Normalizer | The component that merges runner output, removes duplicates, and compares against the baseline |
+| Baseline store | The place that holds an earlier run's results: a local path, an object-store location, or a Git reference |
+| Run diff | A mechanical comparison of two runs that reports each new, existing, changed, and fixed finding |
 | Target configuration | The file that states a target's profiles, environments, tenancy model, rule settings, and other per-target facts |
+| Suppression | A ForePass configuration entry that drops a known-noise finding from later runs, by rule, tool, and path. It differs from the accepted-risk register, which records a real finding the user chose not to fix |
 | Universal check | A guide rule that a tool can check without judgment, such as a required marker |
 | Taste check | A guide rule that needs judgment, such as "explain intent in a comment". Taste checks are off by default |
 | Fixture corpus | A set of code that proves each rule. Each rule has a defective case it must report and a clean case it must not report |
@@ -125,7 +116,8 @@ ForePass does the following:
 - Runs fuzz tests, mutation tests, and AI exploration against targets that permit them
 - Imports findings that GitHub already produces for the target repository
 - Publishes packages that a target can reference for analysis in each build
-- Produces reports in SARIF and in Markdown
+- Produces reports in SARIF, in Markdown, and in a self-contained HTML file
+- Compares a run against an earlier run and reports the change
 - Keeps a run history for each target
 - Checks and upgrades its own tools in a controlled way
 
@@ -166,6 +158,8 @@ flowchart LR
     LINK --> S[findings.sarif]
     LINK --> M[summary.md]
     LINK --> G[agent-brief.md]
+    LINK --> DF[diff.md]
+    LINK --> H[report.html]
     LINK --> P[Pre-engagement pack]
 ```
 
@@ -191,8 +185,9 @@ The command is `forepass`. A Python package supplies the entry point. The root o
 | `forepass tools upgrade` | Propose new tool versions, test them, and update `tools.lock` |
 | `forepass tools check` | Compare `tools.lock` against advisory sources and report required upgrades |
 | `forepass pack <TARGET>` | Build the pre-engagement pack from the latest runs |
+| `forepass diff <PREVIOUS> <CURRENT>` | Compare two runs and report each new, existing, changed, and fixed finding |
 
-Common options are `--out <DIR>`, `--baseline <RUN>`, and `--profile`. The option `--out` writes reports outside the target. By default, ForePass writes to one history folder inside the target, `.forepass/history`, and it commits nothing. ForePass checks before each write that the path is inside the output folder.
+Common options are `--out <DIR>`, `--baseline <LOCATION>`, and `--profile`. The option `--out` writes reports outside the target. The option `--baseline` names a baseline store location or an earlier run identifier. By default, ForePass writes to one history folder inside the target, `.forepass/history`, and it commits nothing. ForePass checks before each write that the path is inside the output folder.
 
 Two options set the exit status. The option `--force-fail-on-findings --finding-level <LEVEL>` fails a run on each new finding at the given level or above. The default level is high. The option `--force-success` always reports a pass. The documentation states the meaning of each exit status.
 
@@ -211,24 +206,29 @@ The option `--enable-github-codeql` imports code scanning alerts when the target
 
 The command writes results to stdout and diagnostics to stderr, as `instructions/tools/TOOLS.md` requires.
 
-## Target configuration
+## Configuration
 
-Each target has a configuration file. It states the per-target facts that a run needs. ForePass reads the file and never guesses a value that the file can state.
+ForePass reads configuration from three layers. A global file at the tool location sets defaults for a machine or a continuous integration runner. A per-target file states the facts of one target. Optional per-folder files override settings for a path inside a target. A later layer overrides an earlier one. ForePass reads each file and never guesses a value that a file can state.
 
-The configuration has these sections:
+The layers obey a strict safety rule. The global file sets defaults for settings that grant no access, and it may lower a limit. It may not grant a permission. Only the per-target file may name a profile, a permitted hosted provider, a network setting, install consent, or a test tenant. A per-folder file may narrow paths and rule settings only. This rule stops one global file from widening access to every target.
+
+The per-target configuration has these sections:
 
 - The output folder. The default is `.forepass/history` inside the target.
+- The baseline store: where an earlier run's results live, and the reason ForePass may read them. A remote location needs network access, which is off by default.
 - The environments, such as production and staging, and the host of each one.
 - The profiles that each environment permits. Without a statement, only `read-only` is permitted.
 - The tenancy model and the synthetic test tenants, with the marker that excludes them from product analytics.
 - The query-parameter allow-list for the live track.
-- The rule settings: the taste checks to turn on, the per-rule settings, and the suppressions to honor.
+- The rule settings: the taste checks to turn on and the per-rule settings.
+- The suppression list: each entry names a rule, a tool, an optional version, an optional error text, and the paths it covers. A suppression drops a known-noise finding from later runs. It does not change a tool.
 - The OpenAPI source: a path or a URL, or an instruction to fetch the specification from a running target.
 - The migration folders, so migration rules run only on migration files.
 - The network setting for each tool, with the reason the tool needs the network. The default is none.
 - The language-model setting for each tool that can use one, with the provider, the model, and the key. The default is off.
 - The edge-gate credential for each host that needs one, by kind and by environment variable, never by value.
 - The permitted hosted providers for AI exploration, for each target.
+- The class C tools that the user is licensed to run, and the provider that each one may use.
 
 ForePass detects languages and file kinds from the file system alone, and it records the result in the report. ForePass does not read a target's prose documents, and it does not read a target's `PROJECT_PROFILE.md`. The target configuration corrects any detection that is wrong.
 
@@ -328,7 +328,7 @@ The tiers set the order of work. A tier is complete when each applicable categor
 | 2 | HTML, CSS, SCSS, and Java for the universal security checks only |
 | 3 | Go, Swift, Rust |
 
-Apple targets need Swift, which is tier 3. Java moved to tier 2 for the universal security checks only, because the Knobby identity provider is Java and it decides who can sign in. The artifact track runs on its own, on macOS. Kotlin with Gradle joins when Android leaves its hold, in issue #2.
+Apple targets need Swift, which is tier 3. Java moved to tier 2 for the universal security checks only, because the Knobby identity provider is Java and it decides who can sign in. The Java-specific tool survey is deferred to the tier-2 survey in `03-tool-survey.md`. That survey names SpotBugs with Find Security Bugs, OWASP Dependency-Check, PMD, and Checkstyle as candidates. The artifact track runs on its own, on macOS. Kotlin with Gradle joins when Android leaves its hold, in issue #2.
 
 ## Tool license policy
 
@@ -338,9 +338,11 @@ ForePass sorts each tool into one of three license classes. The file `tools.lock
 |---|---|---|
 | A | Open source under a license that the Open Source Initiative approves | Default. The core of ForePass runs with class A tools only |
 | B | Free to use, but proprietary or source-available | Optional runner. The target configuration must enable it |
-| C | Paid product or paid service | Optional. ForePass imports its findings and does not depend on it |
+| C | Paid product or paid service | Optional. ForePass imports its findings. A licensed user can also run it. ForePass never depends on it |
 
 The policy has one purpose. A license change by one vendor must not stop ForePass. The Semgrep license change of late 2024 is an example of that risk.
+
+A class C tool runs only when three conditions hold. The user states in the target configuration that the user is licensed to run it. The tool emits SARIF or another parseable format. For a tool that sends code off the machine, the target configuration permits that provider, under the same list that governs AI exploration. A class C run is off by default. The findings of a class C tool enter as findings, like an imported GitHub alert, not as leads that need a proof under D13. CodeQL stays import-only under D12, because its license covers private code only through a paid GitHub product, which ForePass does not run.
 
 Research step 3 confirmed that SonarQube Community Build is class A. Its license is LGPL-3.0, which the Open Source Initiative approves. SonarQube Cloud and the paid editions stay class C. ForePass can use Community Build as an optional runner for the category "Maintainability". Its security value in the free edition is low, because taint analysis needs a paid edition. Opengrep provides taint analysis in class A.
 
@@ -548,7 +550,7 @@ ForePass obeys these rules for AI exploration:
 
 AI exploration is not repeatable in the way that a rule is. Two runs with the same model can report different leads. For that reason, a clean exploration run is weak evidence, and the report must not present it as a pass. The proof requirement in rule 1 is the control against false leads.
 
-Two vendor products perform a similar task and are class C. Claude Security scans a codebase for Claude Enterprise customers. OpenAI publishes a Codex Security command-line tool. ForePass can import their findings in the same way that it imports GitHub findings.
+Two vendor products perform a similar task and are class C. OpenAI publishes a Codex Security command-line tool. A licensed user can run it as an optional class C runner, under the rules in the section "Tool license policy". Because it sends the target's code to OpenAI, it needs the same permitted-provider entry that a hosted exploration run needs. Claude Security runs as a service inside Claude Enterprise, so ForePass imports its findings until a runnable form exists.
 
 ## Artifact track
 
@@ -660,18 +662,28 @@ Each run writes these files to the output folder:
 
 | File | Reader | Content |
 |---|---|---|
-| `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints |
-| `summary.md` | People | Counts by category and severity, and the new, existing, and fixed findings |
+| `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
+| `summary.md` | People | Counts by category and severity, the new, existing, changed, and fixed findings, and the active suppressions with the count they removed |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `leads.md` | People | Leads from AI exploration that no proof confirms |
 | `not-tested.md` | People and testers | The categories, languages, and assets that the run did not examine |
+| `diff.md` | People | The change from the baseline: each new, existing, changed, and fixed finding |
+| `report.html` | People | A self-contained HTML view of the run, with navigation. Where a map exists, it embeds the map as SVG |
 | `run.json` | Tools and auditors | Time, tool versions, package versions, model versions, target identity, and a hash of the outputs |
 
 The agent brief also contains three kinds of proposal: a proposed verification, a proposed fuzz target, and a proposed package reference.
 
 ForePass reports RSA and elliptic-curve cryptography as an informational inventory. The inventory names each use of a cryptographic algorithm that a future quantum computer could break. The inventory never fails a run.
 
-Three rules keep the reports useful. First, a new suppression comment in the target code is itself a finding, because an agent can hide a defect that way. ForePass honors a suppression comment only when it gives a reason, and the report lists each suppression without a reason. Second, the accepted-risk register is strict. Each entry needs a reason and a review date. Third, the run history is append-only, so an auditor can trust the dates.
+Four rules keep the reports useful. First, a new suppression comment in the target code is itself a finding, because an agent can hide a defect that way. ForePass honors a suppression comment only when it gives a reason, and the report lists each suppression without a reason. Second, a new suppression of any kind appears in `summary.md` and in the diff. This covers three kinds: a suppression comment in the code, a ForePass suppression entry in any configuration layer, and an accepted-risk entry. No layer can hide a finding in silence. Third, the accepted-risk register is strict. Each entry needs a reason and a review date. Fourth, the run history is append-only, so an auditor can trust the dates.
+
+ForePass writes report prose from templates. It runs no language model to write a report. Text that a tool produced, including a model-driven tool, is quoted as evidence and attributed to the tool, never rewritten as ForePass prose. Supply-chain rule 6 names each tool that used a model. An explore-mode lead is such text, and the report marks it as a lead, never as proven prose. All text that ForePass writes follows `instructions/LANGUAGE.md`, and a fixture prose-lint test over example reports enforces the rule.
+
+## Run comparison
+
+ForePass labels each finding as new, existing, changed, or fixed against a baseline. The command `forepass diff <PREVIOUS> <CURRENT>` performs the same comparison over two finished runs, with no new scan. It reads the SARIF of each run, matches findings by fingerprint, and writes `diff.md`. The SARIF baseline-state field carries the machine-readable result as new, unchanged, updated, and absent, so a continuous integration job can read it without parsing prose.
+
+The baseline often lives outside the current run. The baseline store names its location: a local path, an object-store location such as an S3 or GCS bucket, or a Git reference. A remote location needs network access, which is off by default and states its reason in the configuration. ForePass reads the baseline and writes the diff to the output folder. It never writes to the baseline store, and it never pushes to a repository. The continuous integration job that the user owns publishes the results where the user wants them.
 
 ## Work with external testers
 
@@ -688,6 +700,16 @@ The pack directs the tester to the defect classes that automated tools detect po
 AI exploration examines the same classes at lower cost and lower reliability. Its leads give the tester a place to start. They do not replace the tester.
 
 After each paid test, the user converts each finding into a rule and a fixture case. This step prevents payment for the same class of defect twice.
+
+## Machine and environment integrity
+
+This section records an open question from the review of 12 December 2026. The question is whether ForePass should secure the machine and the environment that it runs on, not only the product that it examines. The concern is a developer workstation, a build machine, or a runtime host that carries a back door. The chain runs from storage to deployment to runtime. Open decision O9 holds the scope question.
+
+One limit shapes any answer. A tool that runs on a compromised host cannot fully trust its own result. The host can tamper with ForePass, its tools, and its reports. The tool-lock digests catch a changed tool binary, but a changed kernel defeats a check in user space. The honest root of trust is the hardware. Examples are a Trusted Platform Module with measured boot, Secure Boot state, the Apple Secure Enclave, and a cloud shielded virtual machine with integrity monitoring. ForePass can raise the cost of a back door and report known signs of one. It cannot promise a clean host.
+
+Part of this chain is already in the brief. The artifact track checks release provenance with SLSA. The cloud track checks production posture. The tool supply-chain rules stop a container from running as root on the host. What is new is the integrity of the developer and build machine, and of the runtime host itself.
+
+A fair answer needs a survey of the defensive tools, which would be research step 10. Candidate directions are host introspection with osquery, and boot and firmware integrity through the platform's attestation. A further direction imports findings from an endpoint detection product as a class C source. The work stays defensive and examines only the user's own machines.
 
 ## Assumptions, risks, and unknowns
 
@@ -707,6 +729,7 @@ Risks:
 - AI exploration can report false leads. The proof requirement is the control.
 - A stolen publish credential can put harmful code into each target. The rules for publishing packages are the control.
 - A change to the instructions template can break the guide-conformance rules. The recorded template commit is the control.
+- A compromised host can tamper with ForePass and its reports. This risk is open, in the section "Machine and environment integrity" and in open decision O9.
 
 Unknowns:
 
@@ -760,6 +783,17 @@ These decisions were made on 9 and 10 December 2026:
 | D21 | Mutation testing runs on a copy of the target outside the target folder | Mutation testing changes code, so it must not touch the target |
 | D22 | The artifact track checks built packages. For Apple targets, the Apple toolchain is an exception to the class A rule | No class A tool reads a signature or a notarization ticket, and the tools ship with Xcode |
 
+These decisions were made on 12 December 2026, in a review of the brief:
+
+| # | Decision | Reason |
+|---|---|---|
+| D23 | A licensed user can run a class C tool as an optional runner, off by default, when it emits SARIF and, for a tool that sends code off the machine, when the target configuration permits the provider | A user who already has the tool can use it, within the source-exposure control. CodeQL stays import-only under D12 |
+| D24 | The command `forepass diff` compares two runs. A baseline store names where an earlier run lives, which extends O1 with an object-store location and a Git reference. Reading a remote baseline is network access, off by default. ForePass writes the diff locally and never pushes | A repeated run needs a mechanical change report, and the earlier run often lives elsewhere |
+| D25 | ForePass writes a self-contained HTML report with navigation, and it embeds the map as SVG where a map exists | A single file is easy to open in a browser and to move |
+| D26 | Configuration is hierarchical: a global file at the tool location, a per-target file, and optional per-folder files. The global file sets defaults and can only tighten. Only the per-target file grants a permission | Flexibility for continuous integration, without a global file that can widen access to every target |
+| D27 | ForePass keeps its own suppression list, separate from the accepted-risk register. A new suppression of any kind appears in `summary.md` and in the diff | Noise control without a silent way to hide a finding |
+| D28 | ForePass runs no language model in its own code. A tool may use one only through the per-tool passthrough, which is off by default, including `forepass explore`, which passes the named model to the exploration framework. Report prose is templated and follows `instructions/LANGUAGE.md` | ForePass stays a static orchestrator, and its output stays plain and testable |
+
 These open decisions were closed on 10 November 2026:
 
 | # | Question | Decision |
@@ -777,7 +811,13 @@ This open decision was closed on 11 December 2026, with the result of research s
 |---|---|---|
 | O3 | Which knowledge layer does the map pre-pass use? | graphify for the graph, and the marker index for the markers. archify is not used. Research step 5 supplied the data |
 
-Open decision O7 is closed. Decision D15 answers it. No open decision remains.
+This open decision is new on 12 December 2026:
+
+| # | Question | Decision |
+|---|---|---|
+| O9 | Should ForePass secure the machine and the environment it runs on, from storage to deployment to runtime, and can it do so honestly when a compromised host can tamper with ForePass itself? | Open. The section "Machine and environment integrity" states the scope question and the trust-root limit. A proposed research step 10 would survey the defensive tools. The user decides the scope. O9 does not block the build order. It blocks only research step 10 |
+
+Open decision O7 is closed. Decision D15 answers it. Open decision O9 is the one open decision.
 
 ## Research plan
 
@@ -793,12 +833,14 @@ Each step produced one document in `specs/research/`. Each step was accepted bef
 8. Build the coverage matrix of the 18 categories, and name the lowest level for each gap. Output: `08-coverage-and-gaps.md`. Accepted on 11 December 2026.
 9. Build the artifact track for built packages on macOS, iOS, and iPadOS. The sample is `rapid`. Linux, Android with ChromeOS, and Windows are on hold, in issues #1, #2, and #3. Output: `09-apple-artifact-track.md`. Accepted 11 December 2026.
 
+A proposed step 10 would survey host and environment integrity, if the review accepts the scope in open decision O9. It would cover the developer machine, the build machine, and the runtime host, and it would stay defensive.
+
 ## Build order after the research
 
 1. Complete the open items in `SETUP.md`, which include the TODO entries in `PROJECT.md` and the root operation scripts.
-2. Create the skeleton: the `forepass` entry point, the runner interface, the `tools.lock` format, the target configuration, and the output layout.
+2. Create the skeleton: the `forepass` entry point, the runner interface, the `tools.lock` format, the configuration hierarchy, and the output layout.
 3. Build the first runner from start to finish, with TruffleHog for secrets.
-4. Build the normalizer and the six report files.
+4. Build the normalizer, the report files, the HTML report, and `forepass diff`.
 5. Build the fixture corpus in C#, TypeScript, and Python. Each rule has a defective case and a clean case.
 6. Add the other code track runners that need no custom rules, and the import of GitHub findings.
 7. Build the map pre-pass and the link stage.
@@ -869,4 +911,4 @@ The searches on 10 November 2026 used these sources:
 - Steampipe: https://enna-ten.vercel.app/tool/steampipe
 - ScoutSuite status: https://osrepos.com/repo/nccgroup-scoutsuite.md
 
-The research documents `specs/research/01-taxonomy.md` through `specs/research/09-apple-artifact-track.md` hold the evidence for each change in Draft 4, with the sources for the searches of December 2026.
+The research documents `specs/research/01-taxonomy.md` through `specs/research/09-apple-artifact-track.md` hold the evidence for the research changes in this brief, with the sources for the searches of December 2026.

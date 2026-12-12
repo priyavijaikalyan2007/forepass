@@ -13,9 +13,9 @@ Created: 2026
 
 ## Current state
 
-- Date of this record: 11 December 2026
-- Phase: research complete. Draft 4 of the brief is written and waits on the user review. No source code exists. The folder `src/` is empty.
-- Design document: `specs/design-brief.md`, Draft 4, for review. It folds in the effects of research steps 1 to 9. Its table "Changes from Draft 3" lists each change
+- Date of this record: 12 December 2026
+- Phase: research complete. Draft 5 of the brief is written and waits on the user review. One open decision remains, O9. No source code exists. The folder `src/` is empty.
+- Design document: `specs/design-brief.md`, Draft 5, for review. It folds in research steps 1 to 9 and the review comments of 12 December 2026. Its table "Changes from Draft 4" lists each change
 - Research step 9: `specs/research/09-apple-artifact-track.md`, accepted on 11 December 2026. The artifact track checks built packages for macOS, iOS, and iPadOS, and container images
 - Research step 8: `specs/research/08-coverage-and-gaps.md`, accepted by the user. The coverage matrix of the 18 categories and 11 gaps, with the lowest level named for each gap
 - Research step 7: `specs/research/07-ai-exploration.md`, approved on 10 December 2026. AI exploration runs in a full lab VM, with Kimi K3.1 Pro and GLM-5.4. Strix is the working framework and found real findings. Shannon and ARTEX are tracked in issues #4 and #5
@@ -29,19 +29,20 @@ Created: 2026
 
 ## Next action
 
-All nine research steps are accepted. Draft 4 of the brief is written and waits on the user review. Draft 4 folds in the effects of steps 1 to 9, which include the four tracks, the 18 categories, the renamed profiles `read-only` and `read-write`, the artifact track, the map pre-pass and the link stage, and decisions D17 to D22. The brief's table "Changes from Draft 3" lists each change. After the user accepts Draft 4, implementation begins with the Python skeleton and the first runner, TruffleHog for secrets.
+All nine research steps are accepted. Draft 5 of the brief is written and waits on the user review. Draft 5 folds in the five review comments of 12 December 2026: the Java tier-2 candidates, the class C run-if-licensed rule, `forepass diff` with a baseline store and an HTML report, hierarchical configuration with a suppression list, and the no-runtime-model rule. It adds decisions D23 to D28, and it records open decision O9, the machine-integrity scope question. After the user accepts Draft 5, implementation begins with the Python skeleton and the first runner, TruffleHog for secrets. Open decision O9 does not block the build. It blocks only the proposed research step 10.
 
 ## Blocked items
 
 | Item | Blocked by |
 |---|---|
-| All implementation work | The user review of Draft 4 of the brief |
+| All implementation work | The user review of Draft 5 of the brief |
+| The scope of host and environment integrity | Open decision O9 |
 
-The research is complete. Draft 4 resolves open decision O3 and the Draft 3 contradictions. No open decision remains.
+The research is complete. Draft 5 adds the review changes of 12 December 2026. One open decision remains, O9, the machine-integrity scope question in the brief's section "Machine and environment integrity".
 
-## Draft 4 of the brief
+## Draft history of the brief
 
-Draft 4 of the brief folds in the effects of research steps 1 to 9 and resolves the contradictions that Draft 3 left open. The brief's own table "Changes from Draft 3" lists each change, grouped by section. That table replaces the detailed change list that this status record held before Draft 4.
+Draft 5 of the brief folds in the five review comments of 12 December 2026 and records open decision O9. Its table "Changes from Draft 4" lists each change, grouped by section. The earlier table "Changes from Draft 3", which listed the Draft 4 changes, is preserved in commit `54ed263`.
 
 ## Codebase understanding
 
@@ -95,5 +96,6 @@ A coding agent can do these tasks now:
 | 10 December 2026 | Plan for research step 6 | The plan in `specs/research/06-live-and-cloud.md` now lists its inputs for any target. The user approved the plan. The user's comment on step 5 makes a tool's LLM capability a passthrough that the user turns on |
 | 10 December 2026 | Research step 6 | Draft 1 of `specs/research/06-live-and-cloud.md`, with six phases on Knobby's deployment and cloud project. Findings K4 and K5, and the bypass of the edge gate at Keycloak's origin. The step was accepted and turned on the Cloud Resource Manager API. A second run of phase 6 added 6 checks and still missed K5. Four Steampipe queries found K5. Cloud Custodian is an option with a dry run that ForePass enforces. Q5 and Q8 are open. Issues #1 to #3 put Linux, Android, and Windows on hold |
 | 11 December 2026 | Research steps 7 to 9, and Draft 4 of the brief | Step 7 reached a working state: Strix found real findings against a staging copy of Knobby, and Shannon and ARTEX are tracked in issues #4 and #5. Step 8 was accepted, the coverage matrix of 18 categories and 11 gaps, and step 9, the artifact track for built packages, grounded in a real `CropPrint.app` run. The user agreed to regroup the built container-image checks into the artifact track. Draft 4 of the brief folds in the effects of steps 1 to 9, resolves the Draft 3 contradictions, closes open decision O3, and adds decisions D17 to D22 |
+| 12 December 2026 | Five review comments on the brief, and Draft 5 | The user left five comments on the brief and approved the proposed answers. Draft 5 adds the Java tier-2 candidates (SpotBugs with Find Security Bugs, OWASP Dependency-Check, PMD, Checkstyle), the class C run-if-licensed rule, `forepass diff` with a baseline store and a self-contained HTML report, hierarchical configuration with a tightens-only global file and a suppression list, and the rule that ForePass runs no model in its own code. Decisions D23 to D28. The user raised machine and environment integrity as a new area, recorded as open decision O9, a new brief section, and a proposed research step 10 |
 
 The first design conversation took place outside this repository. `CONVERSATION.md` records only that it happened. The section "Decisions" in the design brief records its results.

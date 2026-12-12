@@ -1004,3 +1004,39 @@ No new user request. The agent drafted the plan after step 6 was accepted.
 - Genericized references to the sample repositories and assets. Rewrote the Problem section to keep the concrete knobby.io evidence without naming a person.
 - Left the legitimate uses untouched: the GPL and `Owner:` attribution metadata, the Google Cloud `roles/owner` role, the SQL table owner, the "each target owner" phrasing, the `CODE_OF_CONDUCT.md` contact, and the `instructions/` template.
 - Also fixed one semicolon in a step 7 effect line. The pre-existing semicolons in the earlier session notes of this log remain, pending a separate cleanup.
+
+## 12 December 2026: five review comments on the brief, and the machine-integrity question
+
+### User requests
+
+Five comments left on the design brief, quoted verbatim:
+
+> I think Java has a tool named findbugs which I often use with Maven. I also believe Maven comes with built-in dependency checker. I remember another tool that was commonly used that has a plugin to Maven but not sure what it is. Have you checked those?
+
+> Why should we not integrate these tools as well? Those who have access to theese tools can run them with forepass right?
+
+> One question is how we can detect changes from one version to another? Is there a forepass mode like `forepass diff` that when given a previous and a current run, can use the sarif data to systematically and mechanically highlight changes? That might be meaningful when a repository runs the tool repeatedly as part of CI. We also ahve to assuem that the "previous" might be stored elsewhere such as in a S3 bucket or GCS bucket, or in some random folder on disk or published to a Git repository so the differencing has to think about this as "I know where the previous run results are" and when I am done with the current run "I will produce the diff too". Finally, a HTML "viewable" report is also useful so I can just directly open it in a browser. A fully self-contained large HTML file with navigable file/links is easier to move around in with embedded SVG for navigation. Think about it.
+
+> We need a suppression configuration system for forepass itself so noisy results can be excluded in subsequent runs. This may name, tool, version (optional), error & excluded sources/folders etc for future runs. Also, should we consider forepass configuration to have a hierarchical model? Example: — The forepass tool location has a config file that i sgenerally applicable. — The target folder has a config that has repostiroy/source/folder specific overrides or customizations. That can give lots of flexibility for people wanting to run the tool in CI runs.
+
+> Forepass should adhere to the instructions in LANGUAGE.md for its outputs. No Claudish in outputs.
+
+The numbered reply that approved them, quoted verbatim:
+
+> 1) I think it was PMD & CheckStyle I ws referringt oo. I have never heard of Error Prone. your proposals make sense. 2) agreed. pick the right choice here and again with configuration, sensible defaults such as leaving it off by default etc. is ideal 3) agreed - anything over the network is opt-in only 4) agreed. good choices. 5) yes, we can't use a LLM for forepass functioning at runtime since its meant to be static (except explore mode but the LLM there comes into place from other tools, not forepass), so forepass tooling should adhere to LANGUAGE.md when built.
+
+Two follow-up messages confirmed point 5 and raised a new area, quoted verbatim:
+
+> That is correct on point 5: running forepass itself should require no LLM except for the explore mode but even there, its the tools we run that require it, not forepass. That's waht keeps forepass itself a static orchestrator instead of doing random LLM driven things at runtime.
+
+> And one final area we never though about securing: the machine tiself. That is, if the machien that I am working on now has a back door, how do we detect that? that mayb ea final category -- ensuring that from storage, to production to deployment to runtime, we are secure by default.
+
+### Outcome
+
+- Wrote Draft 5 of `specs/design-brief.md`. It folds in the five comments and records one new open question. The changes table now reads "Changes from Draft 4", and the Drafts 3 and 4 history points to the status record and commit `54ed263`.
+- Comment 1 (Java). Corrected the recollection: FindBugs stopped in 2015, SpotBugs replaces it, and Find Security Bugs is its security plugin. Maven has no built-in security checker, so OWASP Dependency-Check is the match, as a second opinion to osv-scanner on `pom.xml`. The other tools are PMD and Checkstyle, which the user confirmed. Recorded all four as candidates for the deferred tier-2 Java survey in `03-tool-survey.md`, with no version, since the seven-day rule applies when the survey runs.
+- Comment 2 (class C tools). A licensed user can now run a class C tool as an optional runner, off by default, when it emits SARIF and, for a tool that sends code off the machine, when the target configuration permits the provider. Codex Security is a command-line runner under this rule. Claude Security stays import-only until a runnable form exists. CodeQL stays import-only under D12.
+- Comment 3 (diff, baselines, HTML). Added `forepass diff`, a baseline store that names a local path, an object-store location, or a Git reference, a `diff.md` output, the SARIF baseline state, and a self-contained `report.html`. Reading a remote baseline is opt-in network access, off by default. ForePass writes the diff locally and never pushes.
+- Comment 4 and 5 (configuration, suppressions, output language). Configuration is now hierarchical: a global file at the tool location, a per-target file, and optional per-folder files. The global file can only tighten and cannot grant a permission. Added a suppression list separate from the accepted-risk register, with every suppression shown in `summary.md` and the diff. Recorded that ForePass runs no language model in its own code, that the per-tool passthrough is the only model use, and that report prose is templated and follows LANGUAGE.md, with a fixture prose-lint test as the control.
+- Added decisions D23 to D28 for these choices.
+- Machine integrity. Recorded the new area as open decision O9 and a new section, "Machine and environment integrity", rather than a finished category. Stated the trust-root limit: a tool on a compromised host cannot fully trust its own result, and the honest root of trust is the hardware. Noted the overlap with the artifact track, the cloud track, and the supply-chain rules, and proposed research step 10 for a defensive survey.

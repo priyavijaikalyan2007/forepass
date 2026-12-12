@@ -52,7 +52,7 @@ The method has five limits:
 - The offline values come from the tools' documentation and their design, not from a test. Research step 4 runs the selected tools and confirms them.
 - This step did not read each tool's rule list. A taxonomy row marked L1 still needs a check that the tool has the rule. That check happens when the rule packs are built.
 - The brief names web pages, not repositories, for two candidates: ponytail and graphify. This step did not score them. Research step 5 examines graphify with the knowledge layers.
-- Java moved to tier 2 on 9 December 2026. This survey covers it only through tools that also serve tier 1, such as Opengrep, PMD, PIT, and Jazzer. Tier 2 gets its own survey later.
+- Java moved to tier 2 on 9 December 2026. This survey covers it only through tools that also serve tier 1, such as Opengrep, PMD, PIT, and Jazzer. The Java-specific survey is deferred. Its candidates are SpotBugs with the Find Security Bugs plugin, OWASP Dependency-Check as a second opinion to osv-scanner on `pom.xml`, PMD, and Checkstyle. FindBugs is the dead predecessor of SpotBugs, and SpotBugs replaces it. Checkstyle rules are mostly taste checks. The seven-day age rule applies when the survey runs, so this note records no version. The user named these candidates in the review of 12 December 2026.
 
 ## Code security (category 1)
 
