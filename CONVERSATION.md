@@ -971,3 +971,21 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - Drafted `09-apple-artifact-track.md`. The track checks a built Apple package, not the source: signature, notarization, the hardened runtime, entitlements, privileged components, embedded secrets, a component list, the privacy manifest, export compliance, SLSA provenance, and optional runtime checks in a macOS VM and the Simulator.
 - Grounded it in the real sample. The rapid repository has three Apple apps with least-privilege entitlements, declared export compliance, and privacy manifests. The checks ran on a real built CropPrint.app: it is ad-hoc signed, not hardened, and not notarized, which the track correctly reports as not ready for distribution. A real run targets the Developer ID artifact.
 - Named the tools and levels (A1 to A11), brought back H-26 as checks A8 and A9, and recorded three gaps (A-G1 the macOS-only Apple toolchain, A-G2 a dangerous-entitlement rule set, A-G3 the optional runtime checks). Questions Q1 to Q3.
+
+## 11 December 2026: step 9 acceptance, container image checks, and Draft 4 of the brief
+
+### User requests
+
+> yep, that looks good. WHich reminds me: we should probably bring back Docker image checks. Do we already have that?
+> that sounds ok to me. are we done with research now?
+> right. go ahead.
+> remember the language rules in LANGUAGE.md.
+
+### Outcome
+
+- Confirmed that the container image checks already exist: Grype for image vulnerabilities, Syft for the image component list, image-layer secret scanning, and the Dockerfile linters hadolint and Checkov. Trivy stays out of the core after the March 2026 incident.
+- The owner accepted step 9. The owner agreed to regroup the built container-image checks into the artifact track, beside the Apple checks, so the brief and the step 8 matrix agree. Dockerfile source linting stays in the code track.
+- Confirmed that the research investigations of steps 1 to 9 are complete, and that Draft 4 of the brief is the last research task.
+- Wrote Draft 4 of `specs/design-brief.md`. It folds in the effects of steps 1 to 9: four tracks with the artifact track, a map pre-pass and a link stage, the 18 categories, the renamed profiles `read-only` and `read-write`, the new detection methods, the selected-tool tables, mutation testing, the per-tool supply-chain rules, the quantum-cryptography inventory, and the nine-step research plan. It resolves the Draft 3 contradictions, closes open decision O3, and adds decisions D17 to D22.
+- Checked Draft 4 against `instructions/LANGUAGE.md`: no em-dashes, semicolons, Latin abbreviations, or contractions, and the long sentences were split.
+- Retired the "Text that Draft 4 must change" table from the status record. The brief's own table "Changes from Draft 3" now carries that record.
