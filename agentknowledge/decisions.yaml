@@ -41,3 +41,18 @@ decisions:
       dependency. The write path, used by the upgrade command, comes later and
       will add a TOML writer then. Each entry is a [tools.<id>] table.
     files: [src/tool/forepass/tool_lock.py]
+  - id: ADR-004
+    title: Configuration merges under a tightens-only rule driven by one classification table
+    date: 2026-12-12
+    status: Accepted
+    context: >
+      Decision D26 makes configuration hierarchical and lets only the per-target
+      file grant a permission. Each setting is classified once in _SETTINGS as
+      neutral, permission, or limit, with a merge strategy. Permission settings
+      are refused outside the per-target layer. A per-folder file may narrow only
+      rule settings, suppressions, and exclude_paths, and collections append so a
+      folder never removes a suppression. A limit carries a direction: a ceiling
+      tightens by taking the minimum, a floor (the seven-day tool-age rule)
+      tightens by taking the maximum. Defaults live in the accessors, never in
+      the merged mapping.
+    files: [src/tool/forepass/configuration.py]

@@ -1,0 +1,257 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 957c36c2-4dcb-4ece-8932-2bf5ac5c2e9d
+# Created: 2026
+
+# COMPONENT: ForePassConfiguration
+# PURPOSE: Merges the global, per-target, and per-folder configuration under a tightens-only rule.
+# RELATES: [[ForePassPackage]] [[ForePassToolLock]]
+# FLOW: forepass <command> -> configuration.load -> Configuration -> tracks and runners
+# SECURITY: Only the per-target file grants a permission. A global or folder file can only tighten.
+
+"""The ForePass configuration hierarchy.
+
+ForePass reads up to three layers: a global file at the tool location, a
+per-target file, and optional per-folder files. A later layer overrides an
+earlier one. The tightens-only rule is the safety control. Only the per-target
+file may grant a permission, such as a profile or a network setting. A global
+or per-folder file may only tighten, so one global file can never widen access
+to every target.
+
+Every known setting is classified once in a single table. The table is the
+source of truth for the merge, so a new setting states its own rule.
+"""
+
+import tomllib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+from pathlib import Path
+
+from forepass.errors import ForePassError
+
+# The default AI exploration budget, in United States dollars, per decision D20.
+DEFAULT_BUDGET = 2.50
+
+# The default minimum tool age in days, per the seven-day rule in the brief.
+DEFAULT_MIN_TOOL_AGE_DAYS = 7
+
+
+class Layer(Enum):
+    """A configuration layer, from the widest default to the narrowest scope."""
+
+    GLOBAL = "global"
+    TARGET = "per-target"
+    FOLDER = "per-folder"
+
+
+class SettingKind(Enum):
+    """How a setting is governed by the tightens-only rule."""
+
+    NEUTRAL = auto()
+    PERMISSION = auto()
+    LIMIT = auto()
+
+
+class MergeStrategy(Enum):
+    """How a setting's value from a later layer combines with an earlier one."""
+
+    REPLACE = auto()
+    DICT_MERGE = auto()
+    APPEND = auto()
+    CEILING = auto()
+    FLOOR = auto()
+
+
+@dataclass(frozen=True)
+class SettingSpec:
+    """The classification of one setting: its kind and its merge strategy."""
+
+    kind: SettingKind
+    strategy: MergeStrategy
+
+
+# The single source of truth for every known setting. A new setting is added
+# here with its kind and strategy, and the merge then governs it automatically.
+_SETTINGS: dict[str, SettingSpec] = {
+    # Neutral settings grant no access.
+    "output_folder": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "baseline_store": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "rule_settings": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.DICT_MERGE),
+    "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "exclude_paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # Permission settings grant access and belong to the per-target file only.
+    "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "providers": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "install_consent": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "test_tenants": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    # Limits are caps or floors. A ceiling tightens by going down. A floor
+    # tightens by going up, so the seven-day rule tightens by requiring more days.
+    "budget": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
+    "request_rate": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
+    "min_tool_age_days": SettingSpec(SettingKind.LIMIT, MergeStrategy.FLOOR),
+}
+
+# A per-folder file may narrow only these neutral settings.
+_FOLDER_ALLOWED: frozenset[str] = frozenset({"rule_settings", "suppressions", "exclude_paths"})
+
+
+@dataclass(frozen=True)
+class Configuration:
+    """The merged, effective configuration for one run.
+
+    The merged mapping holds only the values that a layer set. Each accessor
+    applies the default when a value is absent, so a default never leaks into
+    the merged mapping that a caller might read directly.
+    """
+
+    raw: Mapping[str, object]
+
+    def output_folder(self) -> str | None:
+        """Returns the configured output folder, or None when unset."""
+        value = self.raw.get("output_folder")
+        return value if isinstance(value, str) else None
+
+    def budget(self) -> float:
+        """Returns the AI exploration budget, or the default when unset."""
+        value = self.raw.get("budget")
+        return float(value) if isinstance(value, (int, float)) else DEFAULT_BUDGET
+
+    def min_tool_age_days(self) -> int:
+        """Returns the minimum tool age in days, or the default when unset."""
+        value = self.raw.get("min_tool_age_days")
+        return int(value) if isinstance(value, int) else DEFAULT_MIN_TOOL_AGE_DAYS
+
+    def suppressions(self) -> list:
+        """Returns the suppression list, or an empty list when unset."""
+        value = self.raw.get("suppressions")
+        return list(value) if isinstance(value, list) else []
+
+
+def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[str, object]:
+    """Merges configuration layers under the tightens-only rule.
+
+    Args:
+        layers: The layers in order, from the widest to the narrowest.
+
+    Returns:
+        The merged mapping of the values that the layers set, with no defaults.
+
+    Raises:
+        ForePassError: On an unknown key, a permission set outside the per-target
+            file, a per-folder key that is not on the narrow allow-list, or a
+            value whose type does not match its merge strategy.
+    """
+    result: dict[str, object] = {}
+    for layer, mapping in layers:
+        for key, value in mapping.items():
+            spec = _spec_for(key)
+            _check_layer_rules(layer, key, spec)
+            _apply(result, key, value, spec.strategy)
+    return result
+
+
+def load(
+    *,
+    global_path: Path | None = None,
+    target_path: Path,
+    folder_paths: Sequence[Path] = (),
+) -> Configuration:
+    """Reads and merges the configuration files into one Configuration.
+
+    Args:
+        global_path: The global file at the tool location, or None.
+        target_path: The per-target file. It is required.
+        folder_paths: The per-folder files, from the widest to the narrowest.
+
+    Returns:
+        The merged configuration.
+
+    Raises:
+        ForePassError: If a file is malformed or a merge rule is broken.
+    """
+    layers: list[tuple[Layer, Mapping[str, object]]] = []
+    if global_path is not None:
+        layers.append((Layer.GLOBAL, _read_toml(global_path)))
+    layers.append((Layer.TARGET, _read_toml(target_path)))
+    for folder_path in folder_paths:
+        layers.append((Layer.FOLDER, _read_toml(folder_path)))
+    return Configuration(raw=merge_layers(layers))
+
+
+def _spec_for(key: str) -> SettingSpec:
+    """Returns the specification for a known key, or raises a literate error."""
+    spec = _SETTINGS.get(key)
+    if spec is None:
+        known = ", ".join(sorted(_SETTINGS))
+        raise ForePassError(f"Unknown configuration setting '{key}'. The known settings are: {known}.")
+    return spec
+
+
+def _check_layer_rules(layer: Layer, key: str, spec: SettingSpec) -> None:
+    """Enforces the tightens-only rule for one setting in one layer."""
+    if spec.kind is SettingKind.PERMISSION and layer is not Layer.TARGET:
+        raise ForePassError(
+            f"A {layer.value} configuration file may not grant the permission '{key}'. "
+            "Only the per-target file may set it."
+        )
+    if layer is Layer.FOLDER and key not in _FOLDER_ALLOWED:
+        allowed = ", ".join(sorted(_FOLDER_ALLOWED))
+        raise ForePassError(
+            f"A per-folder configuration file may not set '{key}'. "
+            f"It may narrow only these settings: {allowed}."
+        )
+
+
+def _apply(result: dict[str, object], key: str, value: object, strategy: MergeStrategy) -> None:
+    """Combines one value into the result according to its merge strategy."""
+    if strategy is MergeStrategy.REPLACE:
+        result[key] = value
+    elif strategy is MergeStrategy.DICT_MERGE:
+        result[key] = {**_as_dict(key, result.get(key, {})), **_as_dict(key, value)}
+    elif strategy is MergeStrategy.APPEND:
+        result[key] = [*_as_list(key, result.get(key, [])), *_as_list(key, value)]
+    elif strategy is MergeStrategy.CEILING:
+        result[key] = _tighten(result.get(key), _as_number(key, value), take_min=True)
+    elif strategy is MergeStrategy.FLOOR:
+        result[key] = _tighten(result.get(key), _as_number(key, value), take_min=False)
+
+
+def _tighten(existing: object, incoming: float, take_min: bool) -> float:
+    """Returns the stricter of two limit values, or the incoming value if first."""
+    if not isinstance(existing, (int, float)):
+        return incoming
+    return min(existing, incoming) if take_min else max(existing, incoming)
+
+
+def _as_dict(key: str, value: object) -> dict:
+    """Returns the value as a dict, or raises a literate error."""
+    if not isinstance(value, dict):
+        raise ForePassError(f"The setting '{key}' expects a table of values.")
+    return value
+
+
+def _as_list(key: str, value: object) -> list:
+    """Returns the value as a list, or raises a literate error."""
+    if not isinstance(value, list):
+        raise ForePassError(f"The setting '{key}' expects a list of values.")
+    return value
+
+
+def _as_number(key: str, value: object) -> float:
+    """Returns the value as a number, or raises a literate error."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ForePassError(f"The limit '{key}' expects a number.")
+    return value
+
+
+def _read_toml(path: Path) -> Mapping[str, object]:
+    """Reads one configuration file as TOML, or raises a literate error."""
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        raise ForePassError(f"The configuration file '{path}' is not valid TOML: {error}.") from error

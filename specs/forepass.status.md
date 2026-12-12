@@ -16,8 +16,8 @@ Created: 2026
 - Date of this record: 12 December 2026
 - Phase: implementation started. The user accepted Draft 5 and asked to build ForePass as it stands. The Python package skeleton and the command-line entry point exist. Build order steps 1 and 2 are in progress. One open decision remains, O9, which blocks only research step 10.
 - Design document: `specs/design-brief.md`, Draft 5, accepted. It folds in research steps 1 to 9 and the review comments of 12 December 2026. Its table "Changes from Draft 4" lists each change
-- Source: `src/tool/forepass/` holds `__init__.py`, `cli.py` (thin command line, every brief command registered), `errors.py` (error hierarchy), `output_layout.py` (run and map directories, report-file names, the write-containment guard), `runner.py` (the Runner contract, result, status, and registry), and `tool_lock.py` (the tools.lock format and loader). The pytest suite has 27 tests, all green. Run it with `./test.sh`, which uses `.venv`
-- Remaining step 2 piece: the configuration hierarchy (global, per-target, per-folder) with the tightens-only safety rule. It is the security-sensitive piece, so it gets a careful pass next
+- Source: `src/tool/forepass/` holds `__init__.py`, `cli.py` (thin command line, every brief command registered), `errors.py` (error hierarchy), `output_layout.py` (run and map directories, report-file names, the write-containment guard), `runner.py` (the Runner contract, result, status, and registry), `tool_lock.py` (the tools.lock format and loader), and `configuration.py` (the three-layer configuration and the tightens-only merge). The pytest suite has 43 tests, all green. Run it with `./test.sh`, which uses `.venv`
+- Build order step 2 is complete. The next step is step 3, the first runner from start to finish, with TruffleHog for secrets
 - Research step 9: `specs/research/09-apple-artifact-track.md`, accepted on 11 December 2026. The artifact track checks built packages for macOS, iOS, and iPadOS, and container images
 - Research step 8: `specs/research/08-coverage-and-gaps.md`, accepted by the user. The coverage matrix of the 18 categories and 11 gaps, with the lowest level named for each gap
 - Research step 7: `specs/research/07-ai-exploration.md`, approved on 10 December 2026. AI exploration runs in a full lab VM, with Kimi K3.1 Pro and GLM-5.4. Strix is the working framework and found real findings. Shannon and ARTEX are tracked in issues #4 and #5
@@ -31,7 +31,7 @@ Created: 2026
 
 ## Next action
 
-The skeleton for build order step 2 exists: the `forepass` entry point, a thin command line, and the first pytest suite. The next steps follow the build order. Finish step 2 by adding the runner interface, the `tools.lock` format, the configuration hierarchy, and the output layout. Then build step 3, the first runner from start to finish, with TruffleHog for secrets. Then build step 4, the normalizer and the report files, including `diff.md` and the HTML report. Open decision O9 does not block this work. It blocks only the proposed research step 10.
+Build order step 2 is complete: the `forepass` entry point and thin command line, the error hierarchy, the output layout with the write-containment guard, the runner interface and registry, the `tools.lock` format, and the configuration hierarchy with the tightens-only merge. The suite has 43 tests, all green. The next step is step 3, the first runner from start to finish, with TruffleHog for secrets. Then step 4, the normalizer and the report files, including `diff.md` and the HTML report. Open decision O9 does not block this work. It blocks only the proposed research step 10.
 
 The remaining SETUP.md items are still open: the prose files (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, and others) and the other operation scripts (`build.sh`, `clean.sh`, `run.sh`, `package.sh`). Only `test.sh` is implemented so far.
 
