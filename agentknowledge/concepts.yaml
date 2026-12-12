@@ -24,3 +24,7 @@ concepts:
     definition: The run directory and report-file layout, plus the guard that refuses any write path outside the one output folder.
     anchor_file: src/tool/forepass/output_layout.py
     related: [ForePassPackage, ForePassErrors]
+  - name: ForePassRunner
+    definition: The runner contract (a thin adapter that starts one tool and converts its output to SARIF), the RunnerResult and RunnerContext types, and the registry that maps a runner name to its runner.
+    anchor_file: src/tool/forepass/runner.py
+    related: [ForePassPackage, ForePassOutputLayout]

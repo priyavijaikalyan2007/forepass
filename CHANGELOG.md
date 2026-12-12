@@ -19,3 +19,4 @@ Created: 2026
 - The first pytest suite for the command line. The script `./test.sh` now runs it.
 - The output layout for a run: the run and map directories, the report-file names, and a containment guard that refuses any write path outside the one output folder.
 - A base error type for ForePass, so the command line reports deliberate failures with a clear message.
+- The runner interface: the runner contract, a run result that records whether a tool ran, was skipped, or failed, and a registry that maps each runner name to its runner.
