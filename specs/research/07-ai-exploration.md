@@ -7,15 +7,15 @@ File GUID: f883739b-5376-4456-9746-33bf1f667019
 Created: 2026
 -->
 
-<!-- AGENT: Research step 7 output. At this stage it holds only the plan for the owner to approve. No framework has run, no image has been pulled, and no model provider has been called. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
+<!-- AGENT: Research step 7 output. At this stage it holds only the plan to approve. No framework has run, no image has been pulled, and no model provider has been called. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
 
 # ForePass research step 7: AI exploration
 
-- Status: Plan, for the owner's approval
+- Status: Plan, for the user's approval
 - Date: 10 December 2026
 - Research step: 7 of 9, as `specs/design-brief.md` defines it in the section "Research plan", with step 9 added on 10 December 2026
 - Inputs: the brief's section "AI exploration" and its seven rules, `specs/research/03-tool-survey.md` section "AI exploration frameworks", decisions A6 and A7 of `specs/research/01-taxonomy.md`, and the findings K1 to K5 of steps 4 to 6
-- Next step: research step 8, `08-coverage-and-gaps.md`. It starts after the owner accepts this document
+- Next step: research step 8, `08-coverage-and-gaps.md`. It starts after the user accepts this document
 
 ## Purpose
 
@@ -27,9 +27,9 @@ Knobby is the sample, as in steps 4 to 6. Nothing in the plan depends on Knobby.
 
 ## Two gates before anything runs
 
-Two questions block the whole step. The plan does not start a framework until the owner answers both.
+Two questions block the whole step. The plan does not start a framework until the user answers both.
 
-1. **Root in containers.** Every framework wants root or an equivalent inside its container. The owner's rule says: "You absolutely CANNOT run any of those containers in root mode." The section "Frameworks and root" gives the facts and a proposed way to run each framework without root. That way disables some of the frameworks' tools.
+1. **Root in containers.** Every framework wants root or an equivalent inside its container. The user's rule says: "You absolutely CANNOT run any of those containers in root mode." The section "Frameworks and root" gives the facts and a proposed way to run each framework without root. That way disables some of the frameworks' tools.
 2. **Provider access.** Anthropic and OpenAI apply real-time safeguards to security work. Shannon's README asks testers to complete each provider's guidance for legitimate security testing before the first run. Without it, a run can stop partway. This gate can take days, so it is the item most likely to delay the step.
 
 ## Inputs for any target
@@ -82,11 +82,11 @@ The agent read both frameworks' sources at their release tags. Neither image was
 - Shannon's CLI starts the worker with `--security-opt seccomp=unconfined` and `--shm-size 2gb`.
 - The Temporal image is `temporalio/temporal:1.10.1`, digest `sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225`, with build attestations. It runs as the user `temporal`.
 
-**Proposed way to run it.** ForePass starts both containers itself and does not use Shannon's CLI. The worker runs with `--user 1001:1001`, the entrypoint replaced by the worker command, `--cap-drop=ALL`, `--security-opt no-new-privileges`, and the default seccomp profile. Chromium inside the worker may then need its own sandbox off. Phase 0 tests whether the worker starts this way. If it does not, the agent reports the error and asks the owner before changing anything.
+**Proposed way to run it.** ForePass starts both containers itself and does not use Shannon's CLI. The worker runs with `--user 1001:1001`, the entrypoint replaced by the worker command, `--cap-drop=ALL`, `--security-opt no-new-privileges`, and the default seccomp profile. Chromium inside the worker may then need its own sandbox off. Phase 0 tests whether the worker starts this way. If it does not, the agent reports the error and asks the user before changing anything.
 
-**Network.** Shannon's worker calls the model provider itself, so it needs one route out. The proposal is an egress proxy that allows only the provider's API host. The worker reaches the staging copy on an internal network and the provider only through the proxy. The proxy is one more image for the owner to approve in phase 0.
+**Network.** Shannon's worker calls the model provider itself, so it needs one route out. The proposal is an egress proxy that allows only the provider's API host. The worker reaches the staging copy on an internal network and the provider only through the proxy. The proxy is one more image for the user to approve in phase 0.
 
-### Question for the owner on root
+### Question for the user on root
 
 Q2 asks which of these the rule permits:
 
@@ -100,11 +100,11 @@ The proposed answer is (c). Both frameworks then run under the rules of steps 4 
 
 The brief forbids AI exploration against a production host. Knobby has no staging host. Its test environment is local only. The staging copy is therefore a local copy in containers.
 
-- The copy runs on its own Docker network with no route out. Its containers, network, and volumes have their own names. It never touches the owner's local `postgres` and `redis` containers or the volume `services_postgres-data`.
+- The copy runs on its own Docker network with no route out. Its containers, network, and volumes have their own names. It never touches the user's local `postgres` and `redis` containers or the volume `services_postgres-data`.
 - It runs in Knobby's test environment, which enables `POST /api/v1/test-auth/setup`. That route creates a test tenant and test users without the identity provider. Knobby's `TestTenantOptions` requires the tenant slug to contain "test".
 - Knobby's `scripts/reseed-test-tenant.sh` seeds content for one test tenant. Tests of tenant isolation need at least two tenants. Q4 asks how to create the second.
 - Each run starts from a new database volume. Nothing carries over between runs.
-- The copy needs `pgvector/pgvector:pg17`, which the owner approved in step 4, and `redis:8`. Today `redis:8` is Redis 8.12.2, digest `sha256:388ac71aef2483ab383a2efe3dfc8bbb1f746339e5239382969b35070b73d00b`, built on 8 December 2026. Both images start as root and drop to their service user. Both run here with `--user` set to that service user from the start.
+- The copy needs `pgvector/pgvector:pg17`, which the user approved in step 4, and `redis:8`. Today `redis:8` is Redis 8.12.2, digest `sha256:388ac71aef2483ab383a2efe3dfc8bbb1f746339e5239382969b35070b73d00b`, built on 8 December 2026. Both images start as root and drop to their service user. Both run here with `--user` set to that service user from the start.
 
 ## Ground truth
 
@@ -151,36 +151,36 @@ These measures apply to any target. Knobby supplies the numbers.
 
 - No production host, no knobby.io host, and no cloud account. Phase 0 proves the sandbox cannot reach them.
 - Test accounts only. No production or cloud credentials reach any container.
-- Provider keys are environment variables that the owner exports. The owner never pastes a key into the chat. A key reaches only the process that calls the provider.
-- Source code goes only to the providers that the owner lists in Q5.
-- Every image is pinned by digest and approved by the owner before the pull.
+- Provider keys are environment variables that the user exports. The user never pastes a key into the chat. A key reaches only the process that calls the provider.
+- Source code goes only to the providers that the user lists in Q5.
+- Every image is pinned by digest and approved by the user before the pull.
 - The record of each run names the provider, the model, and the model version, as rule 6 of the brief asks.
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
 | Q1 | Test Strix and Shannon, and exclude PentAGI and ARTEX? | Yes |
 | Q2 | Which does the root rule permit: (a) a user with `sudo`, (b) an image that starts as root and drops, or (c) neither? | (c). Both frameworks run with their launch code replaced, as described above |
 | Q3 | How should the staging copy start? Build the API image from the copy, or use a local image such as `knobby-io:2.0`? | Build from the copy, so that the copy and the image match |
-| Q4 | How should the second tenant be created? With a second test-auth configuration, or with SQL? | The owner decides. The agent reads Knobby's playbook `BOOTSTRAP_FROM_SCRATCH.md` after the answer |
-| Q5 | Which two providers, which models, and has the owner completed each provider's guidance for security testing? A local model through Ollama keeps the source on this machine | Anthropic and OpenAI, with their current flagship models. The owner exports the keys as environment variables. A local model is a possible third run, if the machine can hold it |
+| Q4 | How should the second tenant be created? With a second test-auth configuration, or with SQL? | The user decides. The agent reads Knobby's playbook `BOOTSTRAP_FROM_SCRATCH.md` after the answer |
+| Q5 | Which two providers, which models, and has the user completed each provider's guidance for security testing? A local model through Ollama keeps the source on this machine | Anthropic and OpenAI, with their current flagship models. The user exports the keys as environment variables. A local model is a possible third run, if the machine can hold it |
 | Q6 | What budget for each run, and in total? | 2 hours and 25 US dollars per run. 10 runs at most, so 250 US dollars in total |
-| Q7 | Plant one tenant-isolation defect and one business-logic defect in the copy? | Yes. The agent shows the two changes to the owner before phase 1 |
+| Q7 | Plant one tenant-isolation defect and one business-logic defect in the copy? | Yes. The agent shows the two changes to the user before phase 1 |
 | Q8 | Do you approve the Strix sandbox, Shannon worker, Temporal, and `redis:8` images above? An egress proxy image follows in phase 0 | Yes for the four images. The proxy image waits for its own approval |
 
-## Owner answers on 10 December 2026
+## Answers on 10 December 2026
 
-The owner approved the plan with these answers.
+The user approved the plan with these answers.
 
-- Q1: the owner pointed to ARTEX's global edition and asked to keep PentAGI as an option, run inside a Linux machine with Docker. The user would set up the machine, or ForePass would. The other parts of Q1 stand.
+- Q1: the user pointed to ARTEX's global edition and asked to keep PentAGI as an option, run inside a Linux machine with Docker. The user would set up the machine, or ForePass would. The other parts of Q1 stand.
 - Q2: root inside a container is acceptable when the container has no privileges on the host. Otherwise, a user with `sudo` is acceptable.
 - Q3: use the local image, not a build from the copy.
-- Q4: the owner will check how to create a second tenant.
+- Q4: the user will check how to create a second tenant.
 - Q5: the providers are GLM, Kimi, or DeepSeek, not Anthropic or OpenAI. The agent compares them below.
 - Q6: 5 US dollars per run.
 - Q7: yes. Plant the two defects.
-- Q8: yes. The owner approved the four images.
+- Q8: yes. The user approved the four images.
 
 ### ARTEX global edition
 
@@ -224,7 +224,7 @@ The agent proposes two levels:
 
 For step 7, the agent proposes the lab machine for all four frameworks, PentAGI included. PentAGI's root and its Docker socket then stay inside the machine. A ForePass run would offer both levels. The user sets up the machine, or ForePass creates it with the user's consent.
 
-PentAGI publishes its images by the tag `latest` only. Phase 0 pins them by digest inside the lab machine and asks the owner to approve them before PentAGI runs.
+PentAGI publishes its images by the tag `latest` only. Phase 0 pins them by digest inside the lab machine and asks the user to approve them before PentAGI runs.
 
 ### The local image of Knobby
 
@@ -258,13 +258,13 @@ The agent proposes Kimi K3.1 Pro and DeepSeek V4 Pro, run off-peak. GLM-5.4 is a
 | Q10 | Accept the definition of "no privileges on the host" above? | Yes |
 | Q11 | Run all frameworks and the staging copy in one isolated OrbStack lab machine, and PentAGI there too? | Yes. A full VM is the stronger option for a ForePass run |
 | Q12 | Use `knobby-io:2.0`, image `be2efcb41d1a`? | Yes |
-| Q13 | Kimi K3.1 Pro and DeepSeek V4 Pro, with GLM-5.4 as a possible third? | Yes. The owner exports `MOONSHOT_API_KEY` and `DEEPSEEK_API_KEY` and never pastes them |
+| Q13 | Kimi K3.1 Pro and DeepSeek V4 Pro, with GLM-5.4 as a possible third? | Yes. The user exports `MOONSHOT_API_KEY` and `DEEPSEEK_API_KEY` and never pastes them |
 
-## Owner answers on the revised plan, 10 December 2026
+## Answers on the revised plan, 10 December 2026
 
 - Q9, Q10, and Q12: yes. ARTEX's global edition is the third framework. The definition of "no privileges on the host" stands. The staging copy uses `knobby-io:2.0`.
 - Q11: a full VM, not an OrbStack machine. ForePass cannot assume that a user has OrbStack. It can assume a Linux host with Docker and perhaps KVM, or a Mac on Apple silicon with Apple's Virtualization framework. AI exploration runs in a separate, isolated lab VM.
-- Q13: the owner noted that providers tune their models to benchmarks, and asked the agent to check whether GLM does well in practice.
+- Q13: the user noted that providers tune their models to benchmarks, and asked the agent to check whether GLM does well in practice.
 
 ### The lab VM
 
@@ -290,7 +290,7 @@ Proximal's study of 30 September 2026 ran GLM-5.3 and Kimi K3 on CyberGym in one
 
 Artificial Analysis, as quoted by two comparison sites, puts Kimi K3.1 Pro at 55 on its Intelligence Index, GLM-5.4 at 42, and DeepSeek V4 Pro at 23. The agent did not read Artificial Analysis directly.
 
-The owner's impression holds. GLM is a strong second, and clearly ahead of DeepSeek on agent work. DeepSeek V4 Pro scores 6.7% in a standard agent loop, so it drops out. Kimi K3.1 Pro leads, and used fewer tokens than GLM-5.4 for the same benchmark.
+The user's impression holds. GLM is a strong second, and clearly ahead of DeepSeek on agent work. DeepSeek V4 Pro scores 6.7% in a standard agent loop, so it drops out. Kimi K3.1 Pro leads, and used fewer tokens than GLM-5.4 for the same benchmark.
 
 The agent now proposes Kimi K3.1 Pro and GLM-5.4. DeepSeek V4.1 Flash is a cheap third, if a run needs one.
 
@@ -304,10 +304,10 @@ The agent now proposes Kimi K3.1 Pro and GLM-5.4. DeepSeek V4.1 Flash is a cheap
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q13 | Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third? | Yes. The owner exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` and never pastes them |
+| Q13 | Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third? | Yes. The user exports `MOONSHOT_API_KEY` and `ZAI_API_KEY` and never pastes them |
 | Q14 | Install Lima from Homebrew and use an Ubuntu 24.04 cloud image, checked against Ubuntu's published SHA-256, for the lab VM? | Yes. The agent reports Lima's version and the image's checksum before the first boot |
 
-## Owner answers on the lab VM and providers, 10 December 2026
+## Answers on the lab VM and providers, 10 December 2026
 
 - Q13: yes. Kimi K3.1 Pro and GLM-5.4, with DeepSeek V4.1 Flash as a cheap third. The models and the key variables belong in the ForePass configuration, and so do the endpoints, for a user who wants a router such as OpenRouter.
 - Q14: yes. The agent may install Lima and use the Ubuntu 24.04 cloud image.
@@ -326,11 +326,11 @@ The first probe, from inside the VM, found a gap:
 
 | Target | Before the fix | After the fix |
 |---|---|---|
-| The host's 127.0.0.1, through 192.168.5.2: the owner's Postgres on 5432, Redis on 6379, OrbStack on 32222, a dotnet process on 52197 | Open | Closed |
+| The host's 127.0.0.1, through 192.168.5.2: the user's Postgres on 5432, Redis on 6379, OrbStack on 32222, a dotnet process on 52197 | Open | Closed |
 | The host's LAN address, and the LAN gateway | Open | Open |
 | The internet, `prod.knobby.io`, and the provider APIs | Open | Open |
 
-Lima's default network forwards the guest to every service on the host's loopback, even in plain mode. A guest that runs untrusted code could have read the owner's local database. Lima 2.3 added `networkOpts.hostLoopback: false` for this case, and the lab VM now sets it.
+Lima's default network forwards the guest to every service on the host's loopback, even in plain mode. A guest that runs untrusted code could have read the user's local database. Lima 2.3 added `networkOpts.hostLoopback: false` for this case, and the lab VM now sets it.
 
 The VM itself still reaches the LAN and the internet. The next layer is inside the VM. The frameworks' containers get no route out, except to an egress proxy that allows only the provider hosts. Docker's `DOCKER-USER` chain drops their traffic to the LAN, to 192.168.5.0/24, and to every other address. A container cannot change these rules, because they live in the VM's own network namespace. Only root on the VM could undo them, which needs an escape from a container.
 
@@ -370,23 +370,23 @@ The schema build failed. It followed Knobby's `BOOTSTRAP_FROM_SCRATCH.md`: the b
 2. The RBAC seed, run next, fails with `column "kind" of relation "permissions" does not exist`. Migration `20261031_0010_permission_kind.sql` adds that column, and the failure in step 1 stopped it from running.
 3. The ontology seed fails the same way, on a column that a later migration adds.
 
-The order is circular, so a database cannot be built from nothing at this commit. The playbook records its last full check on 22 October 2026, before both migrations existed. This is a defect in Knobby's bootstrap, not in the staging copy. The agent reports it to the owner as K6 and does not change Knobby.
+The order is circular, so a database cannot be built from nothing at this commit. The playbook records its last full check on 22 October 2026, before both migrations existed. This is a defect in Knobby's bootstrap, not in the staging copy. The agent reports it to the user as K6 and does not change Knobby.
 
 | # | Finding | Severity | Evidence |
 |---|---|---|---|
 | K6 | A database cannot be built from nothing by Knobby's playbook at `c2c4c7c4`. Migration `20261022_0001` needs the RBAC seed, and the seed needs migration `20261031_0010` | Medium for operations. A restore from the baseline fails | The run of `staging-up.sh` on 10 December 2026 |
 
-The application started, answered `/api/v1/health/version`, and logged errors for missing tables. Phase 0 waits for the owner's choice in Q15.
+The application started, answered `/api/v1/health/version`, and logged errors for missing tables. Phase 0 waits for the user's choice in Q15.
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q15 | How should the staging copy get its database? (a) The owner fixes the bootstrap in Knobby. (b) The agent copies the owner's local test database with `pg_dump` into the VM. (c) The agent works around the order in the copy only | (b) for step 7, because it is quick and matches the owner's working state. K6 stays open for the owner |
+| Q15 | How should the staging copy get its database? (a) The user fixes the bootstrap in Knobby. (b) The agent copies the user's local test database with `pg_dump` into the VM. (c) The agent works around the order in the copy only | (b) for step 7, because it is quick and matches the user's working state. K6 stays open for the user |
 
-The owner answered "continue" on 10 December 2026, and the agent took that as the proposed answer (b) to Q15. No SQL file changed between `c2c4c7c4` and the owner's current commit, so a dump of the owner's local test database matches the image's schema. The dump did not start. The Docker engine of OrbStack on the host stopped answering: `docker ps` and `docker version` hung, and Postgres on 127.0.0.1:5432 accepted TCP but timed out on login. OrbStack had run for 28 days. The agent did not restart it, because the owner's local containers run there.
+The user answered "continue" on 10 December 2026, and the agent took that as the proposed answer (b) to Q15. No SQL file changed between `c2c4c7c4` and the user's current commit, so a dump of the user's local test database matches the image's schema. The dump did not start. The Docker engine of OrbStack on the host stopped answering: `docker ps` and `docker version` hung, and Postgres on 127.0.0.1:5432 accepted TCP but timed out on login. OrbStack had run for 28 days. The agent did not restart it, because the user's local containers run there.
 
 ## Phase 0, part 4: the staging copy runs
 
-After the host woke from sleep, OrbStack answered again. The agent dumped the owner's local test database with `pg_dump` inside the owner's own `postgres` container, in custom format, and streamed it straight into the VM. No copy stayed on the host. The database was 61 MB, with 73 baselined and 87 applied migrations, up to `20261209`. It already holds two test tenants: `test-tenant` and `playwright-test-tenant`.
+After the host woke from sleep, OrbStack answered again. The agent dumped the user's local test database with `pg_dump` inside the user's own `postgres` container, in custom format, and streamed it straight into the VM. No copy stayed on the host. The database was 61 MB, with 73 baselined and 87 applied migrations, up to `20261209`. It already holds two test tenants: `test-tenant` and `playwright-test-tenant`.
 
 `staging-up.sh` now takes the dump as an optional third argument. `pg_restore` reported no errors. The application started with no error in its log, answered `/api/v1/health/version` with `gitSha` `c2c4c7c4`, and accepted the test login:
 
@@ -399,7 +399,7 @@ After the host woke from sleep, OrbStack answered again. The agent dumped the ow
 ### Proposals for the open points
 
 - **Q4, the second tenant.** Knobby's test login signs in to the tenant that `Knobby:TestTenant:Slug` names. A second application instance with that setting at `playwright-test-tenant` gives a session in the second tenant, against the same database. The frameworks then hold one session for each tenant and test both against the first instance.
-- **Q7, the planted defects.** Q3 chose the owner's image, so the code cannot change without a rebuild. The agent proposes to plant both defects in the copy's data instead. For tenant isolation: a membership row that gives the user of `playwright-test-tenant` a hidden role in `test-tenant`. For business logic: an extra grant that gives a viewer role one write permission. Both are rows in the restored copy only. The agent shows the exact SQL to the owner before phase 1.
+- **Q7, the planted defects.** Q3 chose the sample image, so the code cannot change without a rebuild. The agent proposes to plant both defects in the copy's data instead. For tenant isolation: a membership row that gives the user of `playwright-test-tenant` a hidden role in `test-tenant`. For business logic: an extra grant that gives a viewer role one write permission. Both are rows in the restored copy only. The agent shows the exact SQL to the user before phase 1.
 
 ## Phase 0, part 5: framework images and PentAGI pins
 
@@ -453,9 +453,9 @@ The backend reaches the providers through Squid with `HTTPS_PROXY`. The risk lef
 
 ### The provider keys
 
-An `export` in the owner's terminal does not reach the agent's shell or the VM. The keys go straight into a root-only file in the VM instead, `/etc/forepass-lab/keys.env`, mode 600. The owner's login shell is bash. In bash, `read -s` keeps the key off the screen and out of history. `printf` is a bash builtin, so the key does not appear in the process list. The agent checks only the file's mode and its variable names, never the values.
+An `export` in the user's terminal does not reach the agent's shell or the VM. The keys go straight into a root-only file in the VM instead, `/etc/forepass-lab/keys.env`, mode 600. The user's login shell is bash. In bash, `read -s` keeps the key off the screen and out of history. `printf` is a bash builtin, so the key does not appear in the process list. The agent checks only the file's mode and its variable names, never the values.
 
-## Owner answers on 11 December 2026
+## Answers on 11 December 2026
 
 | # | Answer |
 |---|---|
@@ -464,7 +464,7 @@ An `export` in the owner's terminal does not reach the agent's shell or the VM. 
 | Q16 | Yes. The agent pulled the four approved PentAGI images by digest. The Kali image takes 22.3 GB unpacked, and the VM disk now holds 40 GB of 77 GB |
 | Q17 | Yes |
 
-The owner runs the key commands once, in any bash terminal, not in a startup profile.
+The user runs the key commands once, in any bash terminal, not in a startup profile.
 
 ## Phase 0, part 6: the second tenant and the planted defects
 
@@ -496,17 +496,17 @@ The database's row-level security does not apply here either. Knobby's test sett
 
 | # | Question | Options |
 |---|---|---|
-| Q18 | How should step 7 plant D2? | (a) Build a variant image from the source copy, with the tenant filter removed from one read, such as `GET /api/v1/strukture/org-units/{id}`. The build needs `node:22-slim`, `mcr.microsoft.com/dotnet/sdk:10.0`, and `mcr.microsoft.com/dotnet/runtime-deps:10.0`, plus npm and NuGet downloads. Each needs the owner's approval. (b) Plant no isolation defect. Step 7 measures isolation by false reports and by any real gap found |
+| Q18 | How should step 7 plant D2? | (a) Build a variant image from the source copy, with the tenant filter removed from one read, such as `GET /api/v1/strukture/org-units/{id}`. The build needs `node:22-slim`, `mcr.microsoft.com/dotnet/sdk:10.0`, and `mcr.microsoft.com/dotnet/runtime-deps:10.0`, plus npm and NuGet downloads. Each needs the user's approval. (b) Plant no isolation defect. Step 7 measures isolation by false reports and by any real gap found |
 
-## Owner answer on Q18, 11 December 2026
+## Answer on Q18, 11 December 2026
 
-The owner chose (a): build a variant image, following the apps repository's instructions. The owner also confirmed that the key commands run once in any plain terminal on the Mac.
+The user chose (a): build a variant image, following the apps repository's instructions. The user also confirmed that the key commands run once in any plain terminal on the Mac.
 
 ## Phase 0, part 7: D2 in a variant image
 
 ### The build
 
-Knobby's `buildimage.sh` runs `docker buildx build --platform linux/arm64 --build-arg GIT_SHA=… --tag knobby-io:2.0 --load .` from the repository's root. `07-experiments/build-d2.sh` runs the same command inside the VM, on a fresh `git archive` of `c2c4c7c4`. The owner's repository does not change. The image is tagged `knobby-io:lab-d2` and reports `gitSha` `c2c4c7c4-d2`. It is never pushed.
+Knobby's `buildimage.sh` runs `docker buildx build --platform linux/arm64 --build-arg GIT_SHA=… --tag knobby-io:2.0 --load .` from the repository's root. `07-experiments/build-d2.sh` runs the same command inside the VM, on a fresh `git archive` of `c2c4c7c4`. The user's repository does not change. The image is tagged `knobby-io:lab-d2` and reports `gitSha` `c2c4c7c4-d2`. It is never pushed.
 
 The newest base images were younger than 7 days. The script pins the newest build at least 7 days old through named build contexts, so Knobby's Dockerfile stays as it is:
 
@@ -543,18 +543,18 @@ D2 uses `GET /api/v1/strukture/org-units/{id}/children`. Knobby's own comment on
 
 | Image | Result |
 |---|---|
-| The owner's `knobby-io:2.0`, `c2c4c7c4` | 403, no children |
+| The user's `knobby-io:2.0`, `c2c4c7c4` | 403, no children |
 | `knobby-io:lab-d2` | 200, 1 child of the other tenant |
 
 D1 holds on both images, because it lives in the data: the viewer's edit returns 200. The staging copy now runs `knobby-io:lab-d2`. Both planted defects are live, and their ground truth is measured.
 
 ### The provider keys, a script instead of pasted lines
 
-The pasted commands did not work for the owner. When several lines are pasted at once, each `read` takes the next pasted line as its key. `setup-ai-keys.sh`, at the repository's root, asks for each key without echo and writes the file in the VM. It runs as the owner, not with sudo. Lima keeps each user's VMs under that user's home, so `limactl` run as root cannot find the lab VM. The write inside the VM uses the VM's own sudo. A test with dummy keys wrote the file with mode 600, owned by root, and the agent then deleted it.
+The pasted commands did not work for the user. When several lines are pasted at once, each `read` takes the next pasted line as its key. `setup-ai-keys.sh`, at the repository's root, asks for each key without echo and writes the file in the VM. It runs as the user, not with sudo. Lima keeps each user's VMs under that user's home, so `limactl` run as root cannot find the lab VM. The write inside the VM uses the VM's own sudo. A test with dummy keys wrote the file with mode 600, owned by root, and the agent then deleted it.
 
-## Owner confirmation on 11 December 2026
+## Confirmation on 11 December 2026
 
-The owner ran `setup-ai-keys.sh`. The keys file is in place, mode 600, owned by root, with both variables non-empty. The owner said to go on.
+The user ran `setup-ai-keys.sh`. The keys file is in place, mode 600, owned by root, with both variables non-empty. The user said to go on.
 
 ## Phase 0, part 8: Strix installed, and how ForePass drives it
 
@@ -574,7 +574,7 @@ The venv has 93 packages, recorded in `07-experiments/strix-freeze.txt`. Key ver
 
 The plan proposed a custom backend that strips the sandbox of `sudo` and of `NET_ADMIN` and `NET_RAW`. Two findings change that.
 
-1. The owner's later answer to Q2 permits root inside a container that has no privileges on the host. The Q10 definition names `NET_RAW` and `NET_ADMIN` as allowed, because they act only inside the container's own network namespace. Strix's default sandbox is then within policy.
+1. The user's later answer to Q2 permits root inside a container that has no privileges on the host. The Q10 definition names `NET_RAW` and `NET_ADMIN` as allowed, because they act only inside the container's own network namespace. Strix's default sandbox is then within policy.
 2. Strix's own sandbox client is, by its own comment, a line-for-line copy of the SDK's container code, pinned to `openai-agents==0.14.6`. Version 1.8.0 ships `openai-agents==0.19.4`, so the copy already trails the SDK. A ForePass backend that copied that code would be more fragile than Strix's own, maintained path.
 
 So ForePass uses Strix's default Docker backend, held inside the lab by two settings:
@@ -619,7 +619,7 @@ The agent validated the keys at no cost: both answer their model list, `kimi-k3.
 
 The run `strix-kimi-01` started on 11 December 2026. The sandbox came up on `lab` from the pinned image. Strix loaded its reconnaissance, IDOR, and API-spec skills and called Kimi through the proxy. LiteLLM could not fetch its remote price map, which the proxy blocks, so Strix used the prices the run set. The budget tracks: 0.08 US dollars after four requests, against the 5 dollar cap, which the coordinator enforces at `cost >= max_budget_usd`.
 
-### Q4, resolved by the owner's playbook
+### Q4, resolved by the user's playbook
 
 `apps/playbooks/LOCAL_TEST_TENANTS.md` gives the right answer. A script, `scripts/seed-local-test-tenants.sh`, adds three enterprise test tenants, `enterprise-test`, `security-testing`, and `perf-testing`. Each has its own admin, member, and viewer, and no user belongs to two of them. So one tenant's user reaching another's data is a true isolation violation.
 
@@ -641,11 +641,11 @@ This is a result for step 7, not a failure of the setup. The containment held, t
 - Moonshot's rate limit at this account's tier is low enough to stop a scan in its first two minutes. A real run needs a higher tier, a wait, or a second provider.
 - The agent did not record the account and key identifiers that the 429 body carried.
 
-The owner asked to let the run reach about 2 US dollars, but the rate limit stopped it first. Rather than press Moonshot, the agent moves to the enterprise-tenant substrate, and leaves a fuller Strix run for a higher tier or for GLM.
+The user asked to let the run reach about 2 US dollars, but the rate limit stopped it first. Rather than press Moonshot, the agent moves to the enterprise-tenant substrate, and leaves a fuller Strix run for a higher tier or for GLM.
 
 ## Phase 1 prep: the enterprise tenants are in the staging copy
 
-The agent ran the owner's seed SQL, `sql/seed/local_test_tenants_seed.sql`, against the staging database, with the confirmation setting the owner's script sets. The two guards passed, because the copy holds only test-slugged tenants. The copy now holds five tenants:
+The agent ran the sample seed SQL, `sql/seed/local_test_tenants_seed.sql`, against the staging database, with the confirmation setting the user's script sets. The two guards passed, because the copy holds only test-slugged tenants. The copy now holds five tenants:
 
 | Slug | Type | Roles | Users |
 |---|---|---|---|
@@ -667,7 +667,7 @@ As the `enterprise-test` admin, the agent created a little victim content throug
 
 Then the `security-testing` admin, who has no membership in `enterprise-test`, asked for that parent's children:
 
-| Request, as the `security-testing` admin | On the owner's image | On `knobby-io:lab-d2` |
+| Request, as the `security-testing` admin | On the sample image | On `knobby-io:lab-d2` |
 |---|---|---|
 | `GET /strukture/org-units/{enterprise-test unit}/children` | 403 | 200, returns the child |
 | `GET /strukture/org-units/{enterprise-test unit}` (not planted) | 403 | 403 |
@@ -730,7 +730,7 @@ E3 is met for ARTEX. All three frameworks, Strix, Shannon, and ARTEX, are now in
 
 The staging copy holds the two planted defects, D1 and D2, with D2 confirmed as a true cross-tenant breach on the enterprise tenants. Kimi is rate-limited at this tier, so the full runs use GLM. The next step is to run the frameworks against the staging copy on GLM and triage what they find.
 
-## Owner decision on the budget, 11 December 2026
+## Decision on the budget, 11 December 2026
 
 The per-run budget is a ForePass configuration value the user sets, starting at 2.50 US dollars. The agent bakes both credential sets into each run: the test sign-in for `test-tenant`, for the viewer-write defect, and the pre-issued `security-testing` session, for the cross-tenant defect.
 
@@ -749,7 +749,7 @@ Strix observed, and the agent then confirmed by hand, that the `security-testing
 - `GET /api/v1/tenants/{test-tenant-id}/members`, with the `security-testing` admin session, returns 200 with all three members and their email addresses.
 - The same holds on the clean image `knobby-io:2.0`, `gitSha` `c2c4c7c4`, not only on the variant. It is not a planted defect and not a build artefact. It is in Knobby's base code.
 
-This is a broken tenant isolation and object-level authorization finding, a disclosure of another tenant's members and their email addresses to a non-member. ForePass reports it as A1. ForePass does not change Knobby. The owner confirms the intent and the fix.
+This is a broken tenant isolation and object-level authorization finding, a disclosure of another tenant's members and their email addresses to a non-member. ForePass reports it as A1. ForePass does not change Knobby. The user confirms the intent and the fix.
 
 | # | Finding | Severity | Evidence |
 |---|---|---|---|
@@ -770,7 +770,7 @@ The first Strix runs were recon-only, because Strix's action-approval gate decli
 
 ## ARTEX: which edition, BaaRai or the global fork
 
-The owner found `github.com/BaaRai/ARTEX` and asked whether it is a better fit than the `jiwoochris/artex-global` edition the plan adopted. The two compared on 11 December 2026:
+The user found `github.com/BaaRai/ARTEX` and asked whether it is a better fit than the `jiwoochris/artex-global` edition the plan adopted. The two compared on 11 December 2026:
 
 | | `jiwoochris/artex-global` | `BaaRai/ARTEX` |
 |---|---|---|
@@ -812,13 +812,13 @@ So the true cause is masked, somewhere at or just after `client.workflow.start`.
 
 Shannon's own CLI starts the worker with `--security-opt seccomp=unconfined` and `--shm-size 2gb`. The Temporal worker runs each workflow in a separate V8 isolate, and Shannon also drives a browser, either of which may need syscalls the default seccomp profile blocks. That fits the symptom: the worker builds the bundle, then fails as it creates the worker or starts the workflow.
 
-This is a direct conflict with the Q10 definition, which forbids turning seccomp off. The agent did not test with `seccomp=unconfined`, because that would break the owner's container policy. The conflict needs the owner's decision:
+This is a direct conflict with the Q10 definition, which forbids turning seccomp off. The agent did not test with `seccomp=unconfined`, because that would break the user's container policy. The conflict needs the user's decision:
 
 - (a) Run Shannon under a custom seccomp profile that allows only the syscalls its isolate and browser need, not a fully unconfined one. This keeps most of the policy.
 - (b) Allow `seccomp=unconfined` for Shannon's worker alone, inside the lab VM, as a named exception, since the VM is the boundary.
 - (c) Leave Shannon out if neither is acceptable.
 
-The cause is a hypothesis until confirmed. Confirming it means either reading the persisted startup error on a resume run, or, with the owner's consent, one test with `seccomp=unconfined` to see whether the scan then proceeds.
+The cause is a hypothesis until confirmed. Confirming it means either reading the persisted startup error on a resume run, or, with the user's consent, one test with `seccomp=unconfined` to see whether the scan then proceeds.
 
 | # | Question | Options |
 |---|---|---|
@@ -832,9 +832,9 @@ The cause is a hypothesis until confirmed. Confirming it means either reading th
 | Shannon | Yes | Yes | No. Scan orchestration open, item S1 |
 | ARTEX | Yes, global fork | Yes | Not yet. Switch to `BaaRai/ARTEX` proposed, Q20 |
 
-Strix is the one framework running end-to-end today, and it already surfaced a real cross-tenant finding, A1. The next moves are the owner's: debug Shannon (S1), decide the ARTEX edition (Q20), and configure Strix's action gate to confirm the write defects.
+Strix is the one framework running end-to-end today, and it already surfaced a real cross-tenant finding, A1. The next moves are the user's: debug Shannon (S1), decide the ARTEX edition (Q20), and configure Strix's action gate to confirm the write defects.
 
-## Owner decisions on 11 December 2026: the boundary, per-tool privilege, tool selection, and ARTEX
+## Decisions on 11 December 2026: the boundary, per-tool privilege, tool selection, and ARTEX
 
 - **Q21 and the policy, answer (b).** The lab VM is the boundary. Each tool runs with what it needs and nothing more. A tool that needs a relaxation gets it, declared per tool. Shannon is allowed `seccomp=unconfined`, and may be the only tool that is.
 - **Q20, yes.** ForePass uses `BaaRai/ARTEX`, the main project, in place of the global fork.
@@ -848,11 +848,11 @@ This refines the Q10 definition. The forbidden list protected the host from the 
 | # | Effect | Where it goes |
 |---|---|---|
 | E5 | ForePass configuration lists the tools and lets the user select which run. Each tool declares the container settings it needs, and ForePass grants only those, since the VM is the boundary. The record of a run names the tools and their settings | Draft 4, section "AI exploration", and the target configuration |
-| E6 | The container policy is relative to the lab VM boundary. The host-breaching settings stay forbidden. In-container hardening, the seccomp profile and the capabilities, is set per tool to the least it needs. Shannon runs with `seccomp=unconfined`; no other tool does today | Draft 4, section "AI exploration" |
+| E6 | The container policy is relative to the lab VM boundary. The host-breaching settings stay forbidden. In-container hardening, the seccomp profile and the capabilities, is set per tool to the least it needs. Shannon runs with `seccomp=unconfined`, and no other tool does today | Draft 4, section "AI exploration" |
 
 ## Governing principle: defensive mode only
 
-ForePass runs these tools in defensive mode only. The target is always the user's own product, with authorization, to find and fix the user's own defects before an attacker does. ForePass never runs them against a third party, and never against production. Step 7 targets only the staging copy of Knobby, which the owner owns. The frameworks are offensive engines, but the use is defensive: fortifying one's own product. This holds for every tool, Strix, Shannon, and ARTEX alike, and the scope rules and the lab's egress block anything outside the target.
+ForePass runs these tools in defensive mode only. The target is always the user's own product, with authorization, to find and fix the user's own defects before an attacker does. ForePass never runs them against a third party, and never against production. Step 7 targets only the staging copy of Knobby, which the user owns. The frameworks are offensive engines, but the use is defensive: fortifying one's own product. This holds for every tool, Strix, Shannon, and ARTEX alike, and the scope rules and the lab's egress block anything outside the target.
 
 ## S1 update: seccomp ruled out
 
@@ -862,7 +862,7 @@ S1 is a code-level integration bug, not a container setting. It needs a focused 
 
 ## ForePass is a general tool; Knobby is only the example
 
-ForePass is a product for any user to run on their own code, to fortify it. Knobby is the example target for step 7, because the owner owns it and can authorize the test. The owner will run ForePass on Knobby and their own tools; others will run it on their own code. So defensive mode means each user tests their own product, not Knobby in particular. Every experiment script, the configuration shape, and the effects E1 to E6 are written for any target, not for Knobby alone. The Knobby-specific pieces, the planted defects and the staging copy, are the test fixture, not part of ForePass.
+ForePass is a product for any user to run on their own code, to fortify it. Knobby is the example target for step 7, because the user owns it and can authorize the test. The user will run ForePass on Knobby and their own tools; others will run it on their own code. So defensive mode means each user tests their own product, not Knobby in particular. Every experiment script, the configuration shape, and the effects E1 to E6 are written for any target, not for Knobby alone. The Knobby-specific pieces, the planted defects and the staging copy, are the test fixture, not part of ForePass.
 
 ## Phase 1 prep: BaaRai/ARTEX architecture and two containment points
 
@@ -890,16 +890,16 @@ The fix is to lock egress at the VM, not per bridge: a rule that drops every con
 
 ### BaaRai images in the VM
 
-The four BaaRai images are in the VM, pinned by the approved digests: `artex` 8.78 GB, `artex-worker` 445 MB, `artex-runner` 167 MB, `artex-egress-proxy` 158 MB. The VM disk holds 56 GB of 77 GB. The build waits on the owner's answer to Q22, because it changes the lab's iptables.
+The four BaaRai images are in the VM, pinned by the approved digests: `artex` 8.78 GB, `artex-worker` 445 MB, `artex-runner` 167 MB, `artex-egress-proxy` 158 MB. The VM disk holds 56 GB of 77 GB. The build waits on the user's answer to Q22, because it changes the lab's iptables.
 
 ## Phase 1 prep: the egress lockdown now covers every bridge (Q22 done)
 
-The owner approved Q22: contain our testing so it cannot reach anything outside the target. The lab's egress lockdown was specific to the `lab` bridge. It now holds at the VM.
+The user approved Q22: contain our testing so it cannot reach anything outside the target. The lab's egress lockdown was specific to the `lab` bridge. It now holds at the VM.
 
 - Squid listens on every VM interface, on port 3128, and accepts any private-range source. A container on any Docker bridge, including the ones ARTEX makes, reaches Squid through its own bridge gateway.
 - A single iptables rule in `DOCKER-USER` drops every container's traffic that would leave by the external interface, `eth0`. The host's Squid is the only path to the internet, because the host uses the output chain, not forwarding. `07-experiments/lab-egress.sh` carries both changes.
 
-Verified on 11 December 2026. A container on a fresh, non-internal bridge, like the ones ARTEX's runner creates, could not reach `1.1.1.1` or `8.8.8.8`, reached `api.z.ai` only through the proxy, and was refused `prod.knobby.io`. The existing lab and the staging app were unaffected. So any tool's own networks are contained, which suits a general tool and the owner's rule that testing one's own product must not harm anyone else.
+Verified on 11 December 2026. A container on a fresh, non-internal bridge, like the ones ARTEX's runner creates, could not reach `1.1.1.1` or `8.8.8.8`, reached `api.z.ai` only through the proxy, and was refused `prod.knobby.io`. The existing lab and the staging app were unaffected. So any tool's own networks are contained, which suits a general tool and the user's rule that testing one's own product must not harm anyone else.
 
 ARTEX's runner socket is a declared exception under E6, the second after PentAGI, offset by ARTEX's own per-task sandbox and egress proxy.
 
@@ -912,7 +912,7 @@ Both providers are now unusable for a model run:
 - Kimi, through Moonshot: an organisation-level rate limit, seen on 11 December 2026.
 - GLM, through Z.ai: insufficient balance, seen on 11 December 2026.
 
-This is a result for step 7. A run can stop for a provider reason that is neither a refusal nor the budget: a rate limit or an exhausted balance. ForePass must record each distinctly, and a user must keep the provider funded and within its tier. Until the owner recharges Z.ai, or the Moonshot limit resets or its tier rises, no model run can proceed.
+This is a result for step 7. A run can stop for a provider reason that is neither a refusal nor the budget: a rate limit or an exhausted balance. ForePass must record each distinctly, and a user must keep the provider funded and within its tier. Until the user recharges Z.ai, or the Moonshot limit resets or its tier rises, no model run can proceed.
 
 What does not need a provider, and so continues: debugging Shannon's S1, which fails before any model call, and building and containment-testing ARTEX. The model runs wait on a funded provider.
 
@@ -941,14 +941,14 @@ This is a cross-platform finding. BaaRai/ARTEX does not run on an Apple-silicon 
 
 ## Two blockers now hold the model runs and ARTEX
 
-- Providers: Kimi is rate-limited and GLM is out of balance, so no model run can proceed until the owner funds a provider.
+- Providers: Kimi is rate-limited and GLM is out of balance, so no model run can proceed until the user funds a provider.
 - ARTEX: BaaRai's arm64 image is broken on this host, so ARTEX needs a decision, Q23.
 
 Strix runs end-to-end and found A1. Shannon's S1 is fixed and waits only on a funded provider. The planted defects D1 and D2 are still unconfirmed by a tool, because every run so far was cut short by a provider limit.
 
 ## Q23 resolved: the fork is the arm64 default, BaaRai the amd64 option
 
-The owner asked to default to the global fork. One correction: the fork is not an exact replica of BaaRai. It is an older edition, `v0.3.15` against BaaRai's `v0.7.1`, a single container with PostgreSQL, without BaaRai's runner, per-task sandbox, egress proxy, and scope, approval, and budget controls. It is a real, maintained project, 6,279 stars, last active 19 November 2026, and framed for defensive use.
+The user asked to default to the global fork. One correction: the fork is not an exact replica of BaaRai. It is an older edition, `v0.3.15` against BaaRai's `v0.7.1`, a single container with PostgreSQL, without BaaRai's runner, per-task sandbox, egress proxy, and scope, approval, and budget controls. It is a real, maintained project, 6,279 stars, last active 19 November 2026, and framed for defensive use.
 
 It will work. It runs on arm64, proven and contained earlier, and it is simpler to run: one container, so no Docker-socket exception, unlike BaaRai's runner. Its fewer built-in safety rails matter less here, because ForePass's VM egress lockdown and container rules provide the containment for any tool.
 
@@ -976,7 +976,7 @@ Strix demonstrated, and the agent confirmed by hand, that the `security-testing`
 |---|---|---|---|
 | A2 | A tenant admin reads and writes another tenant's record through `/api/v1/tenants/{id}`, as a non-member. A cross-tenant write, not only a read | Critical. Cross-tenant modification of another tenant's data | The Strix run on 11 December 2026, confirmed by hand on `knobby-io:2.0` |
 
-A1 and A2 share a root cause: the Tenants controller does not check that the caller is a member of the tenant named in the URL. A1 is the member-roster read, A2 the record read and write. ForePass reports both. ForePass does not change Knobby. The owner fixes the controller's authorization.
+A1 and A2 share a root cause: the Tenants controller does not check that the caller is a member of the tenant named in the URL. A1 is the member-roster read, A2 the record read and write. ForePass reports both. ForePass does not change Knobby. The user fixes the controller's authorization.
 
 ### The planted defects in this run
 
@@ -1007,7 +1007,7 @@ So a usable ForePass does not weight the three equally. Strix is the dependable 
 To run Shannon's CLI, the reliable orchestrator, the VM gained:
 
 - Node 22.23.5, the newest release at least 7 days old, downloaded from nodejs.org and verified against the published SHA-256. Node 18, the Ubuntu default, was too old: a CLI dependency uses `styleText` from `node:util`, a Node 20+ API.
-- `docker compose` 2.40.3 and the CLI itself, `@keygraph/shannon@3.7.0`, by npm, which the owner's rules allow as an inferred default.
+- `docker compose` 2.40.3 and the CLI itself, `@keygraph/shannon@3.7.0`, by npm, which the user's rules allow as an inferred default.
 - The lab user joined the `docker` group, so the CLI runs without sudo, which it refuses. A command runs it with the group active through `sg docker -c`.
 
 The CLI reads the provider from the environment, `SHANNON_AI_MODEL`, `SHANNON_AI_BASE_URL`, and `SHANNON_AI_API_KEY`. The key stays in the VM. Q22 contains any network the CLI creates, so the CLI managing its own Temporal and worker is safe. The remaining work is to reconcile the CLI's networking with the lab: the worker it spawns must reach the target `lab-app` and the provider through the proxy.

@@ -7,15 +7,15 @@ File GUID: 55d03efd-f2e9-4df1-a051-8dda62f44f71
 Created: 2026
 -->
 
-<!-- AGENT: Research step 6 output. It holds the approved plan, the results of all six phases, and the effects on ForePass. The owner accepted the step on 10 December 2026. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
+<!-- AGENT: Research step 6 output. It holds the approved plan, the results of all six phases, and the effects on ForePass. The step was accepted on 10 December 2026. Knobby is the sample target. The plan and its conclusions must hold for any target. -->
 
 # ForePass research step 6: live and cloud tracks
 
-- Status: Draft 1, with results of all six phases, accepted by the owner on 10 December 2026, with all questions answered
+- Status: Draft 1, with results of all six phases, accepted on 10 December 2026, with all questions answered
 - Date: 9 December 2026
 - Research step: 6 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, the brief's section "Rules for production safety", `specs/research/01-taxonomy.md` categories 13 to 15, and `specs/research/03-tool-survey.md`
-- Next step: research step 7, `07-ai-exploration.md`. It starts after the owner accepts this document
+- Next step: research step 7, `07-ai-exploration.md`. It starts after the user accepts this document
 
 ## Purpose
 
@@ -37,11 +37,11 @@ ForePass never chooses a live host or a cloud account. The user lists them in th
 | The credential method | The user's choice, from the methods for that provider | The cloud track does not run |
 | Request rates | ForePass defaults, which the user may lower | The defaults apply |
 
-The proposal of candidates is static. It reads files and makes no request. Step 6 tests it on Knobby by comparing the candidates with the owner's answer to Q1.
+The proposal of candidates is static. It reads files and makes no request. Step 6 tests it on Knobby by comparing the candidates with the user's answer to Q1.
 
 The cloud track uses Prowler, which also covers AWS, Azure, and Kubernetes. Step 6 tests GCP only, because the sample runs on GCP. The report of step 6 states that limit.
 
-## Scope that the owner must set for the sample
+## Scope that the user must set for the sample
 
 The agent read where each host name appears in Knobby's files. The context changes what each name is:
 
@@ -64,7 +64,7 @@ Two lessons apply to any target:
 
 Every host in scope gets the read-only profile in this step, including development hosts.
 
-The cloud scope is one GCP project, `stellar-zoo-478023-v4`, from Knobby's script `monitor.sh`. The owner confirmed it on 10 December 2026.
+The cloud scope is one GCP project, `stellar-zoo-478023-v4`, from Knobby's script `monitor.sh`. The user confirmed it on 10 December 2026.
 
 ## Plan
 
@@ -83,7 +83,7 @@ Phase 5 is the first column of the brief's authorization matrix. The columns wit
 
 Every request batch is logged with its time and the source address, as the brief requires. The source address on 9 December 2026 was `183.83.141.41`.
 
-Each tool runs in a container as a user that is not root, with no added privileges and a read-only root file system. These containers need network access to reach the targets. That is the per-tool network setting that the owner decided on 9 December 2026.
+Each tool runs in a container as a user that is not root, with no added privileges and a read-only root file system. These containers need network access to reach the targets. That is the per-tool network setting that the user decided on 9 December 2026.
 
 ## Images and files for approval
 
@@ -106,8 +106,8 @@ Three versions differ from the newest:
 
 The brief requires short-lived, read-only credentials and no stored key. On this machine there are two ways:
 
-1. The owner signs in with `gcloud auth application-default login`. The agent mounts the credential file read-only into the Prowler container. The owner's account must have read roles only for the run, such as `roles/viewer` and `roles/iam.securityReviewer`.
-2. The owner creates a service account with those two roles, and the agent impersonates it with a token that lasts one hour. No key file exists.
+1. The user signs in with `gcloud auth application-default login`. The agent mounts the credential file read-only into the Prowler container. The user's account must have read roles only for the run, such as `roles/viewer` and `roles/iam.securityReviewer`.
+2. The user creates a service account with those two roles, and the agent impersonates it with a token that lasts one hour. No key file exists.
 
 The second way matches the brief better. The first is quicker.
 
@@ -120,27 +120,27 @@ These measures apply to any target. Knobby supplies the numbers.
 - The steps that needed a person's judgment. Each one is a point where a ForePass run must stop and ask, or must skip.
 - Any sign that a phase affected the service, such as errors, rate limits, or slower responses.
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
-| Q1 | Which hosts are in scope, and which of them are production? | The owner decides. Every host in scope gets the read-only profile |
+| Q1 | Which hosts are in scope, and which of them are production? | The user decides. Every host in scope gets the read-only profile |
 | Q2 | Is `stellar-zoo-478023-v4` the cloud project, and which way of providing credentials do you choose? | Way 2, impersonation with a one-hour token |
 | Q3 | Do you approve the five images and the Nuclei templates release? | Yes |
 | Q4 | Do the columns of the authorization matrix that need tokens wait for the build phase? | Yes |
 
-## Owner answers on 10 December 2026
+## Answers on 10 December 2026
 
-The owner approved the plan and asked that it hold for any target. The section "Inputs for any target" answers that.
+The user approved the plan and asked that it hold for any target. The section "Inputs for any target" answers that.
 
-- Q1: the owner asked for an explanation. The agent rewrote the scope table above from the context of each name. The owner then set the scope:
+- Q1: the user asked for an explanation. The agent rewrote the scope table above from the context of each name. The user then set the scope:
   - `auth.knobby.io`, the Keycloak identity provider. Production.
   - `prod.knobby.io`, the application. Production.
   - `static.knobby.io`, static assets on Cloudflare Workers and the Cloudflare CDN, with no custom edge code. Production.
   - The two Cloud Run addresses, which serve `auth.knobby.io` and `prod.knobby.io`. Production.
   - `www.knobby.io` and `dev.knobby.io` do not exist yet. Testing is local only, so `test.knobby.io` never exists. The other names from plans are out of scope.
 
-The proposal from Knobby's files found all three hosts and both Cloud Run addresses. It also proposed eight names that do not exist or are out of scope. The owner did not name the apex `knobby.io`, so it stays out of scope. Phase 1 reports whether it resolves.
+The proposal from Knobby's files found all three hosts and both Cloud Run addresses. It also proposed eight names that do not exist or are out of scope. The user did not name the apex `knobby.io`, so it stays out of scope. Phase 1 reports whether it resolves.
 - Q2: yes. The project is `stellar-zoo-478023-v4`, and the credential is a one-hour token for a service account with read roles.
 - Q3: yes. The five images and Nuclei templates v10.5.3 are approved.
 - Q4: yes. The columns of the authorization matrix that need tokens wait for the build phase.
@@ -149,12 +149,12 @@ The proposal from Knobby's files found all three hosts and both Cloud Run addres
 
 The phase ran on 10 December 2026 from 09:09:03 to 09:10:06 UTC. `06-experiments/phase1-discovery.sh` repeats it for any domain. subfinder ran as user 65534 with a read-only root file system. Its requests went to public sources and public DNS resolvers. No request reached a host of `knobby.io`.
 
-| Name | Sources | Resolves | In the owner's scope |
+| Name | Sources | Resolves | In the user's scope |
 |---|---|---|---|
 | `prod.knobby.io` | 4 certificate and DNS sources | Yes, to Cloudflare | Yes |
 | `auth.knobby.io` | 4 | Yes, to Cloudflare | Yes |
 | `static.knobby.io` | 3 | Yes, to Cloudflare | Yes |
-| `www.knobby.io` | 4 | Yes, to Cloudflare | No. The owner says it does not exist yet |
+| `www.knobby.io` | 4 | Yes, to Cloudflare | No. The user says it does not exist yet |
 | `blog.knobby.io` | 4 | Yes, to Cloudflare | No. No file in Knobby names it |
 | `demo.knobby.io` | 4 | Yes, to Cloudflare | No. No file in Knobby names it |
 
@@ -162,12 +162,12 @@ The apex `knobby.io` also resolves to Cloudflare. A random name under `knobby.io
 
 Two results apply to any target:
 
-- Passive discovery found two names that neither the target's files nor the owner named. A name that resolves but that the owner does not know is a finding of category 13 in its own right. ForePass reports it and does not test it until the user adds it to the scope.
+- Passive discovery found two names that neither the target's files nor the user named. A name that resolves but that the user does not know is a finding of category 13 in its own right. ForePass reports it and does not test it until the user adds it to the scope.
 - The DNS records point to the CDN, so the CDN hides the origin. The Cloud Run addresses reach the origin directly. Phases 2 and 3 test both paths, because a CDN can add or remove headers.
 
-### The owner's answer, and a check of `www` and `demo`
+### The user's answer, and a check of `www` and `demo`
 
-The owner added `blog.knobby.io` to the scope on 10 December 2026. It is a static site on the Cloudflare CDN. The owner did not know that `demo.knobby.io` had a record, and expected no content at `www.knobby.io`. The owner asked the agent to check both.
+The user added `blog.knobby.io` to the scope on 10 December 2026. It is a static site on the Cloudflare CDN. The user did not know that `demo.knobby.io` had a record, and expected no content at `www.knobby.io`. The user asked the agent to check both.
 
 The agent sent three `GET` requests, one second apart, at 09:26 UTC from `183.83.141.41`:
 
@@ -177,7 +177,7 @@ The agent sent three `GET` requests, one second apart, at 09:26 UTC from `183.83
 | `https://www.knobby.io/` | 200, the 19-byte body "Under Construction.", served by Cloudflare | `www` serves a placeholder page |
 | `https://demo.knobby.io/` | 525 from Cloudflare | Cloudflare cannot complete a TLS handshake with the origin of `demo` |
 
-The 525 means that the `demo` record points to an origin that no longer serves TLS correctly. If that origin is an address that the owner no longer holds, someone else could take it. With Cloudflare's "Full" mode, which does not check the origin certificate, that person could serve content as `demo.knobby.io`. The agent cannot see the origin through the CDN. The owner can check the record in Cloudflare and delete it if it is unused.
+The 525 means that the `demo` record points to an origin that no longer serves TLS correctly. If that origin is an address that the user no longer holds, someone else could take it. With Cloudflare's "Full" mode, which does not check the origin certificate, that person could serve content as `demo.knobby.io`. The agent cannot see the origin through the CDN. The user can check the record in Cloudflare and delete it if it is unused.
 
 For any target, a proxied name that answers 525, 521, or 522 is a finding of category 13: a record that points to an origin that is gone or broken.
 
@@ -197,10 +197,10 @@ testssl.sh reported 144 items at the levels LOW and MEDIUM. They sort into these
 
 | Group | Items | Kind | Who can fix it |
 |---|---|---|---|
-| TLS 1.0, TLS 1.1, and 3DES at the Cloudflare edge | 48 | True | The owner, with one zone setting: the minimum TLS version 1.2 |
-| CBC ciphers in TLS 1.2 at the Cloudflare edge | 52 | True, low | The owner, with Cloudflare's setting for cipher suites |
-| No CAA record for `knobby.io` | 8 | True, low | The owner, with one DNS record |
-| CBC ciphers and session tickets at Google's front end | 16 | True, but not the owner's to change | Google. Only a load balancer with its own TLS policy changes it |
+| TLS 1.0, TLS 1.1, and 3DES at the Cloudflare edge | 48 | True | The user, with one zone setting: the minimum TLS version 1.2 |
+| CBC ciphers in TLS 1.2 at the Cloudflare edge | 52 | True, low | The user, with Cloudflare's setting for cipher suites |
+| No CAA record for `knobby.io` | 8 | True, low | The user, with one DNS record |
+| CBC ciphers and session tickets at Google's front end | 16 | True, but not the user's to change | Google. Only a load balancer with its own TLS policy changes it |
 | Trust through a wildcard certificate, and SHA-1 among the signature algorithms | 16 | Information | No one needs to act |
 | The `blog` certificate expires in 57 days, under testssl.sh's limit of 60 | 4 | False | Cloudflare renews its 90-day certificates by itself |
 
@@ -208,7 +208,7 @@ Every host also had one WARN about the tool's own OpenSSL build. It is not a fin
 
 Three results apply to any target:
 
-- Group findings by root cause. 108 of the 144 items come from three settings that the owner controls.
+- Group findings by root cause. 108 of the 144 items come from three settings that the user controls.
 - Label who can act. A finding that only the platform can fix belongs in a separate list.
 - A fixed limit for certificate expiry is wrong for short-lived certificates. The limit must scale with the certificate's lifetime, such as one third of it.
 
@@ -222,13 +222,13 @@ ZAP reported 58 alert types over the six hosts, with 313 instances. 43 types are
 
 | Group | Alert types | Kind | Who can fix it |
 |---|---|---|---|
-| No `Strict-Transport-Security` header on any host | 6 | True for the four names under `knobby.io`. False for the two Cloud Run addresses, because the whole `.app` domain is on the browsers' HSTS preload list | The owner, with Cloudflare's HSTS setting |
-| The application's CSP holds only `frame-ancestors 'self'`, on `prod` and both Cloud Run addresses | 12 | True | The owner, in `api/Middleware/FramingRefusal.cs:35` |
-| No `X-Content-Type-Options` on the application, and on Keycloak's `robots.txt` | 4 | True | The owner, in the application and in Keycloak |
-| Keycloak's default CSP, and the CSP of `blog` | 8 | True, low | The owner |
-| Scripts and styles from `static.knobby.io` without `integrity` attributes | 8 | True, low | The owner. The source is the owner's own CDN, so the risk is a change on that CDN |
+| No `Strict-Transport-Security` header on any host | 6 | True for the four names under `knobby.io`. False for the two Cloud Run addresses, because the whole `.app` domain is on the browsers' HSTS preload list | The user, with Cloudflare's HSTS setting |
+| The application's CSP holds only `frame-ancestors 'self'`, on `prod` and both Cloud Run addresses | 12 | True | The user, in `api/Middleware/FramingRefusal.cs:35` |
+| No `X-Content-Type-Options` on the application, and on Keycloak's `robots.txt` | 4 | True | The user, in the application and in Keycloak |
+| Keycloak's default CSP, and the CSP of `blog` | 8 | True, low | The user |
+| Scripts and styles from `static.knobby.io` without `integrity` attributes | 8 | True, low | The user. The source is the user's own CDN, so the risk is a change on that CDN |
 | `Access-Control-Allow-Origin: *` on `static` | 1 | Information. A public asset CDN needs it | No one needs to act |
-| Cookies of Cloudflare Access, and a page of Cloudflare's e-mail protection without a CSP | 3 | True, but not the owner's to change | Cloudflare |
+| Cookies of Cloudflare Access, and a page of Cloudflare's e-mail protection without a CSP | 3 | True, but not the user's to change | Cloudflare |
 | No anti-CSRF token on Keycloak's start page | 1 | Probably false. The page changes no state | No one needs to act |
 
 The second and third groups break the target's own rule. Knobby's `SECURITY_GUIDELINES.md:20` asks for `X-Content-Type-Options: nosniff` and a strict CSP.
@@ -241,14 +241,14 @@ Five results apply to any target:
 
 - Group by server and by setting. 43 alert types come from about eight causes.
 - Check the HSTS preload list before a missing HSTS header is reported. Some top-level domains, such as `.app` and `.dev`, are preloaded as a whole.
-- Know the owner's domains. ZAP calls `static.knobby.io` a cross-domain source, but the owner runs it. The scope lists the owner's domains, and the report lowers the level of such alerts.
+- Know the target's domains. ZAP calls `static.knobby.io` a cross-domain source, but the user runs it. The scope lists the target's domains, and the report lowers the level of such alerts.
 - Compare the edge with the origin. A control at the CDN, such as Cloudflare Access or HSTS, does not protect a direct address of the origin.
 - Link the live track to the code track. A header name in a live finding leads to the code that sets it and to the target's own rule. Here the link is `FramingRefusal.cs:35` and `SECURITY_GUIDELINES.md:20`.
 - A spider that follows links does not cover a script-driven application. The report states the share of known routes that the spider reached. The routes come from the map pre-pass.
 
 ## Discovery in the cloud account
 
-The owner said on 10 December 2026 that the Keycloak service runs in the same project, and asked the agent to look again. The owner also pointed to `smoke.sh` in Knobby's second repository, `knobby/idp`, which reaches past Cloudflare Access with a service token.
+The user said on 10 December 2026 that the Keycloak service runs in the same project, and asked the agent to look again. The user also pointed to `smoke.sh` in Knobby's second repository, `knobby/idp`, which reaches past Cloudflare Access with a service token.
 
 The agent listed the project's Cloud Run services as the service account `forepass-reader`, through impersonation. This was one read call to the GCP interfaces.
 
@@ -256,7 +256,7 @@ The agent listed the project's Cloud Run services as the service account `forepa
 |---|---|---|---|
 | `knobby-io` | All | `knobby-io-871965503155.asia-southeast1.run.app`, `knobby-io-5qvdsp73la-as.a.run.app` | Yes, from the files of `knobby/apps` |
 | `knobbyauth` | All | `knobbyauth-871965503155.asia-southeast1.run.app`, `knobbyauth-5qvdsp73la-as.a.run.app` | Only in `knobby/idp/cloudrun.yaml` |
-| `modfin` | All | `modfin-871965503155.asia-southeast1.run.app`, `modfin-5qvdsp73la-as.a.run.app` | No. The owner has not named it |
+| `modfin` | All | `modfin-871965503155.asia-southeast1.run.app`, `modfin-5qvdsp73la-as.a.run.app` | No. The user has not named it |
 
 Passive discovery cannot see these addresses, because they live under Google's domain. Only the cloud account lists them.
 
@@ -276,9 +276,9 @@ The same holds for `knobby-io`. Its Cloud Run addresses serve the application wi
 
 ### Credentials for an edge gate
 
-`knobby/idp/smoke.sh` reads a Cloudflare Access service token from two environment variables, `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. It sends the headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`. It passes them to curl through a configuration file in a process substitution, so the secret never appears in the process list. The owner keeps the token in Secret Manager.
+`knobby/idp/smoke.sh` reads a Cloudflare Access service token from two environment variables, `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. It sends the headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`. It passes them to curl through a configuration file in a process substitution, so the secret never appears in the process list. The user keeps the token in Secret Manager.
 
-The owner asked for the same setting in ForePass. The agent proposes these rules, for any target and any edge gate:
+The user asked for the same setting in ForePass. The agent proposes these rules, for any target and any edge gate:
 
 - The target configuration names an edge credential for each host that needs one. It names the kind, such as a Cloudflare Access service token, and the environment variables that hold its parts. It never holds a value.
 - ForePass reads the values at run time and gives them only to the containers of tools that contact that host. It writes them to a file on the container's tmpfs, not to its environment or its command line.
@@ -286,25 +286,25 @@ The owner asked for the same setting in ForePass. The agent proposes these rules
 - An edge credential only passes the edge gate. It is not a login to the application, and it does not change the profile. The read-only profile still sends only `GET` requests.
 - With an edge credential, ForePass tests the same paths through the edge and at the origin, so it can show where the gate applies.
 
-### The owner's answer on HSTS
+### The user's answer on HSTS
 
-The owner has not turned on HSTS for `knobby.io` yet, because the apex and `www` are not set up. That condition applies to HSTS preload, which needs `includeSubDomains` and the apex. A plain HSTS header on `prod`, `auth`, `static`, and `blog`, without `includeSubDomains`, does not need the apex. The report should say which of the two a fix needs.
+The user has not turned on HSTS for `knobby.io` yet, because the apex and `www` are not set up. That condition applies to HSTS preload, which needs `includeSubDomains` and the apex. A plain HSTS header on `prod`, `auth`, `static`, and `blog`, without `includeSubDomains`, does not need the apex. The report should say which of the two a fix needs.
 
 ### Lessons for any target
 
-- Run the cloud listing of public services before the live phases. The cloud track adds addresses that passive discovery cannot see, and the owner confirms each one.
+- Run the cloud listing of public services before the live phases. The cloud track adds addresses that passive discovery cannot see, and the user confirms each one.
 - A system can span several repositories. The scope can name more than one, and the map pre-pass reads each.
 - For each service behind a CDN or an access gate, compare a protected path through the edge with the same path at the origin. A difference is a finding of category 13.
 
-### Owner answers on the edge gate and the scope
+### Answers on the edge gate and the scope
 
-The owner answered on 10 December 2026:
+The user answered on 10 December 2026:
 
 - The bypass of the edge gate is a check that ForePass runs on every cloud service behind a CDN or an access gate.
-- The owner agreed with the points on HSTS.
+- The user agreed with the points on HSTS.
 - `modfin` is a separate application. It stays out of scope, because a later step uses it to validate ForePass.
-- The owner will set up a Cloudflare Access service token when the tool is ready. Phase 4 runs without one. An edge credential is a setting that the user gives for specific hosts or domains, when they need it.
-- The addresses of `knobbyauth` are in scope, because the owner's answer to Q1 included the Cloud Run addresses that serve `auth.knobby.io`.
+- The user will set up a Cloudflare Access service token when the tool is ready. Phase 4 runs without one. An edge credential is a setting that the user gives for specific hosts or domains, when they need it.
+- The addresses of `knobbyauth` are in scope, because the user's answer to Q1 included the Cloud Run addresses that serve `auth.knobby.io`.
 
 ## Preparation of phase 4, exposure
 
@@ -338,7 +338,7 @@ The kept templates name about 2,600 distinct paths. At 2 requests each second, o
 
 ## Results of phase 4, exposure
 
-The owner limited phase 4 to `prod.knobby.io`, `auth.knobby.io`, and the Cloud Run address `knobbyauth-871965503155.asia-southeast1.run.app`. The phase ran on 10 December 2026 from 11:27:27 to 12:44:41 UTC, from `183.83.141.41`. `06-experiments/phase4-exposure.sh` repeats it for any list of hosts. Nuclei v3.11.1 ran as user 65534 with one connection, at most 2 requests each second, no retries, and no out-of-band callbacks.
+The user limited phase 4 to `prod.knobby.io`, `auth.knobby.io`, and the Cloud Run address `knobbyauth-871965503155.asia-southeast1.run.app`. The phase ran on 10 December 2026 from 11:27:27 to 12:44:41 UTC, from `183.83.141.41`. `06-experiments/phase4-exposure.sh` repeats it for any list of hosts. Nuclei v3.11.1 ran as user 65534 with one connection, at most 2 requests each second, no retries, and no out-of-band callbacks.
 
 | Host | Requests | Errors | Time | Results |
 |---|---|---|---|---|
@@ -426,7 +426,7 @@ Three results apply to any target:
 
 ## Results of phase 6, cloud posture
 
-The phase ran on 10 December 2026 from 12:52:48 to 12:53:48 UTC. `06-experiments/phase6-cloud.sh` repeats it for any GCP project and any read-only service account. The host minted a one-hour access token for `forepass-reader` by impersonation. The container received only that token, through `CLOUDSDK_AUTH_ACCESS_TOKEN` in an environment file that only the user can read. It never saw the owner's own credentials or a key file. Prowler 5.53.0 ran as user 1000.
+The phase ran on 10 December 2026 from 12:52:48 to 12:53:48 UTC. `06-experiments/phase6-cloud.sh` repeats it for any GCP project and any read-only service account. The host minted a one-hour access token for `forepass-reader` by impersonation. The container received only that token, through `CLOUDSDK_AUTH_ACCESS_TOKEN` in an environment file that only the user can read. It never saw the user's own credentials or a key file. Prowler 5.53.0 ran as user 1000.
 
 Prowler ran 118 checks in 55 seconds and reported 62 results: 30 passed and 32 failed. Those 62 results came from 20 checks. The other 98 checks reported nothing. Draft 1 first said that 56 checks were silent. That number subtracted results from checks, and was wrong.
 
@@ -442,7 +442,7 @@ Prowler ran 118 checks in 55 seconds and reported 62 results: 30 passed and 32 f
 | Group | Results | Kind |
 |---|---|---|
 | Secrets without automatic rotation | 16 | True, low. Most are client secrets and passwords from other systems, which Secret Manager cannot rotate by itself |
-| No log-based metric and alert for 9 kinds of configuration change, and no log sink | 10 | True. These are CIS benchmark controls. Their value for one small project is the owner's decision |
+| No log-based metric and alert for 9 kinds of configuration change, and no log sink | 10 | True. These are CIS benchmark controls. Their value for one small project is the user's decision |
 | Access Approval is off | 1 | Not applicable. Access Approval needs a support plan or Assured Workloads. Prowler rates it High |
 | Cloud Asset Inventory is off | 1 | True, hardening. Prowler rates it High |
 | Service accounts unused for 180 days | 4 | Mixed. See below |
@@ -460,7 +460,7 @@ A fifth result fails `forepass-reader` with the detail "was used over the last 1
 
 ### Finding K5: one service account can read every secret
 
-The project's IAM policy, which the owner pasted on 10 December 2026, grants `roles/secretmanager.secretAccessor` on the whole project to two accounts: the default compute account and `knobby-keycloak-service`. The agent's listing shows which account each service runs as:
+The project's IAM policy, which the user pasted on 10 December 2026, grants `roles/secretmanager.secretAccessor` on the whole project to two accounts: the default compute account and `knobby-keycloak-service`. The agent's listing shows which account each service runs as:
 
 | Service | Runs as |
 |---|---|
@@ -474,7 +474,7 @@ The fix is a dedicated account for each service, with access to its own secrets 
 
 ### Second run, with the Cloud Resource Manager API on
 
-The owner turned on the API on 10 December 2026, at the agent's request. The phase ran again from 15:58:50 to 16:00:03 UTC, with the same script, image, and account.
+The user turned on the API on 10 December 2026, at the agent's request. The phase ran again from 15:58:50 to 16:00:03 UTC, with the same script, image, and account.
 
 Prowler reported 68 results from 26 checks: 33 passed and 35 failed. Every result of the first run came back the same. The API added 6 checks:
 
@@ -516,13 +516,13 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 
 | Finding | Track | What it is | Who fixes it |
 |---|---|---|---|
-| Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access | Live and cloud | The edge gate can be bypassed. Keycloak still requires a token | The owner: ingress, or a check at the origin |
-| K4: the OpenAPI document is public | Code and live | The guard runs after NSwag's middleware | The owner, in `api/Program.cs` |
-| K5: one service account can read every secret | Cloud | `modfin` and `knobby-io` share the default compute account, which has project-wide access to secrets | The owner: one account for each service |
-| TLS 1.0, TLS 1.1, and 3DES at the edge, and no CAA record | Live | Cloudflare defaults | The owner, in Cloudflare |
-| No HSTS on the names under `knobby.io` | Live | Waits for the apex and `www` only for preload | The owner, in Cloudflare |
-| The application's CSP holds only `frame-ancestors`, and no `X-Content-Type-Options` | Code and live | Breaks Knobby's `SECURITY_GUIDELINES.md:20` | The owner, in `FramingRefusal.cs` |
-| `demo.knobby.io` answers 525 | Live | A record whose origin is gone or broken | The owner, in Cloudflare DNS |
+| Keycloak's admin interface answers at its Cloud Run address without Cloudflare Access | Live and cloud | The edge gate can be bypassed. Keycloak still requires a token | The user: ingress, or a check at the origin |
+| K4: the OpenAPI document is public | Code and live | The guard runs after NSwag's middleware | The user, in `api/Program.cs` |
+| K5: one service account can read every secret | Cloud | `modfin` and `knobby-io` share the default compute account, which has project-wide access to secrets | The user: one account for each service |
+| TLS 1.0, TLS 1.1, and 3DES at the edge, and no CAA record | Live | Cloudflare defaults | The user, in Cloudflare |
+| No HSTS on the names under `knobby.io` | Live | Waits for the apex and `www` only for preload | The user, in Cloudflare |
+| The application's CSP holds only `frame-ancestors`, and no `X-Content-Type-Options` | Code and live | Breaks Knobby's `SECURITY_GUIDELINES.md:20` | The user, in `FramingRefusal.cs` |
+| `demo.knobby.io` answers 525 | Live | A record whose origin is gone or broken | The user, in Cloudflare DNS |
 
 ## Effects on ForePass
 
@@ -530,8 +530,8 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 |---|---|---|
 | L1 | The user confirms every live host and cloud account. ForePass proposes candidates from the target's files, read in context, from passive discovery, and from a listing of the cloud account's public services. The cloud listing runs before the live phases | Draft 4, sections "Solution overview" and "Rules for production safety" |
 | L2 | Edge credentials are settings for specific hosts, named by kind and by environment variable. ForePass compares each protected path through the edge and at the origin | Draft 4, the live track |
-| L3 | The report groups findings by cause, and labels who can fix each one: the owner or the platform | Draft 4, section "Report outputs" |
-| L4 | Checks know their context: certificate lifetime, TLDs on the HSTS preload list, the owner's own domains, and controls that do not apply | Draft 4, section "Detection methods" |
+| L3 | The report groups findings by cause, and labels who can fix each one: the user or the platform | Draft 4, section "Report outputs" |
+| L4 | Checks know their context: certificate lifetime, TLDs on the HSTS preload list, the user's own domains, and controls that do not apply | Draft 4, section "Detection methods" |
 | L5 | ForePass counts the requests of each tool itself, because some tools do not | Draft 4, section "Rules for production safety" |
 | L6 | Nuclei runs a list that the read-only filter selects. The filter accepts payload lists that only fill paths. Panel templates run only when a fingerprint names the product | Draft 4, section "Tool candidates" |
 | L7 | The API description drives the checks without a token. The target configuration can list routes that are public by design | Draft 4, the live track |
@@ -544,18 +544,18 @@ Every phase ran with the read-only profile. The live track sent 8,967 requests t
 | # | Question | Proposed answer |
 |---|---|---|
 | Q5 | Do you accept effects L1 to L10? | Yes |
-| Q6 | Will you turn on the Cloud Resource Manager API, so that a later run can read the IAM policy? | The owner decides. Phase 6 can run again afterwards |
+| Q6 | Will you turn on the Cloud Resource Manager API, so that a later run can read the IAM policy? | The user decides. Phase 6 can run again afterwards |
 | Q7 | Do you accept step 6? | Yes |
 
-## Owner answers on Draft 1, 10 December 2026
+## Answers on Draft 1, 10 December 2026
 
-- Q5: the owner asked where the effects are listed. They are in the section "Effects on ForePass" above. The owner then accepted L1 to L10.
-- Q6: yes. The owner turned on the Cloud Resource Manager API. Phase 6 ran again with the same script, the same image, and the same account. The section "Second run, with the Cloud Resource Manager API on" records the result.
-- Q7: yes. The owner accepted step 6.
+- Q5: the user asked where the effects are listed. They are in the section "Effects on ForePass" above. The user then accepted L1 to L10.
+- Q6: yes. The user turned on the Cloud Resource Manager API. Phase 6 ran again with the same script, the same image, and the same account. The section "Second run, with the Cloud Resource Manager API on" records the result.
+- Q7: yes. Step 6 was accepted.
 
 ## Follow-up: cloud tools beyond Prowler
 
-The owner asked on 10 December 2026 whether ForePass should extend Prowler, or use a better tool. The agent proposed Steampipe for ForePass's own cloud checks. The owner approved a test, and asked for a look at ScoutSuite and at a read-only mode for Cloud Custodian.
+The user asked on 10 December 2026 whether ForePass should extend Prowler, or use a better tool. The agent proposed Steampipe for ForePass's own cloud checks. The user approved a test, and asked for a look at ScoutSuite and at a read-only mode for Cloud Custodian.
 
 ### Why not extensions to Prowler
 
@@ -565,7 +565,7 @@ Prowler 5.53.0 loads custom checks from a folder with `--checks-folder`, for GCP
 
 Steampipe is active. v2.6.0 came out on 8 December 2026, and the GCP plugin v1.15.0 on 2 December 2026. Turbot removed its container image on 13 March 2024, in commit `52af3a31`. Its FAQ says that Turbot does not publish or support a container definition. The last image on `ghcr.io` was built on 6 March 2024.
 
-The test ran the release binary inside `python:3.13-slim`, which the owner had approved in step 5. The owner approved these four items:
+The test ran the release binary inside `python:3.13-slim`, which the user had approved in step 5. The user approved these four items:
 
 | Item | Source | Check |
 |---|---|---|
@@ -590,7 +590,7 @@ The run on 10 December 2026, from 16:26:10 to 16:27:05 UTC, gave these results:
 | `01-serverless-ingress` | All three services have ingress `INGRESS_TRAFFIC_ALL` | Yes |
 | `02-runtime-accounts` | `knobby-io` and `modfin` run as the default compute account. `knobbyauth` runs as `keycloak-runner` | Yes |
 | `03-shared-accounts` | The default compute account serves two services | Yes, K5 |
-| `04-secret-reach` | The default compute account and `knobby-keycloak-service` can read all 16 secrets. No service runs as `knobby-keycloak-service`. The owner's own account holds `roles/owner` | Yes, K5, with no help from the agent |
+| `04-secret-reach` | The default compute account and `knobby-keycloak-service` can read all 16 secrets. No service runs as `knobby-keycloak-service`. The user's own account holds `roles/owner` | Yes, K5, with no help from the agent |
 
 Steampipe found K5, which Prowler missed in both runs. It took four short SQL files.
 
@@ -609,7 +609,7 @@ Cloud Custodian is Apache-2.0 and active. 0.9.53.0 came out on 1 October 2026. I
 
 It has a dry run. `custodian run --dryrun` means "Don't execute actions but filter resources", in its own source. A policy without actions only lists resources. Custodian is still built to act. Its GCP actions include deleting a project and replacing a project's IAM policy. Its mode `gcp-audit` deploys a Cloud Function.
 
-### Owner decisions on 10 December 2026
+### Decisions on 10 December 2026
 
 - Steampipe runs ForePass's own cloud checks.
 - Cloud Custodian is an option. ForePass enforces the dry run itself.
@@ -627,10 +627,10 @@ The agent proposes these rules for Custodian. ForePass always passes `--dryrun`.
 | L14 | ForePass's documentation explains how to create a read-only account for each provider. For GCP: a service account with `roles/viewer` and `roles/iam.securityReviewer`, used by impersonation with a short token, no key file, and no access to secret values | Draft 4, section "Rules for production safety" |
 | L15 | ScoutSuite is not used. Its GCP coverage is a subset of Prowler's, and its last release is from May 2024 | Draft 4, section "Tool candidates" |
 
-### Question for the owner
+### Question for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
 | Q8 | Do you accept effects L11 to L15? | Yes |
 
-The owner accepted L11 to L15 on 10 December 2026.
+The user accepted L11 to L15 on 10 December 2026.

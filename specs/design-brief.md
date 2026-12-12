@@ -15,7 +15,7 @@ Created: 2026
 - Date: 11 December 2026
 - Owner: Outcrop Inc (Priya and Vijai Kalyan)
 - Repository: https://github.com/priyavijaikalyan2007/forepass
-- Readers: the owner, engineers, and coding agents that implement this repository
+- Readers: engineers, the coding agents that implement this repository, and teams evaluating ForePass
 - Writing rules: `instructions/LANGUAGE.md` governs all text, code comments, and report output
 - Progress record: `specs/forepass.status.md`
 
@@ -23,11 +23,11 @@ ForePass is the product name. The command and the repository have the name `fore
 
 ## Changes from Draft 3
 
-Draft 4 folds in the research of steps 1 to 9 and the owner decisions of 9 and 10 December 2026. It also resolves the contradictions that Draft 3 left for Draft 4. The table groups each change by the section it affects.
+Draft 4 folds in the research of steps 1 to 9 and the decisions of 9 and 10 December 2026. It also resolves the contradictions that Draft 3 left for Draft 4. The table groups each change by the section it affects.
 
 | # | Section | Change |
 |---|---|---|
-| 1 | Summary, Scope, Solution overview | ForePass writes only to one output folder in the target, by default `.forepass/history`, and never changes any other file. The default next action is the owner review of this draft, not research step 1 |
+| 1 | Summary, Scope, Solution overview | ForePass writes only to one output folder in the target, by default `.forepass/history`, and never changes any other file. The default next action is a review of this draft, not research step 1 |
 | 2 | Solution overview | ForePass has four tracks: code, live, cloud, and artifact. A map pre-pass runs before the checks, and a link stage runs after them. The cloud listing of public services runs before the live phases |
 | 3 | Terms | New terms: artifact track, map pre-pass, link stage, target configuration, taste check, universal check, mutation test, and discovery run. The term track now covers four tracks, and the term target now includes a built package |
 | 4 | Command-line interface | New command `forepass artifact`. New options `--force-fail-on-findings --finding-level`, `--force-success`, and `--enable-github-codeql`. The profiles `safe` and `staging` become `read-only` and `read-write` |
@@ -61,7 +61,7 @@ The expected value is measurable. When an external tester runs the usual automat
 
 The main risks are tool noise, false confidence from clean scans, compromise of the scanners, compromise of the ForePass packages, and loss of source code to a model provider. The sections on production safety, the tool supply chain, package publishing, and AI exploration state the controls.
 
-The owner confirmed the decisions of this brief through the reviews of 10 November, 9 December, and 10 December 2026. The next action is the owner review of this draft. After the owner accepts Draft 4, implementation begins with the Python skeleton and the first runner.
+The decisions of this brief were confirmed through the reviews of 10 November, 9 December, and 10 December 2026. The next action is a review of this draft. After Draft 4 is accepted, implementation begins with the Python skeleton and the first runner.
 
 ## Terms
 
@@ -70,6 +70,7 @@ This brief uses each term below with one meaning.
 | Term | Meaning |
 |---|---|
 | Target | The thing that a run examines: a code folder, a live URL, a cloud account, or a built package |
+| User | The person or team that runs ForePass on a target. The user owns the target configuration, the accepted-risk register, and the output folder |
 | Track | One of the four kinds of analysis: code track, live track, cloud track, artifact track |
 | Map pre-pass | The stage that builds a static map of the target before the checks run |
 | Link stage | The stage that places each finding in its function and component after the checks run |
@@ -92,29 +93,29 @@ This brief uses each term below with one meaning.
 | Mutation test | A test run that changes the target code in small ways and checks that a test fails for each change |
 | Discovery run | A run that looks for forgotten hosts of a target, off by default, limited to listed domains and public sources |
 | Agent brief | A report file written for a coding agent, with findings grouped by the fix that removes them |
-| Accepted-risk register | The list of findings that the owner decided not to fix, each with a reason and a review date |
-| Pre-engagement pack | A bundle of evidence that the owner gives to an external tester before a paid test starts |
+| Accepted-risk register | The list of findings that the user decided not to fix, each with a reason and a review date |
+| Pre-engagement pack | A bundle of evidence that the user gives to an external tester before a paid test starts |
 | Instructions template | The repository `priyavijaikalyan2007/instructions`, which supplies guides and layout rules |
 
 ## Problem
 
-The owner builds enterprise software as a service with coding agents. One example is knobby.io, which deploys continuously to `prod.knobby.io` on Google Cloud Platform (GCP). Amazon Web Services (AWS) and Microsoft Azure are planned.
+knobby.io is one example target. Coding agents build it, and it deploys continuously to `prod.knobby.io` on Google Cloud Platform (GCP). Amazon Web Services (AWS) and Microsoft Azure are planned.
 
-Three facts create the problem. First, agents produce defects of known types at high volume. Second, the owner cannot answer basic questions about production. One such question is whether the Swagger endpoint in production requires authentication. Third, enterprise customers require evidence of security before they buy.
+Three facts create the problem. First, agents produce defects of known types at high volume. Second, a team often cannot answer basic questions about production. One such question is whether the Swagger endpoint in production requires authentication. Third, enterprise customers require evidence of security before they buy.
 
 Paid experts can answer these questions, but that use of their time has a poor return. When experts report many basic defects, the difficult defects receive less attention and are harder to see in the report.
 
-ForePass is itself a tool. The owner uses it on knobby.io and on the owner's other repositories. Other teams can use it on their own code. Knobby is the first example target, not the only target.
+ForePass is itself a tool. A team uses it on its own repositories and services. Knobby is the first example target, not the only target.
 
 ## Goal and success test
 
-The goal is to remove low-effort and medium-effort defects before a paid expert examines the system. The owner will continue to pay for external penetration tests and compliance audits.
+The goal is to remove low-effort and medium-effort defects before a paid expert examines the system. The user continues to pay for external penetration tests and compliance audits.
 
 The success test has three parts:
 
 1. The automated first pass of an external tester reports no finding that ForePass missed.
 2. Each finding from a paid test becomes a new rule and a new fixture case within one release.
-3. The run history shows continuous scans and the time that the owner took to close each finding.
+3. The run history shows continuous scans and the time that the user took to close each finding.
 
 ## Scope
 
@@ -170,7 +171,7 @@ flowchart LR
 
 The code track reads source files. Network access is a per-tool setting, and the default is none. The live track sends requests to a deployed service from the outside, as an attacker does. The cloud track reads cloud settings through the provider interfaces and needs read-only credentials. The artifact track checks a built package, such as an Apple application or a container image.
 
-The cloud listing of public services runs before the live phases. It finds addresses that passive discovery cannot see. The owner confirms each address before the live track uses it. The scope can name several repositories of one system.
+The cloud listing of public services runs before the live phases. It finds addresses that passive discovery cannot see. The user confirms each address before the live track uses it. The scope can name several repositories of one system.
 
 AI exploration is a mode, not a fifth track. It examines a code folder or a live URL with a language model that plans its own tests. The section "AI exploration" states its rules.
 
@@ -235,7 +236,7 @@ ForePass detects languages and file kinds from the file system alone, and it rec
 
 The forepass repository is a copy of the instructions template. The template supplies the guides for code style, comments, logging, security, and tests. It also sets the folder layout.
 
-At commit `cfc11f8` (10 November 2026), the owner initialized the repository. `PROJECT.md` states the project facts. `PROJECT_PROFILE.md` enables one component, `tool`, with the source path `src/` and the state "planned". The folder `src/` is empty. The root operation scripts (`build.sh`, `test.sh`, `clean.sh`, `run.sh`, `package.sh`) are placeholders.
+The repository was initialized at commit `cfc11f8` (10 November 2026). `PROJECT.md` states the project facts. `PROJECT_PROFILE.md` enables one component, `tool`, with the source path `src/` and the state "planned". The folder `src/` is empty. The root operation scripts (`build.sh`, `test.sh`, `clean.sh`, `run.sh`, `package.sh`) are placeholders.
 
 | Path | Content |
 |---|---|
@@ -315,7 +316,7 @@ ForePass chooses the default rules of each tool by measured noise. It leaves out
 
 ForePass treats file kinds as separate. It detects vendored and minified files by content, such as very long lines, as well as by folder name. It treats tests, documents, build scripts, and vendored code as separate kinds. It runs migration rules only on the migrations that changed since the last run.
 
-Several categories use an OpenAPI specification. No owner repository commits one. ForePass fetches the specification from a running target, or it reads a path or a URL from the target configuration.
+Several categories use an OpenAPI specification. No sample repository commits one. ForePass fetches the specification from a running target, or it reads a path or a URL from the target configuration.
 
 ## Language tiers
 
@@ -353,7 +354,7 @@ The search on 10 November 2026 gave these facts about GitHub:
 
 ForePass therefore imports findings and does not run CodeQL itself. When a target repository has Dependabot alerts or code scanning alerts, ForePass reads them through the GitHub interfaces. The normalizer merges them with the other findings. This design keeps CodeQL in class C: useful when present, never required.
 
-The forepass repository is public, so CodeQL is free for ForePass itself. A private repository such as the knobby.io source needs the paid product. The owner of each target decides whether to buy it. The option `--enable-github-codeql` imports code scanning alerts when the target has them.
+The forepass repository is public, so CodeQL is free for ForePass itself. A private repository such as the knobby.io source needs the paid product. Whoever owns the target decides whether to buy it. The option `--enable-github-codeql` imports code scanning alerts when the target has them.
 
 ## Selected tools
 
@@ -519,7 +520,7 @@ The candidate tools are StrykerJS for JavaScript and TypeScript, Stryker.NET for
 
 AI exploration uses a language model that plans tests, runs them, and reports what it found. Its purpose is to reach defect classes that fixed rules detect poorly, such as broken tenant isolation and abuse of business logic.
 
-The provider and the model are configuration. The owner can select a hosted model or a local model for each run.
+The provider and the model are configuration. The user can select a hosted model or a local model for each run.
 
 ```
 forepass explore <TARGET> --provider <NAME> --model <ID> --budget <LIMIT>
@@ -539,7 +540,7 @@ ForePass obeys these rules for AI exploration:
 2. Run the agent in an isolated full virtual machine that has its own kernel. The host is a Linux machine with the kernel-based virtual machine, or a Mac on Apple silicon with Apple's Virtualization framework. The user creates the virtual machine, or ForePass creates it with the user's consent. Root inside a container is acceptable only when the container has no privileges on the host.
 3. Give the agent test accounts only. Do not give it production credentials or cloud credentials.
 4. Set a limit on tokens, cost, and time for each run. Stop the run at the limit. The default cost limit is 2.50 United States dollars for each run, and the target configuration can change it.
-5. A local model is permitted by default. For each target, the owner lists the hosted providers that can receive its source code. Refuse a hosted provider that the list does not contain.
+5. A local model is permitted by default. For each target, the user lists the hosted providers that can receive its source code. Refuse a hosted provider that the list does not contain.
 6. Record the provider, the model, and the model version in `run.json`.
 7. Convert each confirmed finding into a rule and a fixture case, when a rule can express it.
 
@@ -605,7 +606,7 @@ The repository knowledge layer is the map pre-pass and the link stage. The map p
 The map pre-pass uses two tools:
 
 - graphify parses the code and writes a graph of calls, imports, and inheritance. By default graphify runs code only, with `GRAPHIFY_BACKEND=none` and no provider keys in its container. The user may turn on its language-model backend in the target configuration.
-- The marker index in the instructions template writes semantic markers to a SQLite file. The owner built it, and each repository from the template already contains it.
+- The marker index in the instructions template writes semantic markers to a SQLite file. Each repository from the template already contains it.
 
 ForePass detects entry points itself from framework knowledge, and it adds `@entrypoint` markers where they exist. The link stage records reachability from each entry point.
 
@@ -629,7 +630,7 @@ The authorization matrix is a custom runner. It calls each operation in the Open
 
 Some hosts sit behind an edge gate, such as Cloudflare Access. The target configuration names the edge credential for each such host, by kind and by environment variable, never by value. ForePass gives the credential only to the containers that contact that host, through a file on a temporary file system. No record holds the value. The credential passes the edge gate only, and it does not change the profile. ForePass compares a protected path through the edge and at the origin. The comparison finds an origin that accepts traffic that did not pass the gate. The cloud track reads the ingress setting for the same purpose.
 
-Discovery of forgotten hosts is a separate category of run. It is off by default. It looks only at the domains that the target configuration lists and at public sources. The owner confirms each host it finds before the live track uses it.
+Discovery of forgotten hosts is a separate category of run. It is off by default. It looks only at the domains that the target configuration lists and at public sources. The user confirms each host it finds before the live track uses it.
 
 ## Rules for the tool supply chain
 
@@ -686,7 +687,7 @@ The pack directs the tester to the defect classes that automated tools detect po
 
 AI exploration examines the same classes at lower cost and lower reliability. Its leads give the tester a place to start. They do not replace the tester.
 
-After each paid test, the owner converts each finding into a rule and a fixture case. This step prevents payment for the same class of defect twice.
+After each paid test, the user converts each finding into a rule and a fixture case. This step prevents payment for the same class of defect twice.
 
 ## Assumptions, risks, and unknowns
 
@@ -694,7 +695,7 @@ Assumptions:
 
 - API checks need a specification. If the target has no OpenAPI or Protobuf file, the run must first generate one from the code or fetch it from a running target.
 - Runtime checks, fuzz tests, mutation tests, and AI exploration need a target that can start. The target configuration must state the build and start commands.
-- The owner can create synthetic test tenants in production and a staging environment that matches production.
+- The user can create synthetic test tenants in production and a staging environment that matches production.
 - The ForePass run can load an analyzer without a package reference in the target. Research step 3 confirmed the C# path. ForePass builds a copy of the target with an MSBuild property that imports a props file from outside the target. The Maven path is confirmed when the work reaches Java.
 
 Risks:
@@ -717,18 +718,18 @@ Unknowns:
 
 ## Decisions
 
-Decisions that the owner made:
+Decisions already made:
 
 | # | Decision |
 |---|---|
 | D7 | The product has the name ForePass. The repository and the command have the name `forepass` |
 | D8 | The repository uses the instructions template for layout and rules |
 | D9 | ForePass can contain custom analyzers |
-| D10 | The owner continues to pay for external tests and audits |
+| D10 | The user continues to pay for external tests and audits |
 | D15 | ForePass delivers analyzers and fuzz support as packages. The ForePass run stays independent of them |
 | D16 | Package names use the domain outcrop.us, which Outcrop Inc owns |
 
-The owner confirmed these decisions on 10 November 2026, in a review of each item:
+These decisions were confirmed on 10 November 2026, in a review of each item:
 
 | # | Decision | Reason |
 |---|---|---|
@@ -742,13 +743,13 @@ The owner confirmed these decisions on 10 November 2026, in a review of each ite
 | D12 | Import GitHub findings. Do not run CodeQL inside ForePass | CodeQL on private code is a paid product |
 | D13 | Record an AI lead as a finding only after a proof confirms it | AI exploration is not repeatable |
 
-The owner changed this proposed decision on 10 November 2026:
+This proposed decision changed on 10 November 2026:
 
 | # | Decision | Reason |
 |---|---|---|
 | D14 | By default, do not run fuzz tests or AI exploration against production. The user can permit these runs against production, but only against named test tenants that the target configuration allows | Risk of data change. A named test tenant limits the data at risk |
 
-The owner made these decisions on 9 and 10 December 2026:
+These decisions were made on 9 and 10 December 2026:
 
 | # | Decision | Reason |
 |---|---|---|
@@ -759,18 +760,18 @@ The owner made these decisions on 9 and 10 December 2026:
 | D21 | Mutation testing runs on a copy of the target outside the target folder | Mutation testing changes code, so it must not touch the target |
 | D22 | The artifact track checks built packages. For Apple targets, the Apple toolchain is an exception to the class A rule | No class A tool reads a signature or a notarization ticket, and the tools ship with Xcode |
 
-The owner closed these open decisions on 10 November 2026:
+These open decisions were closed on 10 November 2026:
 
 | # | Question | Decision |
 |---|---|---|
 | O1 | Where does the run history live? | The user selects one of three locations: a named folder in the target repository, a separate repository, or a separate folder that is not a repository. The default is `.forepass/history` in the target repository. ForePass writes only to that folder and does not commit |
 | O2 | When does a run exit with a failure code? | By default, a run fails on each new finding of high severity or above. The option `--force-fail-on-findings --finding-level <LEVEL>` changes the threshold, for example to `medium`. The option `--force-success` always reports a pass |
 | O4 | Does ForePass emit "proposed verification" and "proposed fuzz target" findings? | Yes, both kinds. A proposal reports a missing test: a risky function that has no fuzz harness, or a concurrency path that has no systematic test or model. A proposal goes in `agent-brief.md` and never fails a run |
-| O5 | Which model providers can receive the source code of each target? | A local model can receive source code by default. The owner lists each permitted hosted provider for each target. ForePass refuses a hosted provider that the list does not contain |
-| O6 | Does the owner buy GitHub Code Security for private repositories? | This is not a ForePass decision. The owner of each target decides. ForePass never runs CodeQL. The option `--enable-github-codeql` imports code scanning alerts when the target has them |
+| O5 | Which model providers can receive the source code of each target? | A local model can receive source code by default. The user lists each permitted hosted provider for each target. ForePass refuses a hosted provider that the list does not contain |
+| O6 | Does the user buy GitHub Code Security for private repositories? | This is not a ForePass decision. Whoever owns the target decides. ForePass never runs CodeQL. The option `--enable-github-codeql` imports code scanning alerts when the target has them |
 | O8 | Where does the first package release go? | A private feed on GitHub Packages |
 
-The owner closed this open decision on 11 December 2026, with the result of research step 5:
+This open decision was closed on 11 December 2026, with the result of research step 5:
 
 | # | Question | Decision |
 |---|---|---|
@@ -780,7 +781,7 @@ Open decision O7 is closed. Decision D15 answers it. No open decision remains.
 
 ## Research plan
 
-Each step produced one document in `specs/research/`. The owner accepted each step before the next step started.
+Each step produced one document in `specs/research/`. Each step was accepted before the next step started.
 
 1. Build the taxonomy. Output: `01-taxonomy.md`. Accepted 9 December 2026.
 2. Confirm the language tiers. Output: `02-languages.md`. Accepted 9 December 2026.
@@ -826,7 +827,7 @@ These instructions apply to each coding agent that works in the forepass reposit
 8. For each new runner, emit SARIF and include a fingerprint for each finding.
 9. Do not record an AI lead as a finding without a proof.
 10. Do not publish a package from a local machine.
-11. If a decision in the section "Decisions" is open, stop and ask the owner.
+11. If a decision in the section "Decisions" is open, stop and ask for a decision.
 12. After each work session, update `specs/forepass.status.md`.
 13. State what a change does not cover in the pull request description.
 

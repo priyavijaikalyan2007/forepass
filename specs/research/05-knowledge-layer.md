@@ -11,12 +11,12 @@ Created: 2026
 
 # ForePass research step 5: the map pre-pass
 
-- Status: Draft 1, accepted by the owner on 9 December 2026, with the proposed answers to Q1 to Q4
+- Status: Draft 1, accepted on 9 December 2026, with the proposed answers to Q1 to Q4
 - Date: 9 December 2026
-- Research step: 5 of 8. The owner changed its scope on 9 December 2026, from a comparison of knowledge layer candidates to a study of the map pre-pass
+- Research step: 5 of 8. The user changed its scope on 9 December 2026, from a comparison of knowledge layer candidates to a study of the map pre-pass
 - Inputs: the design brief, Draft 3, `specs/research/04-verification-and-fuzz.md`, Draft 1, and the status record's section "Codebase understanding"
 - Targets: read-only copies of `knobby/apps` at commit `37d949d3` and `theme` at commit `90bb7f42`. ForePass changed no file in either repository
-- Next step: research step 6, `06-live-and-cloud.md`. It starts after the owner accepts this document
+- Next step: research step 6, `06-live-and-cloud.md`. It starts after the user accepts this document
 
 ## Summary
 
@@ -33,13 +33,13 @@ The map pre-pass builds a static map of the target before the checks run. The li
 Four results change the design:
 
 1. Static reachability is an upper bound. The graph cannot see a runtime condition, such as a mode flag. "Reachable" must carry the confidence of the weakest edge on the path, and it never proves that a finding is exploitable.
-2. graphify picks an LLM backend by itself when it finds a provider key in its environment. ForePass must control that choice. By default it sets `GRAPHIFY_BACKEND=none` and passes no keys. The owner decided on 10 December 2026 that the user may turn on a tool's LLM backend in the configuration.
+2. graphify picks an LLM backend by itself when it finds a provider key in its environment. ForePass must control that choice. By default it sets `GRAPHIFY_BACKEND=none` and passes no keys. The user decided on 10 December 2026 that the user may turn on a tool's LLM backend in the configuration.
 3. Entry points need ForePass's own detection. graphify finds code, not routes. Framework knowledge from step 2 names the entry points, such as ASP.NET controller actions. Markers help where they exist.
 4. everystate can replace the Java runner for TLA+. It needs no Java, runs offline, and matched TLC on this model. It is four weeks old, so TLC stays as a cross-check in the fixture corpus.
 
 ## Method
 
-The owner approved these items on 9 December 2026:
+The user approved these items on 9 December 2026:
 
 | Item | Version | Provenance | Use |
 |---|---|---|---|
@@ -54,7 +54,7 @@ everystate was installed with `npm install --ignore-scripts`. It has no dependen
 
 Every run used the rules of step 4. Each container ran as a user that is not root, with no added privileges, a read-only root file system, and a read-only target. Only the installs had network access. graphify ran with `GRAPHIFY_BACKEND=none` and wrote to an output folder through `GRAPHIFY_OUT`. The marker index wrote its database through `_REPO_INDEX_DIR`.
 
-The shell clock shows under 5 minutes from the owner's approval to the last measurement. Writing this document took longer.
+The shell clock shows under 5 minutes from the user's approval to the last measurement. Writing this document took longer.
 
 ## graphify
 
@@ -144,7 +144,7 @@ everystate prints TLC's output format and exit codes, so a ForePass parser for T
 | M6 | everystate is the default TLA+ checker, and the fixture corpus checks it against TLC on each upgrade | Draft 4, section "Position on formal methods" |
 | M7 | The output folder can hold large files: 38 MB of graph and 50 MB of index for a repository of 2,400 files. The report states the size | Draft 4, section "Report outputs" |
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
@@ -153,20 +153,20 @@ everystate prints TLC's output format and exit codes, so a ForePass parser for T
 | Q3 | Do you accept everystate as the default TLA+ checker, with TLC as a cross-check? | Yes |
 | Q4 | Is it acceptable that the marker index copies the target's code into `.forepass/history`? | Yes, with a note in the report. It is optional |
 
-## Owner answers on 9 December 2026
+## Answers on 9 December 2026
 
-The owner replied "continue". The agent took this as acceptance of step 5 with the proposed answers: graphify is the source of the code graph under M1, step 8 tests the SQL grammar, everystate is the default TLA+ checker with TLC as a cross-check, and the optional marker index may copy code into `.forepass/history` with a note in the report.
+The user replied "continue". The agent took this as acceptance of step 5 with the proposed answers: graphify is the source of the code graph under M1, step 8 tests the SQL grammar, everystate is the default TLA+ checker with TLC as a cross-check, and the optional marker index may copy code into `.forepass/history` with a note in the report.
 
-### Owner comment on 10 December 2026
+### Comment on 10 December 2026
 
-The owner commented on the second design result: "if a tool supports such a capability, we should support that as a passthrough and not impose on our end that they cannot use a LLM. Upto the user to decide this via configuration."
+The user commented on the second design result: "if a tool supports such a capability, we should support that as a passthrough and not impose on our end that they cannot use a LLM. Upto the user to decide this via configuration."
 
-The comment applies to every tool with an LLM capability, not only to graphify. The agent proposes these rules for the owner to confirm:
+The comment applies to every tool with an LLM capability, not only to graphify. The agent proposes these rules for the user to confirm:
 
 - The target configuration has a setting for each such tool. It names the provider, the model, and the environment variable that holds the key.
 - ForePass passes that key, and only that key, into the tool's container. A key for one tool never reaches another tool.
 - A hosted provider needs network access. The same setting turns on the tool's network access, under the rule of 9 December 2026.
-- The default is off. A run with no setting stays static, as the owner prefers.
+- The default is off. A run with no setting stays static, as the user prefers.
 - The report states which tools used an LLM, with the provider and the model. Findings that depend on LLM output carry that label.
 
 ## Sources

@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 1: taxonomy
 
-- Status: Draft 3, accepted by the owner on 9 December 2026
+- Status: Draft 3, accepted on 9 December 2026
 - Date: 8 December 2026
 - Research step: 1 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Design brief: Draft 3, with the decisions of 10 November 2026
@@ -20,7 +20,7 @@ Created: 2026
 
 ## Changes from Draft 2
 
-Draft 3 applies the owner's answers to Q1 to Q8 and rules A1 to A7. It also applies decisions HD1 to HD12 on the check against local repository histories. The sections "Owner answers to Q1 to Q8" and "Check against local repository histories" record them.
+Draft 3 applies the user's answers to Q1 to Q8 and rules A1 to A7. It also applies decisions HD1 to HD12 on the check against local repository histories. The sections "Answers to Q1 to Q8" and "Check against local repository histories" record them.
 
 | # | Change | Section |
 |---|---|---|
@@ -36,7 +36,7 @@ Draft 3 applies the owner's answers to Q1 to Q8 and rules A1 to A7. It also appl
 
 ## Changes from Draft 1
 
-Draft 2 answers the twelve comments that the owner made on Draft 1. The owner also made four decisions about those comments. The section "Owner decisions on Draft 1" records them.
+Draft 2 answers the twelve comments that the user made on Draft 1. The user also made four decisions about those comments. The section "Decisions on Draft 1" records them.
 
 | # | Change | Section |
 |---|---|---|
@@ -55,7 +55,7 @@ Draft 2 answers the twelve comments that the owner made on Draft 1. The owner al
 
 ## Summary
 
-This document is the output of research step 1. It assigns each known issue to one of 18 categories, and to a detection method and a level. The brief defines 15 categories. The owner added categories 16, 17, and 18 on 8 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
+This document is the output of research step 1. It assigns each known issue to one of 18 categories, and to a detection method and a level. The brief defines 15 categories. The user added categories 16, 17, and 18 on 8 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
 The taxonomy contains 203 known issues in 18 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
 
@@ -67,17 +67,17 @@ Three results matter most for the next steps:
 2. Most checkable guide rules need a new rule for an existing tool (level L2), not a custom analyzer. Opengrep, Spectral or vacuum, and a prose linter carry most of that work.
 3. The template's own tools check less than the guides require. `scripts/metrics/` measures complexity but reports no violation of any limit. Its limits also differ from the guides. The section "Gaps found in the guides" lists these differences.
 
-The owner answered all questions on Draft 2 and accepted Draft 3 on 9 December 2026. Research step 2 can start.
+The user answered all questions on Draft 2 and accepted Draft 3 on 9 December 2026. Research step 2 can start.
 
 ## How to review this document
 
 Review the document in this order:
 
-1. Read the section "Universal and taste checks". Check the sort of each guide rule into "Universal" and "Taste". The sort depends on the owner's taste, so it is the main review item of Draft 3.
-2. Check the 13 new rows that the owner accepted without a discussion of each one. Their "Tools" column contains the word "Review". The section "Owner decisions on the history check" states their proposed generic signals.
+1. Read the section "Universal and taste checks". Check the sort of each guide rule into "Universal" and "Taste". The sort depends on the user's taste, so it is the main review item of Draft 3.
+2. Check the 13 new rows that the user accepted without a discussion of each one. Their "Tools" column contains the word "Review". The section "Decisions on the history check" states their proposed generic signals.
 3. Check the five rows that moved to category 17. They keep their old identifiers, so that a reference to an identifier stays valid.
 4. Read categories 17 and 18. Check that each method fits its issue.
-5. Check one reading by the agent. The owner called discovery and mutation testing categories. Draft 3 treats them as separate runs, in the column "Track". Their issues stay in categories 10 and 13.
+5. Check one reading by the agent. The user called discovery and mutation testing categories. Draft 3 treats them as separate runs, in the column "Track". Their issues stay in categories 10 and 13.
 6. Note three points that stay open for Draft 4 of the brief and for later steps:
    - Whether ForePass reads a target's `PROJECT_PROFILE.md`. Step 2 settled it on 9 December 2026: ForePass does not read it.
    - Whether a universal guide rule that names a known issue is a second finding, or the same check under two identifiers. One SQL line can match T01-01, G-SEC-19, and G-SQL-16. Research step 3 and the normalizer design decide.
@@ -121,7 +121,7 @@ The column "Track" states where the check runs:
 
 ## Methods and levels
 
-The brief defines 14 detection methods in the section "Detection methods". This taxonomy uses all 14. It also needs nine methods that the brief does not define. The owner accepted the first five on 8 December 2026 (Q1). Draft 3 adds the other four:
+The brief defines 14 detection methods in the section "Detection methods". This taxonomy uses all 14. It also needs nine methods that the brief does not define. The user accepted the first five on 8 December 2026 (Q1). Draft 3 adds the other four:
 
 | Method | What it does | Example |
 |---|---|---|
@@ -135,7 +135,7 @@ The brief defines 14 detection methods in the section "Detection methods". This 
 | Change analysis | Compares the files in a range of commits | A commit that edits an applied migration |
 | Regenerate and compare | Runs the target's generator in a copy and compares the output with the committed file | A generated file that lost its exports |
 
-Advisory lookup needs two inputs. The first input is the list of components in the manifests and lock files. The second input is the list of components that only the file contents show. Examples of the second kind are a dependency that a package bundles inside itself, and a minified copy of a library in a `dist/` folder. A shaded Java archive and a vendored folder are other examples. A lookup that reads only the manifests misses these components. The owner observed that this case is common in the npm ecosystem.
+Advisory lookup needs two inputs. The first input is the list of components in the manifests and lock files. The second input is the list of components that only the file contents show. Examples of the second kind are a dependency that a package bundles inside itself, and a minified copy of a library in a `dist/` folder. A shaded Java archive and a vendored folder are other examples. A lookup that reads only the manifests misses these components. The user observed that this case is common in the npm ecosystem.
 
 Clone detection has three levels of difficulty. Token-based tools find exact copies, copies with renamed identifiers, and copies with a few changed lines. They do not find two functions that share a structure but differ in one operation. An example is a set of functions such as `Mean`, `Min`, and `Max`. Each function repeats one loop, and the functions differ only in the operation inside the loop. This case needs a comparison of syntax trees that finds the shared structure and its "holes". When each hole is one expression, one function with a function parameter can replace the set. A tool can find the candidates, but a person must judge whether the change makes the code clearer. Issue T06-08 records this case.
 
@@ -413,14 +413,14 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 
 Prowler has fewer checks for GCP than for AWS. One count lists 79 checks for GCP and 576 for AWS. Research step 3 must name the Prowler check for each GCP row above, or mark the row as a gap.
 
-The owner decided that ForePass writes the missing GCP checks as a separate thread of work. The list of missing checks comes from the CIS Google Cloud Platform Foundations Benchmark and from the rows in categories 14 and 15. It does not come from parity with the AWS checks, because many AWS checks have no GCP equivalent. ForePass writes each check as a Prowler custom check or a Steampipe query, at level L2. ForePass offers each check to the Prowler project, which has an Apache 2.0 license, so that ForePass does not maintain a fork.
+The user decided that ForePass writes the missing GCP checks as a separate thread of work. The list of missing checks comes from the CIS Google Cloud Platform Foundations Benchmark and from the rows in categories 14 and 15. It does not come from parity with the AWS checks, because many AWS checks have no GCP equivalent. ForePass writes each check as a Prowler custom check or a Steampipe query, at level L2. ForePass offers each check to the Prowler project, which has an Apache 2.0 license, so that ForePass does not maintain a fork.
 
 ### Category 15: identity posture
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
 | T15-01 | Multi-factor authentication not required for each user | CWE-308 | Configuration query | L2 | Cloud | Step 3. Prowler coverage of Google Workspace is unknown |
-| T15-02 | More administrator accounts than the owner approved, or an administrator account in daily use | CWE-250 | Configuration query | L2 | Cloud | Steampipe query |
+| T15-02 | More administrator accounts than the user approved, or an administrator account in daily use | CWE-250 | Configuration query | L2 | Cloud | Steampipe query |
 | T15-03 | Service account key older than the rotation limit | CWE-324 | Configuration query | L1 | Cloud | Prowler |
 | T15-04 | Account of a person who left the organization | None | Configuration query | L3 | Cloud | Custom. Needs a list of current staff. Partly checkable |
 | T15-05 | User from an outside domain with access to the project | CWE-284 | Configuration query | L2 | Cloud | Prowler, Steampipe query |
@@ -429,7 +429,7 @@ The owner decided that ForePass writes the missing GCP checks as a separate thre
 
 ### Category 16: resilience and cloud design patterns
 
-The owner added this category on 8 December 2026. `PROJECT.md` names reliability as a goal of ForePass, and no other category held these issues.
+The user added this category on 8 December 2026. `PROJECT.md` names reliability as a goal of ForePass, and no other category held these issues.
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
@@ -447,7 +447,7 @@ T16-06 moved to category 17 on 8 December 2026. Issue T04-10 covers a retried op
 
 ### Category 17: data integrity
 
-The owner added this category on 8 December 2026 (HD10). It holds the issues that decide whether stored data stays correct. After tenant isolation, these were the largest group of fixes in the Knobby history. Five rows moved here from other categories and keep their identifiers.
+The user added this category on 8 December 2026 (HD10). It holds the issues that decide whether stored data stays correct. After tenant isolation, these were the largest group of fixes in the Knobby history. Five rows moved here from other categories and keep their identifiers.
 
 Three strategies against lost updates are legitimate: optimistic control, transactional control, and user-initiated overwrite. ForePass does not choose a strategy for the target. A row reports a write path that uses none of them, or one that claims a strategy but does not apply it. The section "Concurrent edits" explains the strategies.
 
@@ -471,7 +471,7 @@ Three strategies against lost updates are legitimate: optimistic control, transa
 
 ### Category 18: accessibility
 
-The owner added this category on 8 December 2026 (HD11). It is on by default for a target with a web front end, and off otherwise (HD12). The column "Reference" gives the success criterion of WCAG 2.2.
+The user added this category on 8 December 2026 (HD11). It is on by default for a target with a web front end, and off otherwise (HD12). The column "Reference" gives the success criterion of WCAG 2.2.
 
 Automated tools cannot judge many WCAG criteria, such as whether alternative text is meaningful. A clean accessibility run is weak evidence. The report must not present it as a pass.
 
@@ -552,7 +552,7 @@ A taste guide rule never turns off the known issue that it names. G-REP-11 is ta
 
 ### Rule settings
 
-Style rules and limits depend on the person, the team, or the organization. The owner decided on 8 December 2026 that ForePass treats them as settings, not as fixed values (R1). Rule A4 adds that they are taste checks, off by default. The rules work as follows:
+Style rules and limits depend on the person, the team, or the organization. The user decided on 8 December 2026 that ForePass treats them as settings, not as fixed values (R1). Rule A4 adds that they are taste checks, off by default. The rules work as follows:
 
 1. The instructions template supplies the default value of each setting.
 2. A target can change a setting in its own formatter files, such as `.editorconfig`, the ESLint configuration, or the Ruff configuration.
@@ -560,7 +560,7 @@ Style rules and limits depend on the person, the team, or the organization. The 
 4. When the target turns on a taste check, ForePass reports code that breaks the effective setting.
 5. When an effective setting differs from the template default, ForePass reports one informational finding. That finding never fails a run.
 
-Only style rules and limits are settings. A security rule or a correctness rule is not a setting. To accept a security finding, the owner uses the accepted-risk register.
+Only style rules and limits are settings. A security rule or a correctness rule is not a setting. To accept a security finding, the user uses the accepted-risk register.
 
 | Setting | Default from the template | Rules | Formatter files that can change it |
 |---|---|---|---|
@@ -887,7 +887,7 @@ Sources: `REPO.md`, `WORKFLOW.md`, `DOCUMENTATION.md`, and `LANGUAGE.md`.
 | ID | Rule | Source | Check | Method | Level | Set | Issue |
 |---|---|---|---|---|---|---|---|
 | G-EXM-01 | Check a permission in each controller method that its siblings protect | ACCESS_CONTROL | Yes | Outlier check | L3 | Universal | T01-08 |
-| G-EXM-02 | Set the owner of each new resource on creation | ACCESS_CONTROL | Partly | Outlier check | L3 | Universal | |
+| G-EXM-02 | Set the user of each new resource on creation | ACCESS_CONTROL | Partly | Outlier check | L3 | Universal | |
 | G-EXM-03 | Give each deletable resource soft delete, restore, and a filter on deleted rows in each read query | DELETION | Partly | Outlier check | L3 | Universal | T09-05 |
 
 ### Process rules that leave no evidence
@@ -965,24 +965,24 @@ The reading found differences between the guides and the template's own tools. A
 | 5 | The marker index reads nine of the tags in `MARKERS.md` and no header fields | Rules G-MRK-01 to G-MRK-06 need new code |
 | 6 | No guide gives a rule for Dockerfiles or container base images. Only `BACKEND.md` states where a Dockerfile belongs | Answered by Q7. A suggestion for the `instructions` repository. ForePass checks Dockerfiles through the known issues in category 2 |
 | 7 | The forepass repository fails rule G-HDR-02. Its own Markdown files carry the header `SPDX-License-Identifier: MIT`, but `LICENSE` states that new project files use GPL-3.0-or-later | Answered by Q8. Files generated by the template keep MIT. Files created in this repository use GPL-3.0-or-later |
-| 8 | Some guides do not obey `LANGUAGE.md`. For example, the title "Code Commenting Guide for AI Coding Agents" is not in sentence case | A prose lint over the template itself will report findings. The rule packs must exclude `instructions/` or the owner must fix the guides |
+| 8 | Some guides do not obey `LANGUAGE.md`. For example, the title "Code Commenting Guide for AI Coding Agents" is not in sentence case | A prose lint over the template itself will report findings. The rule packs must exclude `instructions/` or the user must fix the guides |
 
-## Owner decisions on Draft 1
+## Decisions on Draft 1
 
-The owner made these decisions on 8 December 2026, in answer to questions about the comments on Draft 1:
+The user made these decisions on 8 December 2026, in answer to questions about the comments on Draft 1:
 
 | # | Decision |
 |---|---|
 | R1 | Style rules and limits are settings. The template supplies defaults. The target's formatter files and its ForePass rule settings can change them. A difference from the guide is an informational finding |
 | R2 | Category 16, "Resilience and cloud design patterns", holds the issues for retries, circuit breakers, health endpoints, shutdown, dead-letter queues, and the transactional outbox |
-| R3 | ForePass reports quantum-vulnerable cryptography as an informational inventory that never fails a run. The owner can raise its severity for each target |
+| R3 | ForePass reports quantum-vulnerable cryptography as an informational inventory that never fails a run. The user can raise its severity for each target |
 | R4 | ForePass writes the GCP checks that Prowler lacks, as a separate thread of work. The list comes from the CIS GCP benchmark and the rows in categories 14 and 15. ForePass offers each check to the Prowler project |
 
-Decisions R1 to R3 change the brief. Rule A4 in the section "Owner answers to Q1 to Q8" replaces part of R1. `specs/forepass.status.md` lists the changes for Draft 4.
+Decisions R1 to R3 change the brief. Rule A4 in the section "Answers to Q1 to Q8" replaces part of R1. `specs/forepass.status.md` lists the changes for Draft 4.
 
-## Owner answers to Q1 to Q8
+## Answers to Q1 to Q8
 
-The owner answered each question on 8 December 2026, one question at a time. Draft 3 of this document applies the answers. Until then, the rows above still show the Draft 2 text.
+The user answered each question on 8 December 2026, one question at a time. Draft 3 of this document applies the answers. Until then, the rows above still show the Draft 2 text.
 
 ### Rules that apply across the taxonomy
 
@@ -1002,7 +1002,7 @@ Proposed, not yet confirmed: a fixed preset, `instructions-template`, holds the 
 
 ### Answers
 
-| # | Question | Owner answer |
+| # | Question | Answer |
 |---|---|---|
 | Q1 | Do you accept the five new methods: metric threshold, file presence check, prose lint, advisory lookup, and clone detection? | Accepted. The five methods join the method table in Draft 4 of the brief |
 | Q2 | Which limits does ForePass check: 30 or 50 lines for a method, 3 or 4 levels of nesting, 80 or 90 percent coverage? | Accepted as defaults for taste checks: 30 lines for a method and 3 levels of nesting. Coverage below 80 percent fails, and below 90 percent informs. ForePass need not detect coverage. A target without a coverage report gets no coverage finding |
@@ -1012,9 +1012,9 @@ Proposed, not yet confirmed: a fixed preset, `instructions-template`, holds the 
 | Q3 (d) | G-API-15: are identifiers forbidden in query parameters, including page tokens and filters? | An allow-list. Any query parameter outside the list is suspect. Universal check, low severity. See the notes below the table |
 | Q3 (e) | G-SQL-06: which indexes may omit `tenant_id`? | The target configuration describes the tenancy model. See the notes below the table |
 | Q4 | Do you add mutation testing (T10-05)? | Yes, as a separate category of run. See the notes below the table |
-| Q5 | Is the discovery of forgotten hosts (T13-05) in scope for the profile `safe`? | No. Discovery is a separate category of run, off by default. The owner also renamed the live profiles. See the notes below the table |
+| Q5 | Is the discovery of forgotten hosts (T13-05) in scope for the profile `safe`? | No. Discovery is a separate category of run, off by default. The user also renamed the live profiles. See the notes below the table |
 | Q6 | Does ForePass take only general outlier rules from `ACCESS_CONTROL.md` and `DELETION.md`, and no Knobby-specific names? | Yes. G-EXM-01 to G-EXM-03 are universal checks. The outlier check learns the pattern from the target, so it imposes no preference. A target that uses hard delete everywhere gets no G-EXM-03 findings |
-| Q7 | Do you want a guide rule for Dockerfiles in the instructions template (gap 6)? | Yes, as a suggestion for the `instructions` repository. Nothing changes in ForePass. The owner's projects use Docker. ForePass checks Dockerfiles through the known issues in category 2 |
+| Q7 | Do you want a guide rule for Dockerfiles in the instructions template (gap 6)? | Yes, as a suggestion for the `instructions` repository. Nothing changes in ForePass. The user's projects use Docker. ForePass checks Dockerfiles through the known issues in category 2 |
 | Q8 | Which license header is correct for new forepass files? | Files created in this repository, such as `specs/` and `src/`, use GPL-3.0-or-later. Files that the template generated keep MIT, even after project changes, because they carry the notices of the original repository |
 
 ### Notes on Q3 (d)
@@ -1034,7 +1034,7 @@ The target configuration gets a tenancy section. It states how the backend separ
 | `column` | A column in each table holds the tenant. The section names the column, such as `tenant_id`, `account_id`, or `org_id` |
 | `schema` | Each tenant has its own database schema |
 | `database` | Each tenant has its own database |
-| `none` | The backend has one tenant, or the owner skips the tenant checks |
+| `none` | The backend has one tenant, or the user skips the tenant checks |
 
 The index check runs only for the model `column`. Without a tenancy section, the check does not run. The other rows that mention tenants also use this section, such as T03-07, T09-06, G-SQL-01, and G-SQL-17.
 
@@ -1084,13 +1084,13 @@ Draft 3 applied each item in this list. The section "Changes from Draft 2" summa
 3. Decide whether discovery and mutation testing are also issue categories, or only categories of run. Draft 3 treats them as runs, shown in the column "Track". Their issues stay in categories 10 and 13.
 4. Close gaps 6 and 7. Gap 6 becomes a suggestion for the `instructions` repository. Gap 7 follows the answer to Q8.
 5. Add the result of the check against the local repository histories. The next section records it.
-6. Apply the owner decisions HD1 to HD12 on that check. Draft 3 then has 18 categories.
+6. Apply the decisions HD1 to HD12 on that check. Draft 3 then has 18 categories.
 7. State the generic signal for each H row before assigning it a T identifier. Rows H-01, H-07 to H-12, H-14, and H-20 to H-24 were accepted without individual discussion.
 8. Apply HD12: category 18 is on by default for a target with a web front end.
 
 ## Check against local repository histories
 
-The owner proposed this check on 8 December 2026. A defect that a team fixed in a real repository is evidence of a real issue. If a fix fits no row, the taxonomy has a gap.
+The user proposed this check on 8 December 2026. A defect that a team fixed in a real repository is evidence of a real issue. If a fix fits no row, the taxonomy has a gap.
 
 ### What the check read
 
@@ -1165,15 +1165,15 @@ Change analysis and regenerate-and-compare can fit inside existing methods. Rese
 - Data integrity. H-15 to H-19 form one group: transactions, stores that disagree, foreign keys, model drift, and migrations. The Knobby history holds more of these fixes than of any other group except tenant isolation. A new category 17 would hold them, with T05-07 and T16-06.
 - Accessibility. H-27 fits no category. ForePass covers security, quality, and reliability. Accessibility is a quality concern, but no earlier decision placed it in scope.
 
-The owner accepted both categories (HD10, HD11). Draft 3 added them as categories 17 and 18.
+The user accepted both categories (HD10, HD11). Draft 3 added them as categories 17 and 18.
 
 ### A lesson for ForePass itself
 
 The `theme` history records gates that could not fail and counts that measured the wrong files. The brief already requires a fixture case that each rule must detect. The history shows that each rule also needs a clean case that it must not report, and a test that the rule can fail.
 
-### Owner decisions on the history check
+### Decisions on the history check
 
-The owner made these decisions on 8 December 2026. They take precedence over the tables above.
+The user made these decisions on 8 December 2026. They take precedence over the tables above.
 
 | # | Decision |
 |---|---|
@@ -1199,7 +1199,7 @@ The generic signals for the other new issues:
 | H-17 | A column whose name and type match another table's key, without a foreign key. A foreign-key action that cannot succeed, such as `ON DELETE SET NULL` on a `NOT NULL` column. Polymorphic references are the known exception |
 | H-18 | The framework's own drift check fails in a copy of the target: `dotnet ef migrations has-pending-model-changes`, `manage.py makemigrations --check`, `alembic check`, or `prisma migrate diff` |
 
-The owner discussed the signals above. The agent proposes the signals below. The owner accepted these rows without discussing each one, so Draft 3 must present them for review:
+The user discussed the signals above. The agent proposes the signals below. The user accepted these rows without discussing each one, so Draft 3 must present them for review:
 
 | # | Proposed generic signal | Passes HD2 |
 |---|---|---|
@@ -1233,7 +1233,7 @@ An intentional best-effort case needs a suppression that states the reason. T12-
 
 ### Concurrent edits
 
-The owner added this topic to category 17. Three strategies are legitimate:
+The user added this topic to category 17. Three strategies are legitimate:
 
 | Strategy | Mechanism |
 |---|---|

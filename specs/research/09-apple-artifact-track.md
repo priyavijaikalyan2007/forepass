@@ -8,8 +8,8 @@ Created: 2026
 -->
 
 <!-- AGENT: Research step 9 output. The Apple artifact track. It checks a
-built package for macOS, iOS, and iPadOS, not the source. The owner added this
-step on 10 December 2026. The sample is the rapid repository. The checks ran on
+built package for macOS, iOS, and iPadOS, not the source. This step was added on 10 December
+2026. The sample is the rapid repository. The checks ran on
 a real built CropPrint.app. Row identifiers such as T02-14 refer to
 specs/research/01-taxonomy.md. -->
 
@@ -19,7 +19,7 @@ specs/research/01-taxonomy.md. -->
 
 The code track and the live track check source and a running service. This track checks the built package. A built Apple package can fail in ways the source cannot show: an unsigned or un-notarized bundle, a missing hardened runtime, a broad entitlement, a privileged helper, an embedded secret, or an undeclared component.
 
-The owner added this step on 10 December 2026. It checks built packages for macOS, iOS, and iPadOS. Linux, Android with ChromeOS, and Windows are on hold, in issues 1, 2, and 3. Apple targets need Swift, a tier 3 language, and this track is its own track, run on macOS.
+The user added this step on 10 December 2026. It checks built packages for macOS, iOS, and iPadOS. Linux, Android with ChromeOS, and Windows are on hold, in issues 1, 2, and 3. Apple targets need Swift, a tier 3 language, and this track is its own track, run on macOS.
 
 The checks are:
 
@@ -95,7 +95,7 @@ The taxonomy dropped H-26, the Apple privacy manifest and export-compliance chec
 | F1 | ForePass adds an artifact track beside the code, live, and cloud tracks. For Apple targets it checks the built package for the signature, notarization, the hardened runtime, entitlements, privileged components, embedded secrets, a component list, the privacy manifest, export compliance, and SLSA provenance. It runs on macOS and uses the Apple toolchain | Draft 4, new section "Artifact track" |
 | F2 | The artifact track separates a development build from a distribution artifact. It reports a development build as not ready for distribution, and confirms a release artifact's signature, hardened runtime, and notarization. H-26 returns as checks A8 and A9 | Draft 4, "Artifact track", and the taxonomy |
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|

@@ -11,17 +11,17 @@ Created: 2026
 
 # ForePass research step 3: tool survey
 
-- Status: Draft 1, accepted by the owner on 9 December 2026
+- Status: Draft 1, accepted on 9 December 2026
 - Date: 9 December 2026
 - Research step: 3 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, `specs/research/01-taxonomy.md`, Draft 3, and `specs/research/02-languages.md`, Draft 1
-- Next step: research step 4, `04-verification-and-fuzz.md`. It starts after the owner accepts this document
+- Next step: research step 4, `04-verification-and-fuzz.md`. It starts after the user accepts this document
 
 ## Summary
 
 The brief defines research step 3: "Survey the tools for each category and tier 1 language. Score each tool on license class, maintenance, SARIF output, offline use, and noise. Include the fuzz tools, the AI exploration frameworks, and SonarQube. Confirm how the ForePass run loads an analyzer without a package reference in the target."
 
-This draft checked 81 tool repositories on GitHub on 9 December 2026. It scores four of the five measures. It does not measure noise, because noise needs a run of each tool. The section "Noise" asks the owner how to measure it.
+This draft checked 81 tool repositories on GitHub on 9 December 2026. It scores four of the five measures. It does not measure noise, because noise needs a run of each tool. The section "Noise" asks the user how to measure it.
 
 Seven results matter most:
 
@@ -30,7 +30,7 @@ Seven results matter most:
 3. An attacker published a malicious Trivy release in March 2026 (CVE-2026-33634). This draft selects Grype and Syft for images and keeps Trivy out of the core. The incident confirms the brief's rule to pin each tool by version and checksum.
 4. SonarQube Community Build has an LGPL-3.0 license. By the brief's own policy, that makes it class A, not class B.
 5. 30 of the 81 repositories write SARIF natively. ESLint and most others need a formatter or a small converter in the normalizer. The section "SARIF" lists which.
-6. The draft selects 64 tools and names 12 more as candidates, optional runners, or imports. Each selected tool adds an entry to `tools.lock` and a possible point of compromise. The owner can narrow the list.
+6. The draft selects 64 tools and names 12 more as candidates, optional runners, or imports. Each selected tool adds an entry to `tools.lock` and a possible point of compromise. The user can narrow the list.
 7. ForePass can load a C# analyzer without a package reference. It builds a copy of the target with an MSBuild property that imports a props file from outside the target. ESLint, Opengrep, Ruff, and Bandit need no reference at all.
 
 ## Method
@@ -128,7 +128,7 @@ The other rows of category 4 use Opengrep rules and the .NET analyzers.
 | oasdiff | T05-02 | Apache-2.0, A | v1.42.0, 4 December 2026 | Active | Native | Yes | Select |
 | buf | T05-03 | Apache-2.0, A | v1.76.0, 3 December 2026 | Active | Converter | Yes | Select for targets with Protobuf files |
 
-Step 2 found that no owner repository commits an OpenAPI file. These tools need the specification from a running target or from a path in the target configuration.
+Step 2 found that no sample repository commits an OpenAPI file. These tools need the specification from a running target or from a path in the target configuration.
 
 ## Maintainability and architecture (categories 6 and 7)
 
@@ -208,7 +208,7 @@ The other rows of category 17 use Opengrep rules or custom components.
 | Pa11y | Live rows | LGPL-3.0, A | 10.0.0, 28 August 2026 | Active | Converter | Yes, against a local target | Candidate. It overlaps with axe-core |
 | IBM Equal Access Checker | Live rows | Apache-2.0, A | 4.0.35, 13 November 2026 | Active | Converter | Yes, against a local target | Select as the second engine |
 | html-validate | T18-04, T18-06 in HTML files | MIT, A | Releases on npm. The main repository is on GitLab | Commits continue. Releases not read | Converter | Yes | Select for static HTML |
-| eslint-plugin-jsx-a11y | T18-03 to T18-06 in JSX | MIT, A | v6.10.2, 5 January 2025 | Slow | Formatter | Yes | Exclude from the core. It applies to JSX only, and the owner's front ends use plain TypeScript |
+| eslint-plugin-jsx-a11y | T18-03 to T18-06 in JSX | MIT, A | v6.10.2, 5 January 2025 | Slow | Formatter | Yes | Exclude from the core. It applies to JSX only, and the target's front ends use plain TypeScript |
 | Stylelint | SCSS and CSS, tier 2 | MIT, A | 18.2.0, 2 December 2026 | Active | Converter | Yes | Select for taste checks and SCSS |
 
 No surveyed tool checks accessibility in plain TypeScript code that builds the DOM. The live engines cover those pages. A static rule set for plain DOM code is a gap for step 8.
@@ -265,13 +265,13 @@ Research step 4 confirms the C# and ESLint methods on a copy of `knobby/apps`.
 
 ## Inactive tools and stable tools
 
-On 9 December 2026 the owner asked whether Infer# and git-secrets are quiet because they are finished. The evidence says no for both.
+On 9 December 2026 the user asked whether Infer# and git-secrets are quiet because they are finished. The evidence says no for both.
 
 A stable tool has a small surface that does not age, and its open reports get answers. An inactive tool has reports that wait without answers, or depends on parts that have aged out.
 
 | Tool | Evidence, read on 9 December 2026 | Verdict |
 |---|---|---|
-| Infer# | Its Dockerfile builds on the .NET 6 SDK, which reached end of support in November 2024. It reads compiled code, and each C# release adds forms it may not parse. Open issue 206 reports a `NotImplementedException` crash on such a form. 46 issues are open. The last commit to the main branch was in September 2023 | Inactive. This step did not run it on .NET 8 or later code. Step 4 can confirm the failure if the owner wants proof |
+| Infer# | Its Dockerfile builds on the .NET 6 SDK, which reached end of support in November 2024. It reads compiled code, and each C# release adds forms it may not parse. Open issue 206 reports a `NotImplementedException` crash on such a form. 46 issues are open. The last commit to the main branch was in September 2023 | Inactive. This step did not run it on .NET 8 or later code. Step 4 can confirm the failure if the user wants proof |
 | git-secrets | It matches secrets against fixed patterns, so the core can be stable. But the patterns must track new key formats from providers. Issue 278, from May 2026, reports that it misses Amazon Bedrock keys. 132 issues and 38 pull requests are open. Issue 279, from September 2026, asks who the maintainers are | Inactive. Gitleaks and TruffleHog cover its row |
 
 A tool with a fixed surface, such as a parser for a frozen format, can be stable without releases. A security analyzer has no fixed surface, because languages and secret formats keep changing.
@@ -292,10 +292,10 @@ A tool with a fixed surface, such as a parser for a frozen format, can be stable
 
 Noise is the fifth measure of the brief. It needs a run of each tool on real code, and a person must sort a sample of findings into true and false. This draft does not measure it. There are two ways to measure it:
 
-- Run the selected tools now. ForePass would install them in containers, run them read-only on copies of `knobby/apps` and `theme`, count the findings, and sample them. This gives real numbers before step 8. It installs software on the owner's machine and takes longer.
+- Run the selected tools now. ForePass would install them in containers, run them read-only on copies of `knobby/apps` and `theme`, count the findings, and sample them. This gives real numbers before step 8. It installs software on the user's machine and takes longer.
 - Measure noise in research step 4, which already runs tools on real code, or in step 8. This draft would then mark noise as "unmeasured".
 
-## Owner answers on 9 December 2026
+## Answers on 9 December 2026
 
 | # | Answer |
 |---|---|
@@ -305,9 +305,9 @@ Noise is the fifth measure of the brief. It needs a run of each tool on real cod
 | Q4 | Yes. Trivy stays out of the core |
 | Q5 | Yes. A dependency on an inactive analyzer is an informational finding under T02-11 |
 
-The owner set two rules for the containers that step 4 runs:
+The user set two rules for the containers that step 4 runs:
 
-- Before pulling an image, confirm its source and provenance with the owner. Name the publisher, the repository, the digest, and any signature or attestation.
+- Before pulling an image, confirm its source and provenance with the user. Name the publisher, the repository, the digest, and any signature or attestation.
 - Never run a container as root.
 
 On this machine, OrbStack runs the engine inside a Linux virtual machine. An earlier version of this section named Docker Desktop, which was wrong. Each container runs with these settings:
@@ -317,9 +317,9 @@ On this machine, OrbStack runs the engine inside a Linux virtual machine. An ear
 - a read-only root file system, and a read-only copy of the target
 - no network, except for a tool that needs to download its advisory database first
 
-A tool that refuses to run without root is reported to the owner, not run.
+A tool that refuses to run without root is reported to the user, not run.
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|

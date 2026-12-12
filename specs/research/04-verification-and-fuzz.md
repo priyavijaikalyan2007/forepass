@@ -11,12 +11,12 @@ Created: 2026
 
 # ForePass research step 4: verification and fuzz tests
 
-- Status: Draft 1, accepted by the owner on 9 December 2026
+- Status: Draft 1, accepted on 9 December 2026
 - Date: 9 December 2026
 - Research step: 4 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/03-tool-survey.md`, Draft 1
 - Target: a copy of `knobby/apps` at commit `37d949d3`, made with `git archive`. ForePass changed no file in `knobby/apps`
-- Next step: research step 5, `05-knowledge-layer.md`. It starts after the owner accepts this document
+- Next step: research step 5, `05-knowledge-layer.md`. It starts after the user accepts this document
 
 ## Summary
 
@@ -44,7 +44,7 @@ Each experiment followed the same steps:
 
 1. Choose code that is small, important, and in the scope of the method.
 2. Write the test, model, or harness in `specs/research/04-experiments/`. Reference Knobby code from the read-only copy. Do not change it.
-3. Run it in a container, as the owner required on 9 December 2026.
+3. Run it in a container, as the user required on 9 December 2026.
 4. Check that a failure is real before calling it a defect.
 5. Record the time from the shell clock.
 
@@ -56,7 +56,7 @@ The containers ran with these settings:
 - `--init`, after the hang described in "Problems in the runs". The fuzz runs used it, and the Coyote script now uses it too
 - network access only in the setup phase, to restore NuGet packages
 
-The owner approved these images and files on 9 December 2026:
+The user approved these images and files on 9 December 2026:
 
 | Item | Version | Digest or checksum | Used for |
 |---|---|---|---|
@@ -68,7 +68,7 @@ The owner approved these images and files on 9 December 2026:
 | SharpFuzz, SharpFuzz.CommandLine | 2.3.0 | NuGet | Fuzz |
 | `pgvector/pgvector`, the local copy of `pg17` | Built 1 October 2026 | `sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d` | The check of K3 on PostgreSQL |
 
-The owner also approved a download of the .NET runtime with Microsoft's install script. The run did not use it. It copied the runtime from the approved SDK image instead.
+The user also approved a download of the .NET runtime with Microsoft's install script. The run did not use it. It copied the runtime from the approved SDK image instead.
 
 The container engine on this machine is OrbStack, which runs Linux in a virtual machine. An earlier record named Docker Desktop. That was wrong.
 
@@ -151,7 +151,7 @@ With one drainer, a crash or a timeout between the commit and `FailAsync` leaves
 
 ### How much this matters
 
-The owner asked for a check on PostgreSQL. `k3/run.sh` replays the SQL of the ordered drain, in the order of the trace, on the image that Knobby uses locally. The result matched the model:
+The user asked for a check on PostgreSQL. `k3/run.sh` replays the SQL of the ordered drain, in the order of the trace, on the image that Knobby uses locally. The result matched the model:
 
 | Step | Result on PostgreSQL 17 |
 |---|---|
@@ -218,9 +218,9 @@ This mistake matters for ForePass. An agent writes the harness, and the harness 
 
 The agent spent about 25 minutes, of which the 10-minute run was the largest part. The harness has 62 lines. The mistakes cost about 10 minutes. An estimate for a person is two hours, mostly to triage crashes and choose properties that are true.
 
-## Findings for the owner of Knobby
+## Findings for the user of Knobby
 
-ForePass reports and does not fix. These are for the owner to weigh.
+ForePass reports and does not fix. These are for the user to weigh.
 
 | # | Finding | Severity proposed | Evidence |
 |---|---|---|---|
@@ -236,7 +236,7 @@ ForePass reports and does not fix. These are for the owner to weigh.
 | E2 | Replay each fuzz crash on a build without instrumentation, and group crashes by the top frames of the stack | Draft 4, section "Fuzz tests" |
 | E3 | A "proposed verification" or "proposed fuzz target" finding names the property in plain words, so a person can judge it before a run | Draft 4, sections "Fuzz tests" and "Position on formal methods" |
 | E4 | A Coyote test or a fuzz harness is checked against a broken copy of the code once, to prove it can fail | Draft 4, section "Fuzz tests". This is mutation testing on one function |
-| E5 | Coyote's row in the survey changes from "Active" to "Slow", with the NuGet date of 18 March 2024 | `03-tool-survey.md`, after the owner agrees |
+| E5 | Coyote's row in the survey changes from "Active" to "Slow", with the NuGet date of 18 March 2024 | `03-tool-survey.md`, after the user agrees |
 | E6 | Set the telemetry opt-out variable of each tool that has one | `tools.lock` entries |
 | E7 | A TLA+ model derived from code and comments is practical for a protocol with clear comments. The brief's figure of 8.6 percent applies to models written from prose | Draft 4, section "Position on formal methods" |
 
@@ -246,7 +246,7 @@ Noise is the share of findings that are wrong. This part runs the selected tools
 
 A finding is "true" when its claim about the code is correct. A true finding can still be minor or a matter of taste. A finding is "false" when its claim is wrong, such as a placeholder reported as a password.
 
-The work has two halves. The first half covers the tools that ship as container images, which the owner approved on 9 December 2026. The second half covers the npm and NuGet packages, which wait for the owner's approval of a list. The script is `noise/run-images.sh`. Each scan ran as a user that is not root, with no network. Only the download of the advisory databases had network access.
+The work has two halves. The first half covers the tools that ship as container images, which the user approved on 9 December 2026. The second half covers the npm and NuGet packages, which wait for the user's approval of a list. The script is `noise/run-images.sh`. Each scan ran as a user that is not root, with no network. Only the download of the advisory databases had network access.
 
 ### Results for the tools in images
 
@@ -266,7 +266,7 @@ The tools took 22 seconds on Knobby and 28 seconds on theme. The Grype database 
 
 ### TruffleHog with verification
 
-The owner allowed TruffleHog to use the network on 9 December 2026. Verification tries each credential against its service. Of the 20 findings, none was verified, 19 ended as "unknown", and 1 as "unverified". The "unknown" results came from hosts that do not exist, refused connections, or strings with no host.
+The user allowed TruffleHog to use the network on 9 December 2026. Verification tries each credential against its service. Of the 20 findings, none was verified, 19 ended as "unknown", and 1 as "unverified". The "unknown" results came from hosts that do not exist, refused connections, or strings with no host.
 
 A filter that keeps only verified secrets would remove all 20 false findings here. It would also hide a real credential for a host that the scanner cannot reach, such as an internal database.
 
@@ -283,7 +283,7 @@ The patterns above come from two sample repositories. A different target can hav
 
 ### Results for the tools in packages
 
-The owner approved the packages on 9 December 2026. The tools were installed with `npm install --ignore-scripts` in the Node image. TypeScript 7.0.2 was replaced by 6.0.3, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
+The user approved the packages on 9 December 2026. The tools were installed with `npm install --ignore-scripts` in the Node image. TypeScript 7.0.2 was replaced by 6.0.3, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
 
 Each target's own dependencies were installed in a separate container, into a separate copy: `npm ci --ignore-scripts` where a lock file exists, and `dotnet restore` for the C# solution. Only those installs had network access. The scans ran without it. The script is `noise/run-packages.sh`, with ForePass's own configurations beside it.
 
@@ -312,16 +312,16 @@ The package tools took 15 seconds on Knobby, plus 25 seconds for the build, and 
 - Tools lag behind new language releases. typescript-eslint did not support TypeScript 7. The upgrade script must check these version constraints.
 - A restored package folder must keep the same path between the install and the scan, or the build fails.
 
-### Owner decision on suppressions
+### Decision on suppressions
 
-On 9 December 2026 the owner decided that ForePass honors a suppression comment in the target, such as `eslint-disable` or `#pragma warning disable`, only when the comment gives a reason. The report lists each suppression without a reason. This matches the decision of step 1 that an intentional case needs a suppression with a reason.
+On 9 December 2026 the user decided that ForePass honors a suppression comment in the target, such as `eslint-disable` or `#pragma warning disable`, only when the comment gives a reason. The report lists each suppression without a reason. This matches the decision of step 1 that an intentional case needs a suppression with a reason.
 
 ### Two corrections to step 3
 
 - The Opengrep rule set `opengrep/opengrep-rules` is archived, and its last commit was on 26 January 2025. Its license is LGPL-2.1 with the "Commons Clause" condition, which the Open Source Initiative does not approve. The Opengrep engine is active, but it has no maintained open rule set. ForePass must write its own Opengrep rules. Step 3 recorded Opengrep as covering "most pattern and data-flow rows", which holds only for rules that ForePass writes.
 - Grype covers container images only, not the dependency manifests in source.
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
@@ -330,7 +330,7 @@ On 9 December 2026 the owner decided that ForePass honors a suppression comment 
 | Q3 | Do you accept effects E1 to E7 for Draft 4 and the survey? | Yes |
 | Q4 | Should ForePass report a defect in a dependency, such as K2, against the target or against the dependency? | Against the target, with the dependency named, because the target is what fails |
 
-## Owner answers on 9 December 2026
+## Answers on 9 December 2026
 
 | # | Answer |
 |---|---|
@@ -339,7 +339,7 @@ On 9 December 2026 the owner decided that ForePass honors a suppression comment 
 | Q3 | Yes. Effects E1 to E7 go to Draft 4 and the survey |
 | Q4 | Yes. ForePass reports a defect in a dependency against the target, and names the dependency |
 
-The owner also asked for a look at four tools, and proposed "codebase understanding" as a third category. The status record holds the facts for research step 5.
+The user also asked for a look at four tools, and proposed "codebase understanding" as a third category. The status record holds the facts for research step 5.
 
 ## Sources
 

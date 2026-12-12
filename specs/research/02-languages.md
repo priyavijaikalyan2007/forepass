@@ -11,7 +11,7 @@ Created: 2026
 
 # ForePass research step 2: languages
 
-- Status: Draft 1, with the owner's answers, accepted by the owner on 9 December 2026
+- Status: Draft 1, with the user's answers, accepted on 9 December 2026
 - Date: 9 December 2026
 - Research step: 2 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Inputs: the design brief, Draft 3, and `specs/research/01-taxonomy.md`, Draft 3
@@ -22,18 +22,18 @@ Created: 2026
 The brief defines research step 2 in one line: "Confirm the language tiers. List the file types and frameworks in each tier." Step 1 passed three more points to this step:
 
 - How ForePass detects a web front end.
-- Whether ForePass reads a target's `PROJECT_PROFILE.md`. The owner decided that it does not.
+- Whether ForePass reads a target's `PROJECT_PROFILE.md`. The user decided that it does not.
 - Which frameworks the generic signals of step 1 need.
 
-The evidence is the set of eight local repositories of the owner. Five results matter most:
+The evidence is the set of eight local repositories of the user. Five results matter most:
 
 1. The source languages in these repositories match the tiers of the brief, with four gaps. Shell scripts appear in all eight repositories, but no tier lists them. CI workflow files and Markdown documents also have no tier. SCSS appears beside CSS. The Knobby identity provider is written in Java, which is tier 3.
-2. Many checks of step 1 need knowledge of a framework. This document names 25 groups of frameworks and the rows that need each one. Python is in tier 1, but no repository of the owner uses a Python web framework. Its framework knowledge must come from outside sources.
-3. A tested rule detects a web front end. It fires on five of the eight repositories, and each result matches the owner's description of the repository.
+2. Many checks of step 1 need knowledge of a framework. This document names 25 groups of frameworks and the rows that need each one. Python is in tier 1, but no repository of the user uses a Python web framework. Its framework knowledge must come from outside sources.
+3. A tested rule detects a web front end. It fires on five of the eight repositories, and each result matches the user's description of the repository.
 4. ForePass does not read `PROJECT_PROFILE.md`. It bases detection on an analysis of the file system, and the target configuration corrects it.
-5. The owner's repositories commit no OpenAPI file and no infrastructure-as-code file. Several rows of step 1 assume these files exist.
+5. The user's repositories commit no OpenAPI file and no infrastructure-as-code file. Several rows of step 1 assume these files exist.
 
-The section "Owner answers" records the answers to the six questions.
+The section "Answers" records the answers to the six questions.
 
 ## Scope and sources
 
@@ -41,13 +41,13 @@ This step counted the tracked files of eight repositories in `~/Work/knobby/` an
 
 The evidence has three limits:
 
-- All eight repositories belong to one owner. They show what the owner builds, not what every target contains.
+- All eight repositories come from one source. They show what the user builds, not what every target contains.
 - A file count measures volume, not risk. For example, 14,269 of the files in `theme` are SVG icons. The tier argument rests on which source languages are present, not on their volume.
 - This step did not read the tier 2 and tier 3 language guides of the template. Under rule A2, those guides are a source of taste presets. A list of which guide exists is enough here.
 
 The repository `codetools` holds one file. It does not appear in the tables.
 
-## Evidence from the owner's repositories
+## Evidence from the sample repositories
 
 The table lists the main tracked file types of each repository. It leaves out images, media, licenses, and files that appear fewer than three times.
 
@@ -72,7 +72,7 @@ Other facts from the count:
 
 ## Tiers
 
-The brief sets three tiers. A tier is complete when each applicable category has a runner for each language in the tier. The table shows the brief's tiers and the changes that this step proposes. Each change is a question for the owner.
+The brief sets three tiers. A tier is complete when each applicable category has a runner for each language in the tier. The table shows the brief's tiers and the changes that this step proposes. Each change is a question for the user.
 
 | Tier | Brief, Draft 3 | Proposed addition | Evidence | Question |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@ Code rules skip folders of third-party and generated files: `node_modules/`, `di
 
 ## Frameworks
 
-Many checks of step 1 work in an unknown codebase only through knowledge of a framework (decision HD2). The table names each framework, what ForePass must know about it, and the rows that use that knowledge. The column "Seen" states whether a repository of the owner uses the framework.
+Many checks of step 1 work in an unknown codebase only through knowledge of a framework (decision HD2). The table names each framework, what ForePass must know about it, and the rows that use that knowledge. The column "Seen" states whether a repository of the user uses the framework.
 
 | Tier | Framework | Seen | What ForePass must know | Rows |
 |---|---|---|---|---|
@@ -154,7 +154,7 @@ Many checks of step 1 work in an unknown codebase only through knowledge of a fr
 | 3 | SwiftUI and XCTest | Yes, in `rapid` | The XCTest accessibility audit | Category 18 |
 | 3 | Go and Rust frameworks | No | Not listed. No target needs them yet | None |
 
-Python is in tier 1, but the owner's Python is tool code. No repository uses Django, FastAPI, or SQLAlchemy. The framework knowledge for these comes from their documentation, and the fixture cases of research step 4 need outside code.
+Python is in tier 1, but the user's Python is tool code. No repository uses Django, FastAPI, or SQLAlchemy. The framework knowledge for these comes from their documentation, and the fixture cases of research step 4 need outside code.
 
 ForePass detects a framework from the manifests. A `.csproj` `PackageReference`, a `package.json` dependency, a `pyproject.toml` dependency, or a `pom.xml` artifact names it. The target configuration can add a framework that the manifests do not show.
 
@@ -189,7 +189,7 @@ Each result matches the content of the repository. Two results need a note:
 
 ## Detection from the file system
 
-The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to learn its components, languages, and paths. The owner decided on 9 December 2026 that ForePass does not read it (Q5). ForePass bases detection on an analysis of the file system alone.
+The brief says that ForePass reads a target's `PROJECT_PROFILE.md` to learn its components, languages, and paths. The user decided on 9 December 2026 that ForePass does not read it (Q5). ForePass bases detection on an analysis of the file system alone.
 
 Detection works in three parts:
 
@@ -199,7 +199,7 @@ Detection works in three parts:
 
 The evidence supports the decision. Only three of the eight repositories have `PROJECT_PROFILE.md`, and neither Knobby repository does. Detection had to work without the file in any case.
 
-The brief also says that ForePass "asks the owner to confirm the result" of detection. A run in CI cannot ask. The report and the target configuration replace that request.
+The brief also says that ForePass "asks the user to confirm the result" of detection. A run in CI cannot ask. The report and the target configuration replace that request.
 
 Two taste rules of the instructions template name the file: G-REP-01 and G-REP-05. They check a target's own records when the target turns on the preset `instructions-template`. They do not configure ForePass, so the decision does not remove them.
 
@@ -210,13 +210,13 @@ The evidence changes six assumptions of step 1 or of the brief:
 | # | Finding | Effect | Where |
 |---|---|---|---|
 | 1 | No repository commits an OpenAPI file | The rows that use specification lint or specification comparison need the specification. ForePass fetches it from a running target, or reads a path or a URL from the target configuration | T05-01, T05-02, T05-04, T05-09, T11-05, T11-06, T17-05, the G-API rules. Draft 4 of the brief |
-| 2 | No repository has infrastructure-as-code files | T02-07 and X-03 find nothing on the owner's targets. Cloud posture comes from the cloud track alone | T02-07, X-03 |
+| 2 | No repository has infrastructure-as-code files | T02-07 and X-03 find nothing on the sample targets. Cloud posture comes from the cloud track alone | T02-07, X-03 |
 | 3 | Knobby has two migration layouts, one of them hand-written | The target configuration needs a migrations section that names each migration folder and its ledger | T05-07, T17-04 |
-| 4 | The owner's front ends use plain TypeScript, not React | `eslint-plugin-jsx-a11y` does not apply to them. Research step 3 must find static accessibility rules for plain DOM code. The live checks with axe-core still apply | T18-03 to T18-06 |
-| 5 | A run in CI cannot ask the owner to confirm detection | ForePass reports what it detected. The target configuration corrects it | The brief, section "Repository layout" |
+| 4 | The user's front ends use plain TypeScript, not React | `eslint-plugin-jsx-a11y` does not apply to them. Research step 3 must find static accessibility rules for plain DOM code. The live checks with axe-core still apply | T18-03 to T18-06 |
+| 5 | A run in CI cannot ask the user to confirm detection | ForePass reports what it detected. The target configuration corrects it | The brief, section "Repository layout" |
 | 6 | Tiers apply to each language | A repository in a tier 3 language still gets the tier 1 checks for its other languages | The brief, section "Language tiers" |
 
-## Questions for the owner
+## Questions for the user
 
 | # | Question | Proposed answer |
 |---|---|---|
@@ -227,9 +227,9 @@ The evidence changes six assumptions of step 1 or of the brief:
 | Q5 | Does ForePass read `PROJECT_PROFILE.md` with a static reader, as a hint below detection and the target configuration? | Yes. It also replaces the request to confirm detection with a report |
 | Q6 | Does the rule in the section "Detecting a web front end" decide the default of category 18? | Yes. It matched all eight repositories. The target configuration can override it |
 
-## Owner answers
+## Answers
 
-The owner answered on 9 December 2026.
+The user answered on 9 December 2026.
 
 | # | Answer |
 |---|---|
@@ -238,7 +238,7 @@ The owner answered on 9 December 2026.
 | Q3 | Yes. SCSS joins tier 2 |
 | Q4 | Yes. Java moves to tier 2 |
 | Q5 | No. ForePass does not read `PROJECT_PROFILE.md`. It bases detection on an analysis of the file system. The section "Detection from the file system" describes the result |
-| Q6 | Yes, by the owner's direction to base detection on the file system. The rule in the section "Detecting a web front end" uses files only |
+| Q6 | Yes, by the user's direction to base detection on the file system. The rule in the section "Detecting a web front end" uses files only |
 
 The tiers after these answers:
 
@@ -250,7 +250,7 @@ The tiers after these answers:
 
 C# was in tier 1 in the brief and stays there. It is the main language of Knobby, with 768 files.
 
-The owner added a second point on 9 December 2026. Dependency manifests are tier 1 for each ecosystem, even when the language itself is tier 2 or tier 3. The owner named Maven `pom.xml` files, Go dependencies, and npm for TypeScript, JavaScript, and Node.js. The agent applied the same rule to the other ecosystems in the section "File types by tier". Advisory lookup (T02-01, T02-02, T02-12, T02-14) therefore covers these manifests from the start:
+The user added a second point on 9 December 2026. Dependency manifests are tier 1 for each ecosystem, even when the language itself is tier 2 or tier 3. The user named Maven `pom.xml` files, Go dependencies, and npm for TypeScript, JavaScript, and Node.js. The agent applied the same rule to the other ecosystems in the section "File types by tier". Advisory lookup (T02-01, T02-02, T02-12, T02-14) therefore covers these manifests from the start:
 
 | Ecosystem | Manifests and lock files | Language tier |
 |---|---|---|

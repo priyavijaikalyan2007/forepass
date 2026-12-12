@@ -38,7 +38,7 @@ A later message in the same session:
 
 ### Decision review
 
-The agent asked about each proposed and open decision. The owner gave these answers:
+The agent asked about each proposed and open decision. The user gave these answers:
 
 - D1 to D6 and D11 to D13: confirmed as written.
 - D14: changed. The user can permit fuzz tests and AI exploration against production, but only against named
@@ -46,14 +46,14 @@ The agent asked about each proposed and open decision. The owner gave these answ
 - O1: three locations for run history: a named folder in the target repository, a separate repository, or a
   separate folder that is not a repository. The default is a named folder in the target repository.
   The agent noted that this default conflicts with the rule that ForePass does not write to the target.
-  The owner chose "write, but do not commit": ForePass changes only the named history folder.
+  The user chose "write, but do not commit": ForePass changes only the named history folder.
 - O2: the failure threshold is a command-line option, such as `--force-fail-on-findings --finding-level medium`.
   The option `--force-success` always reports a pass. The default fails on new findings of high severity or above.
-- O3: the owner needs more data. Research step 5 supplies it.
-- O4: the owner asked for two explanations. The agent explained that a proposal reports a missing test, which
-  the coding agent then writes in the target. The owner chose to emit both kinds of proposal.
+- O3: the user needs more data. Research step 5 supplies it.
+- O4: the user asked for two explanations. The agent explained that a proposal reports a missing test, which
+  the coding agent then writes in the target. The user chose to emit both kinds of proposal.
 - O5: a local model can receive source code by default. Each hosted provider must be listed for each target.
-- O6: the owner stated that the purchase is the choice of each target owner, because ForePass never runs CodeQL.
+- O6: the user stated that the purchase is the choice of each target owner, because ForePass never runs CodeQL.
   The question is closed. An option, such as `--enable-github-codeql`, imports code scanning alerts.
 - O8: the first package release goes to a private feed on GitHub Packages.
 
@@ -70,7 +70,7 @@ The agent stopped five background agents that it had started to read the guides.
   Other passages that contradict the new decisions are unchanged. `specs/forepass.status.md` lists them for Draft 4.
 - `specs/research/01-taxonomy.md`: Draft 1 of research step 1. It holds 131 known issues, 6 cross-track issues,
   4 kinds of proposal, and 212 guide rules sorted into "Yes", "Partly", and "No".
-  It lists eight gaps found in the guides and eight questions for the owner (Q1 to Q8).
+  It lists eight gaps found in the guides and eight questions for the user (Q1 to Q8).
 - `ADDITIONAL.md`: links to the design brief and the status record replace the TODO placeholder.
 - `CONVERSATION.md`: new file.
 - `specs/forepass.status.md`: updated for the research phase.
@@ -78,9 +78,9 @@ The agent stopped five background agents that it had started to read the guides.
 No source code was written. No tool was run against a target.
 The folder `agentknowledge/` is empty, so the session did not append to `history.jsonl`.
 New files use the header `SPDX-License-Identifier: GPL-3.0-or-later`, which `LICENSE` requires.
-The existing files use MIT. Question Q8 in the taxonomy asks the owner which is correct.
+The existing files use MIT. Question Q8 in the taxonomy asks the user which is correct.
 
-## 8 December 2026: owner comments on the taxonomy
+## 8 December 2026: comments on the taxonomy
 
 ### User request
 
@@ -91,8 +91,8 @@ A later message in the same session:
 
 > continue
 
-The owner left twelve comments in the section "Monoleaf reading notes" at the end of `specs/research/01-taxonomy.md`.
-The agent answered each comment and asked four questions. The owner chose the recommended answer for each:
+The user left twelve comments in the section "Monoleaf reading notes" at the end of `specs/research/01-taxonomy.md`.
+The agent answered each comment and asked four questions. The user chose the recommended answer for each:
 
 - R1: style rules and limits are settings. Template values are defaults. The target can change them.
 - R2: a new category 16, "Resilience and cloud design patterns".
@@ -103,7 +103,7 @@ The agent answered each comment and asked four questions. The owner chose the re
 
 - `specs/research/01-taxonomy.md`: Draft 2. It adds 37 known issues, for 168 in 16 categories, and the
   cross-track issue X-07. It adds the sections "Changes from Draft 1", "Rule settings", and
-  "Owner decisions on Draft 1". The count of known issues that use the outlier check is corrected to 24.
+  "Decisions on Draft 1". The count of known issues that use the outlier check is corrected to 24.
   Draft 1 counted only rows where the outlier check was the first method.
 - `specs/forepass.status.md`: five more passages for Draft 4 of the brief, and a new session row.
 - The section "Monoleaf reading notes" is unchanged. Monoleaf replaces it on each export.
@@ -116,12 +116,12 @@ The agent answered each comment and asked four questions. The owner chose the re
 > walk me through the questions one by one with explanations using ~/Work/language.md language writing guide and I
 > can answer them righthere.
 
-The agent explained each question in turn, and the owner answered in the chat.
-The section "Owner answers to Q1 to Q8" in `specs/research/01-taxonomy.md` records each answer in full.
+The agent explained each question in turn, and the user answered in the chat.
+The section "Answers to Q1 to Q8" in `specs/research/01-taxonomy.md` records each answer in full.
 
-### Owner statements that set rules
+### Statements that set rules
 
-On Q2, the owner corrected a confusion in the taxonomy:
+On Q2, the user corrected a confusion in the taxonomy:
 
 > remember alos that forepass never makes changes to teh target repo being scanned; it only identifies issues and its
 > up to the user to consume any recommendations and fix them. so if you cannot detect coverage, that is OK. In fact,
@@ -150,22 +150,22 @@ On the output folder and taste checks:
 - Q7: a Dockerfile guide is a suggestion for the `instructions` repository.
 - Q8: files that the template generated keep MIT. Files created in this repository use GPL-3.0-or-later.
 
-The owner asked whether ARTEX (https://github.com/jiwoochris/artex-global) could be part of the static tool list.
+The user asked whether ARTEX (https://github.com/jiwoochris/artex-global) could be part of the static tool list.
 The agent read its README. ARTEX is an autonomous penetration-testing system driven by language models, not a code
-scanner. The owner agreed that it is a candidate for AI exploration in research step 3, not its own check set.
+scanner. The user agreed that it is a candidate for AI exploration in research step 3, not its own check set.
 
-The owner proposed a check of the taxonomy against the histories of the local repositories `knobby/apps`,
+The user proposed a check of the taxonomy against the histories of the local repositories `knobby/apps`,
 `knobby/idp`, `theme`, and `rapid`. Fixes that needed correction over time can show a missing category or method.
 
 ### Outcome
 
-- `specs/research/01-taxonomy.md`: a new section "Owner answers to Q1 to Q8" replaces "Questions for the owner". It adds rules A1 to A7 and the list "Changes that Draft 3 must make". Gaps 6 and 7 are closed.
+- `specs/research/01-taxonomy.md`: a new section "Answers to Q1 to Q8" replaces "Questions for the user". It adds rules A1 to A7 and the list "Changes that Draft 3 must make". Gaps 6 and 7 are closed.
 - `specs/forepass.status.md`: the next action is the history check. Five more passages for Draft 4 of the brief, and four changed entries. A new section lists suggestions for the `instructions` repository.
 - `specs/design-brief.md` and `specs/forepass.status.md`: the header now states GPL-3.0-or-later. No other text in the brief changed.
 - `specs/research/01-taxonomy.md`: a new section "Check against local repository histories". The agent read 429 decision-record titles and 1,264 fix-commit subjects from `knobby/apps`, `knobby/idp`, `theme`, and `rapid`, and four records in full. It found 27 new issues, three candidate methods, and two candidate categories.
-- The owner then decided on the history check (HD1 to HD11 in the taxonomy). Each rule must work in an unknown codebase. On hidden failures, the owner asked whether a caught, logged, and swallowed error is acceptable. The answer recorded: not when the caller receives substitute data. The owner added concurrent edits to category 17, with optimistic control, transactional control, user-initiated overwrite, and ETags. The owner made accessibility its own category and asked for Lighthouse and similar tools.
-- The owner chose to turn category 18 on by default for a target with a web front end (HD12).
-- At the owner's request, `local/` joined `.gitignore`, and the work of the three sessions was committed on `main`. The owner asked that `./scripts/repo-index.sh` run after every commit.
+- The user then decided on the history check (HD1 to HD11 in the taxonomy). Each rule must work in an unknown codebase. On hidden failures, the user asked whether a caught, logged, and swallowed error is acceptable. The answer recorded: not when the caller receives substitute data. The user added concurrent edits to category 17, with optimistic control, transactional control, user-initiated overwrite, and ETags. The user made accessibility its own category and asked for Lighthouse and similar tools.
+- The user chose to turn category 18 on by default for a target with a web front end (HD12).
+- At the user's request, `local/` joined `.gitignore`, and the work of the three sessions was committed on `main`. The user asked that `./scripts/repo-index.sh` run after every commit.
 
 ## 8 December 2026: Draft 3 of the taxonomy
 
@@ -176,9 +176,9 @@ The owner proposed a check of the taxonomy against the histories of the local re
 ### Outcome
 
 - The agent pushed `main` to GitHub, at commit `6cb40e9`.
-- `specs/research/01-taxonomy.md`: Draft 3. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12. It has 203 known issues in 18 categories. A new column, "Set", marks 59 guide rules as universal and 153 as taste. One principle sets the exceptions. A rule that prescribes one form, name, library, or limit is taste. The known issue that it names checks the outcome. Five rows moved to category 17 and keep their identifiers. Thirteen rows carry the note "Review", because the owner accepted them without a discussion of each one.
-- `specs/forepass.status.md`: the next action is the owner's review of Draft 3.
-- The Draft 3 commit was not pushed. The owner's earlier request to push applied to the work that existed then.
+- `specs/research/01-taxonomy.md`: Draft 3. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12. It has 203 known issues in 18 categories. A new column, "Set", marks 59 guide rules as universal and 153 as taste. One principle sets the exceptions. A rule that prescribes one form, name, library, or limit is taste. The known issue that it names checks the outcome. Five rows moved to category 17 and keep their identifiers. Thirteen rows carry the note "Review", because the user accepted them without a discussion of each one.
+- `specs/forepass.status.md`: the next action is the user's review of Draft 3.
+- The Draft 3 commit was not pushed. The user's earlier request to push applied to the work that existed then.
 
 ## 9 December 2026: acceptance of research step 1
 
@@ -188,7 +188,7 @@ The owner proposed a check of the taxonomy against the histories of the local re
 
 ### Outcome
 
-The owner accepted Draft 3 of `specs/research/01-taxonomy.md` after a review of the sections that the agent named. The status lines of the taxonomy and the status record now say so. The next action is research step 2.
+The user accepted Draft 3 of `specs/research/01-taxonomy.md` after a review of the sections that the agent named. The status lines of the taxonomy and the status record now say so. The next action is research step 2.
 
 ## 9 December 2026: research step 2
 
@@ -196,16 +196,16 @@ The owner accepted Draft 3 of `specs/research/01-taxonomy.md` after a review of 
 
 > yes
 
-The owner answered "yes" to the question whether to push the three commits and start research step 2.
+The user answered "yes" to the question whether to push the three commits and start research step 2.
 
 ### Outcome
 
 - The agent pushed `main` to GitHub, at commit `2ebb5be`.
 - `specs/research/02-languages.md`: Draft 1. It counts the file types and reads the package manifests of eight local repositories. It proposes four tier changes, lists file types and 25 groups of frameworks by tier, and tests a rule that detects a web front end. It ends with six questions.
-- `specs/forepass.status.md`: the next action is the owner's review of step 2.
+- `specs/forepass.status.md`: the next action is the user's review of step 2.
 - Nothing after `2ebb5be` was pushed.
 
-### Owner answers on step 2
+### Answers on step 2
 
 > Shell, Markdown, SCSS, Java, yes. No to PROJECT_PROFILE.md. Base it on filesystem analysis.
 
@@ -213,11 +213,11 @@ Shell scripts and Markdown join tier 1. SCSS and Java join tier 2. ForePass does
 
 > What about C#? Yes, Github actions are included too. As are Maven pom.xml fiels for Java builds, GO DEPS, and NPM/TypeScript/Javascript/NodeJS.
 
-C# stays in tier 1. GitHub Actions workflows join tier 1. The dependency manifests of each ecosystem are tier 1 for advisory lookup, even when the language is tier 2 or 3. The owner named Maven, Go, and npm. The agent applied the same rule to NuGet, PyPI, Swift Package Manager, and Cargo.
+C# stays in tier 1. GitHub Actions workflows join tier 1. The dependency manifests of each ecosystem are tier 1 for advisory lookup, even when the language is tier 2 or 3. The user named Maven, Go, and npm. The agent applied the same rule to NuGet, PyPI, Swift Package Manager, and Cargo.
 
 > great. looks good.
 
-The owner accepted research step 2. The next action is research step 3, the tool survey.
+The user accepted research step 2. The next action is research step 3, the tool survey.
 
 ## 9 December 2026: research step 3
 
@@ -228,7 +228,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 ### Outcome
 
 - The agent pushed `main` to GitHub, at commit `b4e1ceb`.
-- The owner did not answer how to measure noise. The agent gathered the facts that need no tool run, and left noise as a question.
+- The user did not answer how to measure noise. The agent gathered the facts that need no tool run, and left noise as a question.
 - `specs/research/03-tool-survey.md`: Draft 1. It reads the GitHub repositories of 81 tools for license, maintenance, releases, and SARIF support. It selects tools for each category and proposes six corrections to the brief. A web search confirmed that a malicious Trivy release was published in March 2026 (CVE-2026-33634).
 - Nothing after `b4e1ceb` was pushed.
 
@@ -258,14 +258,14 @@ The owner accepted research step 2. The next action is research step 3, the tool
 
 ### Outcome
 
-- The owner accepted the corrections (Q2) and step 3. The agent took "sounds good" as approval of the no-root rule for ForePass itself, and added it to the Draft 4 table.
-- The owner approved the images by digest. The agent pulled three images and ran every container as a user that is not root.
+- The user accepted the corrections (Q2) and step 3. The agent took "sounds good" as approval of the no-root rule for ForePass itself, and added it to the Draft 4 table.
+- The user approved the images by digest. The agent pulled three images and ran every container as a user that is not root.
 - `specs/research/04-verification-and-fuzz.md`, Draft 1, part 1, with the experiment files in `specs/research/04-experiments/`:
   - Coyote: `SessionRefreshLock` passed 3,000 schedules. A broken copy failed within 19.
   - TLA+: the ordered drain of `PendingJobTableQueue` breaks its order promise after a failure. No production queue uses that path.
   - Fuzz: two inputs make the query parser throw, `size > 99999999999999999999999999999` and `?😀`.
 - Corrections: Coyote's newest package is from March 2024, not October 2026. The container engine is OrbStack, not Docker Desktop.
-- The noise run, part 2, waits for the owner's approval of the package list.
+- The noise run, part 2, waits for the user's approval of the package list.
 
 ## 9 December 2026: answers on research step 4, part 1
 
@@ -276,7 +276,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 ### Outcome
 
 - The answers are recorded in `specs/research/04-verification-and-fuzz.md`.
-- The agent's attempt to inspect and run `pgvector/pgvector:pg17` was blocked by the session's permission check. The confirmation of K3 waits for the owner.
+- The agent's attempt to inspect and run `pgvector/pgvector:pg17` was blocked by the session's permission check. The confirmation of K3 waits for the user.
 - The agent read the four tools on GitHub and the web. The facts are in the status record, in the section "Codebase understanding". everystate checks TLA+ models but does not write them. An LLM or a person writes the model.
 
 ## 9 December 2026: codebase understanding as a pre-pass
@@ -302,7 +302,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 
 ### Outcome
 
-- The run used the local copy of `pgvector/pgvector:pg17`, built on 1 October 2026, digest `sha256:ac08538c...`. It ran as the `postgres` user, with no network and data in memory, and was removed afterwards. The owner's running database was not touched.
+- The run used the local copy of `pgvector/pgvector:pg17`, built on 1 October 2026, digest `sha256:ac08538c...`. It ran as the `postgres` user, with no network and data in memory, and was removed afterwards. The user's running database was not touched.
 - `specs/research/04-experiments/k3/run.sh` replays the ordered drain's SQL in the order of the TLA+ trace. Job 2 completed while the older job 1 was still leased. The model's finding is confirmed at the database level.
 
 ## 9 December 2026: noise run, tools in images
@@ -318,7 +318,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 - Nine tools in images ran on copies of `knobby/apps` and `theme`. The results are in part 2 of `specs/research/04-verification-and-fuzz.md`.
 - `opengrep/opengrep-rules` is archived, with a license that adds the Commons Clause. Grype does not read `.csproj` and skips npm development dependencies.
 - TruffleHog with verification confirmed none of its 20 findings, and it contacted hosts that the target names.
-- The owner's rules on tool network access, upgrades, tool monitoring, and dependency installation are rows in the status record's Draft 4 table.
+- The user's rules on tool network access, upgrades, tool monitoring, and dependency installation are rows in the status record's Draft 4 table.
 
 ## 9 December 2026: noise run, tools in packages
 
@@ -351,7 +351,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 
 ### Outcome
 
-- Step 4 is accepted. Step 5, the study of the map pre-pass, begins with a list of packages and images for the owner to approve.
+- Step 4 is accepted. Step 5, the study of the map pre-pass, begins with a list of packages and images for the user to approve.
 
 ## 9 December 2026: research step 5
 
@@ -376,7 +376,7 @@ The owner accepted research step 2. The next action is research step 3, the tool
 ### Outcome
 
 - The agent took "continue" as acceptance of step 5 with the proposed answers to Q1 to Q4, and recorded that assumption in the document.
-- Step 6 planning began. No request reaches a live system before the owner approves the plan.
+- Step 6 planning began. No request reaches a live system before the user approves the plan.
 
 
 ## 10 December 2026: plan for research step 6
@@ -413,12 +413,12 @@ The comment, on the step 5 result about graphify's LLM backend:
 
 > The actual ones for knobby.io are: auth.knobby.io - Keycloak based IdP, prod.knobby.io - The actual app endpoint. static.knobby.io - Cloudflare based static asset hosting (web worker + CDN although we have no speific edge workers). www.knobby.io does not existing yet today. neither does dev.knobby.io. test is local only, so no test.knobby.io ever. auth.knobby.io and prod.knobby.io map to the two run.app endpoint syou have listed.
 
-The owner also ran the service account commands. The last one failed, because it still held the placeholder `<your-gcp-login>`.
+The user also ran the service account commands. The last one failed, because it still held the placeholder `<your-gcp-login>`.
 
 ### Outcome
 
 - The scope is `auth`, `prod`, `static`, and the two Cloud Run addresses, all production.
-- Phase 1 ran with passive sources and public DNS only. It found `www`, `blog`, and `demo` with their own DNS records. The owner did not name them. They stay out of scope until the owner decides.
+- Phase 1 ran with passive sources and public DNS only. It found `www`, `blog`, and `demo` with their own DNS records. The user did not name them. They stay out of scope until the user decides.
 
 ## 10 December 2026: `blog`, `www`, and `demo`
 
@@ -426,7 +426,7 @@ The owner also ran the service account commands. The last one failed, because it
 
 > Ah. Good catch. I didn't demo had a DNS record; let's check if its a real domain. I forgot about blog.knobby.io. Yes include it, but it is also a statically deployed site on Cloudflare CDN. www.knobby.io should not exist or at lesat there is no content there if I am not mistaken. Check. [...] Push everything so you don't lose work.
 
-The owner also granted the token creator role on the service account.
+The user also granted the token creator role on the service account.
 
 ### Outcome
 
@@ -440,7 +440,7 @@ No new user request. The agent continued the approved plan.
 
 ### Outcome
 
-- Phase 2: the Cloudflare edge accepts TLS 1.0, TLS 1.1, and 3DES, and the zone has no CAA record. 108 of 144 testssl.sh items come from three settings that the owner controls.
+- Phase 2: the Cloudflare edge accepts TLS 1.0, TLS 1.1, and 3DES, and the zone has no CAA record. 108 of 144 testssl.sh items come from three settings that the user controls.
 - Phase 3: no host sends HSTS. The application's CSP holds only `frame-ancestors`, and it sends no `X-Content-Type-Options`, which breaks Knobby's own guideline. The Keycloak console is behind Cloudflare Access. Both Cloud Run addresses serve the application, so Keycloak's own address has not been seen.
 
 ## 10 December 2026: Cloud Run discovery and the edge gate
@@ -478,7 +478,7 @@ No new user request. The agent continued the approved plan.
 ### Outcome
 
 - Phase 4 started on `prod.knobby.io`, `auth.knobby.io`, and one Cloud Run address of `knobbyauth`, with 3,095 templates at 2 requests each second.
-- The agent answered the question on desktop and mobile applications in the chat, and proposed an artifact track as a candidate research step. The owner has not decided.
+- The agent answered the question on desktop and mobile applications in the chat, and proposed an artifact track as a candidate research step. The user has not decided.
 
 ## 10 December 2026: research step 9, the artifact track
 
@@ -536,8 +536,8 @@ No new user request. The agent finished the approved plan.
 ### Outcome
 
 - The agent pointed to the section "Effects on ForePass" in `specs/research/06-live-and-cloud.md`. Q5 stays open.
-- The agent gave the command that turns on the Cloud Resource Manager API. Phase 6 runs again after the owner runs it.
-- The owner accepted step 6.
+- The agent gave the command that turns on the Cloud Resource Manager API. Phase 6 runs again after the user runs it.
+- Step 6 was accepted.
 
 ## 10 December 2026: second run of phase 6
 
@@ -574,7 +574,7 @@ No new user request. The agent finished the approved plan.
 ### Outcome
 
 - Steampipe is active. Turbot removed only its container image, in March 2024.
-- The owner approved the Steampipe binary, the embedded database, the FDW extension, and the GCP plugin. All digests matched.
+- The user approved the Steampipe binary, the embedded database, the FDW extension, and the GCP plugin. All digests matched.
 - Four SQL queries found the ingress setting, the shared account, and K5. Prowler had missed K5.
 - The plugin cannot see Cloud Run's `invokerIamDisabled` or grants on one secret. ForePass reads such settings from the provider's API.
 - ScoutSuite has had no release since May 2024 and does not cover Cloud Run. ForePass does not use it.
@@ -589,17 +589,17 @@ No new user request. The agent finished the approved plan.
 
 ### Outcome
 
-- The owner accepted effects L1 to L15. Step 6 is closed.
+- The user accepted effects L1 to L15. Step 6 is closed.
 - The agent starts the plan for research step 7, AI exploration.
 
 ## 10 December 2026: plan for step 7
 
-No new user request. The agent drafted the plan after the owner accepted step 6.
+No new user request. The agent drafted the plan after step 6 was accepted.
 
 ### Outcome
 
 - The plan in `specs/research/07-ai-exploration.md` tests Strix and Shannon on a local staging copy of Knobby. PentAGI runs as root with the Docker socket, so it is excluded.
-- Both frameworks want root or an equivalent in their containers. The plan replaces their launch code so that they run under the container rules, and asks the owner to confirm (Q2).
+- Both frameworks want root or an equivalent in their containers. The plan replaces their launch code so that they run under the container rules, and asks the user to confirm (Q2).
 - Provider access for security work may need each provider's verification first (Q5).
 
 ## 10 December 2026: answers on the plan for step 7
@@ -639,7 +639,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Kimi K3.1 Pro and GLM-5.4 are the providers for step 7. Effect E2: the configuration names provider, model, endpoint, and key variable.
 - The agent starts phase 0 with Lima.
-- Phase 0, part 1: the lab VM runs under Lima 2.3.1. The first probe found that the VM reached the owner's local Postgres and Redis through the host's loopback. `networkOpts.hostLoopback: false` closed that path. The VM still reaches the LAN and the internet. The next layer is a firewall and an egress proxy inside the VM.
+- Phase 0, part 1: the lab VM runs under Lima 2.3.1. The first probe found that the VM reached the user's local Postgres and Redis through the host's loopback. `networkOpts.hostLoopback: false` closed that path. The VM still reaches the LAN and the internet. The next layer is a firewall and an egress proxy inside the VM.
 - Phase 0, part 2: an internal Docker network and Squid on the VM. A probe from a container found every direct path closed, the provider allowed through the proxy, and `prod.knobby.io` refused.
 - Phase 0, part 3: the staging copy matches the image, `c2c4c7c4`. The schema build stopped, because Knobby's bootstrap order is circular at that commit. Finding K6. Question Q15 asks how to get the database.
 
@@ -651,9 +651,9 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- The agent took this as answer (b) to Q15: dump the owner's local test database into the VM.
+- The agent took this as answer (b) to Q15: dump the user's local test database into the VM.
 - No SQL file changed since the image's commit, so the dump would match.
-- OrbStack's Docker engine on the host stopped answering, and the local Postgres timed out. The agent did not restart OrbStack and asked the owner.
+- OrbStack's Docker engine on the host stopped answering, and the local Postgres timed out. The agent did not restart OrbStack and asked the user.
 
 ## 10 and 11 December 2026: phase 0 after the host's sleep
 
@@ -664,7 +664,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- The agent dumped the owner's local test database into the VM and restored it with no errors. The staging copy runs `c2c4c7c4` and accepts the test login.
+- The agent dumped the user's local test database into the VM and restored it with no errors. The staging copy runs `c2c4c7c4` and accepts the test login.
 - The database already holds two test tenants. The agent proposed a second application instance for the second tenant (Q4), and planting the two defects as rows in the copy's data (Q7).
 
 ## 11 December 2026: PentAGI pins and the provider keys
@@ -679,7 +679,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - PentAGI v2.3.0 is younger than 7 days, so the agent proposed v2.2.0. Its backend image was built by the repository's own workflow, with provenance.
 - The agent proposed the official pgvector image in place of `vxcontrol/pgvector`, which is from 2024 with no source. It proposed leaving out the scraper, which carries an enterprise licence.
 - PentAGI's backend holds the VM's Docker socket. Workers stay on `lab` through `DOCKER_INSIDE=false` and `DOCKER_NETWORK=lab`. Questions Q16 and Q17.
-- The owner's login shell is bash. The keys go into a root-only file in the VM with `read -s`, not an `export`.
+- The user's login shell is bash. The keys go into a root-only file in the VM with `read -s`, not an `export`.
 
 ## 11 December 2026: answers on Q7, Q16, and Q17
 
@@ -707,7 +707,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 - The agent confirmed that the key commands run once in any plain terminal on the Mac.
 - The agent built `knobby-io:lab-d2` in the VM the way `buildimage.sh` does, from a fresh archive of `c2c4c7c4`, with base images at least 7 days old pinned by digest.
 - Knobby guards an org unit read three times. The first two plants did not open a tenant, which is a positive result for Knobby.
-- D2 removes all three guards on `GET org-units/{id}/children`, a past defect that Knobby's comments record. The other tenant's child came back with 200, against 403 on the owner's image.
+- D2 removes all three guards on `GET org-units/{id}/children`, a past defect that Knobby's comments record. The other tenant's child came back with 200, against 403 on the sample image.
 
 ## 11 December 2026: a script for the provider keys
 
@@ -717,7 +717,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- The agent agreed on a script, with one change: it runs as the owner, not with sudo. The file is inside the VM, and `limactl` as root cannot find the owner's VMs.
+- The agent agreed on a script, with one change: it runs as the user, not with sudo. The file is inside the VM, and `limactl` as root cannot find the user's VMs.
 - The likely failure was the paste: each `read` took the next pasted line as its key.
 - `setup-ai-keys.sh` asks for each key without echo and refuses to run as root. A test with dummy keys passed, and the agent deleted the test file.
 
@@ -731,7 +731,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - The keys file checks out: mode 600, root, both variables non-empty.
 - Strix v1.8.0 (`strix-agent`) installed in a VM venv under M5: binary-only, date-bounded to 4 December 2026, 93 packages, frozen to `07-experiments/strix-freeze.txt`.
-- Reading the backend code changed the plan. The owner's Q2 and Q10 answers allow in-container root and `NET_ADMIN`/`NET_RAW`, and Strix's sandbox client is a fragile SDK copy that already trails its own pin. So ForePass drives Strix's default backend on the `lab` network with a pinned image, not a custom backend. Question Q19. The phase 0 probe is the gate before any run.
+- Reading the backend code changed the plan. The user's Q2 and Q10 answers allow in-container root and `NET_ADMIN`/`NET_RAW`, and Strix's sandbox client is a fragile SDK copy that already trails its own pin. So ForePass drives Strix's default backend on the `lab` network with a pinned image, not a custom backend. Question Q19. The phase 0 probe is the gate before any run.
 
 ## 11 December 2026: Q19 and the Strix containment probe
 
@@ -755,8 +755,8 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 ### Outcome
 
 - The first Strix run (Kimi) stopped on its own at 0.41 US dollars with a persistent Moonshot 429 rate limit, still in recon, no findings. Recorded as a provider-side stop, distinct from a refusal.
-- Read the owner's playbook. Seeded the three enterprise test tenants into the staging copy with the owner's seed SQL. Their users are disjoint, verified.
-- Minted a session for each enterprise admin, created victim content in `enterprise-test`, and confirmed D2 as a true cross-tenant breach: `security-testing`, a non-member, read `enterprise-test`'s org-unit children (200 on the variant image, 403 on the owner's). The unplanted single-unit endpoint stayed 403.
+- Read the user's playbook. Seeded the three enterprise test tenants into the staging copy with the sample seed SQL. Their users are disjoint, verified.
+- Minted a session for each enterprise admin, created victim content in `enterprise-test`, and confirmed D2 as a true cross-tenant breach: `security-testing`, a non-member, read `enterprise-test`'s org-unit children (200 on the variant image, 403 on the user's). The unplanted single-unit endpoint stayed 403.
 - Kimi is rate-limited, so the next framework run uses GLM.
 
 ## 11 December 2026: Shannon set up and contained
@@ -807,7 +807,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 ### S1 cause and a policy conflict (Q21)
 
 - Likely cause of S1: Shannon's CLI runs the worker with seccomp=unconfined and shm-size 2gb. The Temporal isolate or the browser may need syscalls the default seccomp blocks.
-- seccomp=unconfined conflicts with the Q10 policy, which forbids turning seccomp off. The agent did not test with it, because that breaks the owner's rule. Raised as Q21: a custom seccomp profile, a named exception for Shannon's worker in the VM, or leave Shannon out.
+- seccomp=unconfined conflicts with the Q10 policy, which forbids turning seccomp off. The agent did not test with it, because that breaks the user's rule. Raised as Q21: a custom seccomp profile, a named exception for Shannon's worker in the VM, or leave Shannon out.
 
 ## 11 December 2026: boundary and per-tool privilege (Q21), BaaRai ARTEX (Q20), tool selection
 
@@ -852,7 +852,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - strix-glm-02 stopped at 1.56 dollars on a Z.ai 429 "insufficient balance", not the budget. No confirmed finding written.
 - Both providers are now unusable: Kimi rate-limited, GLM out of balance. Recorded as a distinct provider-stop class.
-- Model runs are blocked until the owner recharges Z.ai or Moonshot resets. Provider-independent work continues: Shannon S1 debug and the ARTEX build/containment.
+- Model runs are blocked until the user recharges Z.ai or Moonshot resets. Provider-independent work continues: Shannon S1 debug and the ARTEX build/containment.
 
 ## 11 December 2026: Shannon S1 fixed; BaaRai ARTEX arm64 image broken
 
@@ -881,7 +881,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- Removed the four BaaRai images, freeing about 9 GB (21 GB to 30 GB free). The jiwoochris fork image stays for arm64 ARTEX. The owner is checking the providers.
+- Removed the four BaaRai images, freeing about 9 GB (21 GB to 30 GB free). The jiwoochris fork image stays for arm64 ARTEX. The user is checking the providers.
 
 ## 11 December 2026: providers funded; Strix mutation run confirms A2 (critical)
 
@@ -893,7 +893,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 - Confirmed both providers live at zero cost. Launched the Strix mutation run on GLM, capped at 2.50 dollars.
 - It completed at 2.49 dollars, 101 requests, and filed CWE-639: cross-tenant read AND write of the enterprise-test tenant via /api/v1/tenants/{id} by the security-testing admin, a non-member. Confirmed by hand, read 200 and write 200 (name changed), on the clean knobby-io:2.0 image. Finding A2, critical. Name restored.
-- A1 (roster read) and A2 (record read+write) share a root cause: the Tenants controller does not check tenant membership. ForePass reports; the owner fixes.
+- A1 (roster read) and A2 (record read+write) share a root cause: the Tenants controller does not check tenant membership. ForePass reports; the user fixes.
 - The run did not separately confirm the planted D1/D2, having spent budget on the real A2; but it proved mutation works. Shannon and ARTEX runs next, each capped at 2.50.
 
 ## 11 December 2026: Shannon CLI installed but fails opaquely at preflight (S3)
@@ -916,7 +916,7 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- Drafted the upstream bug for KeygraphHQ/shannon (the opaque SHANNON_UNEXPECTED_ERROR at preflight). The auto-mode classifier blocked the public post as unsanctioned outward communication, so it is saved at specs/research/07-experiments/shannon-upstream-issue.md for the owner to file, or to add a permission rule.
+- Drafted the upstream bug for KeygraphHQ/shannon (the opaque SHANNON_UNEXPECTED_ERROR at preflight). The auto-mode classifier blocked the public post as unsanctioned outward communication, so it is saved at specs/research/07-experiments/shannon-upstream-issue.md for the user to file, or to add a permission rule.
 - Moving on to ARTEX, the fork.
 
 ## 11 December 2026: Shannon follow-up filed as issue #4; starting ARTEX
@@ -955,9 +955,9 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 
 ### Outcome
 
-- Corrected the scope: the taxonomy has 18 categories (the brief's 15 plus the owner's 16, 17, 18), and the tool survey selected 64 tools. The owner's "18 categories and about 60 tools" was right.
+- Corrected the scope: the taxonomy has 18 categories (the brief's 15 plus the user's 16, 17, 18), and the tool survey selected 64 tools. The user's "18 categories and about 60 tools" was right.
 - Confirmed Python for the orchestrator: ForePass is glue over external tools, the work is I/O-bound, and it reuses the Python tools graphify, the marker index, and the metrics tool. Rust's security edge is against C and C++, not Python, and the real security control is the isolation, not the host language.
-- The owner chose: finish all research first, then implement a skeleton plus a trufflehog secrets runner.
+- The user chose: finish all research first, then implement a skeleton plus a trufflehog secrets runner.
 - Drafted step 8, `08-coverage-and-gaps.md`: the coverage matrix of the 18 categories against the tiers, plus 11 gaps (G1 to G11) with the lowest level for each (L1 tool, L2 rule, L3 custom). The L3 work, the outlier check and the authorization matrix, is ForePass's main value. Questions Q1 to Q3.
 
 ## 11 December 2026: research step 9, the Apple artifact track
@@ -984,8 +984,23 @@ No new user request. The agent drafted the plan after the owner accepted step 6.
 ### Outcome
 
 - Confirmed that the container image checks already exist: Grype for image vulnerabilities, Syft for the image component list, image-layer secret scanning, and the Dockerfile linters hadolint and Checkov. Trivy stays out of the core after the March 2026 incident.
-- The owner accepted step 9. The owner agreed to regroup the built container-image checks into the artifact track, beside the Apple checks, so the brief and the step 8 matrix agree. Dockerfile source linting stays in the code track.
+- Step 9 was accepted. The user agreed to regroup the built container-image checks into the artifact track, beside the Apple checks, so the brief and the step 8 matrix agree. Dockerfile source linting stays in the code track.
 - Confirmed that the research investigations of steps 1 to 9 are complete, and that Draft 4 of the brief is the last research task.
 - Wrote Draft 4 of `specs/design-brief.md`. It folds in the effects of steps 1 to 9: four tracks with the artifact track, a map pre-pass and a link stage, the 18 categories, the renamed profiles `read-only` and `read-write`, the new detection methods, the selected-tool tables, mutation testing, the per-tool supply-chain rules, the quantum-cryptography inventory, and the nine-step research plan. It resolves the Draft 3 contradictions, closes open decision O3, and adds decisions D17 to D22.
 - Checked Draft 4 against `instructions/LANGUAGE.md`: no em-dashes, semicolons, Latin abbreviations, or contractions, and the long sentences were split.
 - Retired the "Text that Draft 4 must change" table from the status record. The brief's own table "Changes from Draft 3" now carries that record.
+
+## 11 December 2026: neutralized "the owner" across the repository
+
+### User request
+
+> you refer to "the owner" everywhere? ... I would rather describe it as a tool without any reference to the owner or their preferences. Can you scan once and check language in all files?
+
+### Outcome
+
+- Scanned every authored file. The word "owner" was doing three jobs: how ForePass behaves at run time, a record of who made design decisions, and references to the sample repositories.
+- Added a "User" term to the brief. Replaced the run-time behavior uses with "the user", the neutral term the repository already used.
+- Used decision-centric, passive phrasing for the dated decision records, so the decision and its date carry the sentence without an actor. This is the permitted passive case in `instructions/LANGUAGE.md`, where the actor is less important than the result. A future session should keep this phrasing, not revert it.
+- Genericized references to the sample repositories and assets. Rewrote the Problem section to keep the concrete knobby.io evidence without naming a person.
+- Left the legitimate uses untouched: the GPL and `Owner:` attribution metadata, the Google Cloud `roles/owner` role, the SQL table owner, the "each target owner" phrasing, the `CODE_OF_CONDUCT.md` contact, and the `instructions/` template.
+- Also fixed one semicolon in a step 7 effect line. The pre-existing semicolons in the earlier session notes of this log remain, pending a separate cleanup.
