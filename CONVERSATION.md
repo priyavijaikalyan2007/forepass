@@ -1040,3 +1040,18 @@ Two follow-up messages confirmed point 5 and raised a new area, quoted verbatim:
 - Comment 4 and 5 (configuration, suppressions, output language). Configuration is now hierarchical: a global file at the tool location, a per-target file, and optional per-folder files. The global file can only tighten and cannot grant a permission. Added a suppression list separate from the accepted-risk register, with every suppression shown in `summary.md` and the diff. Recorded that ForePass runs no language model in its own code, that the per-tool passthrough is the only model use, and that report prose is templated and follows LANGUAGE.md, with a fixture prose-lint test as the control.
 - Added decisions D23 to D28 for these choices.
 - Machine integrity. Recorded the new area as open decision O9 and a new section, "Machine and environment integrity", rather than a finished category. Stated the trust-root limit: a tool on a compromised host cannot fully trust its own result, and the honest root of trust is the hardware. Noted the overlap with the artifact track, the cloud track, and the supply-chain rules, and proposed research step 10 for a defensive survey.
+
+## 12 December 2026: issue #6 for O9, and implementation start
+
+### User requests
+
+> agreed with your points on 09. maybe there is a way to start and run a mac in a secluded state like windows has its safe boot? yeah, 09 is a follow up. file an issue for it on our github repo and then let's work on implementing forepass as is.
+
+### Outcome
+
+- Filed GitHub issue #6 for open decision O9, host and environment integrity. The issue states the question, the trust-root limit, the user's macOS secure-boot idea, the overlap with existing tracks, and the candidate defensive directions. Linked O9 to issue #6 in the brief and the status record.
+- Started implementation, following the brief's build order and the TDD loop in WORKFLOW.md. Treated "implement forepass as is" as acceptance of Draft 5.
+- Created the Python package at `src/tool/forepass/`: `__init__.py` with the version, and `cli.py`, a thin argparse command line that registers every brief command (code, live, cloud, artifact, explore, diff, tools, pack) and reports each unbuilt command without failing hard.
+- Wrote the first pytest suite test-first. Confirmed red (no cli module), then implemented to green. Four tests pass: the version flag, the no-subcommand help, an unimplemented command, and an unknown command.
+- Added `pyproject.toml` with the src layout and the `forepass` console script, wired `./test.sh` to run pytest through a local `.venv`, and created the `agentknowledge/` knowledge-base files and `CHANGELOG.md`.
+- The remaining SETUP.md prose files and the other operation scripts are still open. Next in the build order: the runner interface, the `tools.lock` format, the configuration hierarchy, and the output layout, then the first runner, TruffleHog for secrets.

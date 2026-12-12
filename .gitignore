@@ -38,3 +38,10 @@ local/
 # Build output of the research experiments
 specs/research/04-experiments/**/bin/
 specs/research/04-experiments/**/obj/
+
+# Python tooling and local virtual environment
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/

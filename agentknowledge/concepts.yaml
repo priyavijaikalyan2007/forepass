@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 7de0f357-4579-47be-b7f0-a71767a02660
+# Created: 2026
+
+# AGENT: Business and architecture concepts mapped to anchor files.
+
+concepts:
+  - name: ForePassPackage
+    definition: The ForePass Python package, the static orchestrator that runs the tracks, runners, normalizer, and report writers.
+    anchor_file: src/tool/forepass/__init__.py
+    related: [ForePassCli]
+  - name: ForePassCli
+    definition: The thin command line that parses arguments and dispatches to one track or operation. It holds no analysis logic.
+    anchor_file: src/tool/forepass/cli.py
+    related: [ForePassPackage]
