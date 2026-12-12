@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: ad53e3e7-9862-40d4-a525-b4a793e18243
+# Created: 2026
+
+# COMPONENT: ForePassSarif
+# PURPOSE: Builds a SARIF log from ForePass findings and computes a stable fingerprint.
+# RELATES: [[ForePassPackage]] [[ForePassRunner]]
+# FLOW: Converter -> Finding list -> sarif.build_log -> SARIF dict -> normalizer
+# SECURITY: The fingerprint uses a tool-provided key, never a raw secret value.
+
+"""The shared SARIF model for ForePass.
+
+Each runner's converter produces a list of findings. This module turns a list
+into a SARIF log and computes a stable fingerprint for each finding, so two runs
+recognize the same finding. A converter may pass a tool-provided key, such as a
+redacted detector result, to keep the fingerprint stable when a line moves.
+"""
+
+import hashlib
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+SARIF_VERSION = "2.1.0"
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+FINGERPRINT_KEY = "forepass/v1"
+
+_FINGERPRINT_SEPARATOR = "\x00"
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One finding, before it becomes a SARIF result.
+
+    Attributes:
+        rule_id: The rule identifier, stable across runs.
+        message: The human-readable message.
+        uri: The file path, relative to the target root.
+        start_line: The one-based line number, or None when there is none.
+        level: The SARIF level: "error", "warning", or "note".
+        fingerprint_key: An optional tool-provided key that keeps the
+            fingerprint stable when the line moves. It must never be a raw
+            secret value.
+    """
+
+    rule_id: str
+    message: str
+    uri: str
+    start_line: int | None = None
+    level: str = "warning"
+    fingerprint_key: str | None = None
+
+
+def fingerprint(tool_name: str, finding: Finding) -> str:
+    """Computes a stable fingerprint for a finding.
+
+    When the finding carries a fingerprint key, the fingerprint uses the tool,
+    the rule, the file, and that key, so it stays stable when the line moves.
+    Otherwise it falls back to the message and the line.
+
+    Args:
+        tool_name: The name of the tool that produced the finding.
+        finding: The finding to fingerprint.
+
+    Returns:
+        A hexadecimal digest that identifies the finding across runs.
+    """
+    if finding.fingerprint_key is not None:
+        parts = [tool_name, finding.rule_id, finding.uri, finding.fingerprint_key]
+    else:
+        parts = [tool_name, finding.rule_id, finding.uri, finding.message, str(finding.start_line)]
+    payload = _FINGERPRINT_SEPARATOR.join(parts).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def build_log(
+    tool_name: str,
+    findings: Sequence[Finding],
+    *,
+    information_uri: str | None = None,
+) -> dict:
+    """Builds a SARIF log from a tool name and its findings.
+
+    Args:
+        tool_name: The name of the tool whose findings these are.
+        findings: The findings to include.
+        information_uri: An optional link to the tool's documentation.
+
+    Returns:
+        A SARIF 2.1.0 log as a dictionary.
+    """
+    driver: dict = {"name": tool_name, "rules": _rules_of(findings)}
+    if information_uri is not None:
+        driver["informationUri"] = information_uri
+
+    results = [_result_of(tool_name, finding) for finding in findings]
+    return {
+        "version": SARIF_VERSION,
+        "$schema": SARIF_SCHEMA,
+        "runs": [{"tool": {"driver": driver}, "results": results}],
+    }
+
+
+def _rules_of(findings: Sequence[Finding]) -> list[dict]:
+    """Returns the unique rule descriptors, in first-seen order."""
+    seen: dict[str, dict] = {}
+    for finding in findings:
+        if finding.rule_id not in seen:
+            seen[finding.rule_id] = {"id": finding.rule_id}
+    return list(seen.values())
+
+
+def _result_of(tool_name: str, finding: Finding) -> dict:
+    """Builds one SARIF result from a finding."""
+    region: dict = {}
+    if finding.start_line is not None:
+        region["startLine"] = finding.start_line
+
+    physical_location: dict = {"artifactLocation": {"uri": finding.uri}}
+    if region:
+        physical_location["region"] = region
+
+    return {
+        "ruleId": finding.rule_id,
+        "level": finding.level,
+        "message": {"text": finding.message},
+        "locations": [{"physicalLocation": physical_location}],
+        "partialFingerprints": {FINGERPRINT_KEY: fingerprint(tool_name, finding)},
+    }

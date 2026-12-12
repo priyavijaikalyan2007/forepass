@@ -44,3 +44,7 @@ concepts:
     definition: Builds the hardened docker or podman run command for a digest-pinned tool image. Defaults: non-root user, no added privileges, read-only root filesystem, network off, read-only bind mounts.
     anchor_file: src/tool/forepass/core/container.py
     related: [ForePassPackage, ForePassProcess]
+  - name: ForePassSarif
+    definition: The shared SARIF 2.1.0 builder. It turns a list of Finding objects into a SARIF log and computes a stable partial fingerprint per finding, using a tool-provided key when present so a fingerprint survives a line move.
+    anchor_file: src/tool/forepass/core/sarif.py
+    related: [ForePassPackage, ForePassRunner]
