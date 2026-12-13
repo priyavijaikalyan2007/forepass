@@ -107,6 +107,9 @@ def test_run_builds_an_all_files_command_in_the_target_workdir(tmp_path: Path) -
     assert "scan" in argv and "--all-files" in argv
     assert argv[argv.index("--workdir") + 1] == "/target"
     assert argv[argv.index("--network") + 1] == "none"
+    # Heavy directories are excluded so a real repo does not stall the scan.
+    exclude = argv[argv.index("--exclude-files") + 1]
+    assert "node_modules" in exclude and ".git" in exclude
 
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:

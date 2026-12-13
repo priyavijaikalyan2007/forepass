@@ -24,7 +24,7 @@ so the reported paths are target-relative.
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base
+from forepass.runners import base, exclusions
 from forepass.runners.secrets import detect_secrets_sarif
 
 # Markers in a runtime's error output that mean the image was not built or found.
@@ -106,7 +106,7 @@ class DetectSecretsRunner:
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
-            command=["scan", "--all-files"],
+            command=["scan", "--all-files", "--exclude-files", exclusions.detect_secrets_regex()],
             mounts=[mount],
             network=container.NETWORK_NONE,
             workdir=self._MOUNT_TARGET,
