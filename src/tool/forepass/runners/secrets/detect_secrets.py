@@ -41,7 +41,7 @@ class DetectSecretsRunner:
     """Runs detect-secrets for the secrets concern, from a self-built image."""
 
     _TOOL_ID = "detect-secrets"
-    _MOUNT_TARGET = "/target"
+    _MOUNT_TARGET = "/scan"
     _INFO_URI = "https://github.com/Yelp/detect-secrets"
     _BUILD_HINT = "Build it with containers/detect-secrets/build.sh."
     _TIMEOUT_SECONDS = 1800.0

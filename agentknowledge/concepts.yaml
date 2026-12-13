@@ -100,3 +100,11 @@ concepts:
     definition: Converts the Opengrep SARIF output into findings, stripping the mount prefix and defaulting a missing level to a warning.
     anchor_file: src/tool/forepass/runners/code_security/opengrep_sarif.py
     related: [ForePassOpengrepRunner, ForePassSarif]
+  - name: ForePassExclusions
+    definition: The one shared set of default path exclusions (vendored dirs, build output, caches, binaries, lock files) and the per-tool builders that render it for detect-secrets, gitleaks, and TruffleHog.
+    anchor_file: src/tool/forepass/runners/exclusions.py
+    related: [ForePassRunners]
+  - name: ForePassScanInputs
+    definition: Writes a generated tool input (an exclude file or a config) into the run output directory and returns its read-only container mount.
+    anchor_file: src/tool/forepass/runners/scan_inputs.py
+    related: [ForePassRunners, ForePassContainer, ForePassOutputLayout]

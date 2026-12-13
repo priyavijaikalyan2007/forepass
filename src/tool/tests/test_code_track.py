@@ -28,7 +28,7 @@ _LOCK = tool_lock.loads(
 )
 
 _HIGH_OUTPUT = (
-    '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/a.py","line":1}}},'
+    '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/scan/a.py","line":1}}},'
     '"DetectorName":"AWS","Verified":true,"Raw":"AKIA","Redacted":"AKIA****"}'
 )
 

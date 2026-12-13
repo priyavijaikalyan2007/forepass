@@ -29,11 +29,11 @@ _RAW_SECRET = "AKIAIOSFODNN7EXAMPLE"
 
 _CANNED_OUTPUT = "\n".join(
     [
-        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/src/config.py","line":12}}},'
+        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/scan/src/config.py","line":12}}},'
         '"DetectorName":"AWS","Verified":true,"Raw":"' + _RAW_SECRET + '","Redacted":"AKIA****************"}',
         "",
         "progress: not json at all",
-        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/target/app/secrets.py","line":3}}},'
+        '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/scan/app/secrets.py","line":3}}},'
         '"DetectorName":"GCP","Verified":false,"Raw":"ya29.secret","Redacted":"ya29.****"}',
     ]
 )
@@ -78,7 +78,7 @@ def _runner(command_runner: _FakeCommandRunner) -> trufflehog.TruffleHogRunner:
 # ---- The converter ----
 
 def test_converter_parses_findings_and_strips_the_mount_prefix() -> None:
-    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     assert len(findings) == 2
     first = findings[0]
     assert first.rule_id == "secret.aws"
@@ -88,14 +88,14 @@ def test_converter_parses_findings_and_strips_the_mount_prefix() -> None:
 
 
 def test_converter_marks_an_unverified_finding_as_a_warning() -> None:
-    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     gcp = findings[1]
     assert gcp.rule_id == "secret.gcp"
     assert gcp.level == "warning"
 
 
 def test_converter_uses_the_redacted_value_not_the_raw_secret() -> None:
-    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     for finding in findings:
         assert _RAW_SECRET not in (finding.fingerprint_key or "")
         assert _RAW_SECRET not in finding.message
@@ -129,11 +129,11 @@ def test_run_builds_a_hardened_pinned_command(tmp_path: Path) -> None:
     argv = fake.argv
     assert argv[0] == "docker"
     assert "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a" in argv
-    assert "filesystem" in argv and "/target" in argv and "--json" in argv
+    assert "filesystem" in argv and "/scan" in argv and "--json" in argv
     # Network is off by default, so verification is disabled.
     assert "--no-verification" in argv
     assert argv[argv.index("--network") + 1] == "none"
-    assert any(part.endswith(":/target:ro") for part in argv)
+    assert any(part.endswith(":/scan:ro") for part in argv)
 
 
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:

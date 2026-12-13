@@ -13,7 +13,7 @@
 """Tests for the Opengrep runner and its converter.
 
 The canned output matches the real Opengrep 2.1.0 SARIF shape: results carry a
-ruleId, a message, and a physical location with a /target-prefixed path, and no
+ruleId, a message, and a physical location with a /scan-prefixed path, and no
 result-level severity.
 """
 
@@ -36,7 +36,7 @@ _SARIF = json.dumps(
                         "ruleId": "forepass.python.dangerous-eval",
                         "message": {"text": "eval runs arbitrary code."},
                         "locations": [
-                            {"physicalLocation": {"artifactLocation": {"uri": "/target/app.py"}, "region": {"startLine": 1}}}
+                            {"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 1}}}
                         ],
                     }
                 ],
@@ -81,7 +81,7 @@ def _runner(command_runner: _FakeCommandRunner, rules_dir: Path) -> opengrep.Ope
 
 
 def test_converter_parses_and_strips_the_mount_prefix() -> None:
-    findings = opengrep_sarif.to_findings(_SARIF, mount_prefix="/target")
+    findings = opengrep_sarif.to_findings(_SARIF, mount_prefix="/scan")
     assert len(findings) == 1
     finding = findings[0]
     assert finding.rule_id == "forepass.python.dangerous-eval"
@@ -124,7 +124,7 @@ def test_run_builds_the_pinned_offline_command(tmp_path: Path) -> None:
     assert "scan" in argv and "--sarif" in argv and "--no-rewrite-rule-ids" in argv
     assert argv[argv.index("--config") + 1] == "/rules"
     assert argv[argv.index("--network") + 1] == "none"
-    assert any(part.endswith(":/target:ro") for part in argv)
+    assert any(part.endswith(":/scan:ro") for part in argv)
     assert any(part.endswith(":/rules:ro") for part in argv)
 
 

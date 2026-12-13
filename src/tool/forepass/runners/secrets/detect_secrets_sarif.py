@@ -27,7 +27,7 @@ from forepass.core import sarif
 _SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/target") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
     """Converts detect-secrets JSON output into findings.
 
     Args:

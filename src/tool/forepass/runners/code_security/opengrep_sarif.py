@@ -26,7 +26,7 @@ from forepass.core import sarif
 _LEVELS = {"error", "warning", "note"}
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/target") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
 
     Args:

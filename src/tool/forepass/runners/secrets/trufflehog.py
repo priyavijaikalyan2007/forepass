@@ -24,7 +24,7 @@ reports a skip so the run can continue and the report can record it.
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base
+from forepass.runners import base, exclusions, scan_inputs
 from forepass.runners.secrets import trufflehog_sarif
 
 
@@ -32,7 +32,7 @@ class TruffleHogRunner:
     """Runs TruffleHog for the secrets concern."""
 
     _TOOL_ID = "trufflehog"
-    _MOUNT_TARGET = "/target"
+    _MOUNT_TARGET = "/scan"
     _INFO_URI = "https://github.com/trufflesecurity/trufflehog"
     _TIMEOUT_SECONDS = 1800.0
 
@@ -87,11 +87,21 @@ class TruffleHogRunner:
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
         """Builds the hardened container command for the scan."""
         network = self._network_mode()
-        tool_args = ["filesystem", self._MOUNT_TARGET, "--json", "--no-update"]
+        exclude_mount = scan_inputs.write(
+            context.layout, "trufflehog-exclude.txt", exclusions.trufflehog_exclude_paths()
+        )
+        tool_args = [
+            "filesystem",
+            self._MOUNT_TARGET,
+            "--json",
+            "--no-update",
+            "--exclude-paths",
+            scan_inputs.container_path("trufflehog-exclude.txt"),
+        ]
         if network == container.NETWORK_NONE:
             tool_args.append("--no-verification")
 
-        mount = container.Mount(
+        target_mount = container.Mount(
             source=context.target_path.resolve(),
             target=self._MOUNT_TARGET,
             read_only=True,
@@ -100,7 +110,7 @@ class TruffleHogRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=tool_args,
-            mounts=[mount],
+            mounts=[target_mount, exclude_mount],
             network=network,
         )
 

@@ -23,7 +23,7 @@ import json
 from forepass.core import sarif
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/target") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
     """Converts TruffleHog JSON-line output into findings.
 
     Args:

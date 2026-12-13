@@ -36,6 +36,7 @@ Created: 2026
 ### Fixed
 
 - The detect-secrets runner no longer stalls on a large repository. It now skips vendored directories, build output, caches, binary assets, and lock files by default, so it reads only first-party source.
+- gitleaks and TruffleHog now skip the same vendored and generated paths as detect-secrets, through a generated config mounted read-only, so a scan of a real repository reports only first-party source.
 
 ### Changed
 

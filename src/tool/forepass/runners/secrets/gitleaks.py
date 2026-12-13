@@ -22,7 +22,7 @@ is missing; it reports a skip so the run continues.
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base
+from forepass.runners import base, exclusions, scan_inputs
 from forepass.runners.secrets import gitleaks_sarif
 
 
@@ -30,7 +30,7 @@ class GitleaksRunner:
     """Runs gitleaks for the secrets concern."""
 
     _TOOL_ID = "gitleaks"
-    _MOUNT_TARGET = "/target"
+    _MOUNT_TARGET = "/scan"
     _INFO_URI = "https://github.com/gitleaks/gitleaks"
     _TIMEOUT_SECONDS = 1800.0
 
@@ -84,6 +84,7 @@ class GitleaksRunner:
 
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
         """Builds the hardened, offline container command for the scan."""
+        config_mount = scan_inputs.write(context.layout, "gitleaks.toml", exclusions.gitleaks_config_toml())
         tool_args = [
             "dir",
             self._MOUNT_TARGET,
@@ -94,8 +95,10 @@ class GitleaksRunner:
             "--no-banner",
             "--exit-code",
             "0",
+            "--config",
+            scan_inputs.container_path("gitleaks.toml"),
         ]
-        mount = container.Mount(
+        target_mount = container.Mount(
             source=context.target_path.resolve(),
             target=self._MOUNT_TARGET,
             read_only=True,
@@ -104,7 +107,7 @@ class GitleaksRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=tool_args,
-            mounts=[mount],
+            mounts=[target_mount, config_mount],
             network=container.NETWORK_NONE,
         )
 

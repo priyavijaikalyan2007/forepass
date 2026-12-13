@@ -40,7 +40,7 @@ class OpengrepRunner:
     """Runs Opengrep for the code-security concern."""
 
     _TOOL_ID = "opengrep"
-    _MOUNT_TARGET = "/target"
+    _MOUNT_TARGET = "/scan"
     _MOUNT_RULES = "/rules"
     _INFO_URI = "https://github.com/opengrep/opengrep"
     _BUILD_HINT = "Build it with containers/opengrep/build.sh."

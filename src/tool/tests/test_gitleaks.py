@@ -31,9 +31,9 @@ _CANNED_OUTPUT = json.dumps(
         {
             "RuleID": "private-key",
             "Description": "Private Key",
-            "File": "/target/throwaway.pem",
+            "File": "/scan/throwaway.pem",
             "StartLine": 1,
-            "Fingerprint": "/target/throwaway.pem:private-key:1",
+            "Fingerprint": "/scan/throwaway.pem:private-key:1",
             "Secret": _RAW_SECRET,
             "Match": _RAW_SECRET,
         }
@@ -73,7 +73,7 @@ def _runner(command_runner: _FakeCommandRunner) -> gitleaks.GitleaksRunner:
 
 
 def test_converter_parses_and_strips_the_mount_prefix() -> None:
-    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     assert len(findings) == 1
     finding = findings[0]
     assert finding.rule_id == "secret.private-key"
@@ -83,7 +83,7 @@ def test_converter_parses_and_strips_the_mount_prefix() -> None:
 
 
 def test_converter_never_reads_the_raw_secret() -> None:
-    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/target")
+    findings = gitleaks_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     assert _RAW_SECRET not in findings[0].message
     assert _RAW_SECRET not in (findings[0].fingerprint_key or "")
 
@@ -112,9 +112,9 @@ def test_run_builds_a_pinned_offline_command(tmp_path: Path) -> None:
     _runner(fake).run(_context(tmp_path))
     argv = fake.argv
     assert "ghcr.io/gitleaks/gitleaks@sha256:c00b" in argv
-    assert "dir" in argv and "/target" in argv
+    assert "dir" in argv and "/scan" in argv
     assert argv[argv.index("--network") + 1] == "none"
-    assert any(part.endswith(":/target:ro") for part in argv)
+    assert any(part.endswith(":/scan:ro") for part in argv)
 
 
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:

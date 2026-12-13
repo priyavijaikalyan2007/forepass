@@ -105,7 +105,7 @@ def test_run_builds_an_all_files_command_in_the_target_workdir(tmp_path: Path) -
     argv = fake.argv
     assert "forepass/detect-secrets:1.5.0" in argv
     assert "scan" in argv and "--all-files" in argv
-    assert argv[argv.index("--workdir") + 1] == "/target"
+    assert argv[argv.index("--workdir") + 1] == "/scan"
     assert argv[argv.index("--network") + 1] == "none"
     # Heavy directories are excluded so a real repo does not stall the scan.
     exclude = argv[argv.index("--exclude-files") + 1]
