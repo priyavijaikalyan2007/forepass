@@ -91,8 +91,9 @@ def _findings_sarif(report: NormalizationReport) -> str:
 
 def _summary_markdown(report: NormalizationReport, results: Sequence[base.RunnerResult]) -> str:
     """Builds the human summary: counts, suppressions, and runner status."""
+    merged = report.merged()
     counts = report.counts_by_state()
-    levels = _level_counts(report)
+    levels = _level_counts(merged)
 
     lines = ["# ForePass run summary", "", "## Findings by state", ""]
     lines += [f"- new: {counts['new']}", f"- existing: {counts['existing']}", f"- fixed: {counts['fixed']}", ""]
@@ -105,7 +106,7 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
         lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}")
     if report.suppressed:
         lines.append("")
-    lines += _findings_lines(report)
+    lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
         lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
@@ -113,28 +114,25 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
     return "\n".join(lines)
 
 
-def _findings_lines(report: NormalizationReport) -> list[str]:
+def _findings_lines(merged: Sequence) -> list[str]:
     """Builds the findings table for the summary, or a clean-run note."""
     lines = ["## Findings", ""]
-    if not report.findings:
+    if not merged:
         lines += ["This run reported no findings.", ""]
         return lines
-    lines += ["| State | Level | Rule | Location |", "|---|---|---|---|"]
-    for finding in report.findings:
-        level = finding.result.get("level", "warning")
-        lines.append(f"| {finding.state.value} | {level} | {finding.rule_id} | {_location(finding)} |")
+    lines += ["| State | Level | Rule | Location | Tools |", "|---|---|---|---|---|"]
+    for finding in merged:
+        tools = ", ".join(finding.tools)
+        lines.append(
+            f"| {finding.state.value} | {finding.level} | {finding.rule_id} | {_location(finding)} | {tools} |"
+        )
     lines.append("")
     return lines
 
 
 def _location(finding) -> str:
-    """Returns the finding location as a file and an optional line."""
-    locations = finding.result.get("locations", [])
-    if not locations:
-        return finding.uri
-    region = locations[0].get("physicalLocation", {}).get("region", {})
-    line = region.get("startLine")
-    return f"{finding.uri}:{line}" if isinstance(line, int) else finding.uri
+    """Returns a merged finding location as a file and an optional line."""
+    return f"{finding.uri}:{finding.start_line}" if finding.start_line is not None else finding.uri
 
 
 def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
@@ -154,7 +152,7 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
 
 def _diff_markdown(report: NormalizationReport) -> str:
     """Builds the diff from the baseline: the new and the fixed findings."""
-    new_findings = [finding for finding in report.findings if finding.state is FindingState.NEW]
+    new_findings = [finding for finding in report.merged() if finding.state is FindingState.NEW]
     lines = ["# Change from the baseline", ""]
     if not new_findings and not report.fixed:
         lines += ["No change from the baseline.", ""]
@@ -162,7 +160,7 @@ def _diff_markdown(report: NormalizationReport) -> str:
 
     lines += [f"## New findings ({len(new_findings)})", ""]
     for finding in new_findings:
-        lines.append(f"- {finding.rule_id} {finding.uri}")
+        lines.append(f"- {finding.rule_id} {_location(finding)} ({', '.join(finding.tools)})")
     lines += ["", f"## Fixed findings ({len(report.fixed)})", ""]
     for fingerprint in report.fixed:
         lines.append(f"- {fingerprint[:16]}")
@@ -170,11 +168,10 @@ def _diff_markdown(report: NormalizationReport) -> str:
     return "\n".join(lines)
 
 
-def _level_counts(report: NormalizationReport) -> dict[str, int]:
-    """Counts the present findings by level."""
+def _level_counts(merged: Sequence) -> dict[str, int]:
+    """Counts the merged findings by level."""
     counts = {level: 0 for level in _LEVELS}
-    for finding in report.findings:
-        level = finding.result.get("level", "warning")
-        if level in counts:
-            counts[level] += 1
+    for finding in merged:
+        if finding.level in counts:
+            counts[finding.level] += 1
     return counts

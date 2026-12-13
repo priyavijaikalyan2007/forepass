@@ -97,6 +97,32 @@ def test_counts_by_state() -> None:
     assert counts["existing"] == 1
 
 
+def test_merged_collapses_cross_tool_duplicates() -> None:
+    gitleaks = _result([_finding("secret.private-key", "key.pem", "G")], tool="gitleaks")
+    trufflehog = _result([_finding("secret.privatekey", "key.pem", "T")], tool="trufflehog")
+    report = normalizer.normalize([gitleaks, trufflehog])
+    # The per-tool findings stay for the SARIF.
+    assert len(report.findings) == 2
+    # The merged view collapses them to one, naming both tools.
+    merged = report.merged()
+    assert len(merged) == 1
+    assert merged[0].tools == ("gitleaks", "trufflehog")
+
+
+def test_merged_keeps_distinct_rules_separate() -> None:
+    aws = _result([_finding("secret.aws", "f.py", "A")], tool="t1")
+    gcp = _result([_finding("secret.gcp", "f.py", "B")], tool="t2")
+    report = normalizer.normalize([aws, gcp])
+    assert len(report.merged()) == 2
+
+
+def test_counts_by_state_uses_the_merged_view() -> None:
+    gitleaks = _result([_finding("secret.private-key", "key.pem", "G")], tool="gitleaks")
+    trufflehog = _result([_finding("secret.privatekey", "key.pem", "T")], tool="trufflehog")
+    report = normalizer.normalize([gitleaks, trufflehog])
+    assert report.counts_by_state()["new"] == 1
+
+
 def test_suppressions_from_config_parses_dicts() -> None:
     raw = [{"rule": "secret.aws", "tool": "trufflehog", "paths": ["vendor/"]}]
     suppressions = normalizer.suppressions_from_config(raw)

@@ -22,7 +22,7 @@ a dark color scheme.
 from collections.abc import Sequence
 from html import escape
 
-from forepass.normalizer.core import NormalizationReport, NormalizedFinding
+from forepass.normalizer.core import MergedFinding, NormalizationReport
 from forepass.runners import base
 
 _STYLE = """
@@ -61,7 +61,7 @@ def render(report: NormalizationReport, results: Sequence[base.RunnerResult], *,
         f"<style>{_STYLE}</style></head><body><main>",
         f"<h1>ForePass run <code>{escape(run_id)}</code></h1>",
         _counts_section(counts, report),
-        _findings_section(report.findings),
+        _findings_section(report.merged()),
         _suppressions_section(report),
         _not_tested_section(results),
         "</main></body></html>",
@@ -81,27 +81,27 @@ def _counts_section(counts: dict[str, int], report: NormalizationReport) -> str:
     return f'<ul class="counts">{items}</ul>'
 
 
-def _findings_section(findings: Sequence[NormalizedFinding]) -> str:
+def _findings_section(findings: Sequence[MergedFinding]) -> str:
     """Renders the findings table, or a clean-run note."""
     if not findings:
         return '<h2>Findings</h2><p class="muted">This run reported no findings.</p>'
     rows = "".join(_finding_row(finding) for finding in findings)
-    header = "<tr><th>State</th><th>Level</th><th>Rule</th><th>Location</th></tr>"
+    header = "<tr><th>State</th><th>Level</th><th>Rule</th><th>Location</th><th>Tools</th></tr>"
     return f"<h2>Findings</h2><table>{header}{rows}</table>"
 
 
-def _finding_row(finding: NormalizedFinding) -> str:
+def _finding_row(finding: MergedFinding) -> str:
     """Renders one findings-table row with every field escaped."""
-    level = str(finding.result.get("level", "warning"))
+    level = str(finding.level)
     location = escape(finding.uri)
-    line = _start_line(finding)
-    if line is not None:
-        location += f":{line}"
+    if finding.start_line is not None:
+        location += f":{finding.start_line}"
     return (
         f"<tr><td>{escape(finding.state.value)}</td>"
         f'<td class="level-{escape(level)}">{escape(level)}</td>'
         f"<td><code>{escape(finding.rule_id)}</code></td>"
-        f"<td><code>{location}</code></td></tr>"
+        f"<td><code>{location}</code></td>"
+        f"<td>{escape(', '.join(finding.tools))}</td></tr>"
     )
 
 
@@ -125,13 +125,3 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
         for result in not_run
     )
     return f"<h2>Not tested</h2><ul>{items}</ul>"
-
-
-def _start_line(finding: NormalizedFinding) -> int | None:
-    """Returns the start line of a finding, or None when it has none."""
-    locations = finding.result.get("locations", [])
-    if not locations:
-        return None
-    region = locations[0].get("physicalLocation", {}).get("region", {})
-    line = region.get("startLine")
-    return line if isinstance(line, int) else None

@@ -19,6 +19,7 @@ baseline. A suppressed finding is removed from the findings list but recorded,
 so a report can show that it was suppressed and never hide it in silence.
 """
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -26,6 +27,10 @@ from enum import Enum
 from forepass.runners import base
 
 _FINGERPRINT_KEY = "forepass/v1"
+
+# How the levels rank, so a merged finding takes the most severe of its members.
+_LEVEL_RANK = {"error": 3, "warning": 2, "note": 1}
+_NON_ALPHANUMERIC = re.compile(r"[^a-z0-9]+")
 
 
 class FindingState(Enum):
@@ -101,6 +106,32 @@ class SuppressedFinding:
 
 
 @dataclass(frozen=True)
+class MergedFinding:
+    """One finding after cross-tool merging.
+
+    Findings at the same file, line, and normalized rule, reported by different
+    tools, collapse into one of these. It names the tools that agreed.
+
+    Attributes:
+        uri: The file path.
+        start_line: The one-based line, or None.
+        rule_id: A representative rule identifier for display.
+        rule_ids: Every rule identifier in the group, sorted.
+        tools: The tools that reported it, sorted.
+        state: New when any member is new, otherwise existing.
+        level: The most severe level among the members.
+    """
+
+    uri: str
+    start_line: int | None
+    rule_id: str
+    rule_ids: tuple[str, ...]
+    tools: tuple[str, ...]
+    state: FindingState
+    level: str
+
+
+@dataclass(frozen=True)
 class NormalizationReport:
     """The output of the normalizer for one run."""
 
@@ -109,9 +140,9 @@ class NormalizationReport:
     suppressed: list[SuppressedFinding]
 
     def counts_by_state(self) -> dict[str, int]:
-        """Returns the number of present findings by state, plus fixed."""
+        """Returns the number of merged findings by state, plus fixed."""
         counts = {state.value: 0 for state in FindingState}
-        for finding in self.findings:
+        for finding in self.merged():
             counts[finding.state.value] += 1
         counts[FindingState.FIXED.value] = len(self.fixed)
         return counts
@@ -119,6 +150,65 @@ class NormalizationReport:
     def suppressed_count(self) -> int:
         """Returns how many findings the suppressions removed."""
         return len(self.suppressed)
+
+    def merged(self) -> list["MergedFinding"]:
+        """Collapses the findings across tools by file, line, and normalized rule.
+
+        The per-tool findings in `findings` stay intact for the SARIF. This view
+        is the human-facing one: it counts one issue once, even when several
+        tools report it, and it names the tools that agreed.
+        """
+        groups: dict[tuple[str, int | None, str], list[NormalizedFinding]] = {}
+        for finding in self.findings:
+            key = (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id))
+            groups.setdefault(key, []).append(finding)
+
+        merged: list[MergedFinding] = []
+        for (uri, line, _normalized), members in groups.items():
+            rule_ids = tuple(sorted({member.rule_id for member in members}))
+            tools = tuple(sorted({member.tool_name for member in members}))
+            state = (
+                FindingState.NEW
+                if any(member.state is FindingState.NEW for member in members)
+                else FindingState.EXISTING
+            )
+            merged.append(
+                MergedFinding(
+                    uri=uri,
+                    start_line=line,
+                    rule_id=rule_ids[0],
+                    rule_ids=rule_ids,
+                    tools=tools,
+                    state=state,
+                    level=_highest_level(members),
+                )
+            )
+        merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
+        return merged
+
+
+def _normalized_rule(rule_id: str) -> str:
+    """Returns a rule identifier with case and punctuation removed, for matching."""
+    return _NON_ALPHANUMERIC.sub("", rule_id.lower())
+
+
+def _start_line_of(finding: NormalizedFinding) -> int | None:
+    """Returns the start line of a finding from its SARIF result, or None."""
+    locations = finding.result.get("locations", [])
+    if not locations:
+        return None
+    line = locations[0].get("physicalLocation", {}).get("region", {}).get("startLine")
+    return line if isinstance(line, int) else None
+
+
+def _highest_level(members: Sequence[NormalizedFinding]) -> str:
+    """Returns the most severe level among the members."""
+    best = "note"
+    for member in members:
+        level = member.result.get("level", "warning")
+        if _LEVEL_RANK.get(level, 0) > _LEVEL_RANK.get(best, 0):
+            best = level
+    return best
 
 
 def suppressions_from_config(raw: Iterable[object]) -> list[Suppression]:

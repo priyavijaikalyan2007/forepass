@@ -19,7 +19,7 @@ because one rule has one remedy. Each group states the remedy and lists the
 locations. The prose follows instructions/LANGUAGE.md.
 """
 
-from forepass.normalizer.core import FindingState, NormalizationReport, NormalizedFinding
+from forepass.normalizer.core import FindingState, MergedFinding, NormalizationReport
 
 # A remedy for each rule family, keyed by the rule-identifier prefix.
 _REMEDIES: dict[str, str] = {
@@ -41,28 +41,30 @@ def render(report: NormalizationReport) -> str:
     Returns:
         The agent brief as Markdown.
     """
+    merged = report.merged()
     lines = ["# Agent brief", ""]
-    if not report.findings:
+    if not merged:
         lines += ["No findings to act on in this run.", ""]
         return "\n".join(lines)
 
     lines += ["Findings are grouped by the fix that removes them. Act on a group at once.", ""]
-    for rule_id in sorted(_group_by_rule(report)):
-        findings = _group_by_rule(report)[rule_id]
+    groups = _group_by_rule(merged)
+    for rule_id in sorted(groups):
+        findings = groups[rule_id]
         lines.append(f"## {rule_id} ({len(findings)})")
         lines.append("")
         lines.append(f"Fix: {_remedy(rule_id)}")
         lines.append("")
         for finding in findings:
-            lines.append(f"- {_location(finding)}{_state_suffix(finding)}")
+            lines.append(f"- {_location(finding)}{_state_suffix(finding)} [{', '.join(finding.tools)}]")
         lines.append("")
     return "\n".join(lines)
 
 
-def _group_by_rule(report: NormalizationReport) -> dict[str, list[NormalizedFinding]]:
-    """Groups the present findings by their rule identifier."""
-    groups: dict[str, list[NormalizedFinding]] = {}
-    for finding in report.findings:
+def _group_by_rule(merged: list[MergedFinding]) -> dict[str, list[MergedFinding]]:
+    """Groups the merged findings by their representative rule identifier."""
+    groups: dict[str, list[MergedFinding]] = {}
+    for finding in merged:
         groups.setdefault(finding.rule_id, []).append(finding)
     return groups
 
@@ -75,22 +77,11 @@ def _remedy(rule_id: str) -> str:
     return _DEFAULT_REMEDY
 
 
-def _location(finding: NormalizedFinding) -> str:
+def _location(finding: MergedFinding) -> str:
     """Returns the finding location as a file and an optional line."""
-    line = _start_line(finding)
-    return f"{finding.uri}:{line}" if line is not None else finding.uri
+    return f"{finding.uri}:{finding.start_line}" if finding.start_line is not None else finding.uri
 
 
-def _state_suffix(finding: NormalizedFinding) -> str:
+def _state_suffix(finding: MergedFinding) -> str:
     """Returns a marker for a new finding, or an empty string."""
     return " (new)" if finding.state is FindingState.NEW else ""
-
-
-def _start_line(finding: NormalizedFinding) -> int | None:
-    """Returns the start line of a finding, or None when it has none."""
-    locations = finding.result.get("locations", [])
-    if not locations:
-        return None
-    region = locations[0].get("physicalLocation", {}).get("region", {})
-    line = region.get("startLine")
-    return line if isinstance(line, int) else None
