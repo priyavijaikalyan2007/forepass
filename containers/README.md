@@ -38,3 +38,4 @@ the build script, so the run continues and the report records it.
 |---|---|---|
 | detect-secrets | `detect-secrets/` | `forepass/detect-secrets:1.5.0` |
 | opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
+| bandit | `bandit/` | `forepass/bandit:1.9.4` |

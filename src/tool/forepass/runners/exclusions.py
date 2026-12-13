@@ -100,6 +100,18 @@ def trufflehog_exclude_paths() -> str:
     return "\n".join(default_patterns()) + "\n"
 
 
+def bandit_exclude_globs() -> str:
+    """Builds the comma-separated exclude globs for Bandit.
+
+    Bandit matches an exclude entry against a path with a substring test as well
+    as a glob, so a bare directory name like "bin" would drop any file whose
+    path merely contains it. The `*/name/*` form only matches a real path
+    segment, because a slash cannot appear inside one, so it excludes the
+    directory without that risk.
+    """
+    return ",".join(f"*/{name}/*" for name in DEFAULT_EXCLUDE_DIRS)
+
+
 def gitleaks_config_toml() -> str:
     """Builds a gitleaks config that keeps the default rules and adds a path allowlist."""
     # TOML literal strings (single quotes) do not process backslash escapes, so

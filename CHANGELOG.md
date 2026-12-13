@@ -11,6 +11,12 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-13
+
+### Added
+
+- Bandit, a Python code-security runner, joins the code track beside Opengrep. It runs from a self-built image (`containers/bandit`, pinned at version 1.9.4) over the target mounted read-only, offline. A finding's rule is the Bandit test identifier, such as `bandit.B602`. Bandit severity maps to the finding level, and the message records the confidence. The converter never reads Bandit's code field and reports a fixed message for the hardcoded-password tests, so no secret value reaches a report. A doc page describes it.
+
 ## 2026-12-12
 
 ### Added

@@ -90,6 +90,8 @@ def test_progress_is_reported_for_each_runner(tmp_path: Path) -> None:
 
     # Assert: the pinned runner reported progress before it ran.
     assert "trufflehog" in seen
+    # The Bandit runner is registered in the code track as well.
+    assert "bandit" in seen
 
 
 def test_a_missing_folder_raises(tmp_path: Path) -> None:

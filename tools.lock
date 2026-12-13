@@ -38,3 +38,12 @@ version = "2.1.0"
 digest = "self-built"
 license_class = "A"
 source = "forepass/opengrep:2.1.0"
+
+# Bandit has no official image. ForePass builds it from
+# containers/bandit/Dockerfile, so the source is a local tag and the digest is a
+# sentinel until the image is published to a registry.
+[tools.bandit]
+version = "1.9.4"
+digest = "self-built"
+license_class = "A"
+source = "forepass/bandit:1.9.4"

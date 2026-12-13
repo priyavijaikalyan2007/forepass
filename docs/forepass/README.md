@@ -45,6 +45,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
   secrets runner, from a self-built image.
 - [Static analysis with Opengrep](code-security-opengrep.md): the default static
   analyzer, with a bundled rule set.
+- [Static analysis with Bandit](code-security-bandit.md): the Python
+  code-security analyzer, from a self-built image.
 
 Pages for each tool and each category are added as the tools are integrated.
 
