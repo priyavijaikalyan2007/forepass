@@ -11,6 +11,12 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-14
+
+### Added
+
+- The .NET runner, a C# code-security analyzer, joins the code track. It runs three analyzer sets inside the target build and reads the diagnostics the compiler emits through its SARIF error log: Security Code Scan, the built-in .NET security rules (such as the `CA3xxx` injection rules and the `CA5xxx` cryptography rules), and Roslynator. It runs from a self-built image (`containers/dotnet`, a pinned .NET 10 SDK with the analyzers pinned by version in `analyzers.props`). Because the analyzers run inside the build, the runner copies the target to a scratch and builds the copy, so the target stays read-only and unchanged, and it deletes the scratch when it finishes. The restore needs the network, so the runner is off by default and runs only when the per-target configuration grants it with `network = { dotnet = "restore" }`; the build then runs offline. A finding's rule is the native analyzer identifier. Roslynator findings are reported at the note level, because they are quality, not security. The converter never reads a code snippet, so no source text reaches a report. The analyzers run inside the target build, so a target can disable a rule; the runner reads the target configuration and reports each disabled security rule as a note, so the report shows every suppression. A target with no .NET project, or one that cannot build on the Linux SDK, is skipped with a clear reason. A doc page describes it.
+
 ## 2026-12-13
 
 ### Added

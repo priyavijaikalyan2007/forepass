@@ -153,6 +153,29 @@ def test_container_runtime_rejects_an_unsupported_choice() -> None:
         config.container_runtime()
 
 
+# ---- The network permission ----
+
+def test_network_is_not_granted_by_default() -> None:
+    config = configuration.Configuration(raw={})
+    assert config.network_granted("dotnet") is False
+
+
+def test_network_granted_when_the_tool_has_a_mode() -> None:
+    config = configuration.Configuration(raw={"network": {"dotnet": "restore"}})
+    assert config.network_granted("dotnet") is True
+    assert config.network_granted("opengrep") is False
+
+
+def test_network_none_mode_is_not_a_grant() -> None:
+    config = configuration.Configuration(raw={"network": {"dotnet": "none"}})
+    assert config.network_granted("dotnet") is False
+
+
+def test_network_boolean_true_is_a_grant() -> None:
+    config = configuration.Configuration(raw={"network": {"dotnet": True}})
+    assert config.network_granted("dotnet") is True
+
+
 # ---- Loading from files ----
 
 def test_load_merges_global_target_and_folder_files(tmp_path: Path) -> None:

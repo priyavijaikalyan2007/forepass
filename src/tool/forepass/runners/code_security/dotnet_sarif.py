@@ -1,0 +1,173 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: c6554af5-fb79-47bc-992b-fd4bf1ea4267
+# Created: 2026
+
+# COMPONENT: ForePassDotnetConverter
+# PURPOSE: Converts the Roslyn compiler SARIF (ErrorLog) into ForePass findings.
+# RELATES: [[ForePassDotnetRunner]] [[ForePassSarif]]
+# FLOW: compiler ErrorLog SARIF files -> to_findings_from_dir -> list of sarif.Finding
+# SECURITY: Reads the rule, file, line, and message. It never reads a region snippet.
+
+"""The .NET output converter.
+
+The .NET compiler writes SARIF through its ErrorLog property, one file per
+project and per target framework. Each file holds the analyzer diagnostics for
+that compilation. This converter reads those files and keeps the findings that
+belong in a security pre-pass.
+
+It keeps the built-in security analyzer rules (the CA prefix) and the Security
+Code Scan rules (the SCS prefix). It keeps the Roslynator rules (the RCS prefix)
+but lowers them to the note level, because they are code quality, not security,
+so they never trip the new-high exit code. It drops the plain compiler
+diagnostics (the CS prefix) and any other prefix, which would otherwise flood a
+security report.
+
+A SARIF result region can carry a code snippet, which may hold a secret. This
+converter never reads the region snippet, so no source text reaches a report.
+"""
+
+import json
+from pathlib import Path
+
+from forepass.core import sarif
+
+_SARIF_LEVELS = {"error", "warning", "note"}
+
+# The rule prefixes the runner injects, and how each maps into the report. A
+# prefix absent from this table is dropped.
+_SECURITY_PREFIXES = ("CA", "SCS")
+_NOTE_PREFIXES = ("RCS",)
+
+_FILE_SCHEME = "file://"
+
+
+def to_findings_from_dir(directory: Path, *, mount_prefix: str = "/work/src") -> list[sarif.Finding]:
+    """Converts every SARIF file in a directory into findings, deduplicated.
+
+    A build writes one SARIF file per project and per target framework, so the
+    same finding can appear in several files. This collapses duplicates by the
+    rule, the file, and the line, so a multi-framework build reports each
+    finding once.
+
+    Args:
+        directory: The folder that holds the compiler SARIF files.
+        mount_prefix: The container path at which the scratch source was
+            mounted, stripped from each file path.
+
+    Returns:
+        The deduplicated findings from every SARIF file in the folder.
+    """
+    if not directory.is_dir():
+        return []
+    seen: set[tuple[str, str, int | None]] = set()
+    findings: list[sarif.Finding] = []
+    for path in sorted(directory.glob("*.sarif")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for finding in to_findings(text, mount_prefix=mount_prefix):
+            key = (finding.rule_id, finding.uri, finding.start_line)
+            if key not in seen:
+                seen.add(key)
+                findings.append(finding)
+    return findings
+
+
+def to_findings(text: str, *, mount_prefix: str = "/work/src") -> list[sarif.Finding]:
+    """Converts one compiler SARIF document into findings.
+
+    Args:
+        text: The SARIF log as text.
+        mount_prefix: The container path to strip from each file path.
+
+    Returns:
+        The kept findings. Malformed input yields no findings.
+    """
+    findings: list[sarif.Finding] = []
+    for run in _runs(text):
+        for result in run.get("results", []):
+            if isinstance(result, dict):
+                finding = _finding_from_result(result, mount_prefix)
+                if finding is not None:
+                    findings.append(finding)
+    return findings
+
+
+def _runs(text: str) -> list:
+    """Parses the SARIF log and returns its runs, or an empty list."""
+    stripped = text.strip()
+    if not stripped:
+        return []
+    try:
+        log = json.loads(stripped)
+    except json.JSONDecodeError:
+        return []
+    runs = log.get("runs") if isinstance(log, dict) else None
+    return runs if isinstance(runs, list) else []
+
+
+def _finding_from_result(result: dict, mount_prefix: str) -> sarif.Finding | None:
+    """Builds a finding from one result, or None when it is dropped or has no file."""
+    rule_id = result.get("ruleId")
+    if not isinstance(rule_id, str) or not rule_id:
+        return None
+
+    level = _level_for(rule_id, result.get("level"))
+    if level is None:
+        return None  # a rule prefix we do not report
+
+    location = _physical_location(result)
+    if location is None:
+        return None
+    uri = location.get("artifactLocation", {}).get("uri")
+    if not isinstance(uri, str) or not uri:
+        return None
+
+    message = result.get("message", {}).get("text")
+    return sarif.Finding(
+        rule_id=rule_id,
+        message=message if isinstance(message, str) and message else rule_id,
+        uri=_strip_prefix(uri, mount_prefix),
+        start_line=_start_line(location),
+        level=level,
+    )
+
+
+def _level_for(rule_id: str, raw_level: object) -> str | None:
+    """Returns the report level for a rule, or None when the rule is dropped."""
+    if rule_id.startswith(_NOTE_PREFIXES):
+        return "note"
+    if rule_id.startswith(_SECURITY_PREFIXES):
+        return raw_level if raw_level in _SARIF_LEVELS else "warning"
+    return None
+
+
+def _physical_location(result: dict) -> dict | None:
+    """Returns the first physical location of a result, or None."""
+    locations = result.get("locations", [])
+    if not locations:
+        return None
+    physical = locations[0].get("physicalLocation")
+    return physical if isinstance(physical, dict) else None
+
+
+def _start_line(location: dict) -> int | None:
+    """Returns the start line of a location, or None."""
+    line = location.get("region", {}).get("startLine")
+    if isinstance(line, bool):
+        return None
+    return line if isinstance(line, int) and line > 0 else None
+
+
+def _strip_prefix(path: str, mount_prefix: str) -> str:
+    """Removes the file scheme, the mount prefix, and any leading slash."""
+    without_scheme = path[len(_FILE_SCHEME):] if path.startswith(_FILE_SCHEME) else path
+    without_scheme = without_scheme.lstrip("/")
+    prefix = mount_prefix.lstrip("/")
+    if without_scheme.startswith(prefix):
+        without_scheme = without_scheme[len(prefix):]
+    return without_scheme.lstrip("/")

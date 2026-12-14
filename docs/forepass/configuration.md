@@ -59,6 +59,25 @@ A ceiling tightens by going down, so the lowest value wins. A floor tightens by
 going up, so the highest value wins. The budget defaults to 2.50 United States
 dollars. The minimum tool age defaults to seven days.
 
+## The network permission
+
+The `network` setting is a table that maps a tool identifier to a mode. A tool
+with a truthy mode may open the network. Every other tool runs offline, which is
+the default. Only the per-target file may set it.
+
+Most runners never need the network, because they read files. The .NET runner is
+the exception. It restores the target's packages, which needs the network, so it
+is off by default. Grant it like this.
+
+```toml
+[network]
+dotnet = "restore"
+```
+
+With the permission, the .NET runner restores with the network once, then builds
+the target offline with the network off. Without it, the .NET runner skips and
+the report records why.
+
 ## Examples
 
 A per-target file grants a permission and sets the output folder.

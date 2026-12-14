@@ -56,3 +56,16 @@ version = "10.16.0"
 digest = "self-built"
 license_class = "A"
 source = "forepass/eslint:10.16.0"
+
+# The .NET code-security runner. ForePass builds it from
+# containers/dotnet/Dockerfile. The version is the .NET SDK line pinned by the
+# base image digest in that Dockerfile. The analyzers are pinned by exact
+# version in containers/dotnet/analyzers.props: Security Code Scan (LGPL-3.0,
+# class A), Roslynator (Apache-2.0, class A), and the SDK built-in CA security
+# rules. The .NET analyzers run inside the target build, so a target can disable
+# them; the runner reports anything it sees disabled or suppressed.
+[tools.dotnet]
+version = "10.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/dotnet:10.0"

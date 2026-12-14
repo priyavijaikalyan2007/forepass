@@ -136,6 +136,28 @@ class Configuration:
         value = self.raw.get("suppressions")
         return list(value) if isinstance(value, list) else []
 
+    def network_granted(self, tool_id: str) -> bool:
+        """Returns whether the per-target configuration grants a tool the network.
+
+        The `network` permission is a table that maps a tool identifier to a
+        mode, such as `{ dotnet = "restore" }`. Only the per-target file may set
+        it, under the tightens-only rule. A tool with a truthy mode may open the
+        network. A tool absent from the table, or set to "none", runs offline.
+
+        Args:
+            tool_id: The tool identifier to check, such as "dotnet".
+
+        Returns:
+            True when the configuration grants that tool the network.
+        """
+        table = self.raw.get("network")
+        if not isinstance(table, Mapping):
+            return False
+        mode = table.get(tool_id)
+        if isinstance(mode, str):
+            return mode.strip().lower() not in ("", "none", "off")
+        return bool(mode)
+
     def container_runtime(self) -> str:
         """Returns the container runtime, or the default when unset.
 

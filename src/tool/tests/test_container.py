@@ -69,6 +69,26 @@ def test_network_can_be_opened_for_a_named_need() -> None:
     assert argv[argv.index("--network") + 1] == "bridge"
 
 
+def test_network_none_value_omits_the_flag_for_the_runtime_default() -> None:
+    # A restore step needs the network, but the runtime's own default network is
+    # not named the same on docker and podman. Passing None omits the flag, so
+    # the runtime chooses its default network.
+    argv = _build(network=None)
+    assert "--network" not in argv
+
+
+def test_environment_variables_render_as_e_flags() -> None:
+    argv = _build(env={"HOME": "/work", "NUGET_PACKAGES": "/work/nuget"})
+    pairs = [argv[i + 1] for i, token in enumerate(argv) if token == "-e"]
+    assert "HOME=/work" in pairs
+    assert "NUGET_PACKAGES=/work/nuget" in pairs
+
+
+def test_no_environment_variables_by_default() -> None:
+    argv = _build()
+    assert "-e" not in argv
+
+
 def test_read_only_mount_renders_ro(tmp_path: Path) -> None:
     mount = container.Mount(source=tmp_path, target="/target", read_only=True)
     argv = _build(mounts=[mount])

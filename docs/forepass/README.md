@@ -49,6 +49,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
   code-security analyzer, from a self-built image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and
   TypeScript code-security analyzer, from a self-built image.
+- [Static analysis with the .NET analyzers](code-security-dotnet.md): the C#
+  code-security analyzers, run inside the target build, from a self-built image.
 
 Pages for each tool and each category are added as the tools are integrated.
 

@@ -1,0 +1,65 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 7bd17fc0-875c-472f-b270-3158ce4fdccf
+Created: 2026
+-->
+
+<!--
+AGENT: The analyzer injection for the .NET code-security runner.
+
+ForePass imports this file into every project in the target through the MSBuild
+hook CustomAfterMicrosoftCommonProps, so a project cannot override it with its
+own Directory.Build.props. It turns on the security analyzers, adds the two
+package analyzers, and writes one SARIF file per project and per target
+framework, so nothing is overwritten.
+
+The target cannot be forced into a build failure by its own warning-as-error
+settings, because that would skip the scan. The settings below neutralize them.
+-->
+
+<Project>
+  <PropertyGroup>
+    <!-- Run analyzers and turn on the built-in .NET security CA rules. The
+         security category is set to All, so rules that are off by default,
+         such as the CA3xxx injection rules and the CA5xxx cryptography rules,
+         run. Other categories stay at their default, so the scan stays about
+         security and not general code style. -->
+    <RunAnalyzers>true</RunAnalyzers>
+    <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <!-- Turn the built-in rules off by default, then turn the security category
+         on in full. This keeps the built-in analysis to security only, so a
+         performance or design rule, such as CA1822 or CA1850, does not add
+         noise to a security pre-pass. -->
+    <AnalysisMode>None</AnalysisMode>
+    <AnalysisModeSecurity>All</AnalysisModeSecurity>
+
+    <!-- A target may set TreatWarningsAsErrors, which would turn an analyzer
+         warning into a build failure and skip the whole scan. Force it off. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsAsErrors></WarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
+
+    <!-- Emit SARIF to the writable output mount, one file per project and per
+         target framework, so a multi-project or multi-framework build does not
+         overwrite a single file. The runner reads every file in the folder. -->
+    <ErrorLog>/work/out/$(MSBuildProjectName).$(TargetFramework).sarif,version=2.1</ErrorLog>
+
+    <!-- Do not keep a compilation server alive past the command. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Security Code Scan, the dedicated .NET security analyzer. LGPL-3.0,
+         which the Open Source Initiative approves, so class A. -->
+    <PackageReference Include="SecurityCodeScan.VS2019" Version="5.6.7" PrivateAssets="all" />
+    <!-- Roslynator, which adds further analyzer diagnostics. Apache-2.0,
+         class A. Its findings are quality, not security, so the runner reports
+         them at the note level. -->
+    <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

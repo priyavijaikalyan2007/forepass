@@ -21,7 +21,7 @@ network only when the target's configuration grants it for that tool.
 """
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,9 +54,10 @@ def build_run_command(
     image: str,
     command: Sequence[str],
     mounts: Sequence[Mount] = (),
-    network: str = NETWORK_NONE,
+    network: str | None = NETWORK_NONE,
     user: str | None = None,
     workdir: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -65,10 +66,15 @@ def build_run_command(
         image: The digest-pinned image reference.
         command: The tool's own arguments, run inside the container.
         mounts: The bind mounts, read-only by default.
-        network: The network mode. The default is "none".
+        network: The network mode. The default is "none". A value of None omits
+            the flag, so the runtime chooses its own default network, because
+            the default network is not named the same on docker and podman.
         user: The user and group, as "uid:gid". The default is the host user,
             which is not root on a developer machine.
         workdir: The working directory inside the container, if any.
+        env: Environment variables to set inside the container. Each pair
+            becomes a `-e KEY=VALUE` flag. A tool that must write a home
+            directory, such as a build toolchain, needs these.
 
     Returns:
         The full argument vector for the runtime.
@@ -93,11 +99,15 @@ def build_run_command(
         "no-new-privileges",
         "--tmpfs",
         "/tmp",
-        "--network",
-        network,
-        "--user",
-        user or _default_user(),
     ]
+
+    if network is not None:
+        argv += ["--network", network]
+
+    argv += ["--user", user or _default_user()]
+
+    for key, value in (env or {}).items():
+        argv += ["-e", f"{key}={value}"]
 
     for mount in mounts:
         mode = "ro" if mount.read_only else "rw"

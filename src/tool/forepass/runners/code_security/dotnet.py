@@ -1,0 +1,270 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 00f4ae80-f44c-4010-835d-b4c654f40eb5
+# Created: 2026
+
+# COMPONENT: ForePassDotnetRunner
+# PURPOSE: Runs the .NET analyzers against a C# target in a build and returns SARIF.
+# RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassDotnetConverter]] [[ForePassDotnetSuppressions]]
+# FLOW: code track -> DotnetRunner.run -> copy -> restore -> build -> ErrorLog SARIF -> converter -> SARIF
+# SECURITY: The target stays read-only. The runner copies it to a scratch, restores with the network once, then builds offline.
+
+"""The .NET code-security runner.
+
+The .NET analyzers do not scan files from the outside. They run inside the
+target's own build, so the runner builds the target and reads the diagnostics
+the compiler emits through its SARIF ErrorLog. This runner is unlike the others
+for three reasons.
+
+First, a build writes to the tree, so the runner copies the target to a writable
+scratch and builds the copy. The target itself stays read-only and unchanged.
+
+Second, a restore needs the network to fetch the target's own packages. The
+restore is a per-tool permission that the per-target configuration grants, and
+the default is to skip. The build then runs offline with the network off.
+
+Third, the analyzers run inside the build, so a target can disable a rule. The
+runner reports anything it finds disabled or suppressed, through a static read
+of the target configuration, so the report shows every suppression.
+
+A target that is not a .NET project, or that cannot build on the Linux SDK, such
+as a .NET Framework target, is skipped with a clear reason.
+"""
+
+import shutil
+from pathlib import Path
+
+from forepass.core import container, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base, exclusions
+from forepass.runners.code_security import dotnet_sarif, dotnet_suppressions
+
+# Markers in a runtime's error output that mean the image was not built or found.
+_IMAGE_MISSING_MARKERS = (
+    "unable to find image",
+    "no such image",
+    "manifest unknown",
+    "pull access denied",
+    "image not known",
+)
+
+# Directory names a copy and a discovery skip.
+_SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
+
+# The project and solution suffixes the runner can build.
+_SOLUTION_SUFFIX = ".sln"
+_PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj")
+
+
+class DotnetRunner:
+    """Runs the .NET analyzers for the code-security concern, from a self-built image."""
+
+    _TOOL_ID = "dotnet"
+    _WORK_TARGET = "/work"
+    _SRC_TARGET = "/work/src"
+    _PROPS_PATH = "/forepass/analyzers.props"
+    _PROPS_ARG = "-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props"
+    _INFO_URI = "https://learn.microsoft.com/dotnet/fundamentals/code-analysis/overview"
+    _BUILD_HINT = "Build it with containers/dotnet/build.sh."
+    _TIMEOUT_SECONDS = 3600.0
+
+    # The environment the build toolchain needs. The user is not in the image's
+    # passwd file and the root filesystem is read-only, so the home directory,
+    # the package cache, and the tool home all point at the writable work mount.
+    _ENV = {
+        "HOME": _WORK_TARGET,
+        "DOTNET_CLI_HOME": _WORK_TARGET,
+        "NUGET_PACKAGES": f"{_WORK_TARGET}/nuget",
+        "NUGET_FALLBACK_PACKAGES": "/forepass/fallback",
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+        "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
+        "MSBUILDDISABLENODEREUSE": "1",
+    }
+
+    def __init__(
+        self,
+        lock: tool_lock.ToolLock,
+        config: Configuration,
+        command_runner: process.CommandRunner,
+    ) -> None:
+        self._lock = lock
+        self._config = config
+        self._command_runner = command_runner
+
+    @property
+    def name(self) -> str:
+        """Returns the unique runner name, which is the tool identifier."""
+        return self._TOOL_ID
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the pinned tool identifier."""
+        return self._TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Runs the .NET analyzers against the target and returns the result."""
+        try:
+            locked = self._lock.get(self._TOOL_ID)
+        except ForePassError as error:
+            return self._skipped(f"The .NET runner is not pinned in tools.lock: {error}")
+
+        target = context.target_path.resolve()
+        build_targets = _discover_targets(target)
+        if not build_targets:
+            return self._skipped(
+                "The target has no .NET project or solution file, so the .NET runner did not run."
+            )
+
+        if not self._config.network_granted(self._TOOL_ID):
+            return self._skipped(
+                "The .NET runner restores packages, which needs the network, so it is off by "
+                'default. Grant it in the per-target forepass.toml with network = { dotnet = "restore" }.'
+            )
+
+        workdir = context.layout.run_dir / "scratch" / "dotnet"
+        try:
+            return self._scan(locked, target, build_targets, workdir)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def _scan(
+        self,
+        locked: tool_lock.LockedTool,
+        target: Path,
+        build_targets: list[str],
+        workdir: Path,
+    ) -> base.RunnerResult:
+        """Copies the target, restores and builds it, and converts the SARIF."""
+        out_dir = workdir / "out"
+        self._prepare_scratch(target, workdir)
+        image = locked.source or locked.digest
+
+        build_failed = False
+        try:
+            for relative in build_targets:
+                container_path = f"{self._SRC_TARGET}/{relative}"
+                restore = self._invoke(image, workdir, ["restore", container_path, self._PROPS_ARG], network=None)
+                image_skip = self._image_skip(restore)
+                if image_skip is not None:
+                    return image_skip
+                if restore.exit_code != 0:
+                    build_failed = True
+                    continue
+                build = self._invoke(
+                    image,
+                    workdir,
+                    ["build", "--no-restore", container_path, self._PROPS_ARG],
+                    network=container.NETWORK_NONE,
+                )
+                image_skip = self._image_skip(build)
+                if image_skip is not None:
+                    return image_skip
+                if build.exit_code != 0:
+                    build_failed = True
+        except process.CommandNotFoundError as error:
+            return self._skipped(f"The container runtime is not available: {error}")
+        except process.CommandTimeoutError as error:
+            return self._failed(str(error))
+
+        findings = dotnet_sarif.to_findings_from_dir(out_dir, mount_prefix=self._SRC_TARGET)
+        findings += dotnet_suppressions.disabled_notes(target)
+
+        if not findings and build_failed:
+            return self._skipped(
+                "The .NET build did not complete, so the .NET runner could not analyze the target. "
+                "A .NET Framework target does not build on the Linux SDK."
+            )
+
+        log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
+        return base.RunnerResult(
+            tool_id=self._TOOL_ID,
+            status=base.RunnerStatus.RAN,
+            sarif=log,
+            message=f"The .NET runner reported {len(findings)} finding(s).",
+        )
+
+    def _prepare_scratch(self, target: Path, workdir: Path) -> None:
+        """Copies the target to a writable scratch and makes the build folders."""
+        src = workdir / "src"
+        workdir.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            target,
+            src,
+            ignore=shutil.ignore_patterns(*_SKIP_DIRS),
+            symlinks=True,
+        )
+        (workdir / "out").mkdir(parents=True, exist_ok=True)
+        (workdir / "nuget").mkdir(parents=True, exist_ok=True)
+        # A global.json in the copy would pin an SDK the image may not carry, so
+        # the build would fail. The copy is scratch, so removing it is safe.
+        global_json = src / "global.json"
+        if global_json.is_file():
+            global_json.unlink()
+
+    def _invoke(
+        self,
+        image: str,
+        workdir: Path,
+        command: list[str],
+        *,
+        network: str | None,
+    ) -> process.CommandResult:
+        """Runs one hardened container command against the scratch mount."""
+        mount = container.Mount(source=workdir, target=self._WORK_TARGET, read_only=False)
+        argv = container.build_run_command(
+            runtime=self._config.container_runtime(),
+            image=image,
+            command=command,
+            mounts=[mount],
+            network=network,
+            workdir=self._SRC_TARGET,
+            env=self._ENV,
+        )
+        return self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
+
+    def _image_skip(self, result: process.CommandResult) -> base.RunnerResult | None:
+        """Returns a skip result when the runtime says the image is not built."""
+        if result.exit_code != 0 and _image_is_missing(result.stderr):
+            return self._skipped(f"The .NET image is not built. {self._BUILD_HINT}")
+        return None
+
+    def _skipped(self, message: str) -> base.RunnerResult:
+        """Returns a skipped result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None, message=message)
+
+    def _failed(self, message: str) -> base.RunnerResult:
+        """Returns a failed result with no SARIF."""
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+def _discover_targets(root: Path) -> list[str]:
+    """Returns the build targets under a root, as paths relative to it.
+
+    A solution builds every project it holds, so when a solution is present the
+    runner builds the solutions. Otherwise it builds each project file. Build
+    output and vendored directories are skipped.
+    """
+    solutions: list[str] = []
+    projects: list[str] = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root)
+        if any(part in _SKIP_DIRS for part in relative.parts[:-1]):
+            continue
+        suffix = path.suffix.lower()
+        if suffix == _SOLUTION_SUFFIX:
+            solutions.append(relative.as_posix())
+        elif suffix in _PROJECT_SUFFIXES:
+            projects.append(relative.as_posix())
+    return sorted(solutions) if solutions else sorted(projects)
+
+
+def _image_is_missing(stderr: str) -> bool:
+    """Returns whether the runtime error means the image was not built or found."""
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)

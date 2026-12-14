@@ -23,6 +23,12 @@ exact version. A Python image installs binary wheels only, and a Node image
 installs the pinned packages, so no untrusted build script runs during the
 build.
 
+The .NET image is different. It pins the analyzers by version and fetches them
+from NuGet during the build, so the build needs the network once. The build then
+compiles a stub project through the same injection path a scan uses. This proves
+the analyzers load on the pinned SDK, and it fails the build if one cannot, so a
+gap is caught at build time rather than during a scan.
+
 ## Build an image
 
 ```bash
@@ -42,3 +48,4 @@ the build script, so the run continues and the report records it.
 | opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
 | bandit | `bandit/` | `forepass/bandit:1.9.4` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
+| dotnet | `dotnet/` | `forepass/dotnet:10.0` |

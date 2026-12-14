@@ -1,0 +1,105 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: d2079827-8ee0-4d81-9f53-fd20094308e0
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for the .NET C# code-security runner. -->
+
+# Static analysis with the .NET analyzers
+
+The .NET runner covers the C# code-security rows, beside Opengrep. It runs three
+analyzer sets inside the target build and reads the diagnostics the compiler
+writes. The sets are Security Code Scan, the built-in .NET security rules, and
+Roslynator. It runs from a self-built image.
+
+## Why this runner is different
+
+The other runners read files from the outside. The .NET analyzers do not. They
+run inside the target's own build, so the runner has to build the target and
+read what the compiler reports. Three things follow from that.
+
+- A build writes to the tree, so the runner copies the target to a scratch and
+  builds the copy. The target itself stays read-only and unchanged. The runner
+  deletes the scratch when it finishes.
+- A restore needs the network to fetch the target's packages. This is a per-tool
+  permission, and the default is to skip. See below.
+- The analyzers run inside the build, so a target can disable a rule. The runner
+  reports what it finds disabled, so the report still shows the suppression.
+
+## Build the image first
+
+```bash
+./containers/dotnet/build.sh
+```
+
+The Dockerfile pins the .NET SDK base image by digest, and
+`containers/dotnet/analyzers.props` pins each analyzer by an exact version. The
+build compiles a stub project through the same injection path a scan uses, so it
+fails if an analyzer cannot load on the pinned SDK. See `containers/README.md`.
+If the image is not built, the runner skips with a hint, and the run continues.
+
+## Grant the restore
+
+The runner restores packages, which needs the network, so it is off by default.
+Grant it in the per-target `forepass.toml`.
+
+```toml
+[network]
+dotnet = "restore"
+```
+
+With the permission, the runner restores with the network once, then builds
+offline with the network off. Without it, the runner skips and the report
+records why. A target with no .NET project or solution file is also skipped.
+
+## What it reports
+
+A finding's rule is the native analyzer identifier, so it matches the vendor
+documentation.
+
+- The built-in .NET security rules, such as `CA3001` for SQL injection and the
+  `CA5xxx` cryptography rules. The security category is set to run in full, so
+  rules that are off by default still run.
+- Security Code Scan, whose rules carry the `SCS` prefix.
+- Roslynator, whose rules carry the `RCS` prefix. These are code quality, not
+  security, so the runner reports them at the note level, and they never fail a
+  run on their own.
+
+The runner never reports a plain compiler diagnostic, such as a `CS` warning,
+because that would flood a security report. The converter reads the rule, the
+file, the line, and the message, and it never reads a code snippet, so no source
+text reaches a report.
+
+## Disabled analyzers
+
+When a target disables a security rule, in an `.editorconfig`, a `.globalconfig`,
+or a `NoWarn` list, the rule never appears in the compiler output, so the scan
+cannot see it. The runner reads those files directly and reports each disabled
+security rule as a note, so the report shows every suppression.
+
+## A note on the lock
+
+The .NET analyzers run inside the target build. Unlike the other runners, which
+run in a sealed container the target cannot change, a target can turn these
+analyzers off. That is inherent to how .NET analysis works. The value is that
+the analyzers assert outcomes a reading of the source cannot, and the runner
+makes any disabling visible.
+
+## Run it
+
+```bash
+forepass code <FOLDER>
+```
+
+The .NET runner is part of the code track. Suppress a noisy rule in
+`forepass.toml`, the same way as any runner, by its rule identifier.
+
+```toml
+[[suppressions]]
+rule = "RCS1021"
+paths = ["legacy/"]
+```

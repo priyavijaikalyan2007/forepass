@@ -1,0 +1,374 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 040349ee-02fd-4828-9792-cdd86fd1a4ec
+# Created: 2026
+
+# COMPONENT: ForePassDotnetTests
+# PURPOSE: Verifies the .NET runner, its SARIF converter, and the disabled-analyzer reader.
+# RELATES: [[ForePassDotnetRunner]]
+# FLOW: pytest -> DotnetRunner.run with a fake command runner that writes SARIF -> RunnerResult
+
+"""Tests for the .NET code-security runner and its helpers.
+
+The runner is unlike the other runners. It copies the target to a writable
+scratch, restores with the network, then builds offline, and it reads the
+compiler's SARIF from files on the scratch, not from standard output. The fake
+command runner below mimics that: on the build call it writes a canned compiler
+SARIF to the output mount, as a real build would.
+
+The canned SARIF carries a secret in a result region snippet, as the Roslyn
+compiler can. The converter never reads the snippet, so the no-leak test is
+meaningful.
+"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.runners import base
+from forepass.runners.code_security import dotnet, dotnet_sarif, dotnet_suppressions
+
+_LOCK = tool_lock.loads(
+    '[tools.dotnet]\nversion = "10.0"\ndigest = "self-built"\n'
+    'license_class = "A"\nsource = "forepass/dotnet:10.0"\n'
+)
+
+_GRANTED = configuration.Configuration(raw={"network": {"dotnet": "restore"}})
+
+# A compiler ErrorLog SARIF in the Roslyn 2.1.0 shape. One built-in security CA
+# finding, one Security Code Scan finding, one Roslynator quality finding, and
+# one plain compiler diagnostic. The first result's region snippet embeds a
+# secret, as Roslyn can, so the no-leak test is meaningful.
+_COMPILER_SARIF = json.dumps(
+    {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "Microsoft.CodeAnalysis.CSharp"}},
+                "results": [
+                    {
+                        "ruleId": "CA3001",
+                        "level": "warning",
+                        "message": {"text": "Review code for SQL injection vulnerabilities."},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "file:///work/src/Data/Db.cs"},
+                                    "region": {
+                                        "startLine": 12,
+                                        "snippet": {"text": 'var c = "pwd=SUPERSECRET_abc123";'},
+                                    },
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "SCS0002",
+                        "level": "warning",
+                        "message": {"text": "SQL injection possible in the query."},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "file:///work/src/Data/Db.cs"},
+                                    "region": {"startLine": 20},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "RCS1021",
+                        "level": "note",
+                        "message": {"text": "Simplify lambda expression."},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "file:///work/src/Util.cs"},
+                                    "region": {"startLine": 5},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "CS0168",
+                        "level": "warning",
+                        "message": {"text": "The variable is declared but never used."},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "file:///work/src/Util.cs"},
+                                    "region": {"startLine": 7},
+                                }
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+)
+
+
+class _FakeCommandRunner:
+    """A command runner that records calls and writes SARIF on the build call.
+
+    It mimics the real build: when it sees the "build" verb, it finds the
+    writable work mount in the argument vector and writes the canned compiler
+    SARIF into that mount's output folder, as a real build would.
+    """
+
+    def __init__(
+        self,
+        *,
+        sarif_text: str = _COMPILER_SARIF,
+        build_exit: int = 0,
+        restore_exit: int = 0,
+        raises: Exception | None = None,
+    ) -> None:
+        self._sarif_text = sarif_text
+        self._build_exit = build_exit
+        self._restore_exit = restore_exit
+        self._raises = raises
+        self.calls: list[list[str]] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        argv = list(args)
+        self.calls.append(argv)
+        if self._raises is not None:
+            raise self._raises
+        if "build" in argv:
+            if self._build_exit == 0:
+                self._write_sarif(argv)
+            return process.CommandResult(exit_code=self._build_exit, stdout="", stderr="")
+        return process.CommandResult(exit_code=self._restore_exit, stdout="", stderr="")
+
+    def _write_sarif(self, argv: Sequence[str]) -> None:
+        work_host = _work_mount_source(argv)
+        if work_host is None:
+            return
+        out_dir = work_host / "out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "App.net10.0.sarif").write_text(self._sarif_text, encoding="utf-8")
+
+
+def _work_mount_source(argv: Sequence[str]) -> Path | None:
+    """Returns the host source of the writable /work mount from an argv."""
+    for index, token in enumerate(argv):
+        if token == "--volume" and index + 1 < len(argv):
+            value = argv[index + 1]
+            source, _, rest = value.partition(":")
+            if rest.startswith("/work:"):
+                return Path(source)
+    return None
+
+
+def _context(tmp_path: Path, target: Path) -> base.RunnerContext:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    return base.RunnerContext(target_path=target, layout=layout)
+
+
+def _project_target(tmp_path: Path) -> Path:
+    """Creates a minimal .NET project tree for the runner to copy and scan."""
+    target = tmp_path / "target"
+    (target / "Data").mkdir(parents=True)
+    (target / "App.csproj").write_text("<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n", encoding="utf-8")
+    (target / "Data" / "Db.cs").write_text("// code with a secret SUPERSECRET_abc123\n", encoding="utf-8")
+    (target / "Util.cs").write_text("// util\n", encoding="utf-8")
+    return target
+
+
+def _runner(command_runner: _FakeCommandRunner, config: configuration.Configuration = _GRANTED) -> dotnet.DotnetRunner:
+    return dotnet.DotnetRunner(lock=_LOCK, config=config, command_runner=command_runner)
+
+
+# ---- The converter ----
+
+def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
+    findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
+    by_rule = {f.rule_id: f for f in findings}
+    assert "CA3001" in by_rule  # built-in security CA rule
+    assert "SCS0002" in by_rule  # Security Code Scan
+    assert "RCS1021" in by_rule  # Roslynator, kept as a note
+    assert "CS0168" not in by_rule  # a plain compiler diagnostic is dropped
+
+
+def test_converter_maps_roslynator_to_note() -> None:
+    findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
+    by_rule = {f.rule_id: f for f in findings}
+    assert by_rule["RCS1021"].level == "note"
+    assert by_rule["CA3001"].level == "warning"
+
+
+def test_converter_strips_the_file_scheme_and_mount_prefix() -> None:
+    findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
+    by_rule = {f.rule_id: f for f in findings}
+    assert by_rule["CA3001"].uri == "Data/Db.cs"
+    assert by_rule["CA3001"].start_line == 12
+
+
+def test_converter_never_reads_the_region_snippet() -> None:
+    findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
+    for finding in findings:
+        assert "SUPERSECRET" not in finding.message
+        assert "SUPERSECRET" not in finding.uri
+
+
+def test_converter_reads_a_directory_of_sarif_files(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "App.net10.0.sarif").write_text(_COMPILER_SARIF, encoding="utf-8")
+    (out / "App.net9.0.sarif").write_text(_COMPILER_SARIF, encoding="utf-8")
+    findings = dotnet_sarif.to_findings_from_dir(out, mount_prefix="/work/src")
+    # The same finding from two frameworks collapses to one per rule and line.
+    rule_ids = sorted({f.rule_id for f in findings})
+    assert rule_ids == ["CA3001", "RCS1021", "SCS0002"]
+
+
+# ---- The disabled-analyzer reader ----
+
+def test_disabled_reader_finds_editorconfig_none_severity(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / ".editorconfig").write_text(
+        "[*.cs]\ndotnet_diagnostic.CA3001.severity = none\ndotnet_diagnostic.CS0168.severity = none\n",
+        encoding="utf-8",
+    )
+    notes = dotnet_suppressions.disabled_notes(target)
+    rules_mentioned = " ".join(n.message for n in notes)
+    assert "CA3001" in rules_mentioned  # a security rule disabled is reported
+    assert "CS0168" not in rules_mentioned  # a plain compiler rule is not our concern
+    assert all(n.level == "note" for n in notes)
+
+
+def test_disabled_reader_finds_nowarn_in_a_project(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "App.csproj").write_text(
+        "<Project><PropertyGroup><NoWarn>SCS0002;CA5350;CS1591</NoWarn></PropertyGroup></Project>\n",
+        encoding="utf-8",
+    )
+    notes = dotnet_suppressions.disabled_notes(target)
+    mentioned = " ".join(n.message for n in notes)
+    assert "SCS0002" in mentioned
+    assert "CA5350" in mentioned
+    assert "CS1591" not in mentioned
+
+
+def test_disabled_reader_quiet_when_nothing_disabled(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "App.csproj").write_text("<Project></Project>\n", encoding="utf-8")
+    assert dotnet_suppressions.disabled_notes(target) == []
+
+
+# ---- The runner ----
+
+def test_runner_identity() -> None:
+    runner = _runner(_FakeCommandRunner())
+    assert runner.name == "dotnet"
+    assert isinstance(runner, base.Runner)
+
+
+def test_run_converts_the_build_sarif_and_reports_ran(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.RAN
+    rule_ids = {r["ruleId"] for r in result.sarif["runs"][0]["results"]}
+    assert {"CA3001", "SCS0002", "RCS1021"} <= rule_ids
+    assert "CS0168" not in rule_ids
+    # The secret from the region snippet reaches no result.
+    assert "SUPERSECRET" not in json.dumps(result.sarif)
+
+
+def test_run_restores_with_network_then_builds_offline(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(tmp_path, target))
+    restore_calls = [c for c in fake.calls if "restore" in c]
+    build_calls = [c for c in fake.calls if "build" in c]
+    assert restore_calls and build_calls
+    # The restore omits the network flag, so the runtime opens its default network.
+    assert "--network" not in restore_calls[0]
+    # The build runs with no network at all.
+    build = build_calls[0]
+    assert build[build.index("--network") + 1] == "none"
+    assert "--no-restore" in build
+    # The injection hook and the image are present.
+    joined = " ".join(build)
+    assert "CustomAfterMicrosoftCommonProps=/forepass/analyzers.props" in joined
+    assert "forepass/dotnet:10.0" in build
+
+
+def test_run_cleans_up_the_scratch_copy(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner()
+    context = _context(tmp_path, target)
+    _runner(fake).run(context)
+    scratch = context.layout.run_dir / "scratch" / "dotnet"
+    assert not scratch.exists()
+
+
+def test_run_skips_when_the_network_is_not_granted(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner()
+    result = _runner(fake, config=configuration.Configuration(raw={})).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "network" in result.message.lower()
+    assert not fake.calls  # it never ran a container
+
+
+def test_run_skips_when_there_is_no_dotnet_project(tmp_path: Path) -> None:
+    target = tmp_path / "python-only"
+    target.mkdir()
+    (target / "app.py").write_text("print(1)\n", encoding="utf-8")
+    result = _runner(_FakeCommandRunner()).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert ".net" in result.message.lower() or "project" in result.message.lower()
+
+
+def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner(
+        restore_exit=125,
+        raises=None,
+    )
+    # Make the restore look like a missing image by raising on stderr markers.
+    fake_missing = _FakeCommandRunner()
+
+    def run_missing(args, *, timeout=None):
+        fake_missing.calls.append(list(args))
+        return process.CommandResult(
+            exit_code=125, stdout="", stderr="Unable to find image 'forepass/dotnet:10.0' locally"
+        )
+
+    fake_missing.run = run_missing  # type: ignore[method-assign]
+    result = _runner(fake_missing).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "build" in result.message.lower()
+
+
+def test_run_skips_when_the_build_fails_without_sarif(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner(build_exit=1, sarif_text="")
+    result = _runner(fake).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
+
+
+def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner(raises=process.CommandNotFoundError("docker not found"))
+    assert _runner(fake).run(_context(tmp_path, target)).status is base.RunnerStatus.SKIPPED
+
+
+def test_run_reports_disabled_analyzers_as_notes(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    (target / ".editorconfig").write_text(
+        "[*.cs]\ndotnet_diagnostic.CA5350.severity = none\n", encoding="utf-8"
+    )
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(tmp_path, target))
+    messages = " ".join(r["message"]["text"] for r in result.sarif["runs"][0]["results"])
+    assert "CA5350" in messages
