@@ -33,6 +33,7 @@ A target that is not a .NET project, or that cannot build on the Linux SDK, such
 as a .NET Framework target, is skipped with a clear reason.
 """
 
+import os
 import shutil
 from pathlib import Path
 
@@ -126,10 +127,14 @@ class DotnetRunner:
             )
 
         workdir = context.layout.run_dir / "scratch" / "dotnet"
+        output_root = context.layout.output_root
         try:
-            return self._scan(locked, target, build_targets, workdir)
+            return self._scan(locked, target, build_targets, workdir, output_root)
         finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+            # Remove the whole scratch directory, not only this runner's folder,
+            # so an empty scratch is not left in the run history. The copy can
+            # hold target source, so a leftover is both clutter and a leak.
+            shutil.rmtree(workdir.parent, ignore_errors=True)
 
     def _scan(
         self,
@@ -137,10 +142,14 @@ class DotnetRunner:
         target: Path,
         build_targets: list[str],
         workdir: Path,
+        output_root: Path,
     ) -> base.RunnerResult:
         """Copies the target, restores and builds it, and converts the SARIF."""
         out_dir = workdir / "out"
-        self._prepare_scratch(target, workdir)
+        if not self._prepare_scratch(target, workdir, output_root):
+            return self._skipped(
+                "The .NET runner could not copy the target to a writable scratch, so it did not run."
+            )
         image = locked.source or locked.digest
 
         build_failed = False
@@ -187,16 +196,18 @@ class DotnetRunner:
             message=f"The .NET runner reported {len(findings)} finding(s).",
         )
 
-    def _prepare_scratch(self, target: Path, workdir: Path) -> None:
-        """Copies the target to a writable scratch and makes the build folders."""
+    def _prepare_scratch(self, target: Path, workdir: Path, output_root: Path) -> bool:
+        """Copies the target to a writable scratch and makes the build folders.
+
+        Returns False when the copy cannot complete, such as an unreadable file,
+        so the runner skips instead of crashing the whole track.
+        """
         src = workdir / "src"
         workdir.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(
-            target,
-            src,
-            ignore=shutil.ignore_patterns(*_SKIP_DIRS),
-            symlinks=True,
-        )
+        try:
+            shutil.copytree(target, src, ignore=self._copy_ignore(output_root), symlinks=True)
+        except (shutil.Error, OSError):
+            return False
         (workdir / "out").mkdir(parents=True, exist_ok=True)
         (workdir / "nuget").mkdir(parents=True, exist_ok=True)
         # A global.json in the copy would pin an SDK the image may not carry, so
@@ -204,6 +215,31 @@ class DotnetRunner:
         global_json = src / "global.json"
         if global_json.is_file():
             global_json.unlink()
+        return True
+
+    def _copy_ignore(self, output_root: Path):
+        """Builds a copytree ignore that skips heavy dirs and the output folder.
+
+        The output folder can sit inside the target, under any name the user
+        picks. Skipping it by resolved path, not only by a default name, stops
+        the copy from recursing into its own destination.
+        """
+        resolved_root = output_root.resolve()
+
+        def ignore(directory: str, names: list[str]) -> set[str]:
+            skipped: set[str] = set()
+            for name in names:
+                if name in _SKIP_DIRS:
+                    skipped.add(name)
+                    continue
+                try:
+                    if Path(directory, name).resolve() == resolved_root:
+                        skipped.add(name)
+                except OSError:
+                    skipped.add(name)
+            return skipped
+
+        return ignore
 
     def _invoke(
         self,
@@ -250,17 +286,16 @@ def _discover_targets(root: Path) -> list[str]:
     """
     solutions: list[str] = []
     projects: list[str] = []
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root)
-        if any(part in _SKIP_DIRS for part in relative.parts[:-1]):
-            continue
-        suffix = path.suffix.lower()
-        if suffix == _SOLUTION_SUFFIX:
-            solutions.append(relative.as_posix())
-        elif suffix in _PROJECT_SUFFIXES:
-            projects.append(relative.as_posix())
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [name for name in dirnames if name not in _SKIP_DIRS]
+        base = Path(dirpath)
+        for name in filenames:
+            suffix = Path(name).suffix.lower()
+            relative = (base / name).relative_to(root).as_posix()
+            if suffix == _SOLUTION_SUFFIX:
+                solutions.append(relative)
+            elif suffix in _PROJECT_SUFFIXES:
+                projects.append(relative)
     return sorted(solutions) if solutions else sorted(projects)
 
 

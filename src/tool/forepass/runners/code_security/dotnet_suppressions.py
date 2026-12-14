@@ -25,6 +25,7 @@ in the families the runner injects, so a disabled plain compiler warning is not
 noise.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -81,13 +82,12 @@ def disabled_notes(target_path: Path) -> list[sarif.Finding]:
 
 def _config_files(target_path: Path):
     """Yields the editorconfig, project, and props files under the target."""
-    for path in target_path.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in _SKIP_DIRS for part in path.relative_to(target_path).parts[:-1]):
-            continue
-        if path.name in _EDITORCONFIG_NAMES or path.suffix.lower() in _PROJECT_SUFFIXES:
-            yield path
+    for dirpath, dirnames, filenames in os.walk(target_path):
+        dirnames[:] = [name for name in dirnames if name not in _SKIP_DIRS]
+        base = Path(dirpath)
+        for name in filenames:
+            if name in _EDITORCONFIG_NAMES or Path(name).suffix.lower() in _PROJECT_SUFFIXES:
+                yield base / name
 
 
 def _disabled_rules(file_name: str, text: str) -> list[str]:

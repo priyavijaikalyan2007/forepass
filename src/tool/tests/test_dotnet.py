@@ -307,8 +307,31 @@ def test_run_cleans_up_the_scratch_copy(tmp_path: Path) -> None:
     fake = _FakeCommandRunner()
     context = _context(tmp_path, target)
     _runner(fake).run(context)
-    scratch = context.layout.run_dir / "scratch" / "dotnet"
-    assert not scratch.exists()
+    # The whole scratch directory is removed, not only this runner's folder.
+    assert not (context.layout.run_dir / "scratch").exists()
+
+
+def test_run_does_not_recurse_into_an_output_folder_inside_the_target(tmp_path: Path) -> None:
+    # The output folder sits inside the target, under a name that is not a
+    # default skip directory. The scratch copy must skip it by resolved path, so
+    # it does not recurse into its own destination and overflow the path.
+    target = _project_target(tmp_path)
+    layout = output_layout.OutputLayout(output_root=target / "reports", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout)
+    result = _runner(_FakeCommandRunner()).run(context)
+    assert result.status is base.RunnerStatus.RAN
+    assert not (layout.run_dir / "scratch").exists()
+
+
+def test_run_skips_when_the_scratch_copy_fails(tmp_path: Path, monkeypatch) -> None:
+    target = _project_target(tmp_path)
+
+    def boom(*args, **kwargs):
+        raise OSError("a file could not be read")
+
+    monkeypatch.setattr(dotnet.shutil, "copytree", boom)
+    result = _runner(_FakeCommandRunner()).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
 
 
 def test_run_skips_when_the_network_is_not_granted(tmp_path: Path) -> None:
@@ -331,11 +354,7 @@ def test_run_skips_when_there_is_no_dotnet_project(tmp_path: Path) -> None:
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
     target = _project_target(tmp_path)
-    fake = _FakeCommandRunner(
-        restore_exit=125,
-        raises=None,
-    )
-    # Make the restore look like a missing image by raising on stderr markers.
+    # Make the restore look like a missing image through its stderr markers.
     fake_missing = _FakeCommandRunner()
 
     def run_missing(args, *, timeout=None):
