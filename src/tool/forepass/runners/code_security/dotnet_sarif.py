@@ -20,8 +20,9 @@ belong in a security pre-pass.
 
 It keeps the built-in security analyzer rules (the CA prefix) and the Security
 Code Scan rules (the SCS prefix). It keeps the Roslynator rules (the RCS prefix)
-but lowers them to the note level, because they are code quality, not security,
-so they never trip the new-high exit code. It drops the plain compiler
+and the built-in performance rules (the CA18xx range) but lowers them to the note
+level, because they are code quality and performance, not security, so they
+never trip the new-high exit code. It drops the plain compiler
 diagnostics (the CS prefix) and any other prefix, which would otherwise flood a
 security report.
 
@@ -37,9 +38,10 @@ from forepass.core import sarif
 _SARIF_LEVELS = {"error", "warning", "note"}
 
 # The rule prefixes the runner injects, and how each maps into the report. A
-# prefix absent from this table is dropped.
+# prefix absent from this table is dropped. The note prefixes are checked first,
+# so a performance rule (the CA18xx range) is a note, not a security finding.
 _SECURITY_PREFIXES = ("CA", "SCS")
-_NOTE_PREFIXES = ("RCS",)
+_NOTE_PREFIXES = ("RCS", "CA18")
 
 _FILE_SCHEME = "file://"
 

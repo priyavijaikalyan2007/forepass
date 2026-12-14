@@ -201,6 +201,37 @@ def test_converter_maps_roslynator_to_note() -> None:
     assert by_rule["CA3001"].level == "warning"
 
 
+def test_converter_maps_performance_rules_to_note_even_at_warning() -> None:
+    # A performance rule (the CA18xx range) belongs to the performance category,
+    # not security, so it is a note even when the build raises it as a warning.
+    log = json.dumps(
+        {
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "results": [
+                        {
+                            "ruleId": "CA1822",
+                            "level": "warning",
+                            "message": {"text": "Member can be marked as static."},
+                            "locations": [
+                                {
+                                    "physicalLocation": {
+                                        "artifactLocation": {"uri": "file:///work/src/Util.cs"},
+                                        "region": {"startLine": 3},
+                                    }
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ],
+        }
+    )
+    findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src")
+    assert [f.level for f in findings] == ["note"]
+
+
 def test_converter_strips_the_file_scheme_and_mount_prefix() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}

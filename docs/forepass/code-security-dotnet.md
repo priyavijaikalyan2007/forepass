@@ -68,6 +68,11 @@ documentation.
 - Roslynator, whose rules carry the `RCS` prefix. These are code quality, not
   security, so the runner reports them at the note level, and they never fail a
   run on their own.
+- The built-in .NET performance rules, in the `CA18xx` range, such as `CA1822`
+  and `CA1850`. They run their recommended set and cover the performance
+  category. They are reported at the note level, so they never fail a run.
+
+Design, style, and naming rules stay off, so they add no noise.
 
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,
 because that would flood a security report. The converter reads the rule, the

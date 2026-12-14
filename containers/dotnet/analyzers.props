@@ -31,12 +31,14 @@ settings, because that would skip the scan. The settings below neutralize them.
     <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
-    <!-- Turn the built-in rules off by default, then turn the security category
-         on in full. This keeps the built-in analysis to security only, so a
-         performance or design rule, such as CA1822 or CA1850, does not add
-         noise to a security pre-pass. -->
+    <!-- Turn the built-in rules off by default, then turn on two categories.
+         Security runs in full. Performance runs its recommended set, for the
+         performance category of the taxonomy; the runner reports those rules
+         as notes. Design, style, and naming rules stay off, so they add no
+         noise. -->
     <AnalysisMode>None</AnalysisMode>
     <AnalysisModeSecurity>All</AnalysisModeSecurity>
+    <AnalysisModePerformance>Recommended</AnalysisModePerformance>
 
     <!-- A target may set TreatWarningsAsErrors, which would turn an analyzer
          warning into a build failure and skip the whole scan. Force it off. -->
