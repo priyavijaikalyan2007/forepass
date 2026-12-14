@@ -34,6 +34,7 @@ from forepass.normalizer import core as normalizer
 from forepass.reports import run_writer
 from forepass.runners import base
 from forepass.runners.code_security.bandit import BanditRunner
+from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.opengrep import OpengrepRunner
 from forepass.runners.secrets.detect_secrets import DetectSecretsRunner
 from forepass.runners.secrets.gitleaks import GitleaksRunner
@@ -116,6 +117,7 @@ def run_code_track(
         )
     )
     registry.register(BanditRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
 
     context = base.RunnerContext(target_path=target_path, layout=layout)
     emit = progress if progress is not None else _no_progress

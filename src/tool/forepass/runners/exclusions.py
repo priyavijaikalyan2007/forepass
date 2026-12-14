@@ -112,6 +112,15 @@ def bandit_exclude_globs() -> str:
     return ",".join(f"*/{name}/*" for name in DEFAULT_EXCLUDE_DIRS)
 
 
+def eslint_ignore_patterns() -> list[str]:
+    """Builds the ignore-pattern globs for ESLint, one per excluded directory.
+
+    ESLint matches an ignore pattern as a glob, so the `**/name/**` form skips a
+    directory wherever it sits in the tree.
+    """
+    return [f"**/{name}/**" for name in DEFAULT_EXCLUDE_DIRS]
+
+
 def gitleaks_config_toml() -> str:
     """Builds a gitleaks config that keeps the default rules and adds a path allowlist."""
     # TOML literal strings (single quotes) do not process backslash escapes, so

@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- ESLint with the security plugins, a JavaScript and TypeScript code-security runner, joins the code track beside Opengrep. It runs from a self-built image (`containers/eslint`, ESLint 10.16.0 with eslint-plugin-security, eslint-plugin-no-unsanitized, and the TypeScript parser) over the target mounted read-only, offline. ForePass ships its own flat config and runs with config look-up and inline config both disabled, so a target cannot disable a rule through its own config or hide a finding with an `eslint-disable` comment. The parse is non-type-aware, so the scan needs no installed dependencies. The noisy `security/detect-object-injection` rule is off by default. A finding's rule is the ESLint rule identifier. The converter never reads the ESLint `source` field, so no file text reaches a report. A doc page describes it.
 - Bandit, a Python code-security runner, joins the code track beside Opengrep. It runs from a self-built image (`containers/bandit`, pinned at version 1.9.4) over the target mounted read-only, offline. A finding's rule is the Bandit test identifier, such as `bandit.B602`. Bandit severity maps to the finding level, and the message records the confidence. The converter never reads Bandit's code field and reports a fixed message for the hardcoded-password tests, so no secret value reaches a report. A doc page describes it.
 
 ## 2026-12-12

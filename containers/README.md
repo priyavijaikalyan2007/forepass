@@ -18,8 +18,10 @@ user builds the image themselves. In the future these images may be published to
 a container registry, which would turn the local tag into a pinned digest.
 
 Each self-built image has its own folder here, with a `Dockerfile` and a
-`build.sh`. The Dockerfile pins the base image by digest and the tool by
-version, and it installs binary wheels only, so no build script runs.
+`build.sh`. The Dockerfile pins the base image by digest and the tool by an
+exact version. A Python image installs binary wheels only, and a Node image
+installs the pinned packages, so no untrusted build script runs during the
+build.
 
 ## Build an image
 
@@ -39,3 +41,4 @@ the build script, so the run continues and the report records it.
 | detect-secrets | `detect-secrets/` | `forepass/detect-secrets:1.5.0` |
 | opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
 | bandit | `bandit/` | `forepass/bandit:1.9.4` |
+| eslint | `eslint/` | `forepass/eslint:10.16.0` |

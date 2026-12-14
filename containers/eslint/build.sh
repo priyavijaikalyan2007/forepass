@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b0b394e6-41f5-45f6-9ac2-ec19291fcdfa
+# Created: 2026
+
+# COMPONENT: ESLint image build
+# PURPOSE: Build the self-built ESLint image that ForePass runs.
+# SECURITY: Builds from a pinned base image and pinned package versions.
+
+set -Eeuo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+# The runtime defaults to docker. Set FOREPASS_CONTAINER_RUNTIME=podman to use Podman.
+runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
+
+# The tag must match the source in tools.lock.
+tag="forepass/eslint:10.16.0"
+
+printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
+"${runtime}" build --tag "${tag}" "${here}"
+printf 'Built %s\n' "${tag}" >&2

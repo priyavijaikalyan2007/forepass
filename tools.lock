@@ -47,3 +47,12 @@ version = "1.9.4"
 digest = "self-built"
 license_class = "A"
 source = "forepass/bandit:1.9.4"
+
+# ESLint with the security plugins has no official ForePass image. ForePass
+# builds it from containers/eslint/Dockerfile. The version is the pinned ESLint
+# version; the plugins are pinned in containers/eslint/package.json.
+[tools.eslint]
+version = "10.16.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/eslint:10.16.0"

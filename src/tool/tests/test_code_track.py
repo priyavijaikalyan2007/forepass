@@ -92,6 +92,8 @@ def test_progress_is_reported_for_each_runner(tmp_path: Path) -> None:
     assert "trufflehog" in seen
     # The Bandit runner is registered in the code track as well.
     assert "bandit" in seen
+    # The ESLint runner is registered in the code track as well.
+    assert "eslint" in seen
 
 
 def test_a_missing_folder_raises(tmp_path: Path) -> None:
