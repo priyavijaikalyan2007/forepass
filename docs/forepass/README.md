@@ -57,11 +57,11 @@ Pages for each tool and each category are added as the tools are integrated.
 ## Install for development
 
 ForePass is a Python package. The development tools live in a local virtual
-environment.
+environment. `./build.sh` creates it and installs the package with its dev
+extras. `./build.sh images` builds the self-built tool images.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
+./build.sh
 ```
 
 ## Run the tests

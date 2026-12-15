@@ -16,9 +16,9 @@ Complete these items before treating the project as ready.
 ## Files to complete
 
 - [ ] `PROJECT_PROFILE.md`: Confirm source paths, languages, delivery choices, and tool roles.
-- [ ] `PROJECT.md`: Complete business facts, architecture, commands, and environments.
+- [x] `PROJECT.md`: Complete business facts, architecture, commands, and environments.
 - [x] `ADDITIONAL.md`: Record local refinements and project-specific exceptions.
-- [ ] `README.md`: Write verified prerequisites, installation steps, and first-use instructions.
+- [x] `README.md`: Write verified prerequisites, installation steps, and first-use instructions.
 - [x] `CONTRIBUTING.md`: Set contribution and validation rules.
 - [x] `CODE_OF_CONDUCT.md`: Set conduct rules and private reporting contacts.
 - [x] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
