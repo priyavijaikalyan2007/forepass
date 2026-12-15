@@ -24,11 +24,11 @@ Complete these items before treating the project as ready.
 - [x] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
 - [ ] `LICENSE`: Review the selected terms and copyright ownership.
 - [x] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
-- [ ] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.
+- [x] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.
 - [ ] `test.sh`: Run configured component and cross-component tests. Replace the TODO with verified commands.
-- [ ] `clean.sh`: Remove only verified generated output owned by this project. Replace the TODO with verified commands.
-- [ ] `run.sh`: Start selected components for development. Replace the TODO with verified commands.
-- [ ] `package.sh`: Package configured components for their delivery channels. Replace the TODO with verified commands.
+- [x] `clean.sh`: Remove only verified generated output owned by this project. Replace the TODO with verified commands.
+- [x] `run.sh`: Start selected components for development. Replace the TODO with verified commands.
+- [x] `package.sh`: Package configured components for their delivery channels. Replace the TODO with verified commands.
 
 ## Operation scripts
 

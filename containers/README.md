@@ -49,3 +49,4 @@ the build script, so the run continues and the report records it.
 | bandit | `bandit/` | `forepass/bandit:1.9.4` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
+| test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

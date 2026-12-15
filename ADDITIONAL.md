@@ -35,6 +35,7 @@ Before pulling a container image, present its publisher, repository, digest, and
 Never run a container as root. Run each one with a user that is not root and the restrictions that the brief sets.
 A scanned tool version must be at least seven days old, as the brief's supply-chain rules require.
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
+Run each test tool, such as BATS, in a container. Do not install a test tool on the host.
 
 ## Work tracking
 
@@ -49,7 +50,8 @@ Write each issue in the style of [the language guide](<instructions/LANGUAGE.md>
 
 Commit verified work directly to `main` for now, and push each green commit.
 Run `./scripts/repo-index.sh rebuild` after each commit.
-Run ./test.sh for the tool test suite.
+Run ./test.sh for the tool test suite, and ./test.sh scripts for the root script tests.
+Put repository-wide tests in `test/`, such as the BATS tests in `test/scripts/`.
 
 ## Ownership and licensing
 

@@ -1,46 +1,45 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 # SPDX-FileCopyrightText: 2026 Outcrop Inc
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Repository: ForePass
 # File GUID: c514a8d4-40c6-40ef-bfc2-573faef73915
 # Created: 2026
 
-# COMPONENT: package operation placeholder
-# PURPOSE: Package configured components for their delivery channels.
-# RELATES: PROJECT_PROFILE.md, PROJECT.md, SETUP.md
-# FLOW: Validate arguments -> log operation -> require a project implementation.
-# SECURITY: Never print credentials or expand untrusted text as commands.
+# COMPONENT: package operation
+# PURPOSE: Build the forepass wheel and source archive into dist/.
+# RELATES: PROJECT.md, SETUP.md, pyproject.toml
+# FLOW: Check .venv -> build the wheel and the source archive.
+# SECURITY: The script builds and never publishes. Only the release pipeline
+#           publishes, as the design brief requires.
 
 set -Eeuo pipefail
 
-# Resolve resources from this script rather than the caller's working directory.
 repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-# Write a timestamp and explicit level to stderr. Pass only non-sensitive messages.
 log()
 {
     printf '%s [%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$2" >&2
 }
 
-# Report a useful error and preserve failure status for callers and CI.
 fail()
 {
     log ERROR "$1"
     exit "${2:-1}"
 }
 
-# Report the location of an unexpected failure without exposing command arguments.
 trap 'fail "Unexpected command failure at line ${LINENO}."' ERR
 
-# Explain supported arguments without running the operation.
 usage()
 {
-    printf '%s\n' 'Usage: ./package.sh' 'Package configured components for their delivery channels.' 'Configure project-specific options when you implement this operation.'
-    printf '%s\n' 'This placeholder does no project work. Read SETUP.md before implementing it.'
+    printf '%s\n' \
+        'Usage: ./package.sh' \
+        '' \
+        'Build the forepass wheel and source archive into dist/. The build backend' \
+        'is downloaded into an isolated environment. The script never publishes.' \
+        'Run ./build.sh first.'
 }
 
-# Validate input before any future build, cleanup, database, or deployment command.
 main()
 {
     if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
@@ -48,17 +47,20 @@ main()
         return 0
     fi
     if [[ $# -gt 0 ]]; then
-        fail 'This placeholder accepts only --help.' 2
+        usage >&2
+        fail 'This operation accepts only --help.'
     fi
-    local environment_label=""
-    log INFO "package selected${environment_label}."
-    # TODO: Implement this operation using verified component commands from PROJECT.md.
-    # Keep command arguments in arrays. Stop after a failed prerequisite.
-    # Example: if ! "${repository_root}/scripts/component-command.sh"; then
-    #              fail 'Component operation failed. Check its documented prerequisites.'
-    #          fi
-    # Log success only after actual work completes. Keep secrets out of logs and arguments.
-    fail 'TODO: Configure package.sh. See SETUP.md and PROJECT.md.' 2
+    log INFO "package selected."
+
+    local python_bin="${repository_root}/.venv/bin/python"
+    if [[ ! -x "${python_bin}" ]]; then
+        fail 'The virtual environment is missing. Run ./build.sh first.'
+    fi
+
+    if ! "${python_bin}" -m build --outdir "${repository_root}/dist" "${repository_root}"; then
+        fail 'The package build failed. Check the output above.'
+    fi
+    log INFO "package completed. The files are in dist/."
 }
 
 main "$@"

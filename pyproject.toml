@@ -25,10 +25,13 @@ authors = [
 forepass = "forepass.cli:cli"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis"]
+dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis", "build"]
 
 [tool.setuptools.packages.find]
 where = ["src/tool"]
+# Ship only the forepass package. The tests folder is a package too, and it
+# must not land in site-packages as a top-level "tests" package.
+include = ["forepass*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src/tool"]

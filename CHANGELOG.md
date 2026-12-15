@@ -13,7 +13,14 @@ Created: 2026
 
 ## 2026-12-15
 
+### Added
+
+- The root scripts now work. `./build.sh` installs the package into `.venv` with its dev extras, and `./build.sh images` builds each tool image. `./run.sh` starts `forepass` and passes each argument through. `./package.sh` builds the wheel and the source archive into `dist/` and never publishes. `./clean.sh` removes the generated output and keeps `.venv`.
+- `./test.sh scripts` runs the BATS tests for the root scripts in a new test image, as a non-root user with no network. Build the image with `containers/test/build.sh`.
+
 ### Fixed
+
+- The wheel no longer holds the test folder as a top-level `tests` package.
 
 - The .NET runner now reports a resource acquired and never released, through the dispose rules `CA2000`, `CA2213`, and `CA1001`. The rule settings had turned these rules off with their categories. The image now turns on each one by its ID, in `containers/dotnet/forepass.globalconfig`. The image build fails unless each rule fires on a planted leak. Rebuild the image with `containers/dotnet/build.sh`.
 

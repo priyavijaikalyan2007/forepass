@@ -1,64 +1,107 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 # SPDX-FileCopyrightText: 2026 Outcrop Inc
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Repository: ForePass
 # File GUID: 06ad40a0-3bf3-4995-8545-5c2413f9fd3f
 # Created: 2026
 
-# COMPONENT: build operation placeholder
-# PURPOSE: Build selected components and prepare their configured outputs.
-# RELATES: PROJECT_PROFILE.md, PROJECT.md, SETUP.md
-# FLOW: Validate arguments -> log operation -> require a project implementation.
-# SECURITY: Never print credentials or expand untrusted text as commands.
+# COMPONENT: build operation
+# PURPOSE: Install the forepass package into .venv, or build the tool images on request.
+# RELATES: PROJECT.md, SETUP.md, containers/README.md
+# FLOW: Validate arguments -> check Python -> create .venv -> install the package.
+# SECURITY: The default build downloads Python packages. Image builds pull pinned
+#           base images, so they run only when the user asks for them.
 
 set -Eeuo pipefail
 
-# Resolve resources from this script rather than the caller's working directory.
 repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-# Write a timestamp and explicit level to stderr. Pass only non-sensitive messages.
 log()
 {
     printf '%s [%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$2" >&2
 }
 
-# Report a useful error and preserve failure status for callers and CI.
 fail()
 {
     log ERROR "$1"
     exit "${2:-1}"
 }
 
-# Report the location of an unexpected failure without exposing command arguments.
 trap 'fail "Unexpected command failure at line ${LINENO}."' ERR
 
-# Explain supported arguments without running the operation.
 usage()
 {
-    printf '%s\n' 'Usage: ./build.sh' 'Build selected components and prepare their configured outputs.' 'Configure project-specific options when you implement this operation.'
-    printf '%s\n' 'This placeholder does no project work. Read SETUP.md before implementing it.'
+    printf '%s\n' \
+        'Usage: ./build.sh [images]' \
+        '' \
+        'With no argument, create .venv when it is absent and install the forepass' \
+        'package in editable mode with its dev extras. This downloads Python packages.' \
+        'Set PYTHON to choose the interpreter. ForePass needs Python 3.11 or later.' \
+        '' \
+        'images  Build each self-built tool image under containers/. This pulls the' \
+        '        pinned base images. Set FOREPASS_CONTAINER_RUNTIME=podman to use Podman.'
 }
 
-# Validate input before any future build, cleanup, database, or deployment command.
+build_package()
+{
+    local python_bin="${PYTHON:-python3}"
+    local venv="${repository_root}/.venv"
+
+    if ! "${python_bin}" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+        fail "ForePass needs Python 3.11 or later. Set PYTHON to a newer interpreter."
+    fi
+
+    if [[ ! -x "${venv}/bin/python" ]]; then
+        log INFO "Creating the virtual environment in .venv."
+        if ! "${python_bin}" -m venv "${venv}"; then
+            fail 'Could not create .venv. Check that the venv module is installed.'
+        fi
+    fi
+
+    log INFO "Installing the forepass package with its dev extras."
+    if ! "${venv}/bin/python" -m pip install --editable "${repository_root}[dev]"; then
+        fail 'The package install failed. Check the network and the pip output above.'
+    fi
+}
+
+build_images()
+{
+    local script
+    local found=0
+
+    for script in "${repository_root}"/containers/*/build.sh; do
+        [[ -e "${script}" ]] || continue
+        found=1
+        log INFO "Building the image in ${script#"${repository_root}/"}."
+        if ! "${script}"; then
+            fail "The image build failed: ${script#"${repository_root}/"}."
+        fi
+    done
+
+    if [[ "${found}" -eq 0 ]]; then
+        fail 'No image build script was found under containers/.'
+    fi
+}
+
 main()
 {
     if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
         usage
         return 0
     fi
-    if [[ $# -gt 0 ]]; then
-        fail 'This placeholder accepts only --help.' 2
+    if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "images" ) ]]; then
+        usage >&2
+        fail 'This operation accepts only images or --help.'
     fi
-    local environment_label=""
-    log INFO "build selected${environment_label}."
-    # TODO: Implement this operation using verified component commands from PROJECT.md.
-    # Keep command arguments in arrays. Stop after a failed prerequisite.
-    # Example: if ! "${repository_root}/scripts/component-command.sh"; then
-    #              fail 'Component operation failed. Check its documented prerequisites.'
-    #          fi
-    # Log success only after actual work completes. Keep secrets out of logs and arguments.
-    fail 'TODO: Configure build.sh. See SETUP.md and PROJECT.md.' 2
+
+    log INFO "build selected."
+    if [[ $# -eq 1 ]]; then
+        build_images
+    else
+        build_package
+    fi
+    log INFO "build completed."
 }
 
 main "$@"
