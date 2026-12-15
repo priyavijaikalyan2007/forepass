@@ -21,7 +21,7 @@ Complete these items before treating the project as ready.
 - [ ] `README.md`: Write verified prerequisites, installation steps, and first-use instructions.
 - [x] `CONTRIBUTING.md`: Set contribution and validation rules.
 - [x] `CODE_OF_CONDUCT.md`: Set conduct rules and private reporting contacts.
-- [ ] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
+- [x] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
 - [ ] `LICENSE`: Review the selected terms and copyright ownership.
 - [x] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
 - [ ] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.

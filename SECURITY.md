@@ -21,7 +21,10 @@ The maintainer will assess whether a report also applies to current source.
 
 ## Private vulnerability reporting
 
-Email admin+security@outcrop.us.
+Use [GitHub private vulnerability reporting](https://github.com/priyavijaikalyan2007/forepass/security/advisories/new).
+The feature was enabled on 15 December 2026, and the GitHub API confirmed it on that date.
+GitHub requires an account to submit a private report.
+If you cannot use the form, email admin+security@outcrop.us.
 Do not disclose vulnerabilities, secrets, or private customer content in a public issue.
 
 Include affected versions, reproduction steps, impact, and relevant environment details.
