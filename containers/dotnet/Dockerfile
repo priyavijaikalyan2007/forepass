@@ -20,18 +20,42 @@ ENV DOTNET_NOLOGO=1 \
 # The ForePass analyzer injection. ForePass imports this into every project in
 # the target at scan time, so a project cannot override the settings.
 COPY analyzers.props /forepass/analyzers.props
+COPY forepass.globalconfig /forepass/forepass.globalconfig
 
 # Build a stub project through the exact injection path ForePass uses at scan
-# time. This does three things. It pins and caches the analyzer packages into a
+# time. This does four things. It pins and caches the analyzer packages into a
 # read-only fallback folder, so the analyzer assets are available offline during
-# a scan. It proves the packages restore on this SDK. And it fails the image
-# build if any analyzer, such as the 2022-era Security Code Scan, cannot load on
-# this SDK's Roslyn, which the compiler reports as a CS803x warning. A silent
-# load failure would hide the gap until a real scan, so the build rejects it.
+# a scan. It proves the packages restore on this SDK. It fails the image build
+# if any analyzer, such as the 2022-era Security Code Scan, cannot load on this
+# SDK's Roslyn, which the compiler reports as a CS803x warning. And the stub
+# holds planted leaks, so the build fails unless each rule that
+# forepass.globalconfig turns on by ID actually fires. The leaks use FileStream
+# and StreamReader, because the dispose analysis exempts MemoryStream.
 RUN set -eux; \
     mkdir -p /work/out /forepass/fallback /tmp/stub; \
     cd /tmp/stub; \
     dotnet new classlib -o . -n ForePassStub; \
+    printf '%s\n' \
+        'namespace ForePassStub;' \
+        'public class Holder' \
+        '{' \
+        '    private readonly System.IO.FileStream _file = new System.IO.FileStream("a", System.IO.FileMode.Open);' \
+        '    public long Size() => _file.Length;' \
+        '}' \
+        'public sealed class Owner : System.IDisposable' \
+        '{' \
+        '    private readonly System.IO.FileStream _file = new System.IO.FileStream("b", System.IO.FileMode.Open);' \
+        '    public long Size() => _file.Length;' \
+        '    public void Dispose() { }' \
+        '}' \
+        'public class Reader' \
+        '{' \
+        '    public string First(string path)' \
+        '    {' \
+        '        var reader = new System.IO.StreamReader(path);' \
+        '        return reader.ReadLine() ?? string.Empty;' \
+        '    }' \
+        '}' > Leak.cs; \
     if ! HOME=/tmp NUGET_PACKAGES=/forepass/fallback \
         dotnet build ForePassStub.csproj -c Release \
         -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props \
@@ -43,6 +67,12 @@ RUN set -eux; \
         echo 'An analyzer could not load on this SDK (CS803x). The pin needs review.' >&2; \
         exit 1; \
     fi; \
+    for rule in CA1001 CA2000 CA2213; do \
+        if ! grep -Eq "warning ${rule}" /tmp/stub-build.log; then \
+            echo "${rule} did not fire on the planted leak. forepass.globalconfig is not applied." >&2; \
+            exit 1; \
+        fi; \
+    done; \
     rm -rf /tmp/stub /tmp/stub-build.log /work; \
     chmod -R a+rX /forepass
 

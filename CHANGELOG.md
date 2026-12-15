@@ -11,6 +11,12 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-15
+
+### Fixed
+
+- The .NET runner now reports a resource acquired and never released, through the dispose rules `CA2000`, `CA2213`, and `CA1001`. The rule settings had turned these rules off with their categories. The image now turns on each one by its ID, in `containers/dotnet/forepass.globalconfig`. The image build fails unless each rule fires on a planted leak. Rebuild the image with `containers/dotnet/build.sh`.
+
 ## 2026-12-14
 
 ### Added

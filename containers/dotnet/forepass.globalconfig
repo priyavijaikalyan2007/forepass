@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 581c0df6-7d33-476b-9bf4-4ec36006e531
+# Created: 2026
+
+# The ForePass rule selection for the .NET code-security runner, by rule ID.
+#
+# analyzers.props turns the built-in rules off by default and then turns on
+# whole categories. Some taxonomy rows need one rule from a category that stays
+# off, so this file turns on each such rule by its ID. analyzers.props adds this
+# file to every compilation in the scan.
+#
+# A target .editorconfig still outranks this file. The runner reports each rule
+# that a target turns off as a note, so the report shows the gap.
+
+is_global = true
+
+# Taxonomy row T08-12: a resource acquired and never released in the matching
+# dispose path. The rules are in the reliability, usage, and design categories,
+# which stay off. A warning never fails a run on its own.
+dotnet_diagnostic.CA2000.severity = warning
+dotnet_diagnostic.CA2213.severity = warning
+dotnet_diagnostic.CA1001.severity = warning

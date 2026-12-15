@@ -35,7 +35,8 @@ settings, because that would skip the scan. The settings below neutralize them.
          Security runs in full. Performance runs its recommended set, for the
          performance category of the taxonomy; the runner reports those rules
          as notes. Design, style, and naming rules stay off, so they add no
-         noise. -->
+         noise. forepass.globalconfig turns on single rules by ID from the
+         categories that stay off. -->
     <AnalysisMode>None</AnalysisMode>
     <AnalysisModeSecurity>All</AnalysisModeSecurity>
     <AnalysisModePerformance>Recommended</AnalysisModePerformance>
@@ -56,6 +57,9 @@ settings, because that would skip the scan. The settings below neutralize them.
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Turn on single rules by ID from categories that stay off, such as the
+         dispose rules for taxonomy row T08-12. -->
+    <GlobalAnalyzerConfigFiles Include="/forepass/forepass.globalconfig" />
     <!-- Security Code Scan, the dedicated .NET security analyzer. LGPL-3.0,
          which the Open Source Initiative approves, so class A. -->
     <PackageReference Include="SecurityCodeScan.VS2019" Version="5.6.7" PrivateAssets="all" />

@@ -71,6 +71,10 @@ documentation.
 - The built-in .NET performance rules, in the `CA18xx` range, such as `CA1822`
   and `CA1850`. They run their recommended set and cover the performance
   category. They are reported at the note level, so they never fail a run.
+- Three dispose rules, for a resource acquired and never released: `CA2000`,
+  `CA2213`, and `CA1001`. Their categories stay off, so the image turns on each
+  one by its ID, in `containers/dotnet/forepass.globalconfig`. They are reported
+  as warnings, which never fail a run on their own.
 
 Design, style, and naming rules stay off, so they add no noise.
 

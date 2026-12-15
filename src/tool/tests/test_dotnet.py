@@ -232,6 +232,39 @@ def test_converter_maps_performance_rules_to_note_even_at_warning() -> None:
     assert [f.level for f in findings] == ["note"]
 
 
+def test_converter_keeps_the_dispose_rules_at_their_level() -> None:
+    # The dispose rules serve taxonomy row T08-12. They are outside the CA18xx
+    # range, so they keep the level the build gives them.
+    results = [
+        {
+            "ruleId": rule,
+            "level": "warning",
+            "message": {"text": "Dispose the object."},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Leak.cs"}, "region": {"startLine": line}}}],
+        }
+        for line, rule in enumerate(("CA2000", "CA2213", "CA1001"), start=1)
+    ]
+    log = json.dumps({"version": "2.1.0", "runs": [{"results": results}]})
+    findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src")
+    assert {(f.rule_id, f.level) for f in findings} == {
+        ("CA2000", "warning"),
+        ("CA2213", "warning"),
+        ("CA1001", "warning"),
+    }
+
+
+def test_rule_selection_file_turns_on_the_dispose_rules() -> None:
+    # The image applies forepass.globalconfig to every scan build. It must stay
+    # global and name each T08-12 rule, and analyzers.props must add it.
+    image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
+    selection = (image / "forepass.globalconfig").read_text(encoding="utf-8")
+    assert "is_global = true" in selection
+    for rule in ("CA2000", "CA2213", "CA1001"):
+        assert f"dotnet_diagnostic.{rule}.severity = warning" in selection
+    props = (image / "analyzers.props").read_text(encoding="utf-8")
+    assert '<GlobalAnalyzerConfigFiles Include="/forepass/forepass.globalconfig" />' in props
+
+
 def test_converter_strips_the_file_scheme_and_mount_prefix() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}
