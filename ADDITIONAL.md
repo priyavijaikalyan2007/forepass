@@ -2,13 +2,13 @@
 SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 SPDX-FileCopyrightText: 2026 Outcrop Inc
 SPDX-FileCopyrightText: 2026 Outcrop Inc, WA, USA. Priya & Vijai Kalyan.
-SPDX-License-Identifier: MIT
+SPDX-License-Identifier: GPL-3.0-or-later
 Repository: ForePass
 File GUID: 7af57311-9fb9-49bb-9f2f-8c727c8ff8f6
 Created: 2026
 -->
 
-<!-- AGENT: Project-owned document template. Complete visible TODOs before publication. -->
+<!-- AGENT: Local constraints, command boundaries, and the rules this project has made. -->
 
 # ForePass local instructions
 
@@ -18,3 +18,44 @@ Put each research document in `specs/research/`. The section "Research plan" in 
 
 Keep business facts in [PROJECT.md](<PROJECT.md>).
 Propose reusable lessons for the shared guide that owns the subject.
+Record each new project rule in this file when the project makes it.
+
+## Product scope
+
+The guides in `instructions/` govern work in this repository. They are not rules that ForePass enforces on a target.
+What ForePass checks in a target comes from `specs/`. Sort each check into universal, which is on by default, or taste, which is off by default.
+ForePass never changes a file in the target. It mounts the target read-only and writes only to its own output folder.
+ForePass uses no language model at run time. No raw secret appears in a report, a log, or a chat.
+Anything that uses the network is opt-in.
+Write specs about "the user", the person or team that runs ForePass. Do not frame them around "the owner".
+
+## Tools and containers
+
+Before pulling a container image, present its publisher, repository, digest, and any signature or attestation to the user. Wait for approval.
+Never run a container as root. Run each one with a user that is not root and the restrictions that the brief sets.
+A scanned tool version must be at least seven days old, as the brief's supply-chain rules require.
+A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
+
+## Work tracking
+
+Track work in GitHub issues as Milestone, Epic, Feature, and Task or Bug.
+Each issue category maps to an Epic, and each taxonomy row maps to a Feature. A row with two tracks gets one Feature for each track.
+File the Tasks for a Feature when the Feature starts.
+Before filing or closing an issue, check the brief, the taxonomy, the coverage matrix, and the open issues for the whole category.
+Do not close an issue after one slice of its scope.
+Write each issue in the style of [the language guide](<instructions/LANGUAGE.md>).
+
+## Operations
+
+Commit verified work directly to `main` for now, and push each green commit.
+Run `./scripts/repo-index.sh rebuild` after each commit.
+Run ./test.sh for the tool test suite.
+
+## Ownership and licensing
+
+Files from the instruction library keep MIT, such as `AGENTS.md`, `CLAUDE.md`, `configure.sh`, and `instructions/`.
+Each file that this project creates or completes uses GPL-3.0-or-later.
+A root document or script from the template moves to GPL-3.0-or-later in the change that completes it.
+Use the root LICENSE as the authoritative license file for copyright headers.
+Preserve required third-party notices and copied instruction-library attribution.
+Contributions are limited to maintainers. The project accepts issues, and no pull requests.

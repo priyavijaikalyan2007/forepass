@@ -17,13 +17,13 @@ Complete these items before treating the project as ready.
 
 - [ ] `PROJECT_PROFILE.md`: Confirm source paths, languages, delivery choices, and tool roles.
 - [ ] `PROJECT.md`: Complete business facts, architecture, commands, and environments.
-- [ ] `ADDITIONAL.md`: Record local refinements and project-specific exceptions.
+- [x] `ADDITIONAL.md`: Record local refinements and project-specific exceptions.
 - [ ] `README.md`: Write verified prerequisites, installation steps, and first-use instructions.
-- [ ] `CONTRIBUTING.md`: Set contribution and validation rules.
-- [ ] `CODE_OF_CONDUCT.md`: Set conduct rules and private reporting contacts.
+- [x] `CONTRIBUTING.md`: Set contribution and validation rules.
+- [x] `CODE_OF_CONDUCT.md`: Set conduct rules and private reporting contacts.
 - [ ] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
 - [ ] `LICENSE`: Review the selected terms and copyright ownership.
-- [ ] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
+- [x] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
 - [ ] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.
 - [ ] `test.sh`: Run configured component and cross-component tests. Replace the TODO with verified commands.
 - [ ] `clean.sh`: Remove only verified generated output owned by this project. Replace the TODO with verified commands.

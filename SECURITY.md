@@ -2,31 +2,40 @@
 SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 SPDX-FileCopyrightText: 2026 Outcrop Inc
 SPDX-FileCopyrightText: 2026 Outcrop Inc, WA, USA. Priya & Vijai Kalyan.
-SPDX-License-Identifier: MIT
+SPDX-License-Identifier: GPL-3.0-or-later
 Repository: ForePass
 File GUID: 15d2b82a-7f43-4023-99bc-1a395b6e2b48
 Created: 2026
 -->
 
-<!-- AGENT: Project-owned document template. Complete visible TODOs before publication. -->
+<!-- AGENT: Private vulnerability reporting, assessment scope, and disclosure expectations. -->
 
 # Security policy for ForePass
 
 ## Supported versions
 
-[TODO: List supported releases or branches and the limits of security support.]
+Report security issues against the current main branch or the latest release.
+Include the exact version and the source Git SHA when available.
+The project does not publish a guaranteed security-support period for older builds.
+The maintainer will assess whether a report also applies to current source.
 
 ## Private vulnerability reporting
 
-[TODO: Configure a private reporting channel and place its verified address or link here.]
-[TODO: If using GitHub private vulnerability reporting, enable it before publishing its link.]
+Email admin+security@outcrop.us.
 Do not disclose vulnerabilities, secrets, or private customer content in a public issue.
 
 Include affected versions, reproduction steps, impact, and relevant environment details.
 
 ## Scope and response
 
-[TODO: Describe the actual applications, services, extensions, and dependencies covered by this policy.]
-[TODO: State acknowledgment and response targets that the maintainers can meet.]
-[TODO: Explain disclosure coordination and reporter credit.]
-Do not infer security scope or response commitments from the instruction-library template.
+This policy covers the `forepass` command and its source in this repository.
+It also covers the image recipes under `containers/`, the rule packs under `rules/`, and each ForePass package when it ships.
+Report a defect in a third-party scanner or dependency to its maintainer, and explain any impact on ForePass.
+
+Outcrop Inc owns triage and assigns maintainers as needed.
+The project does not promise acknowledgment, remediation, or release within a fixed period.
+Maintainers use the private report to clarify impact, reproduce the issue, and coordinate a fix and disclosure.
+Share only the information needed to reproduce the issue. Use synthetic data where possible.
+Do not send credentials, private source code, or scan reports from a real target.
+Discuss public disclosure timing and attribution with the maintainer before publication.
+Maintainers will ask for your preferred credit before naming you in a public advisory.
