@@ -104,7 +104,7 @@ def run_code_track(
 
     root = Path(output_root).resolve() if output_root else output_layout.default_output_root(target_path)
     now = (clock or _utc_now)()
-    layout = output_layout.for_run(root, now)
+    layout = output_layout.new_run(root, now)
 
     resolved_lock = lock or tool_lock.load(_find_tools_lock())
     resolved_config = config or _load_config(target_path)

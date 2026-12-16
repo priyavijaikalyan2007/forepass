@@ -96,3 +96,22 @@ def test_default_output_root_is_the_history_folder_in_the_target(tmp_path: Path)
 
     # Assert
     assert root == (tmp_path / ".forepass" / "history").resolve()
+
+
+
+
+def test_two_runs_in_the_same_second_get_their_own_folders(tmp_path: Path) -> None:
+    moment = dt.datetime(2026, 12, 16, 9, 30, 0, tzinfo=dt.timezone.utc)
+    first = output_layout.new_run(tmp_path, moment)
+    second = output_layout.new_run(tmp_path, moment)
+    third = output_layout.new_run(tmp_path, moment)
+    assert [first.run_id, second.run_id, third.run_id] == [
+        "run-20261216T093000Z",
+        "run-20261216T093000Z-2",
+        "run-20261216T093000Z-3",
+    ]
+    assert all(layout.run_dir.is_dir() for layout in (first, second, third))
+    # The names still sort in time order, which the baseline lookup relies on.
+    later = output_layout.new_run(tmp_path, moment + dt.timedelta(seconds=1))
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names[-1] == later.run_id

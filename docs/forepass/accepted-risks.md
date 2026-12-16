@@ -69,8 +69,10 @@ way to keep a finding out of the failures, so each report names it.
 
 ## After the review date
 
-An entry is valid up to and including its review date. After that date, the
-entry is expired. Its finding is active again and can fail the run.
+An entry is valid up to and including its review date. ForePass compares the
+review date with the date of the run in Coordinated Universal Time, so west of
+Greenwich an entry can expire a few hours before your local day ends. After the
+review date, the entry is expired. Its finding is active again and can fail the run.
 `summary.md` lists each expired entry, so you can review it and set a new date
 or fix the finding.
 

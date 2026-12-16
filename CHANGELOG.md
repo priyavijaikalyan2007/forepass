@@ -17,6 +17,7 @@ Created: 2026
 
 - The .NET and Opengrep runners now honor a suppression comment in the default mode. Both tools keep a suppressed result in their output with an `inSource` mark, and ForePass reported it anyway. The default mode now drops it, and the modes `forepass` and `never` keep it.
 - A run no longer scans the reports of an earlier run in the default output folder, `.forepass/history`.
+- Two runs that start in the same second no longer share a run folder. The second run takes the folder name with the suffix `-2`, so the run history stays append-only.
 - The secrets runners no longer scan `forepass-risks.toml`, where each fingerprint read as a high-entropy string.
 
 ### Added

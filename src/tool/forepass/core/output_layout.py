@@ -123,6 +123,36 @@ def for_run(output_root: Path, created_at: dt.datetime) -> OutputLayout:
     return OutputLayout(output_root=output_root.resolve(), run_id=run_id)
 
 
+def new_run(output_root: Path, created_at: dt.datetime) -> OutputLayout:
+    """Reserves the folder of a new run, so no run writes into an earlier run.
+
+    The run identifier holds the start time to the second. When a folder with
+    that name exists, such as for a second job in the same second, the run takes
+    the next free suffix, "-2", "-3", and so on. The folder is created with an
+    atomic create, so two processes cannot both reserve the same name. The
+    names still sort in time order.
+
+    Args:
+        output_root: The output folder that holds every run.
+        created_at: The run's start time, in Coordinated Universal Time.
+
+    Returns:
+        The layout of the reserved run, whose folder now exists.
+    """
+    base = for_run(output_root, created_at)
+    base.output_root.mkdir(parents=True, exist_ok=True)
+    run_id = base.run_id
+    suffix = 1
+    while True:
+        try:
+            (base.output_root / run_id).mkdir()
+        except FileExistsError:
+            suffix += 1
+            run_id = f"{base.run_id}-{suffix}"
+            continue
+        return OutputLayout(output_root=base.output_root, run_id=run_id)
+
+
 def default_output_root(target_root: Path) -> Path:
     """Returns the default output folder inside a target, resolved absolute."""
     return (target_root / DEFAULT_OUTPUT_SUBPATH).resolve()
