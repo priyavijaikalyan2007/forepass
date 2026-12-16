@@ -137,7 +137,7 @@ def test_run_builds_a_recursive_json_command_without_a_workdir(tmp_path: Path) -
     assert argv[argv.index("--network") + 1] == "none"
     # A self-built image is a local tag, so the runtime never pulls it from a registry.
     assert argv[argv.index("--pull") + 1] == "never"
-    # No working directory, so a checked-in .bandit file cannot silence findings.
+    # The scan sets no working directory. The ini test checks the .bandit guard.
     assert "--workdir" not in argv
     # Heavy directories are excluded with a glob form that avoids substring matches.
     exclude = argv[argv.index("-x") + 1]
@@ -176,3 +176,27 @@ def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) ->
     argv = _argv_in_mode(tmp_path, mode)
     assert all(flag in argv for flag in ['--ignore-nosec'])
 
+
+
+def test_run_passes_its_own_ini_so_a_target_bandit_file_is_never_read(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    context = _context(tmp_path)
+    _runner(fake).run(context)
+    argv = fake.argv
+    assert argv[argv.index("--ini") + 1] == "/forepass-inputs/bandit.ini"
+    ini = context.layout.run_dir / "scan-inputs" / "bandit.ini"
+    assert ini.read_text(encoding="utf-8").splitlines()[-1] == "[bandit]"
+    assert any(part.endswith(":/forepass-inputs:ro") for part in argv)
+
+
+def test_run_skips_the_assert_rule_in_test_files_only(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_CANNED_OUTPUT, stderr=""))
+    context = _context(tmp_path)
+    _runner(fake).run(context)
+    argv = fake.argv
+    assert argv[argv.index("-c") + 1] == "/forepass-inputs/bandit.yaml"
+    config = (context.layout.run_dir / "scan-inputs" / "bandit.yaml").read_text(encoding="utf-8")
+    assert config.splitlines()[1:] == [
+        "assert_used:",
+        "  skips: ['*/tests/*', '*/test/*', '*/test_*.py', '*_test.py', '*/conftest.py']",
+    ]

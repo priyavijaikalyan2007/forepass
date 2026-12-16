@@ -22,6 +22,8 @@ Created: 2026
 
 - The setting `exclude_paths` now reaches every runner. It takes path prefixes relative to the target root, such as `"generated/"`, and refuses an absolute path, a path with `..`, and a glob.
 - A run now skips the files that the target's `.gitignore` files exclude. A file that git tracks is still scanned. The new setting `scan_ignored_files = true` scans the ignored files too. git runs in the pinned gitleaks image, offline, on a read-only mount. `summary.md` and `run.json` record the scope.
+- Bandit no longer reports each `assert` in a test file. The assert test, `B101`, skips test files, and every other test still runs on them.
+- A `.bandit` file in the target no longer changes the Bandit scan. Bandit read such a file from anywhere in the target, so it could skip a test, such as `B602` for `shell=True`.
 - Opengrep now scans the same files as the other tools. Its own ignore list skipped test folders and scanned build output, and a target's `.semgrepignore` could hide any file.
 - A Bandit, ESLint, Opengrep, .NET, or gitleaks finding that moves to another line now shows as updated, not as fixed and new. A code finding's fingerprint holds a hash of its source line, and a gitleaks finding's fingerprint holds a hash of the secret, never the line number.
 - Two findings of one rule with the same key in one file, such as one secret in two places, no longer collapse into one finding.

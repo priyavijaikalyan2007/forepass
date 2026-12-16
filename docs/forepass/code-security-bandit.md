@@ -40,16 +40,31 @@ confidence. ForePass maps the severity to the finding level: high to an error,
 medium to a warning, and low to a note. It records the confidence in the message,
 so you can judge a finding.
 
+## Test files and the assert test
+
+The assert test, `bandit.B101`, does not run on test files. An `assert` in a
+test is how pytest checks a result, and the test matters only for code that runs
+with optimization, which removes each `assert`. A test file is one that matches
+`*/tests/*`, `*/test/*`, `*/test_*.py`, `*_test.py`, or `*/conftest.py`. Every
+other test, such as `bandit.B602`, still runs on test files.
+
+## The target's Bandit settings
+
+Bandit reads a `.bandit` file from anywhere in the target unless it is told
+which file to use. Such a file can skip a test or a path, so ForePass passes its
+own settings, and Bandit reads no `.bandit` file from the target. To leave a
+path out, use `exclude_paths` or `.gitignore`, as the
+[configuration page](configuration.md) describes.
+
 ## Suppress a noisy test
 
-Bandit reports some tests often, such as the assert test in test folders.
 Suppress a test in `forepass.toml`, the same way as any runner, by its rule
 identifier.
 
 ```toml
 [[suppressions]]
-rule = "bandit.B101"
-paths = ["tests/"]
+rule = "bandit.B105"
+paths = ["fixtures/"]
 ```
 
 ## No secret reaches a report
