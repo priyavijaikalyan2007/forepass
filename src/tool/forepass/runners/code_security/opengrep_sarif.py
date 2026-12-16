@@ -49,11 +49,12 @@ def to_findings(
     runs = _runs(stdout)
     findings: list[sarif.Finding] = []
     for run in runs:
+        levels = sarif.rule_levels(run)
         for result in run.get("results", []):
             if isinstance(result, dict):
                 if honor_in_source and sarif.suppressed_in_source(result):
                     continue
-                finding = _finding_from_result(result, mount_prefix)
+                finding = _finding_from_result(result, mount_prefix, levels)
                 if finding is not None:
                     findings.append(finding)
     return line_keys.with_line_keys(findings, source_root)
@@ -72,8 +73,11 @@ def _runs(stdout: str) -> list:
     return runs if isinstance(runs, list) else []
 
 
-def _finding_from_result(result: dict, mount_prefix: str) -> sarif.Finding | None:
-    """Builds a finding from one Opengrep SARIF result, or None when it has no location."""
+def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]) -> sarif.Finding | None:
+    """Builds a finding from one Opengrep SARIF result, or None when it has no location.
+
+    Opengrep leaves the level off each result, so the level comes from the rule.
+    """
     location = _physical_location(result)
     if location is None:
         return None
@@ -84,7 +88,7 @@ def _finding_from_result(result: dict, mount_prefix: str) -> sarif.Finding | Non
 
     rule_id = str(result.get("ruleId") or "opengrep.unknown")
     message = result.get("message", {}).get("text")
-    level = result.get("level")
+    level = sarif.result_level(result, levels)
 
     return sarif.Finding(
         rule_id=rule_id,

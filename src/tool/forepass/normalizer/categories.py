@@ -12,11 +12,13 @@
 
 """The taxonomy category map.
 
-Each finding belongs to one of the 18 categories in
+Each finding belongs to one of the 19 categories in
 `specs/research/01-taxonomy.md`. The map works by tool and by rule prefix,
 because each runner today checks one or two categories. An Opengrep rule takes
-the category of its rule pack. A rule that the map does not name is
-uncategorized, and the summary counts it, so a gap in the map stays visible.
+the category of its rule pack, except in the Go pack `dgryski-semgrep-go`,
+whose rules span several categories and are mapped one by one. A rule that the
+map does not name is uncategorized, and the summary counts it, so a gap in the
+map stays visible.
 """
 
 import re
@@ -43,12 +45,18 @@ CATEGORY_NAMES: dict[str, str] = {
     "16": "resilience and cloud design patterns",
     "17": "data integrity",
     "18": "accessibility",
+    "19": "logic correctness",
 }
 
 _CODE_SECURITY = "1"
+_CONCURRENCY = "4"
+_CONTRACTS = "5"
 _MAINTAINABILITY = "6"
 _PERFORMANCE = "8"
+_TEST_QUALITY = "10"
+_INPUT_HANDLING = "11"
 _GUIDE_CONFORMANCE = "12"
+_LOGIC = "19"
 
 # Each of these tools checks code security only, so each rule is category 1.
 # The secrets tools serve row T01-07.
@@ -60,9 +68,104 @@ _ESLINT_SECURITY_PREFIXES = ("security/", "no-unsanitized/")
 # The dispose rules that ForePass turns on by ID for row T08-12.
 _DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
 
-# The Opengrep rule packs whose rules are all about code security. The pack
-# dgryski-semgrep-go checks Go correctness and is not mapped yet.
+# The Opengrep rule packs whose rules are all about code security.
 _OPENGREP_SECURITY_PACKS = frozenset({"forepass", "elttam", "federicodotta"})
+
+# The Go pack checks several categories, so each rule has its own. Each group
+# names the taxonomy row or the reason that decides the category.
+_GO_PACK = "dgryski-semgrep-go"
+_GO_RULES_BY_CATEGORY: dict[str, tuple[str, ...]] = {
+    # T01-31: a MAC compared in time that is not constant. T01-10: a MAC or a
+    # digest that the code builds wrong, so it does not protect the data.
+    _CODE_SECURITY: ("use-hmac-equal", "hmac-needs-new", "hash-sum-without-write"),
+    # T04-13: a lock and an unlock of different locks. T04-14: a request
+    # context used by a goroutine that outlives the request. T04-04: a
+    # placeholder context that drops the caller's cancellation.
+    _CONCURRENCY: ("wrong-lock-unlock", "http-request-go-context", "context-todo"),
+    # A method that does not implement the interface it means to, a response
+    # without its content type, an error check that misses a wrapped error,
+    # misuse of the io.Reader contract, and T05-10, a failure that the code
+    # hides or reports as the wrong error.
+    _CONTRACTS: (
+        "marshal-json-pointer-receiver",
+        "marshal-json-misspell",
+        "unmarshal-json-misspell",
+        "marshal-yaml-misspell",
+        "unmarshal-yaml-misspell",
+        "json-encoder-needs-type",
+        "use-net-errclosed",
+        "os-error-is-exist",
+        "os-error-is-not-exist",
+        "os-error-is-permission",
+        "os-error-is-timeout",
+        "read-io-eof",
+        "io-readfull-n",
+        "return-nil-err",
+        "err-todo",
+        "maybe-wrong-err",
+    ),
+    # A deprecated API, a redundant check, or a form that is harder to read
+    # than the plain one. None of them changes what the code does.
+    _MAINTAINABILITY: (
+        "deprecated-ioutil-nopcloser",
+        "deprecated-ioutil-readall",
+        "deprecated-ioutil-readdir",
+        "deprecated-ioutil-readfile",
+        "deprecated-ioutil-tempdir",
+        "deprecated-ioutil-tempfile",
+        "deprecated-ioutil-writefile",
+        "deprecated-ioutil-discard",
+        "anonymous-struct-args",
+        "err-nil-check",
+        "use-err-error",
+        "return-nil",
+    ),
+    # T08-12: rows, a context, a timer, or a transaction that the code never
+    # releases. The others do extra work, such as a byte conversion.
+    _PERFORMANCE: (
+        "rows-not-closed",
+        "cancelable-context-not-systematically-cancelled",
+        "ctx-done-and-timers",
+        "leaky-time-after",
+        "newrelic-start-without-end",
+        "use-math-bits",
+        "use-writer-not-writestring",
+        "use-write-not-fprint",
+        "use-fprintf-not-write-fsprint",
+    ),
+    # An old-style fuzz test that the Go toolchain no longer runs.
+    _TEST_QUALITY: ("go-fuzz-to-native-fuzzing",),
+    # T11-04: a 64-bit parse cut down to 32 bits.
+    _INPUT_HANDLING: ("parseint-downcast",),
+    # T19-01: an operator, a comparison, a guard, or a format that cannot do
+    # what the code intends.
+    _LOGIC: (
+        "bad-exponentiation",
+        "bad-nil-guard",
+        "odd-bitwise",
+        "odd-comparison-subtract-eq-zero",
+        "odd-comparison-subtract-neq-zero",
+        "odd-comparison-subtract-lt-zero",
+        "odd-comparison-subtract-lte-zero",
+        "odd-comparison-subtract-gt-zero",
+        "odd-comparison-subtract-gte-zero",
+        "odd-comparison-xor-eq-zero",
+        "odd-comparison-xor-neq-zero",
+        "odd-compound-expression",
+        "odd-sequence-ifs",
+        "odd-bits-leadingzeros",
+        "bad-sort-slice-function",
+        "use-strings-join-path",
+        "sprintf-host-port",
+        "sprintf-mail-address",
+        "net-ip-req-remoteaddr",
+        "not-after",
+        "not-before",
+    ),
+}
+_GO_RULE_CATEGORIES: dict[str, str] = {
+    rule: category for category, rules in _GO_RULES_BY_CATEGORY.items() for rule in rules
+}
 
 _RULE_ID_LINE = re.compile(r"^\s*-\s*id:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
 
@@ -101,10 +204,12 @@ class CategoryMap:
         return None
 
     def _opengrep_category(self, rule_id: str) -> str | None:
-        """Returns the category of an Opengrep rule from its rule pack."""
+        """Returns the category of an Opengrep rule from its rule pack, or from the rule in the Go pack."""
         pack = self.opengrep_packs.get(rule_id)
         if pack is None and rule_id.startswith("forepass."):
             pack = "forepass"
+        if pack == _GO_PACK:
+            return _GO_RULE_CATEGORIES.get(rule_id)
         return _CODE_SECURITY if pack in _OPENGREP_SECURITY_PACKS else None
 
 

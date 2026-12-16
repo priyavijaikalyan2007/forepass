@@ -21,6 +21,7 @@ Created: 2026
 
 - A Bandit, ESLint, Opengrep, .NET, or gitleaks finding that moves to another line now shows as updated, not as fixed and new. A code finding's fingerprint holds a hash of its source line, and a gitleaks finding's fingerprint holds a hash of the secret, never the line number.
 - Two findings of one rule with the same key in one file, such as one secret in two places, no longer collapse into one finding.
+- An Opengrep finding now has the level of its rule. Opengrep leaves the level off each result and puts it on the rule, so each finding read as `warning`, even for a rule of severity `ERROR`. The .NET converter reads the rule level the same way when a result has none.
 - The .NET and Opengrep runners now honor a suppression comment in the default mode. Both tools keep a suppressed result in their output with an `inSource` mark, and ForePass reported it anyway. The default mode now drops it, and the modes `forepass` and `never` keep it.
 - A run no longer scans the reports of an earlier run in the default output folder, `.forepass/history`.
 - Two runs that start in the same second no longer share a run folder. The second run takes the folder name with the suffix `-2`, so the run history stays append-only.
@@ -28,6 +29,7 @@ Created: 2026
 
 ### Added
 
+- Category 19, "logic correctness", holds likely logic mistakes that a code pattern shows, such as `^` used as a power or a comparison that is always true. Each of the 66 Go rules of the Opengrep pack `dgryski-semgrep-go` now has a category: 21 in category 19, and the others in categories 1, 4, 5, 6, 8, 10, and 11.
 - The accepted-risk register, `forepass-risks.toml` in the target root, lists findings that the user decided not to fix. Each entry names a fingerprint, a reason, and a review date. An accepted finding stays in `findings.sarif` with an `external` suppression, does not fail the run, and is left out of the agent brief. After its review date, the finding is active again. `summary.md` lists each accepted finding, each expired entry, and each entry that matches no finding. A JSON Schema defines the register, and the same structure loads from JSON. A new entry, one whose finding the baseline did not accept, appears in `summary.md`, in the run's `diff.md`, and in the output of `forepass diff`.
 - Each suppression comment in the target is now a finding of rule `forepass.suppression-comment`, in category 12. ForePass finds the comments of each tool it runs, such as `# nosec`, `eslint-disable`, `gitleaks:allow`, and `#pragma warning disable`, and the ForePass comment `forepass:ignore`. A comment without a reason is a warning, and a comment with a reason is a note. Neither fails a run. A finding names the marker and the place, never the comment text.
 - A ForePass comment, `forepass:ignore <RULE> -- <REASON>`, drops the finding of its rule on its line or on the line below, in the modes `always` and `forepass`. A comment without a reason drops nothing, and no comment can hide a suppression comment finding. `summary.md` names each finding that a ForePass comment removed.

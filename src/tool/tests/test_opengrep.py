@@ -189,3 +189,20 @@ def test_the_default_mode_drops_a_result_that_a_nosem_comment_hides() -> None:
 def test_a_strict_mode_keeps_a_result_that_a_nosem_comment_hides() -> None:
     assert [f.start_line for f in opengrep_sarif.to_findings(_NOSEM_SARIF, honor_in_source=False)] == [5, 9]
 
+
+
+def test_a_result_without_a_level_takes_the_level_of_its_rule() -> None:
+    # Opengrep leaves the level off each result and puts it on the rule.
+    log = json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Opengrep OSS", "rules": [
+            {"id": "parseint-downcast", "defaultConfiguration": {"level": "error"}},
+            {"id": "deprecated-ioutil-readfile", "defaultConfiguration": {"level": "note"}},
+        ]}},
+        "results": [
+            {"ruleId": rule, "message": {"text": "m"},
+             "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": 3}}}]}
+            for rule in ("parseint-downcast", "deprecated-ioutil-readfile", "unknown-rule")
+        ],
+    }]})
+    findings = opengrep_sarif.to_findings(log, mount_prefix="/scan")
+    assert [finding.level for finding in findings] == ["error", "note", "warning"]

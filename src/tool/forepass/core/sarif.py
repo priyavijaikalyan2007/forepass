@@ -90,6 +90,41 @@ def accepted_risk(result: dict) -> bool:
     )
 
 
+def rule_levels(run: dict) -> dict[str, str]:
+    """Returns the default level of each rule that a SARIF run describes.
+
+    SARIF 2.1.0 lets a result leave out its level. The result then takes the
+    level in `defaultConfiguration` of its rule. Opengrep writes its results
+    that way.
+
+    Args:
+        run: One run of a parsed SARIF log.
+
+    Returns:
+        The level of each rule identifier that names one.
+    """
+    driver = run.get("tool", {}).get("driver", {}) if isinstance(run.get("tool"), dict) else {}
+    rules = driver.get("rules") if isinstance(driver, dict) else None
+    levels: dict[str, str] = {}
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            continue
+        configuration = rule.get("defaultConfiguration")
+        level = configuration.get("level") if isinstance(configuration, dict) else None
+        if isinstance(level, str):
+            levels[rule["id"]] = level
+    return levels
+
+
+def result_level(result: dict, levels: Mapping[str, str]) -> object:
+    """Returns the level of a result, or the default level of its rule when it has none."""
+    level = result.get("level")
+    if level is not None:
+        return level
+    rule_id = result.get("ruleId")
+    return levels.get(rule_id) if isinstance(rule_id, str) else None
+
+
 def fingerprint(tool_name: str, finding: Finding) -> str:
     """Computes a stable fingerprint for a finding.
 

@@ -53,8 +53,36 @@ def test_an_unknown_rule_is_uncategorized() -> None:
 def test_an_opengrep_rule_takes_the_category_of_its_pack() -> None:
     category_map = categories.CategoryMap(opengrep_packs={"sprintf-unescaped": "elttam", "bad-exponentiation": "dgryski-semgrep-go"})
     assert category_map.category_of("opengrep", "sprintf-unescaped") == "1"
-    # The dgryski Go pack is not mapped yet, so its rules stay uncategorized.
-    assert category_map.category_of("opengrep", "bad-exponentiation") is None
+    # The Go pack maps each rule on its own.
+    assert category_map.category_of("opengrep", "bad-exponentiation") == "19"
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected"),
+    [
+        ("use-hmac-equal", "1"),
+        ("wrong-lock-unlock", "4"),
+        ("os-error-is-not-exist", "5"),
+        ("deprecated-ioutil-readall", "6"),
+        ("rows-not-closed", "8"),
+        ("go-fuzz-to-native-fuzzing", "10"),
+        ("parseint-downcast", "11"),
+        ("odd-comparison-xor-eq-zero", "19"),
+    ],
+)
+def test_a_go_rule_maps_to_its_own_category(rule: str, expected: str) -> None:
+    category_map = categories.CategoryMap(opengrep_packs={rule: "dgryski-semgrep-go"})
+    assert category_map.category_of("opengrep", rule) == expected
+
+
+def test_each_bundled_opengrep_rule_has_a_category() -> None:
+    # A rule pack update that adds a rule fails here until the map names it.
+    rules_dir = Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+    packs = categories.load_opengrep_packs(rules_dir)
+    category_map = categories.CategoryMap(opengrep_packs=packs)
+    uncategorized = sorted(rule for rule in packs if category_map.category_of("opengrep", rule) is None)
+    assert uncategorized == []
+    assert sum(1 for pack in packs.values() if pack == "dgryski-semgrep-go") == 66
 
 
 def test_the_opengrep_packs_are_read_from_the_rules_folder(tmp_path: Path) -> None:
@@ -81,4 +109,5 @@ def test_a_missing_rules_folder_gives_no_packs(tmp_path: Path) -> None:
 def test_each_category_has_a_name() -> None:
     assert categories.CATEGORY_NAMES["1"] == "code security"
     assert categories.CATEGORY_NAMES["8"] == "performance and resource use"
-    assert len(categories.CATEGORY_NAMES) == 18
+    assert categories.CATEGORY_NAMES["19"] == "logic correctness"
+    assert len(categories.CATEGORY_NAMES) == 19

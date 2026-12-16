@@ -7,7 +7,7 @@ File GUID: 8041ed48-91c2-4f4d-a78f-ca6c0555a11c
 Created: 2026
 -->
 
-<!-- AGENT: Research step 8 output. The coverage matrix of the 18 categories
+<!-- AGENT: Research step 8 output. The coverage matrix of the 19 categories
 against the language tiers, and the gaps. For each gap it names the lowest
 level that closes it. Row identifiers such as T04-01 refer to
 specs/research/01-taxonomy.md. Tools come from specs/research/03-tool-survey.md
@@ -17,7 +17,7 @@ and the runs in steps 4 to 7. -->
 
 ## Purpose
 
-This step builds the coverage matrix. It sets, for each of the 18 categories and each language tier, what detects the issues, and where a gap remains. For each gap it names the lowest level that closes it, as research step 1 defined:
+This step builds the coverage matrix. It sets, for each of the 19 categories and each language tier, what detects the issues, and where a gap remains. For each gap it names the lowest level that closes it, as research step 1 defined:
 
 | Level | Meaning |
 |---|---|
@@ -61,6 +61,7 @@ Each row names the category, its main detection method, the tools at L1, and the
 | 16 | Resilience and cloud design patterns | Pattern match, configuration query | Opengrep rules for the code rows, Steampipe queries for T16-05 and T16-08 | L3. This category is new and mostly custom |
 | 17 | Data integrity | Database consistency query, change analysis | Squawk, the framework's drift check | L3 for some rows. Five rows moved here from categories 4 and 5 |
 | 18 | Accessibility | Runtime probe, pattern match | axe-core, Lighthouse, IBM Equal Access (live). html-validate (HTML), eslint-plugin-jsx-a11y (JSX), Stylelint (CSS) | L2. Plain TypeScript that builds the DOM has no static tool (G7). On by default for a web front end (HD12) |
+| 19 | Logic correctness | Pattern match | Go: Opengrep with `dgryski-semgrep-go` | L1 for Go. The tier 1 languages have no rules running yet (G12). The user added this category on 16 December 2026 |
 
 The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-13, and T09-10. No tool provides it. It is a ForePass component at L3, and it is the main original value, with the outlier check.
 
@@ -79,6 +80,7 @@ The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-1
 | G9 | Nuclei's template filter, from step 6 | L1, operational | Select templates by tag and severity, and record the selection in the run |
 | G10 | A dependency whose license the target does not allow, T02-14 | L2, with target configuration | Without a license allow-list, ForePass reports an informational inventory, decision HD9 |
 | G11 | Atheris may support only Python up to 3.10 | L1, with a fallback | Confirm support in step 4's successor. For newer Python, fall back to Hypothesis property tests |
+| G12 | Logic correctness, T19-01, has no rules running for the tier 1 languages. Go has the vendored Opengrep pack `dgryski-semgrep-go`. Added on 16 December 2026 | L1 | Turn on the logic rules of the tools that ForePass already runs: ESLint core rules, the .NET analyzers, and Ruff for Python. Confirm each rule identifier first |
 
 ## What ForePass must build
 

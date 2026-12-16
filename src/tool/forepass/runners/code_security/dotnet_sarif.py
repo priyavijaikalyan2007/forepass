@@ -105,11 +105,12 @@ def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: 
     """
     findings: list[sarif.Finding] = []
     for run in _runs(text):
+        levels = sarif.rule_levels(run)
         for result in run.get("results", []):
             if isinstance(result, dict):
                 if honor_in_source and sarif.suppressed_in_source(result):
                     continue
-                finding = _finding_from_result(result, mount_prefix)
+                finding = _finding_from_result(result, mount_prefix, levels)
                 if finding is not None:
                     findings.append(finding)
     return findings
@@ -128,13 +129,13 @@ def _runs(text: str) -> list:
     return runs if isinstance(runs, list) else []
 
 
-def _finding_from_result(result: dict, mount_prefix: str) -> sarif.Finding | None:
+def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]) -> sarif.Finding | None:
     """Builds a finding from one result, or None when it is dropped or has no file."""
     rule_id = result.get("ruleId")
     if not isinstance(rule_id, str) or not rule_id:
         return None
 
-    level = _level_for(rule_id, result.get("level"))
+    level = _level_for(rule_id, sarif.result_level(result, levels))
     if level is None:
         return None  # a rule prefix we do not report
 

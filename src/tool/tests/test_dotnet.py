@@ -484,3 +484,12 @@ def test_a_strict_mode_keeps_a_result_that_the_source_suppressed() -> None:
     findings = dotnet_sarif.to_findings(_SUPPRESSED_SARIF, mount_prefix="/work/src", honor_in_source=False)
     assert [finding.start_line for finding in findings] == [8, 11, 15]
 
+
+
+def test_a_dotnet_result_without_a_level_takes_the_level_of_its_rule() -> None:
+    log = json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "csc", "rules": [{"id": "CA5351", "defaultConfiguration": {"level": "error"}}]}},
+        "results": [{"ruleId": "CA5351", "message": {"text": "m"}, "locations": [
+            {"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Program.cs"}, "region": {"startLine": 8}}}]}],
+    }]})
+    assert [finding.level for finding in dotnet_sarif.to_findings(log)] == ["error"]

@@ -27,7 +27,7 @@ names another folder.
 
 ## Categories
 
-ForePass gives each finding the category of its rule, from the 18 categories of
+ForePass gives each finding the category of its rule, from the 19 categories of
 the taxonomy in `specs/research/01-taxonomy.md`. `summary.md` and `report.html`
 show the count of findings for each category and level. `findings.sarif`
 carries the category of each result in the property `forepass/category`.
@@ -52,6 +52,7 @@ carries the category of each result in the property `forepass/category`.
 | 16 | resilience and cloud design patterns |
 | 17 | data integrity |
 | 18 | accessibility |
+| 19 | logic correctness |
 
 A finding gets its category from its tool and its rule:
 
@@ -59,10 +60,11 @@ A finding gets its category from its tool and its rule:
 - The ESLint security rules are category 1.
 - For the .NET analyzers, the security rules are category 1. The performance rules and the dispose rules are category 8. Roslynator is category 6.
 - An Opengrep rule takes the category of its rule pack. The ForePass rules and the security packs are category 1.
+- The Go rules of the vendored Opengrep pack `dgryski-semgrep-go` span several categories, so each rule has its own. A likely logic mistake, such as `^` used as a power, is category 19. A resource that the code never releases is category 8. A deprecated API is category 6.
 
 A rule that the map does not name is uncategorized, and the table counts it
-under "uncategorized". The Go rules of the vendored pack `dgryski-semgrep-go`
-are uncategorized until issue #405 maps them.
+under "uncategorized". Each bundled Opengrep rule has a category, and a test
+fails when a rule pack update adds a rule that the map does not name.
 
 ## The run record
 
