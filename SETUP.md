@@ -25,7 +25,7 @@ Complete these items before treating the project as ready.
 - [ ] `LICENSE`: Review the selected terms and copyright ownership.
 - [x] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
 - [x] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.
-- [ ] `test.sh`: Run configured component and cross-component tests. Replace the TODO with verified commands.
+- [x] `test.sh`: Run configured component and cross-component tests. Replace the TODO with verified commands.
 - [x] `clean.sh`: Remove only verified generated output owned by this project. Replace the TODO with verified commands.
 - [x] `run.sh`: Start selected components for development. Replace the TODO with verified commands.
 - [x] `package.sh`: Package configured components for their delivery channels. Replace the TODO with verified commands.
