@@ -28,6 +28,8 @@ ForePass never changes a file in the target. It mounts the target read-only and 
 ForePass uses no language model at run time. No raw secret appears in a report, a log, or a chat.
 Anything that uses the network is opt-in.
 Write specs about "the user", the person or team that runs ForePass. Do not frame them around "the owner".
+When the right behavior is unclear, let the user decide through a setting. Choose a default that respects what the user already wrote.
+People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers
 
