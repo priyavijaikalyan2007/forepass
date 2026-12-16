@@ -57,7 +57,7 @@ def write_run(
 
     written: dict[str, Path] = {}
     written["findings"] = _write(layout, "findings", _findings_sarif(report))
-    written["summary"] = _write(layout, "summary", _summary_markdown(report, results))
+    written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs))
     written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
     written["diff"] = _write(layout, "diff", _diff_markdown(report))
@@ -97,7 +97,9 @@ def _findings_sarif(report: NormalizationReport) -> str:
     return json.dumps(log, indent=2, sort_keys=True) + "\n"
 
 
-def _summary_markdown(report: NormalizationReport, results: Sequence[base.RunnerResult]) -> str:
+def _summary_markdown(
+    report: NormalizationReport, results: Sequence[base.RunnerResult], inputs: run_record.RunInputs
+) -> str:
     """Builds the human summary: counts, suppressions, and runner status."""
     merged = report.merged()
     counts = report.counts_by_state()
@@ -123,12 +125,28 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
     if report.suppressed:
         lines.append("")
     lines += _accepted_risk_lines(report)
+    lines += _scope_lines(inputs)
     lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
         lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
     lines.append("")
     return "\n".join(lines)
+
+
+def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
+    """Builds the scan scope section: the configured exclusions and the ignored files."""
+    scope = inputs.scope
+    lines = ["## Scan scope", ""]
+    if scope.exclude_paths:
+        excluded = ", ".join(f"`{_cell(path)}`" for path in scope.exclude_paths)
+        lines.append(f"- The setting exclude_paths leaves out: {excluded}.")
+    else:
+        lines.append("- The setting exclude_paths leaves out nothing.")
+    lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
+    lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
+    lines.append("")
+    return lines
 
 
 def _accepted_risk_lines(report: NormalizationReport) -> list[str]:

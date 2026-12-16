@@ -95,6 +95,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "rule_settings": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.DICT_MERGE),
     "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "exclude_paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -150,6 +151,31 @@ class Configuration:
         """Returns the suppression list, or an empty list when unset."""
         value = self.raw.get("suppressions")
         return list(value) if isinstance(value, list) else []
+
+    def exclude_paths(self) -> tuple[str, ...]:
+        """Returns the excluded path prefixes, relative to the target root.
+
+        Each entry is a folder or a file, such as "generated/". A leading "./"
+        and a trailing "/" are dropped.
+
+        Raises:
+            ForePassError: If an entry is not a path inside the target, or is a glob.
+        """
+        value = self.raw.get("exclude_paths")
+        if value is None:
+            return ()
+        return tuple(_exclude_prefix(item) for item in _as_list("exclude_paths", value))
+
+    def scan_ignored_files(self) -> bool:
+        """Returns whether the run scans the files that git ignores. The default is false.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("scan_ignored_files", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'scan_ignored_files' expects true or false.")
+        return value
 
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.
@@ -329,6 +355,24 @@ def _as_list(key: str, value: object) -> list:
     if not isinstance(value, list):
         raise ForePassError(f"The setting '{key}' expects a list of values.")
     return value
+
+
+def _exclude_prefix(item: object) -> str:
+    """Returns one exclude_paths entry as a target-relative prefix, or raises a literate error."""
+    if not isinstance(item, str):
+        raise ForePassError('The setting \'exclude_paths\' expects a list of paths, such as "generated/".')
+    prefix = item.strip()
+    while prefix.startswith("./"):
+        prefix = prefix[2:]
+    prefix = prefix.rstrip("/")
+    parts = prefix.split("/")
+    if prefix.startswith("/") or "\\" in prefix or any(part in ("", ".", "..") for part in parts):
+        raise ForePassError(
+            f'The exclude_paths entry \'{item}\' is not a path inside the target. Use a relative path, such as "generated/".'
+        )
+    if any(mark in prefix for mark in "*?["):
+        raise ForePassError(f'The exclude_paths entry \'{item}\' is a glob. Use a path prefix, such as "generated/".')
+    return prefix
 
 
 def _as_number(key: str, value: object) -> float:

@@ -18,7 +18,7 @@ names another folder.
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
-| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, and the status of each runner |
+| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, the scan scope, and the status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
@@ -78,6 +78,10 @@ runner reported can reach it.
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
+| `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run left out |
+| `scope.ignored_files` | `skipped` when the run left out the files that git ignores, `scanned` when the setting `scan_ignored_files` is true, and `unknown` when git could not run, so the run scanned them |
+| `scope.ignored_paths` | How many ignored files and folders the run left out |
+| `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run left out |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
@@ -86,8 +90,10 @@ runner reported can reach it.
 | `runners` | The status of each runner: `RAN`, `SKIPPED`, or `FAILED` |
 | `outputs` | A sha256 hash of each other file in the run folder, by its path in the folder |
 
-ForePass reads the Git data of the target as files. It runs no Git command, and
-it changes nothing in the target.
+ForePass reads the Git data for `target.git` as files, and it runs no Git
+command for it. To find the files that git ignores, ForePass runs git in a
+container, offline, with the target mounted read-only. It changes nothing in
+the target.
 
 ## Check a run
 

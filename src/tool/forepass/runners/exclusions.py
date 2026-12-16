@@ -125,6 +125,19 @@ def eslint_ignore_patterns() -> list[str]:
     return [f"**/{name}/**" for name in DEFAULT_EXCLUDE_DIRS]
 
 
+def opengrep_exclude_args() -> list[str]:
+    """Builds the exclude options for Opengrep, one per default exclusion.
+
+    Opengrep reads each pattern with gitignore syntax, so `name/` skips a
+    folder at any depth. ForePass also turns off Opengrep's own ignore files,
+    so these patterns are the whole list, the same as for the other tools.
+    """
+    patterns = [f"{name}/" for name in DEFAULT_EXCLUDE_DIRS]
+    patterns += [f"*{suffix}" for suffix in DEFAULT_EXCLUDE_SUFFIXES]
+    patterns += list(DEFAULT_EXCLUDE_FILES)
+    return [f"--exclude={pattern}" for pattern in patterns]
+
+
 def gitleaks_config_toml() -> str:
     """Builds a gitleaks config that keeps the default rules and adds a path allowlist."""
     # TOML literal strings (single quotes) do not process backslash escapes, so

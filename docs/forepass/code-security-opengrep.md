@@ -49,6 +49,14 @@ Opengrep is part of the code track. A finding's rule is the rule identifier,
 such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 `forepass.toml`, the same way as any runner.
 
+## What it scans
+
+Opengrep has its own ignore list, which skips test folders and scans build
+output, and it reads a target's `.semgrepignore` file. ForePass turns both off
+and passes its own default exclusions, so Opengrep scans the same files as the
+other tools, test folders included. To leave a path out, use `exclude_paths`
+or `.gitignore`, as the [configuration page](configuration.md) describes.
+
 ## Levels
 
 A finding takes the severity of its rule. A rule of severity `ERROR` gives an

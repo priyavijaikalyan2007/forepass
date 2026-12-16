@@ -19,6 +19,8 @@ is inside the one output folder and on a path the container runtime can mount.
 It returns the read-only mount and names the in-container path.
 """
 
+from pathlib import Path
+
 from forepass.core import container
 from forepass.core.output_layout import OutputLayout
 
@@ -27,6 +29,9 @@ MOUNT_TARGET = "/forepass-inputs"
 
 # The subdirectory of the run that holds the generated inputs.
 _SUBDIR = "scan-inputs"
+
+# The empty folder that hides an excluded folder from a tool.
+_EMPTY = "empty"
 
 
 def write(layout: OutputLayout, filename: str, content: str) -> container.Mount:
@@ -50,3 +55,10 @@ def write(layout: OutputLayout, filename: str, content: str) -> container.Mount:
 def container_path(filename: str) -> str:
     """Returns the in-container path of a written input file."""
     return f"{MOUNT_TARGET}/{filename}"
+
+
+def empty_dir(layout: OutputLayout) -> Path:
+    """Returns an empty folder inside the run, to mount over an excluded folder."""
+    directory = layout.ensure_inside(layout.run_dir / _SUBDIR / _EMPTY)
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory

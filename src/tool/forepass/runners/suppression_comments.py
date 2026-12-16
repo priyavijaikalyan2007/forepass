@@ -36,6 +36,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.runners import base, exclusions
+from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
 _TOOL_ID = "forepass"
@@ -141,7 +142,7 @@ class SuppressionCommentRunner:
         """Reads each text file in the target and reports its suppression comments."""
         root = context.target_path.resolve()
         findings: list[sarif.Finding] = []
-        for path in _text_files(root):
+        for path in _text_files(root, context.scope):
             relative = path.relative_to(root).as_posix()
             lines = _read_lines(path)
             if lines is None:
@@ -267,13 +268,20 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
     return findings
 
 
-def _text_files(root: Path) -> Iterator[Path]:
+def _text_files(root: Path, scope: ScanScope) -> Iterator[Path]:
     """Yields each file under the root that the finder reads, in a stable order."""
     excluded_dirs = set(exclusions.DEFAULT_EXCLUDE_DIRS)
     excluded_files = set(exclusions.DEFAULT_EXCLUDE_FILES)
     for directory, subdirectories, files in os.walk(root, followlinks=False):
-        subdirectories[:] = sorted(name for name in subdirectories if name not in excluded_dirs)
+        relative_dir = Path(directory).relative_to(root)
+        subdirectories[:] = sorted(
+            name
+            for name in subdirectories
+            if name not in excluded_dirs and not scope.excludes((relative_dir / name).as_posix())
+        )
         for name in sorted(files):
+            if scope.excludes((relative_dir / name).as_posix()):
+                continue
             lowered = name.lower()
             if name in excluded_files or lowered.endswith(exclusions.DEFAULT_EXCLUDE_SUFFIXES):
                 continue

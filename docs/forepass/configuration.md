@@ -46,6 +46,7 @@ This rule stops one global file from widening access to every target.
 | `rule_settings` | Neutral | Any layer | The tables merge by key |
 | `suppressions` | Neutral | Any layer | The lists join, so a folder adds but never removes |
 | `exclude_paths` | Neutral | Any layer | The lists join |
+| `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -143,6 +144,42 @@ applies to every tool:
 Two limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. A `.gitleaksignore` file in the target is a
 file of fingerprints, not a comment, and the mode does not change it.
+
+## The scan scope
+
+A run skips the default exclusions, such as `node_modules/`, `.git/`, and
+build output. Two settings change what else it skips.
+
+`exclude_paths` lists path prefixes, relative to the target root. Each entry is
+a folder or a file, such as `"generated/"` or `"src/legacy.py"`. An entry
+covers that path and everything under it, never a sibling: `generated/` does
+not cover `generated2/` or `src/generated/`. ForePass refuses an entry that
+starts with `/`, holds `..`, or is a glob such as `*.py`.
+
+By default, a run also skips each file that the target's `.gitignore` files
+exclude, because a file that git ignores is not part of the code you ship. A
+file that git tracks is never skipped, even when a pattern matches it. A
+target that is not a git repository has its `.gitignore` files read alone.
+
+To scan the ignored files too, such as a `.env` file that may hold a real
+secret, set `scan_ignored_files`:
+
+```toml
+scan_ignored_files = true
+```
+
+ForePass applies the scope to every runner. Each tool that scans in a container
+sees an empty folder in place of each excluded folder, and the code track drops
+any finding a tool still reports in an excluded path. The .NET runner builds a
+full copy of the target, because a build can need an ignored file, and the
+track drops its findings in excluded paths. `summary.md` and `run.json` record
+the scope and how many findings it left out.
+
+git decides which files are ignored. ForePass runs git in the pinned gitleaks
+image, offline, with the target mounted read-only, so a command that the
+target's git config names never runs on your machine. In a linked worktree,
+ForePass also mounts the worktree's git folder read-only. When git cannot run,
+the run scans the ignored files and `summary.md` says why.
 
 ## The network permission
 

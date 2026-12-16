@@ -110,7 +110,7 @@ class GitleaksRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=tool_args,
-            mounts=[target_mount, config_mount],
+            mounts=[target_mount, config_mount, *base.scope_masks(context, self._MOUNT_TARGET)],
             network=container.NETWORK_NONE,
         )
 

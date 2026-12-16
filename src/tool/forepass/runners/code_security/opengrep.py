@@ -25,7 +25,7 @@ from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
-from forepass.runners import base
+from forepass.runners import base, exclusions
 from forepass.runners.code_security import opengrep_sarif
 
 _IMAGE_MISSING_MARKERS = (
@@ -118,6 +118,11 @@ class OpengrepRunner:
             self._MOUNT_TARGET,
             "--sarif",
             "--no-rewrite-rule-ids",
+            # Opengrep's built-in ignore list skips test folders and keeps
+            # build output, and a target's .semgrepignore can hide any file.
+            # ForePass turns both off and passes its own default exclusions.
+            "--x-ignore-semgrepignore-files",
+            *exclusions.opengrep_exclude_args(),
         ]
         if not base.honors_tool_comments(context):
             # A stricter inline mode reports the lines that a `nosem` comment hides.
@@ -125,6 +130,7 @@ class OpengrepRunner:
         mounts = [
             container.Mount(source=context.target_path.resolve(), target=self._MOUNT_TARGET, read_only=True),
             container.Mount(source=self._rules_dir.resolve(), target=self._MOUNT_RULES, read_only=True),
+            *base.scope_masks(context, self._MOUNT_TARGET),
         ]
         return container.build_run_command(
             runtime=self._config.container_runtime(),

@@ -20,6 +20,9 @@ Created: 2026
 
 ### Fixed
 
+- The setting `exclude_paths` now reaches every runner. It takes path prefixes relative to the target root, such as `"generated/"`, and refuses an absolute path, a path with `..`, and a glob.
+- A run now skips the files that the target's `.gitignore` files exclude. A file that git tracks is still scanned. The new setting `scan_ignored_files = true` scans the ignored files too. git runs in the pinned gitleaks image, offline, on a read-only mount. `summary.md` and `run.json` record the scope.
+- Opengrep now scans the same files as the other tools. Its own ignore list skipped test folders and scanned build output, and a target's `.semgrepignore` could hide any file.
 - A Bandit, ESLint, Opengrep, .NET, or gitleaks finding that moves to another line now shows as updated, not as fixed and new. A code finding's fingerprint holds a hash of its source line, and a gitleaks finding's fingerprint holds a hash of the secret, never the line number.
 - Two findings of one rule with the same key in one file, such as one secret in two places, no longer collapse into one finding.
 - An Opengrep finding now has the level of its rule. Opengrep leaves the level off each result and puts it on the rule, so each finding read as `warning`, even for a rule of severity `ERROR`. The .NET converter reads the rule level the same way when a result has none.

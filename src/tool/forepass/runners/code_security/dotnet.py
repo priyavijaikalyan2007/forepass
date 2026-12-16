@@ -42,6 +42,7 @@ from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import dotnet_sarif, dotnet_suppressions
+from forepass.runners.scan_scope import ScanScope
 
 # Markers in a runtime's error output that mean the image was not built or found.
 _IMAGE_MISSING_MARKERS = (
@@ -114,7 +115,7 @@ class DotnetRunner:
             return self._skipped(f"The .NET runner is not pinned in tools.lock: {error}")
 
         target = context.target_path.resolve()
-        build_targets = _discover_targets(target)
+        build_targets = _discover_targets(target, context.scope)
         if not build_targets:
             return self._skipped(
                 "The target has no .NET project or solution file, so the .NET runner did not run."
@@ -282,12 +283,13 @@ class DotnetRunner:
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
 
 
-def _discover_targets(root: Path) -> list[str]:
+def _discover_targets(root: Path, scope: ScanScope | None = None) -> list[str]:
     """Returns the build targets under a root, as paths relative to it.
 
     A solution builds every project it holds, so when a solution is present the
     runner builds the solutions. Otherwise it builds each project file. Build
-    output and vendored directories are skipped.
+    output, vendored directories, and paths out of the scan scope are skipped.
+    The copy keeps every file, because a build can need an ignored file.
     """
     solutions: list[str] = []
     projects: list[str] = []
@@ -297,6 +299,8 @@ def _discover_targets(root: Path) -> list[str]:
         for name in filenames:
             suffix = Path(name).suffix.lower()
             relative = (base / name).relative_to(root).as_posix()
+            if scope is not None and scope.excludes(relative):
+                continue
             if suffix == _SOLUTION_SUFFIX:
                 solutions.append(relative)
             elif suffix in _PROJECT_SUFFIXES:

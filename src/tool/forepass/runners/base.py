@@ -25,8 +25,11 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from forepass.core import container
 from forepass.core.errors import ForePassError
 from forepass.core.output_layout import OutputLayout
+from forepass.runners import scan_inputs
+from forepass.runners.scan_scope import ScanScope
 
 
 class RunnerStatus(Enum):
@@ -50,12 +53,16 @@ class RunnerContext:
         inline_suppressions: The inline suppression mode for the run: "always",
             "forepass", or "never". A runner turns off its tool's own comments
             in the two stricter modes.
+        scope: The paths the run leaves out: the configured exclusions and the
+            files that git ignores. The default leaves out nothing more than
+            the default exclusions.
     """
 
     target_path: Path
     layout: OutputLayout
     settings: Mapping[str, object] = field(default_factory=dict)
     inline_suppressions: str = "always"
+    scope: ScanScope = field(default_factory=ScanScope)
 
 
 @dataclass(frozen=True)
@@ -82,6 +89,23 @@ def honors_tool_comments(context: RunnerContext) -> bool:
     "forepass" and "never" turn them off, per decision D29.
     """
     return context.inline_suppressions == "always"
+
+
+def scope_masks(context: RunnerContext, mount_target: str) -> list[container.Mount]:
+    """Returns the mounts that hide each excluded folder from a tool.
+
+    Args:
+        context: The run context, with the scope and the output layout.
+        mount_target: The path at which the runner mounts the target.
+
+    Returns:
+        A read-only mount of an empty folder over each excluded folder.
+    """
+    scope = context.scope
+    if not (scope.exclude_paths or scope.ignored_paths):
+        return []
+    empty = scan_inputs.empty_dir(context.layout)
+    return scope.mask_mounts(context.target_path, mount_target, empty)
 
 
 @runtime_checkable

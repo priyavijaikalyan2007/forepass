@@ -113,7 +113,7 @@ class TruffleHogRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=tool_args,
-            mounts=[target_mount, exclude_mount],
+            mounts=[target_mount, exclude_mount, *base.scope_masks(context, self._MOUNT_TARGET)],
             network=network,
         )
 

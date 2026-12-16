@@ -121,3 +121,15 @@ def test_image_precedes_the_tool_command() -> None:
     argv = _build(command=["filesystem", "/target", "--json"])
     image_index = argv.index(_IMAGE)
     assert argv[image_index + 1:] == ["filesystem", "/target", "--json"]
+
+
+def test_an_entrypoint_comes_before_the_image() -> None:
+    argv = container.build_run_command(runtime="docker", image="img@sha256:ab", command=["-c", "true"], entrypoint="sh")
+    assert argv[argv.index("--entrypoint") + 1] == "sh"
+    assert argv.index("--entrypoint") < argv.index("img@sha256:ab")
+    assert argv[-2:] == ["-c", "true"]
+
+
+def test_no_entrypoint_keeps_the_image_entrypoint() -> None:
+    argv = container.build_run_command(runtime="docker", image="img@sha256:ab", command=[])
+    assert "--entrypoint" not in argv

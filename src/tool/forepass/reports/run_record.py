@@ -25,12 +25,13 @@ import hashlib
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass import __version__
 from forepass.core.tool_lock import ToolLock
 from forepass.runners import base
+from forepass.runners.scan_scope import ScanScope
 
 SCHEMA = "forepass-run/1"
 _RECORD_NAME = "run.json"
@@ -49,12 +50,16 @@ class RunInputs:
         target_path: The folder that the run examined.
         lock: The pinned tools that the run used.
         inline_suppressions: The inline suppression mode of the run.
+        scope: The paths the run left out, beyond the default exclusions.
+        out_of_scope: How many findings the tools reported in those paths.
     """
 
     started_at: dt.datetime
     target_path: Path
     lock: ToolLock
     inline_suppressions: str = "always"
+    scope: ScanScope = field(default_factory=ScanScope)
+    out_of_scope: int = 0
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -75,6 +80,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "started_at": _iso_utc(inputs.started_at),
         "forepass_version": __version__,
         "inline_suppressions": inputs.inline_suppressions,
+        "scope": scope_record(inputs),
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
         # No runner installs a package or uses a model yet. The lists stay in
@@ -85,6 +91,16 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "outputs": _output_hashes(run_dir),
     }
     return json.dumps(record, indent=2) + "\n"
+
+
+def scope_record(inputs: RunInputs) -> dict:
+    """Returns what the run left out: the configured exclusions and the ignored files."""
+    return {
+        "exclude_paths": list(inputs.scope.exclude_paths),
+        "ignored_files": inputs.scope.ignored_state,
+        "ignored_paths": len(inputs.scope.ignored_paths),
+        "findings_out_of_scope": inputs.out_of_scope,
+    }
 
 
 def target_identity(target_path: Path) -> dict:

@@ -21,6 +21,7 @@ so a second run shows only what is new. The track fails on a new high finding by
 default, unless the caller forces success.
 """
 
+import dataclasses
 import datetime as dt
 import json
 from collections.abc import Callable
@@ -34,7 +35,7 @@ from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
-from forepass.runners import base
+from forepass.runners import base, scan_scope
 from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
@@ -128,15 +129,28 @@ def run_code_track(
     registry.register(SuppressionCommentRunner())
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
-    context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode)
+    scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
+    context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
+    out_of_scope = 0
     for name in registry.names():
         emit(name)
-        results.append(registry.get(name).run(context))
+        # A tool can still report a path in the scope's exclusions, such as an
+        # ignored file, so the track drops each such finding for every runner.
+        result = registry.get(name).run(context)
+        filtered, dropped = scope.filter_sarif(result.sarif)
+        out_of_scope += dropped
+        results.append(dataclasses.replace(result, sarif=filtered))
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
-    baseline_entries = _resolve_baseline(root, layout.run_id, baseline)
+    # A finding of an earlier run in a path now out of the scope is not fixed,
+    # so the comparison leaves it out.
+    baseline_entries = {
+        fingerprint: entry
+        for fingerprint, entry in _resolve_baseline(root, layout.run_id, baseline).items()
+        if not scope.excludes(scan_scope.uri_of(entry[1]))
+    }
     categories = category_map.CategoryMap(opengrep_packs=category_map.load_opengrep_packs(_default_rules_dir()))
     report = normalizer.normalize(
         results,
@@ -149,7 +163,12 @@ def run_code_track(
     )
 
     inputs = run_record.RunInputs(
-        started_at=now, target_path=target_path, lock=resolved_lock, inline_suppressions=mode
+        started_at=now,
+        target_path=target_path,
+        lock=resolved_lock,
+        inline_suppressions=mode,
+        scope=scope,
+        out_of_scope=out_of_scope,
     )
     run_writer.write_run(layout, report, results, inputs=inputs)
     return CodeRunOutcome(

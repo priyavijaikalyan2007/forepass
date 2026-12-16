@@ -125,7 +125,7 @@ class BanditRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=command,
-            mounts=[mount],
+            mounts=[mount, *base.scope_masks(context, self._MOUNT_TARGET)],
             network=container.NETWORK_NONE,
         )
 

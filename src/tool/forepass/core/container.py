@@ -62,6 +62,7 @@ def build_run_command(
     user: str | None = None,
     workdir: str | None = None,
     env: Mapping[str, str] | None = None,
+    entrypoint: str | None = None,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -81,6 +82,8 @@ def build_run_command(
         env: Environment variables to set inside the container. Each pair
             becomes a `-e KEY=VALUE` flag. A tool that must write a home
             directory, such as a build toolchain, needs these.
+        entrypoint: A program inside the image to run instead of its entry
+            point, such as "sh" for a fixed script. None keeps the image's own.
 
     Returns:
         The full argument vector for the runtime.
@@ -127,6 +130,8 @@ def build_run_command(
 
     if workdir is not None:
         argv += ["--workdir", workdir]
+    if entrypoint is not None:
+        argv += ["--entrypoint", entrypoint]
 
     argv.append(image)
     argv += list(command)
