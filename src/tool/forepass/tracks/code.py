@@ -30,6 +30,7 @@ from pathlib import Path
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration, load as load_config
 from forepass.core.errors import ForePassError
+from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
@@ -130,7 +131,10 @@ def run_code_track(
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
     baseline_entries = _resolve_baseline(root, layout.run_id, baseline)
-    report = normalizer.normalize(results, baseline=baseline_entries, suppressions=suppressions)
+    categories = category_map.CategoryMap(opengrep_packs=category_map.load_opengrep_packs(_default_rules_dir()))
+    report = normalizer.normalize(
+        results, baseline=baseline_entries, suppressions=suppressions, categories=categories
+    )
 
     inputs = run_record.RunInputs(started_at=now, target_path=target_path, lock=resolved_lock)
     run_writer.write_run(layout, report, results, inputs=inputs)

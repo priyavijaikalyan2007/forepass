@@ -158,3 +158,22 @@ def test_keeps_the_earlier_result_of_a_fixed_finding() -> None:
     report = normalizer.normalize([_result([present])], baseline=_entries(present, gone))
     assert report.fixed == [_fp(gone)]
     assert [(tool, result["ruleId"]) for tool, result in report.fixed_entries] == [("trufflehog", "secret.gcp")]
+
+
+def test_labels_each_finding_with_its_category() -> None:
+    from forepass.normalizer import categories
+
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize([_result([finding])], categories=categories.CategoryMap())
+    assert report.findings[0].category == "1"
+    assert report.findings[0].result["properties"]["forepass/category"] == "1"
+    assert report.merged()[0].category == "1"
+
+
+def test_an_uncategorized_finding_has_no_category_property() -> None:
+    from forepass.normalizer import categories
+
+    finding = _finding("odd.rule", "a.py", "K")
+    report = normalizer.normalize([_result([finding], tool="other")], categories=categories.CategoryMap())
+    assert report.findings[0].category is None
+    assert "forepass/category" not in report.findings[0].result.get("properties", {})

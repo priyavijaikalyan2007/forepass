@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: f5c5b0b1-3c69-4ed3-8734-66ea7f0da9f9
+# Created: 2026
+
+# COMPONENT: ForePassCategories
+# PURPOSE: Maps a tool and a rule to the taxonomy category of the rule.
+# RELATES: [[ForePassNormalizerCore]] [[ForePassRunWriter]]
+# FLOW: normalize -> CategoryMap.category_of(tool, rule) -> category in the result properties
+
+"""The taxonomy category map.
+
+Each finding belongs to one of the 18 categories in
+`specs/research/01-taxonomy.md`. The map works by tool and by rule prefix,
+because each runner today checks one or two categories. An Opengrep rule takes
+the category of its rule pack. A rule that the map does not name is
+uncategorized, and the summary counts it, so a gap in the map stays visible.
+"""
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CATEGORY_NAMES: dict[str, str] = {
+    "1": "code security",
+    "2": "supply chain and system security",
+    "3": "AI-specific security",
+    "4": "concurrency correctness",
+    "5": "contracts and interfaces",
+    "6": "maintainability",
+    "7": "architecture conformance",
+    "8": "performance and resource use",
+    "9": "data handling and privacy",
+    "10": "test and documentation quality",
+    "11": "input handling",
+    "12": "guide conformance",
+    "13": "live exposure",
+    "14": "cloud posture",
+    "15": "identity posture",
+    "16": "resilience and cloud design patterns",
+    "17": "data integrity",
+    "18": "accessibility",
+}
+
+_CODE_SECURITY = "1"
+_MAINTAINABILITY = "6"
+_PERFORMANCE = "8"
+
+# Each of these tools checks code security only, so each rule is category 1.
+# The secrets tools serve row T01-07.
+_SECURITY_TOOLS = frozenset({"trufflehog", "gitleaks", "detect-secrets", "bandit"})
+
+# ESLint runs the two security plugins only.
+_ESLINT_SECURITY_PREFIXES = ("security/", "no-unsanitized/")
+
+# The dispose rules that ForePass turns on by ID for row T08-12.
+_DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
+
+# The Opengrep rule packs whose rules are all about code security. The pack
+# dgryski-semgrep-go checks Go correctness and is not mapped yet.
+_OPENGREP_SECURITY_PACKS = frozenset({"forepass", "elttam", "federicodotta"})
+
+_RULE_ID_LINE = re.compile(r"^\s*-\s*id:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class CategoryMap:
+    """Maps a tool and a rule to a taxonomy category.
+
+    Attributes:
+        opengrep_packs: The rule pack of each Opengrep rule, by rule identifier.
+    """
+
+    opengrep_packs: Mapping[str, str] = field(default_factory=dict)
+
+    def category_of(self, tool_name: str, rule_id: str) -> str | None:
+        """Returns the category number of a rule, or None when it is uncategorized.
+
+        Args:
+            tool_name: The tool that reported the finding.
+            rule_id: The rule identifier, as the converter reports it.
+
+        Returns:
+            The category number as a string, such as "1", or None.
+        """
+        if tool_name in _SECURITY_TOOLS:
+            return _CODE_SECURITY
+        if tool_name == "eslint":
+            return _CODE_SECURITY if rule_id.startswith(_ESLINT_SECURITY_PREFIXES) else None
+        if tool_name == "dotnet":
+            return _dotnet_category(rule_id)
+        if tool_name == "opengrep":
+            return self._opengrep_category(rule_id)
+        return None
+
+    def _opengrep_category(self, rule_id: str) -> str | None:
+        """Returns the category of an Opengrep rule from its rule pack."""
+        pack = self.opengrep_packs.get(rule_id)
+        if pack is None and rule_id.startswith("forepass."):
+            pack = "forepass"
+        return _CODE_SECURITY if pack in _OPENGREP_SECURITY_PACKS else None
+
+
+def _dotnet_category(rule_id: str) -> str | None:
+    """Returns the category of a .NET analyzer rule."""
+    if rule_id in _DOTNET_DISPOSE_RULES or rule_id.startswith("CA18"):
+        return _PERFORMANCE
+    if rule_id.startswith("RCS"):
+        return _MAINTAINABILITY
+    # The runner turns on the security CA rules and Security Code Scan. A
+    # disabled-rule finding reports a security rule that the target turned off.
+    if rule_id.startswith(("SCS", "CA")) or rule_id == "dotnet.analyzer-disabled":
+        return _CODE_SECURITY
+    return None
+
+
+def load_opengrep_packs(rules_dir: Path) -> dict[str, str]:
+    """Reads the rule pack of each Opengrep rule from the rules folder.
+
+    A rule under `forepass/` belongs to the pack "forepass". A rule under
+    `vendor/<pack>/` belongs to that pack.
+
+    Args:
+        rules_dir: The Opengrep rules folder.
+
+    Returns:
+        The pack name of each rule identifier. Empty when the folder is absent.
+    """
+    if not rules_dir.is_dir():
+        return {}
+    packs: dict[str, str] = {}
+    for path in sorted(rules_dir.rglob("*")):
+        if path.suffix not in (".yaml", ".yml") or not path.is_file():
+            continue
+        pack = _pack_of(path.relative_to(rules_dir).parts)
+        if pack is None:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for rule_id in _RULE_ID_LINE.findall(text):
+            packs.setdefault(rule_id, pack)
+    return packs
+
+
+def _pack_of(parts: tuple[str, ...]) -> str | None:
+    """Returns the pack name from a rule file path relative to the rules folder."""
+    if len(parts) >= 2 and parts[0] == "forepass":
+        return "forepass"
+    if len(parts) >= 3 and parts[0] == "vendor":
+        return parts[1]
+    return None
+
+
+def category_counts(findings: Iterable, levels: Sequence[str]) -> list[tuple[str, dict[str, int]]]:
+    """Counts findings by category and level, in category order.
+
+    Args:
+        findings: Findings with a `category` and a `level`, such as merged findings.
+        levels: The levels to count, in display order.
+
+    Returns:
+        One (label, counts by level) pair for each category with a finding,
+        such as "1 code security", then "uncategorized" when present.
+    """
+    by_category: dict[str | None, dict[str, int]] = {}
+    for finding in findings:
+        counts = by_category.setdefault(finding.category, {level: 0 for level in levels})
+        if finding.level in counts:
+            counts[finding.level] += 1
+    ordered = sorted((key for key in by_category if key is not None), key=int)
+    rows = [(f"{key} {CATEGORY_NAMES.get(key, '')}".strip(), by_category[key]) for key in ordered]
+    if None in by_category:
+        rows.append(("uncategorized", by_category[None]))
+    return rows
+

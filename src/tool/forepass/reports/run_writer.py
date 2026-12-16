@@ -26,6 +26,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
+from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
 from forepass.reports import agent_brief, diff_report, html_report, run_record
 from forepass.runners import base
@@ -112,6 +113,7 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
     ]
     lines += ["## Findings by level", ""]
     lines += [f"- {level}: {levels[level]}" for level in _LEVELS]
+    lines += ["", *category_table(merged)]
     lines += ["", "## Suppressions", ""]
     lines.append(f"Active suppressions removed {report.suppressed_count()} finding(s).")
     lines.append("")
@@ -168,6 +170,20 @@ def _diff_markdown(report: NormalizationReport) -> str:
     compared = diff_report.from_report(report)
     without_detail = len(report.fixed) - len(report.fixed_entries)
     return diff_report.render_markdown(compared, fixed_without_detail=without_detail)
+
+
+def category_table(merged: Sequence) -> list[str]:
+    """Builds the Markdown table of finding counts by category and level."""
+    lines = ["## Findings by category and level", ""]
+    rows = category_counts(merged, _LEVELS)
+    if not rows:
+        return lines + ["This run reported no findings.", ""]
+    lines += ["| Category | error | warning | note | Total |", "|---|---|---|---|---|"]
+    for label, counts in rows:
+        cells = " | ".join(str(counts[level]) for level in _LEVELS)
+        lines.append(f"| {label} | {cells} | {sum(counts.values())} |")
+    lines.append("")
+    return lines
 
 
 def _level_counts(merged: Sequence) -> dict[str, int]:

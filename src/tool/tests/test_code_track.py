@@ -62,6 +62,9 @@ def test_run_writes_the_reports_under_the_run_directory(tmp_path: Path) -> None:
     assert record["started_at"] == "2026-12-12T10:00:00Z"
     assert record["target"]["path"] == str(tmp_path.resolve())
     assert [tool["id"] for tool in record["tools"]] == ["trufflehog"]
+    # The secret finding is labeled with its taxonomy category.
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "| 1 code security |" in summary
 
 
 def test_a_second_run_names_a_fixed_finding_by_file_line_and_rule(tmp_path: Path) -> None:

@@ -24,10 +24,14 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
+from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.runners import base
 
 _FINGERPRINT_KEY = "forepass/v1"
+
+# The SARIF result property that carries the taxonomy category.
+CATEGORY_PROPERTY = "forepass/category"
 
 # How the levels rank, so a merged finding takes the most severe of its members.
 _LEVEL_RANK = {"error": 3, "warning": 2, "note": 1}
@@ -90,7 +94,8 @@ class NormalizedFinding:
     """A deduplicated, labeled finding that is present in the current run.
 
     An updated finding names in `changes` the parts that differ from the
-    earlier run: "level", "line", or "message".
+    earlier run: "level", "line", or "message". `category` is the taxonomy
+    category number, or None when the rule is uncategorized.
     """
 
     tool_name: str
@@ -100,6 +105,7 @@ class NormalizedFinding:
     state: FindingState
     result: dict
     changes: tuple[str, ...] = ()
+    category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +135,7 @@ class MergedFinding:
         state: New when any member is new, then updated when any member is
             updated, otherwise existing.
         level: The most severe level among the members.
+        category: The taxonomy category of the first categorized member, or None.
     """
 
     uri: str
@@ -138,6 +145,7 @@ class MergedFinding:
     tools: tuple[str, ...]
     state: FindingState
     level: str
+    category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,6 +203,7 @@ class NormalizationReport:
                     tools=tools,
                     state=state,
                     level=_highest_level(members),
+                    category=next((m.category for m in members if m.category is not None), None),
                 )
             )
         merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
@@ -265,6 +274,7 @@ def normalize(
     *,
     baseline: Collection[str] | Mapping[str, comparison.Entry] = frozenset(),
     suppressions: Sequence[Suppression] = (),
+    categories: category_map.CategoryMap | None = None,
 ) -> NormalizationReport:
     """Merges, deduplicates, suppresses, and labels the runner results.
 
@@ -274,6 +284,7 @@ def normalize(
             A mapping from each fingerprint to its earlier (tool, result) also
             labels a changed finding as updated, and keeps each fixed result.
         suppressions: The suppression rules to apply.
+        categories: The taxonomy category map, or None to leave findings uncategorized.
 
     Returns:
         The normalization report with present findings, fixed fingerprints, and
@@ -298,8 +309,15 @@ def normalize(
                 continue
 
             state, changes = _state_against(baseline, fingerprint, sarif_result)
+            category = categories.category_of(tool_name, rule_id) if categories is not None else None
             annotated = {**sarif_result, "baselineState": _SARIF_BASELINE_STATE[state]}
-            findings.append(NormalizedFinding(tool_name, rule_id, uri, fingerprint, state, annotated, changes))
+            if category is not None:
+                properties = sarif_result.get("properties")
+                base_properties = properties if isinstance(properties, dict) else {}
+                annotated["properties"] = {**base_properties, CATEGORY_PROPERTY: category}
+            findings.append(
+                NormalizedFinding(tool_name, rule_id, uri, fingerprint, state, annotated, changes, category)
+            )
 
     fixed = sorted(set(baseline) - seen)
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []

@@ -22,8 +22,11 @@ a dark color scheme.
 from collections.abc import Sequence
 from html import escape
 
+from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import MergedFinding, NormalizationReport
 from forepass.runners import base
+
+_LEVELS = ("error", "warning", "note")
 
 _STYLE = """
 :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #666; --line: #ddd; --error: #b00020; --warning: #8a6d00; }
@@ -61,6 +64,7 @@ def render(report: NormalizationReport, results: Sequence[base.RunnerResult], *,
         f"<style>{_STYLE}</style></head><body><main>",
         f"<h1>ForePass run <code>{escape(run_id)}</code></h1>",
         _counts_section(counts, report),
+        _category_section(report.merged()),
         _findings_section(report.merged()),
         _suppressions_section(report),
         _not_tested_section(results),
@@ -80,6 +84,21 @@ def _counts_section(counts: dict[str, int], report: NormalizationReport) -> str:
     ]
     items = "".join(f"<li><strong>{value}</strong>{escape(label)}</li>" for label, value in cards)
     return f'<ul class="counts">{items}</ul>'
+
+
+def _category_section(findings: Sequence[MergedFinding]) -> str:
+    """Renders the table of finding counts by category and level."""
+    rows = category_counts(findings, _LEVELS)
+    if not rows:
+        return ""
+    header = "<tr><th>Category</th>" + "".join(f"<th>{level}</th>" for level in _LEVELS) + "<th>Total</th></tr>"
+    body = "".join(
+        f"<tr><td>{escape(label)}</td>"
+        + "".join(f"<td>{counts[level]}</td>" for level in _LEVELS)
+        + f"<td>{sum(counts.values())}</td></tr>"
+        for label, counts in rows
+    )
+    return f"<h2>Findings by category and level</h2><table>{header}{body}</table>"
 
 
 def _findings_section(findings: Sequence[MergedFinding]) -> str:

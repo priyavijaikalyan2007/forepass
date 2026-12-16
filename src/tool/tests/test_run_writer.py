@@ -158,3 +158,28 @@ def test_diff_never_prints_a_message(tmp_path: Path) -> None:
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     assert "AKIASECRETVALUE" not in layout.report_path("diff").read_text(encoding="utf-8")
 
+
+def test_summary_counts_findings_by_category_and_level(tmp_path: Path) -> None:
+    from forepass.normalizer import categories
+
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    results = [_ran(_finding("K1"), _finding("K2", uri="b.py"))]
+    report = _report(results, categories=categories.CategoryMap())
+    run_writer.write_run(layout, report, results, inputs=_inputs(tmp_path))
+    summary = layout.report_path("summary").read_text(encoding="utf-8")
+    assert "## Findings by category and level" in summary
+    assert "| 1 code security | 2 | 0 | 0 | 2 |" in summary
+    html = layout.report_path("report").read_text(encoding="utf-8")
+    assert "code security" in html
+
+
+def test_summary_counts_an_uncategorized_finding(tmp_path: Path) -> None:
+    from forepass.normalizer import categories
+
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    finding = sarif.Finding(rule_id="odd", message="m", uri="a.py", start_line=1, level="note", fingerprint_key="K")
+    results = [base.RunnerResult(tool_id="other", status=base.RunnerStatus.RAN, sarif=sarif.build_log("other", [finding]), message="")]
+    run_writer.write_run(layout, _report(results, categories=categories.CategoryMap()), results, inputs=_inputs(tmp_path))
+    summary = layout.report_path("summary").read_text(encoding="utf-8")
+    assert "| uncategorized | 0 | 0 | 1 | 1 |" in summary
+

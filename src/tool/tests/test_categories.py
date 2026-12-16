@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 6cd5a386-f7ec-4a44-aa85-837e5c927b20
+# Created: 2026
+
+# COMPONENT: ForePassCategoriesTests
+# PURPOSE: Verifies the map from a tool and a rule to a taxonomy category.
+# RELATES: [[ForePassCategories]]
+# FLOW: pytest -> CategoryMap.category_of(tool, rule) -> category or None
+
+"""Tests for the taxonomy category map."""
+
+from pathlib import Path
+
+import pytest
+
+from forepass.normalizer import categories
+
+
+@pytest.mark.parametrize(
+    ("tool", "rule", "expected"),
+    [
+        ("trufflehog", "secret.aws", "1"),
+        ("gitleaks", "secret.generic-api-key", "1"),
+        ("detect-secrets", "secret.hex-high-entropy-string", "1"),
+        ("bandit", "bandit.B602", "1"),
+        ("eslint", "security/detect-eval-with-expression", "1"),
+        ("eslint", "no-unsanitized/property", "1"),
+        ("dotnet", "SCS0002", "1"),
+        ("dotnet", "CA3001", "1"),
+        ("dotnet", "CA5351", "1"),
+        ("dotnet", "dotnet.analyzer-disabled", "1"),
+        ("dotnet", "CA1849", "8"),
+        ("dotnet", "CA2000", "8"),
+        ("dotnet", "CA2213", "8"),
+        ("dotnet", "CA1001", "8"),
+        ("dotnet", "RCS1021", "6"),
+        ("opengrep", "forepass.python.dangerous-eval", "1"),
+    ],
+)
+def test_each_runner_rule_maps_to_its_category(tool: str, rule: str, expected: str) -> None:
+    assert categories.CategoryMap().category_of(tool, rule) == expected
+
+
+def test_an_unknown_rule_is_uncategorized() -> None:
+    category_map = categories.CategoryMap()
+    assert category_map.category_of("eslint", "no-console") is None
+    assert category_map.category_of("unknown-tool", "x") is None
+
+
+def test_an_opengrep_rule_takes_the_category_of_its_pack() -> None:
+    category_map = categories.CategoryMap(opengrep_packs={"sprintf-unescaped": "elttam", "bad-exponentiation": "dgryski-semgrep-go"})
+    assert category_map.category_of("opengrep", "sprintf-unescaped") == "1"
+    # The dgryski Go pack is not mapped yet, so its rules stay uncategorized.
+    assert category_map.category_of("opengrep", "bad-exponentiation") is None
+
+
+def test_the_opengrep_packs_are_read_from_the_rules_folder(tmp_path: Path) -> None:
+    (tmp_path / "forepass").mkdir()
+    (tmp_path / "forepass" / "starters.yaml").write_text("rules:\n  - id: forepass.x\n", encoding="utf-8")
+    pack = tmp_path / "vendor" / "elttam" / "go"
+    pack.mkdir(parents=True)
+    (pack / "rules.yml").write_text("rules:\n  - id: alpha\n    message: m\n  - id: beta\n", encoding="utf-8")
+    flat = tmp_path / "vendor" / "federicodotta"
+    flat.mkdir(parents=True)
+    (flat / "one.yaml").write_text("rules:\n- id: gamma\n", encoding="utf-8")
+    assert categories.load_opengrep_packs(tmp_path) == {
+        "forepass.x": "forepass",
+        "alpha": "elttam",
+        "beta": "elttam",
+        "gamma": "federicodotta",
+    }
+
+
+def test_a_missing_rules_folder_gives_no_packs(tmp_path: Path) -> None:
+    assert categories.load_opengrep_packs(tmp_path / "absent") == {}
+
+
+def test_each_category_has_a_name() -> None:
+    assert categories.CATEGORY_NAMES["1"] == "code security"
+    assert categories.CATEGORY_NAMES["8"] == "performance and resource use"
+    assert len(categories.CATEGORY_NAMES) == 18

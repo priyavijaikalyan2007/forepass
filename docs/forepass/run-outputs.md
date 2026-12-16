@@ -18,12 +18,51 @@ names another folder.
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
-| `summary.md` | People | Counts, the findings by state, the active suppressions, and the status of each runner |
+| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, and the status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
 | `report.html` | People | A self-contained HTML view of the run |
 | `run.json` | Tools and auditors | The run record. The next section describes it |
+
+## Categories
+
+ForePass gives each finding the category of its rule, from the 18 categories of
+the taxonomy in `specs/research/01-taxonomy.md`. `summary.md` and `report.html`
+show the count of findings for each category and level. `findings.sarif`
+carries the category of each result in the property `forepass/category`.
+
+| Number | Category |
+|---|---|
+| 1 | code security |
+| 2 | supply chain and system security |
+| 3 | AI-specific security |
+| 4 | concurrency correctness |
+| 5 | contracts and interfaces |
+| 6 | maintainability |
+| 7 | architecture conformance |
+| 8 | performance and resource use |
+| 9 | data handling and privacy |
+| 10 | test and documentation quality |
+| 11 | input handling |
+| 12 | guide conformance |
+| 13 | live exposure |
+| 14 | cloud posture |
+| 15 | identity posture |
+| 16 | resilience and cloud design patterns |
+| 17 | data integrity |
+| 18 | accessibility |
+
+A finding gets its category from its tool and its rule:
+
+- The secrets runners and Bandit check code security, so each of their rules is category 1.
+- The ESLint security rules are category 1.
+- For the .NET analyzers, the security rules are category 1. The performance rules and the dispose rules are category 8. Roslynator is category 6.
+- An Opengrep rule takes the category of its rule pack. The ForePass rules and the security packs are category 1.
+
+A rule that the map does not name is uncategorized, and the table counts it
+under "uncategorized". The Go rules of the vendored pack `dgryski-semgrep-go`
+are uncategorized until issue #405 maps them.
 
 ## The run record
 
