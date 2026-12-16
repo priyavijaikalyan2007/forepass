@@ -31,7 +31,7 @@ from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration, load as load_config
 from forepass.core.errors import ForePassError
 from forepass.normalizer import core as normalizer
-from forepass.reports import run_writer
+from forepass.reports import run_record, run_writer
 from forepass.runners import base
 from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
@@ -132,7 +132,8 @@ def run_code_track(
     baseline_fingerprints = _resolve_baseline(root, layout.run_id, baseline)
     report = normalizer.normalize(results, baseline=baseline_fingerprints, suppressions=suppressions)
 
-    run_writer.write_run(layout, report, results)
+    inputs = run_record.RunInputs(started_at=now, target_path=target_path, lock=resolved_lock)
+    run_writer.write_run(layout, report, results, inputs=inputs)
     return CodeRunOutcome(
         layout=layout,
         results=results,

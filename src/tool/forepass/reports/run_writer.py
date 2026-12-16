@@ -15,8 +15,9 @@
 
 This writer takes the normalization report and the raw runner results and writes
 the report files: the combined SARIF, a human summary, the not-tested report,
-and the diff from the baseline. It writes every file through the layout's
-containment guard. The prose follows instructions/LANGUAGE.md.
+the diff from the baseline, and last the run record, run.json. It writes every
+file through the layout's containment guard. The prose follows
+instructions/LANGUAGE.md.
 """
 
 import json
@@ -26,7 +27,7 @@ from pathlib import Path
 from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.core import FindingState, NormalizationReport
-from forepass.reports import agent_brief, html_report
+from forepass.reports import agent_brief, html_report, run_record
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
@@ -36,6 +37,8 @@ def write_run(
     layout: OutputLayout,
     report: NormalizationReport,
     results: Sequence[base.RunnerResult],
+    *,
+    inputs: run_record.RunInputs,
 ) -> dict[str, Path]:
     """Writes the report files for one run.
 
@@ -43,6 +46,7 @@ def write_run(
         layout: The output layout for the run.
         report: The normalized findings, fixed fingerprints, and suppressions.
         results: The raw results of each runner, used for the not-tested report.
+        inputs: The start time, the target, and the pinned tools, for run.json.
 
     Returns:
         A mapping of the logical report name to the path written.
@@ -57,6 +61,9 @@ def write_run(
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
     written["diff"] = _write(layout, "diff", _diff_markdown(report))
     written["report"] = _write(layout, "report", html_report.render(report, results, run_id=layout.run_id))
+    # run.json hashes every other file, so it is written last.
+    record = run_record.build(inputs, run_id=layout.run_id, run_dir=layout.run_dir, results=results)
+    written["run"] = _write(layout, "run", record)
     return written
 
 

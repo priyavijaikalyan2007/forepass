@@ -37,6 +37,8 @@ secrets runner. This page and the pages below grow as each tool is integrated.
 
 - [Configuration](configuration.md): the three configuration layers and the
   settings they hold.
+- [Run outputs](run-outputs.md): the files that each run writes, and the run
+  record, `run.json`.
 - [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
   in the code track.
 - [Secrets scanning with gitleaks](secrets-gitleaks.md): the second secrets

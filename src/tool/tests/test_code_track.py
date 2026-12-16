@@ -13,6 +13,7 @@
 """Tests for the code track."""
 
 import datetime as dt
+import json
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -57,6 +58,10 @@ def test_run_writes_the_reports_under_the_run_directory(tmp_path: Path) -> None:
     assert outcome.layout.report_path("findings").exists()
     assert outcome.layout.report_path("summary").exists()
     assert outcome.layout.run_dir.is_dir()
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["started_at"] == "2026-12-12T10:00:00Z"
+    assert record["target"]["path"] == str(tmp_path.resolve())
+    assert [tool["id"] for tool in record["tools"]] == ["trufflehog"]
 
 
 def test_a_high_finding_fails_the_run(tmp_path: Path) -> None:

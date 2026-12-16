@@ -11,6 +11,12 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-16
+
+### Added
+
+- Each run writes `run.json`, the run record. It names the start time, the ForePass version, each pinned tool, the target path with its Git commit and branch, the status of each runner, and a sha256 hash of each other file in the run folder. It holds no finding text. The page `docs/forepass/run-outputs.md` describes each field.
+
 ## 2026-12-15
 
 ### Added
