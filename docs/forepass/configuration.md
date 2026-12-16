@@ -54,10 +54,95 @@ This rule stops one global file from widening access to every target.
 | `budget` | Limit (ceiling) | Any layer | The run uses the lowest value any layer sets |
 | `request_rate` | Limit (ceiling) | Any layer | The run uses the lowest value any layer sets |
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
+| `inline_suppressions` | Limit (strictest) | Global or per-target | The run uses the strictest mode any layer sets |
 
 A ceiling tightens by going down, so the lowest value wins. A floor tightens by
 going up, so the highest value wins. The budget defaults to 2.50 United States
 dollars. The minimum tool age defaults to seven days.
+
+## Suppression comments in the target
+
+A target can silence a tool with a comment in its source, such as `# nosec`
+or `#pragma warning disable`. The setting `inline_suppressions` decides which
+comments ForePass honors:
+
+| Mode | The tools' own comments | ForePass comments |
+|---|---|---|
+| `always`, the default | Honored, as each tool does | Honored |
+| `forepass` | Ignored, so the finding comes back | Honored |
+| `never` | Ignored | Ignored |
+
+The order from loose to strict is `always`, `forepass`, `never`. A global
+file may set a stricter mode than the default, and no later layer can loosen
+it. The option `--allow-inline-suppressions <MODE>` of `forepass code` sets the
+mode for one run. The option can make the configured mode stricter, never
+looser. `run.json` records the mode of each run.
+
+```toml
+inline_suppressions = "forepass"
+```
+
+### Each comment is a finding
+
+In every mode, each suppression comment is a finding of rule
+`forepass.suppression-comment`, in category 12. An agent can hide a defect
+with a comment, so the report always shows it. A comment without a reason is a
+warning. A comment with a reason is a note. Neither fails a run. The finding
+names the marker and the place, and never the text of the comment.
+
+ForePass reads every text file in the target for these comments. It skips the
+default excluded folders, documents such as Markdown files, large files, and
+binary files.
+
+### The comment of each tool
+
+| Tool | Marker | A reason is |
+|---|---|---|
+| Bandit | `# nosec`, with optional test identifiers such as `B602` | Any words after the test identifiers |
+| Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
+| ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
+| TruffleHog | `trufflehog:ignore` | Any words after the marker |
+| gitleaks | `gitleaks:allow` | Any words after the marker |
+| detect-secrets | `pragma: allowlist secret` and `pragma: allowlist nextline secret` | Any words after the marker |
+| .NET | `#pragma warning disable` | A trailing `//` comment |
+| .NET | `[SuppressMessage(...)]` | A `Justification` that is not empty |
+
+ESLint and .NET define a place for a reason. The other tools have none, so
+ForePass counts any further words in the same comment as a reason.
+
+### The ForePass comment
+
+A ForePass comment names one rule and gives a reason:
+
+```python
+# forepass:ignore forepass.python.dangerous-eval -- the text is a fixed constant
+return eval(text)
+```
+
+Write it in the comment syntax of the language, at the end of the line or on
+the line above. It drops the finding of that rule on its own line and on the
+line below. A comment without a reason drops nothing. No comment can hide a
+suppression comment finding. `summary.md` names each finding that a ForePass
+comment removed.
+
+### What each tool can do in the strict modes
+
+Each tool that ForePass runs can ignore its own comments, so each strict mode
+applies to every tool:
+
+| Tool | How ForePass ignores its comments |
+|---|---|
+| Bandit | `--ignore-nosec` |
+| Opengrep | `--disable-nosem` |
+| ESLint | `--no-inline-config` |
+| TruffleHog | `--no-ignore-tag` |
+| gitleaks | `--ignore-gitleaks-allow` |
+| detect-secrets | The allowlist filter is turned off |
+| .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
+
+Two limits apply. A ForePass comment covers only its own line and the line
+below, so it cannot cover a block. A `.gitleaksignore` file in the target is a
+file of fingerprints, not a comment, and the mode does not change it.
 
 ## The network permission
 

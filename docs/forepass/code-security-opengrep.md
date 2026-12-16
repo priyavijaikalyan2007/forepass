@@ -48,3 +48,11 @@ forepass code <FOLDER>
 Opengrep is part of the code track. A finding's rule is the rule identifier,
 such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 `forepass.toml`, the same way as any runner.
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `nosemgrep`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.

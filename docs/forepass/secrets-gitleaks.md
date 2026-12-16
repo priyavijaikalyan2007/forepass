@@ -49,3 +49,11 @@ paths = ["test/"]
 
 ForePass reads the gitleaks rule, file, line, and fingerprint only. It never
 reads the secret or the match, so a secret value never reaches a report.
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `gitleaks:allow`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.

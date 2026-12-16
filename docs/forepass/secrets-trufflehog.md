@@ -91,3 +91,11 @@ with status zero.
 
 ForePass never writes a raw secret to a report. The report identifies a finding
 by its detector and its redacted value, not by the secret itself.
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `trufflehog:ignore`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.

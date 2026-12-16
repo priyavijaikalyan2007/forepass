@@ -45,3 +45,11 @@ noisy rule in `forepass.toml`, the same way as any runner.
 
 detect-secrets stores a hash of each secret, never the secret itself. ForePass
 reads the type, the line, and the hash, so a secret value never reaches a report.
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `pragma: allowlist secret`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.

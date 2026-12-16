@@ -30,12 +30,15 @@ with a hint, and the run continues.
 ## How it runs
 
 ForePass ships its own flat config in the image and runs ESLint with it, with
-config look-up and inline config both disabled. So a target cannot weaken a scan:
+config look-up disabled. A target cannot disable a rule through its own
+`eslint.config.*`, because ForePass does not read the target config.
 
-- It cannot disable a rule through its own `eslint.config.*`, because ForePass
-  does not read the target config.
-- It cannot hide a finding with an `eslint-disable` comment in its source,
-  because ForePass ignores inline config.
+The setting `inline_suppressions` decides whether ESLint honors an
+`eslint-disable` comment or an inline rule comment in the target. The default,
+`always`, honors them. The modes `forepass` and `never` run ESLint with
+`--no-inline-config`, so each such comment is ignored. In every mode, each
+comment is a finding of rule `forepass.suppression-comment`. The configuration
+page describes the modes.
 
 The scan parses without type information, so it needs no installed dependencies.
 A finding's rule is the ESLint rule identifier, such as

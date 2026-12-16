@@ -112,3 +112,11 @@ The .NET runner is part of the code track. Suppress a noisy rule in
 rule = "RCS1021"
 paths = ["legacy/"]
 ```
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `#pragma warning disable` or `[SuppressMessage]`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.

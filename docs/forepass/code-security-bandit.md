@@ -58,3 +58,11 @@ Two Bandit fields can carry a secret value. The code field holds the source
 lines, and the message of the hardcoded-password tests embeds the literal.
 ForePass never reads the code field, and for those tests it reports a fixed
 message instead of the literal, so no secret value reaches a report.
+
+## Suppression comments
+
+The setting `inline_suppressions` decides whether this tool honors its own
+suppression comment, `# nosec`. The default honors it, and the modes
+`forepass` and `never` ignore it. In every mode, each comment is a finding of
+rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+describes the modes.
