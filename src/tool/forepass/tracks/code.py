@@ -30,6 +30,7 @@ from pathlib import Path
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration, load as load_config
 from forepass.core.errors import ForePassError
+from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
 from forepass.runners import base
@@ -42,7 +43,6 @@ from forepass.runners.secrets.gitleaks import GitleaksRunner
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
 
 _HIGH_LEVEL = "error"
-_FINGERPRINT_KEY = "forepass/v1"
 
 
 @dataclass(frozen=True)
@@ -129,8 +129,8 @@ def run_code_track(
         results.append(registry.get(name).run(context))
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
-    baseline_fingerprints = _resolve_baseline(root, layout.run_id, baseline)
-    report = normalizer.normalize(results, baseline=baseline_fingerprints, suppressions=suppressions)
+    baseline_entries = _resolve_baseline(root, layout.run_id, baseline)
+    report = normalizer.normalize(results, baseline=baseline_entries, suppressions=suppressions)
 
     inputs = run_record.RunInputs(started_at=now, target_path=target_path, lock=resolved_lock)
     run_writer.write_run(layout, report, results, inputs=inputs)
@@ -152,12 +152,14 @@ def _exit_code(report: normalizer.NormalizationReport, *, force_success: bool) -
     return 0
 
 
-def _resolve_baseline(output_root: Path, current_run_id: str, explicit: str | None) -> frozenset[str]:
-    """Resolves the baseline fingerprints from an explicit path or the last run."""
+def _resolve_baseline(
+    output_root: Path, current_run_id: str, explicit: str | None
+) -> dict[str, comparison.Entry]:
+    """Resolves the earlier findings, by fingerprint, from an explicit path or the last run."""
     sarif_path = _baseline_sarif_path(output_root, current_run_id, explicit)
     if sarif_path is None or not sarif_path.is_file():
-        return frozenset()
-    return _fingerprints_from_sarif(sarif_path)
+        return {}
+    return _entries_from_sarif(sarif_path)
 
 
 def _baseline_sarif_path(output_root: Path, current_run_id: str, explicit: str | None) -> Path | None:
@@ -180,19 +182,20 @@ def _latest_previous_run(output_root: Path, current_run_id: str) -> Path | None:
     return runs[-1] if runs else None
 
 
-def _fingerprints_from_sarif(path: Path) -> frozenset[str]:
-    """Reads the ForePass fingerprints from a findings file."""
+def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:
+    """Reads the earlier findings from a findings file, keyed by ForePass fingerprint."""
     try:
         log = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return frozenset()
-    fingerprints: set[str] = set()
-    for run in log.get("runs", []):
-        for result in run.get("results", []):
-            value = result.get("partialFingerprints", {}).get(_FINGERPRINT_KEY)
-            if isinstance(value, str):
-                fingerprints.add(value)
-    return frozenset(fingerprints)
+        return {}
+    if not isinstance(log, dict):
+        return {}
+    entries: dict[str, comparison.Entry] = {}
+    for tool_name, result in comparison.entries_from_sarif(log):
+        fingerprint = comparison.fingerprint_of(result)
+        if fingerprint is not None:
+            entries.setdefault(fingerprint, (tool_name, result))
+    return entries
 
 
 def _load_config(target_path: Path) -> Configuration:

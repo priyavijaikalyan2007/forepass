@@ -31,14 +31,15 @@ the target, and it never commits.
 ForePass is under construction. The command line registers every command, and
 each command runs as its track is built. A command that is not built yet prints
 a message and exits with status 2. The `code` command runs today, with the
-secrets runner. This page and the pages below grow as each tool is integrated.
+secrets and code-security runners. The `diff` command compares two finished
+runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
 
 - [Configuration](configuration.md): the three configuration layers and the
   settings they hold.
-- [Run outputs](run-outputs.md): the files that each run writes, and the run
-  record, `run.json`.
+- [Run outputs](run-outputs.md): the files that each run writes, the run
+  record `run.json`, and `forepass diff`.
 - [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
   in the code track.
 - [Secrets scanning with gitleaks](secrets-gitleaks.md): the second secrets

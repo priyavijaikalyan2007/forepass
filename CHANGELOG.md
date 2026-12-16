@@ -15,6 +15,8 @@ Created: 2026
 
 ### Added
 
+- `forepass diff <PREVIOUS> <CURRENT>` compares two finished runs with no new scan. It writes `diff.md` and `diff.sarif` to a new folder, and it never changes an earlier run. Each finding is new, updated, unchanged, or fixed. An updated finding has the same fingerprint with a changed level, line, or message.
+- `diff.md` in each run now names the level, rule, file, line, and tool of each new, updated, fixed, and unchanged finding. It never prints a message. `summary.md` and `report.html` count updated findings.
 - Each run writes `run.json`, the run record. It names the start time, the ForePass version, each pinned tool, the target path with its Git commit and branch, the status of each runner, and a sha256 hash of each other file in the run folder. It holds no finding text. The page `docs/forepass/run-outputs.md` describes each field.
 
 ## 2026-12-15

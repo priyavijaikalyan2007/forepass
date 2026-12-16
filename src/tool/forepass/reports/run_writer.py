@@ -26,8 +26,8 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
-from forepass.normalizer.core import FindingState, NormalizationReport
-from forepass.reports import agent_brief, html_report, run_record
+from forepass.normalizer.core import NormalizationReport
+from forepass.reports import agent_brief, diff_report, html_report, run_record
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
@@ -103,7 +103,13 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
     levels = _level_counts(merged)
 
     lines = ["# ForePass run summary", "", "## Findings by state", ""]
-    lines += [f"- new: {counts['new']}", f"- existing: {counts['existing']}", f"- fixed: {counts['fixed']}", ""]
+    lines += [
+        f"- new: {counts['new']}",
+        f"- updated: {counts['updated']}",
+        f"- existing: {counts['existing']}",
+        f"- fixed: {counts['fixed']}",
+        "",
+    ]
     lines += ["## Findings by level", ""]
     lines += [f"- {level}: {levels[level]}" for level in _LEVELS]
     lines += ["", "## Suppressions", ""]
@@ -158,21 +164,10 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
 
 
 def _diff_markdown(report: NormalizationReport) -> str:
-    """Builds the diff from the baseline: the new and the fixed findings."""
-    new_findings = [finding for finding in report.merged() if finding.state is FindingState.NEW]
-    lines = ["# Change from the baseline", ""]
-    if not new_findings and not report.fixed:
-        lines += ["No change from the baseline.", ""]
-        return "\n".join(lines)
-
-    lines += [f"## New findings ({len(new_findings)})", ""]
-    for finding in new_findings:
-        lines.append(f"- {finding.rule_id} {_location(finding)} ({', '.join(finding.tools)})")
-    lines += ["", f"## Fixed findings ({len(report.fixed)})", ""]
-    for fingerprint in report.fixed:
-        lines.append(f"- {fingerprint[:16]}")
-    lines.append("")
-    return "\n".join(lines)
+    """Builds the diff from the baseline, with each finding by file, line, and rule."""
+    compared = diff_report.from_report(report)
+    without_detail = len(report.fixed) - len(report.fixed_entries)
+    return diff_report.render_markdown(compared, fixed_without_detail=without_detail)
 
 
 def _level_counts(merged: Sequence) -> dict[str, int]:

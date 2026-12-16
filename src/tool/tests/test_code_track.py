@@ -64,6 +64,25 @@ def test_run_writes_the_reports_under_the_run_directory(tmp_path: Path) -> None:
     assert [tool["id"] for tool in record["tools"]] == ["trufflehog"]
 
 
+def test_a_second_run_names_a_fixed_finding_by_file_line_and_rule(tmp_path: Path) -> None:
+    # The first run finds the key. The second run, a minute later, does not.
+    first = code.run_code_track(
+        target=str(tmp_path), command_runner=_FakeCommandRunner(_HIGH_OUTPUT), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    second = code.run_code_track(
+        target=str(tmp_path), command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 1, 0, tzinfo=dt.timezone.utc),
+    )
+    assert first.layout.run_id != second.layout.run_id
+    diff = second.layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Fixed findings (1)" in diff
+    assert "a.py:1" in diff
+    assert "AKIA" not in diff
+
+
 def test_a_high_finding_fails_the_run(tmp_path: Path) -> None:
     outcome = _run(tmp_path, _HIGH_OUTPUT)
     assert outcome.exit_code == 1

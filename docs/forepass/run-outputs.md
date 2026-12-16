@@ -21,7 +21,7 @@ names another folder.
 | `summary.md` | People | Counts, the findings by state, the active suppressions, and the status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
-| `diff.md` | People | The change from the baseline |
+| `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
 | `report.html` | People | A self-contained HTML view of the run |
 | `run.json` | Tools and auditors | The run record. The next section describes it |
 
@@ -62,3 +62,44 @@ A hash in `run.json` proves only that a file matches the record. A person who
 can change a file can also change `run.json`. Keep a copy of `run.json` in a
 place that the person who runs the scan cannot change, when the audit needs that
 proof.
+
+## Compare two runs
+
+ForePass compares each run with a baseline. The baseline is the run that
+`--baseline` names, or the latest earlier run in the same output folder.
+`forepass diff` compares two finished runs with no new scan:
+
+```bash
+forepass diff <PREVIOUS> <CURRENT>
+forepass diff <PREVIOUS> <CURRENT> --out <FOLDER>
+```
+
+Each argument is a run folder or a `findings.sarif` file. The command loads no
+tool. It writes `diff.md` and `diff.sarif` to a new folder. The default folder
+is `diff-<PREVIOUS>-to-<CURRENT>` beside the current run. The command refuses a
+folder that exists and a folder inside a run folder, so it never changes an
+earlier output. It exits with status 0 when it writes the diff, and with status
+1 when an input is missing or the folder is refused.
+
+The comparison matches findings by their ForePass fingerprint. Each finding
+gets one of four states:
+
+| State in `diff.md` | State in SARIF | Meaning |
+|---|---|---|
+| new | `new` | The finding is only in the current run |
+| updated | `updated` | The finding is in both runs, and its level, line, or message changed |
+| unchanged | `unchanged` | The finding is in both runs, with no change |
+| fixed | `absent` | The finding is only in the earlier run |
+
+`diff.md` names the level, rule, file, line, and tool of each finding. For an
+updated finding, it names the parts that changed. It never prints a message,
+because a message can hold the secret that a finding is about. `diff.sarif`
+holds each finding with its state in the field `baselineState`, so a tool can
+read the change without parsing prose. `findings.sarif` in each run carries the
+same field.
+
+The secrets runners give each finding a stable key, so a finding that moves to
+another line keeps its fingerprint and shows as updated. The code-security
+runners do not give a stable key yet. A code-security finding that moves to
+another line shows as fixed and new. Issue #402 tracks the fix.
+

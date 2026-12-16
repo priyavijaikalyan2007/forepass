@@ -20,10 +20,11 @@ so a report can show that it was suppressed and never hide it in silence.
 """
 
 import re
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import Enum
 
+from forepass.normalizer import comparison
 from forepass.runners import base
 
 _FINGERPRINT_KEY = "forepass/v1"
@@ -38,6 +39,7 @@ class FindingState(Enum):
 
     NEW = "new"
     EXISTING = "existing"
+    UPDATED = "updated"
     FIXED = "fixed"
 
 
@@ -45,6 +47,7 @@ class FindingState(Enum):
 _SARIF_BASELINE_STATE = {
     FindingState.NEW: "new",
     FindingState.EXISTING: "unchanged",
+    FindingState.UPDATED: "updated",
     FindingState.FIXED: "absent",
 }
 
@@ -84,7 +87,11 @@ class Suppression:
 
 @dataclass(frozen=True)
 class NormalizedFinding:
-    """A deduplicated, labeled finding that is present in the current run."""
+    """A deduplicated, labeled finding that is present in the current run.
+
+    An updated finding names in `changes` the parts that differ from the
+    earlier run: "level", "line", or "message".
+    """
 
     tool_name: str
     rule_id: str
@@ -92,6 +99,7 @@ class NormalizedFinding:
     fingerprint: str
     state: FindingState
     result: dict
+    changes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,7 +126,8 @@ class MergedFinding:
         rule_id: A representative rule identifier for display.
         rule_ids: Every rule identifier in the group, sorted.
         tools: The tools that reported it, sorted.
-        state: New when any member is new, otherwise existing.
+        state: New when any member is new, then updated when any member is
+            updated, otherwise existing.
         level: The most severe level among the members.
     """
 
@@ -133,11 +142,20 @@ class MergedFinding:
 
 @dataclass(frozen=True)
 class NormalizationReport:
-    """The output of the normalizer for one run."""
+    """The output of the normalizer for one run.
+
+    Attributes:
+        findings: The present findings, labeled against the baseline.
+        fixed: The fingerprints of the baseline findings that are gone.
+        suppressed: The findings that a suppression removed.
+        fixed_entries: The earlier (tool, result) of each fixed finding, when
+            the baseline held the earlier results.
+    """
 
     findings: list[NormalizedFinding]
     fixed: list[str]
     suppressed: list[SuppressedFinding]
+    fixed_entries: list[comparison.Entry] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed."""
@@ -167,11 +185,7 @@ class NormalizationReport:
         for (uri, line, _normalized), members in groups.items():
             rule_ids = tuple(sorted({member.rule_id for member in members}))
             tools = tuple(sorted({member.tool_name for member in members}))
-            state = (
-                FindingState.NEW
-                if any(member.state is FindingState.NEW for member in members)
-                else FindingState.EXISTING
-            )
+            state = _merged_state(members)
             merged.append(
                 MergedFinding(
                     uri=uri,
@@ -185,6 +199,15 @@ class NormalizationReport:
             )
         merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
         return merged
+
+
+def _merged_state(members: Sequence[NormalizedFinding]) -> FindingState:
+    """Returns new when any member is new, then updated, otherwise existing."""
+    states = {member.state for member in members}
+    for state in (FindingState.NEW, FindingState.UPDATED):
+        if state in states:
+            return state
+    return FindingState.EXISTING
 
 
 def _normalized_rule(rule_id: str) -> str:
@@ -240,7 +263,7 @@ def suppressions_from_config(raw: Iterable[object]) -> list[Suppression]:
 def normalize(
     results: Sequence[base.RunnerResult],
     *,
-    baseline: frozenset[str] | set[str] = frozenset(),
+    baseline: Collection[str] | Mapping[str, comparison.Entry] = frozenset(),
     suppressions: Sequence[Suppression] = (),
 ) -> NormalizationReport:
     """Merges, deduplicates, suppresses, and labels the runner results.
@@ -248,6 +271,8 @@ def normalize(
     Args:
         results: The results of each runner.
         baseline: The fingerprints of the earlier run, used to label findings.
+            A mapping from each fingerprint to its earlier (tool, result) also
+            labels a changed finding as updated, and keeps each fixed result.
         suppressions: The suppression rules to apply.
 
     Returns:
@@ -272,12 +297,25 @@ def normalize(
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, match))
                 continue
 
-            state = FindingState.EXISTING if fingerprint in baseline else FindingState.NEW
+            state, changes = _state_against(baseline, fingerprint, sarif_result)
             annotated = {**sarif_result, "baselineState": _SARIF_BASELINE_STATE[state]}
-            findings.append(NormalizedFinding(tool_name, rule_id, uri, fingerprint, state, annotated))
+            findings.append(NormalizedFinding(tool_name, rule_id, uri, fingerprint, state, annotated, changes))
 
     fixed = sorted(set(baseline) - seen)
-    return NormalizationReport(findings=findings, fixed=fixed, suppressed=suppressed)
+    fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
+    return NormalizationReport(findings=findings, fixed=fixed, suppressed=suppressed, fixed_entries=fixed_entries)
+
+
+def _state_against(
+    baseline: Collection[str] | Mapping[str, comparison.Entry], fingerprint: str, sarif_result: dict
+) -> tuple[FindingState, tuple[str, ...]]:
+    """Labels one finding against the baseline, with the parts that changed."""
+    if fingerprint not in baseline:
+        return FindingState.NEW, ()
+    if not isinstance(baseline, Mapping):
+        return FindingState.EXISTING, ()
+    changes = comparison.changes_between(baseline[fingerprint][1], sarif_result)
+    return (FindingState.UPDATED, changes) if changes else (FindingState.EXISTING, ())
 
 
 def _iter_results(result: base.RunnerResult):

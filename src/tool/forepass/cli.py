@@ -97,6 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Always exit with status zero, even when there is a finding",
             )
             subparser.set_defaults(handler=_handle_code)
+        elif name == "diff":
+            subparser.add_argument(
+                "--out",
+                help="Write diff.md and diff.sarif to this new folder, not beside the current run",
+            )
+            subparser.set_defaults(handler=_handle_diff)
         else:
             subparser.set_defaults(handler=_make_not_implemented_handler(name))
 
@@ -122,6 +128,26 @@ def _handle_code(args: argparse.Namespace) -> int:
 
     _print_code_outcome(outcome)
     return outcome.exit_code
+
+
+def _handle_diff(args: argparse.Namespace) -> int:
+    """Compares two finished runs and reports where the diff was written."""
+    # The diff loads no track and no tool, so it imports only the diff writer.
+    from forepass.reports import diff_command
+
+    try:
+        outcome = diff_command.run_diff(previous=args.previous, current=args.current, out=args.out)
+    except ForePassError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    counts = outcome.counts()
+    print(f"ForePass wrote the diff to {outcome.out_dir}")
+    print(
+        f"  new {counts['new']}, updated {counts['updated']}, "
+        f"fixed {counts['fixed']}, unchanged {counts['unchanged']}"
+    )
+    return 0
 
 
 def _print_progress(name: str) -> None:

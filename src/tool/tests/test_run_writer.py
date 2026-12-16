@@ -104,3 +104,57 @@ def test_diff_lists_new_findings(tmp_path: Path) -> None:
     diff = layout.report_path("diff").read_text(encoding="utf-8")
     assert "New findings (1)" in diff
     assert "secret.aws" in diff
+
+
+def _finding(key: str, *, line: int = 1, rule: str = "secret.aws", uri: str = "a.py") -> sarif.Finding:
+    return sarif.Finding(rule_id=rule, message="A key.", uri=uri, start_line=line, level="error", fingerprint_key=key)
+
+
+def _ran(*findings: sarif.Finding) -> base.RunnerResult:
+    return base.RunnerResult(
+        tool_id="trufflehog", status=base.RunnerStatus.RAN, sarif=sarif.build_log("trufflehog", list(findings)), message=""
+    )
+
+
+def _baseline(*findings: sarif.Finding) -> dict:
+    log = sarif.build_log("trufflehog", list(findings))
+    return {r["partialFingerprints"]["forepass/v1"]: ("trufflehog", r) for r in log["runs"][0]["results"]}
+
+
+def test_diff_names_the_file_line_and_rule_of_a_fixed_finding(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    kept, gone = _finding("K1"), _finding("K2", line=4, rule="secret.gcp", uri="b.py")
+    results = [_ran(kept)]
+    run_writer.write_run(layout, _report(results, baseline=_baseline(kept, gone)), results, inputs=_inputs(tmp_path))
+    diff = layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Fixed findings (1)" in diff
+    assert "secret.gcp" in diff and "b.py:4" in diff
+
+
+def test_diff_lists_an_updated_finding_with_what_changed(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    results = [_ran(_finding("K1", line=9))]
+    run_writer.write_run(layout, _report(results, baseline=_baseline(_finding("K1", line=3))), results, inputs=_inputs(tmp_path))
+    diff = layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Updated findings (1)" in diff
+    assert "a.py:9" in diff and "line" in diff
+    summary = layout.report_path("summary").read_text(encoding="utf-8")
+    assert "- updated: 1" in summary
+
+
+def test_diff_lists_unchanged_findings(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    same = _finding("K1")
+    results = [_ran(same)]
+    run_writer.write_run(layout, _report(results, baseline=_baseline(same)), results, inputs=_inputs(tmp_path))
+    diff = layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Unchanged findings (1)" in diff
+
+
+def test_diff_never_prints_a_message(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    secret = sarif.Finding(rule_id="secret.aws", message="Key AKIASECRETVALUE.", uri="a.py", start_line=1, level="error", fingerprint_key="K")
+    results = [_ran(secret)]
+    run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
+    assert "AKIASECRETVALUE" not in layout.report_path("diff").read_text(encoding="utf-8")
+

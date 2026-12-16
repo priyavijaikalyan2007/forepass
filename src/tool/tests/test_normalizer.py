@@ -129,3 +129,32 @@ def test_suppressions_from_config_parses_dicts() -> None:
     assert suppressions[0].rule == "secret.aws"
     assert suppressions[0].tool == "trufflehog"
     assert suppressions[0].paths == ("vendor/",)
+
+
+def _entries(*findings: sarif.Finding) -> dict:
+    # A baseline that holds the earlier results, keyed by fingerprint.
+    log = sarif.build_log("trufflehog", list(findings))
+    return {r["partialFingerprints"]["forepass/v1"]: ("trufflehog", r) for r in log["runs"][0]["results"]}
+
+
+def test_labels_updated_when_the_earlier_result_differs() -> None:
+    before = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=2, level="warning", fingerprint_key="K")
+    after = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=8, level="warning", fingerprint_key="K")
+    report = normalizer.normalize([_result([after])], baseline=_entries(before))
+    assert report.findings[0].state is normalizer.FindingState.UPDATED
+    assert report.findings[0].result["baselineState"] == "updated"
+    assert report.findings[0].changes == ("line",)
+    assert report.counts_by_state()["updated"] == 1
+
+
+def test_labels_existing_when_the_earlier_result_matches() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize([_result([finding])], baseline=_entries(finding))
+    assert report.findings[0].state is normalizer.FindingState.EXISTING
+
+
+def test_keeps_the_earlier_result_of_a_fixed_finding() -> None:
+    present, gone = _finding("secret.aws", "a.py", "AKIA"), _finding("secret.gcp", "b.py", "GONE")
+    report = normalizer.normalize([_result([present])], baseline=_entries(present, gone))
+    assert report.fixed == [_fp(gone)]
+    assert [(tool, result["ruleId"]) for tool, result in report.fixed_entries] == [("trufflehog", "secret.gcp")]

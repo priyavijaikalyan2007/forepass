@@ -73,6 +73,7 @@ def _counts_section(counts: dict[str, int], report: NormalizationReport) -> str:
     """Renders the count cards for the run."""
     cards = [
         ("new", counts["new"]),
+        ("updated", counts["updated"]),
         ("existing", counts["existing"]),
         ("fixed", counts["fixed"]),
         ("suppressed", report.suppressed_count()),
