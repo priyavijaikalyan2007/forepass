@@ -41,7 +41,8 @@ def render(report: NormalizationReport) -> str:
     Returns:
         The agent brief as Markdown.
     """
-    merged = report.merged()
+    # The user accepted these risks, so the brief does not ask an agent to fix them.
+    merged = [finding for finding in report.merged() if not finding.accepted]
     lines = ["# Agent brief", ""]
     if not merged:
         lines += ["No findings to act on in this run.", ""]

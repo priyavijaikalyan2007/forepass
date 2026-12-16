@@ -122,12 +122,55 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
         lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}, by {source}")
     if report.suppressed:
         lines.append("")
+    lines += _accepted_risk_lines(report)
     lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
         lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
     lines.append("")
     return "\n".join(lines)
+
+
+def _accepted_risk_lines(report: NormalizationReport) -> list[str]:
+    """Builds the accepted-risk section: accepted findings, expired entries, and unmatched entries."""
+    lines = ["## Accepted risks", ""]
+    accepted = report.accepted_risks
+    if not accepted and not report.expired_risks and not report.unmatched_risks:
+        return lines + ["The accepted-risk register covers no finding in this run.", ""]
+
+    lines.append(f"The register accepts {len(accepted)} finding(s). An accepted finding does not fail a run.")
+    lines.append("")
+    if accepted:
+        lines += ["| Rule | Location | Reason | Review date |", "|---|---|---|---|"]
+        for finding, entry in sorted(accepted, key=lambda pair: (pair[0].uri, pair[0].rule_id)):
+            location = _finding_location(finding)
+            lines.append(f"| {finding.rule_id} | {location} | {_cell(entry.reason)} | {entry.review_date.isoformat()} |")
+        lines.append("")
+    if report.expired_risks:
+        lines.append(f"Expired entries: {len(report.expired_risks)}. Their findings are active again.")
+        lines.append("")
+        for entry in report.expired_risks:
+            lines.append(f"- {entry.fingerprint[:16]}, review date {entry.review_date.isoformat()}, expired")
+        lines.append("")
+    if report.unmatched_risks:
+        lines.append(f"Entries that match no finding in this run: {len(report.unmatched_risks)}.")
+        lines.append("")
+        for entry in report.unmatched_risks:
+            lines.append(f"- {entry.fingerprint[:16]}, review date {entry.review_date.isoformat()}")
+        lines.append("")
+    return lines
+
+
+def _finding_location(finding) -> str:
+    """Returns the file and line of a normalized finding."""
+    locations = finding.result.get("locations") or [{}]
+    line = locations[0].get("physicalLocation", {}).get("region", {}).get("startLine")
+    return f"{finding.uri}:{line}" if isinstance(line, int) else finding.uri
+
+
+def _cell(text: str) -> str:
+    """Makes text safe for one Markdown table cell."""
+    return text.replace("|", "\\|").replace("\n", " ")
 
 
 def _findings_lines(merged: Sequence) -> list[str]:

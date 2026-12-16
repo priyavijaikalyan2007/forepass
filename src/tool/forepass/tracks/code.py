@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import output_layout, process, tool_lock
+from forepass.core import output_layout, process, risk_register, tool_lock
 from forepass.core.configuration import Configuration, load as load_config, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
@@ -144,6 +144,8 @@ def run_code_track(
         suppressions=suppressions,
         categories=categories,
         honor_forepass_comments=mode in ("always", "forepass"),
+        risks=risk_register.load_for_target(target_path),
+        run_date=now.date(),
     )
 
     inputs = run_record.RunInputs(
@@ -163,6 +165,8 @@ def _exit_code(report: normalizer.NormalizationReport, *, force_success: bool) -
     if force_success:
         return 0
     for finding in report.findings:
+        if finding.accepted:
+            continue
         if finding.state is normalizer.FindingState.NEW and finding.result.get("level") == _HIGH_LEVEL:
             return 1
     return 0

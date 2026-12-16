@@ -193,3 +193,32 @@ def test_a_forepass_comment_follows_the_inline_mode(tmp_path: Path, mode: str, k
     summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
     assert ("by a ForePass comment" in summary) is not kept
 
+
+def _fingerprint_of_first_finding(tmp_path: Path) -> str:
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    return _run(probe, _HIGH_OUTPUT).report.findings[0].fingerprint
+
+
+@pytest.mark.parametrize(("review", "exit_code"), [("2026-12-31", 0), ("2026-12-01", 1)])
+def test_an_accepted_high_finding_does_not_fail_the_run_until_it_expires(
+    tmp_path: Path, review: str, exit_code: int
+) -> None:
+    fingerprint = _fingerprint_of_first_finding(tmp_path)
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "forepass-risks.toml").write_text(
+        f'[[risk]]\nfingerprint = "{fingerprint}"\nreason = "A revoked sample key."\nreview_date = {review}\n',
+        encoding="utf-8",
+    )
+    outcome = _run(target, _HIGH_OUTPUT)
+    assert outcome.exit_code == exit_code
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "## Accepted risks" in summary
+    if exit_code == 0:
+        assert "A revoked sample key." in summary
+        # The agent brief leaves out a finding that the user accepted.
+        assert "secret.aws" not in outcome.layout.report_path("agent_brief").read_text(encoding="utf-8")
+    else:
+        assert "expired" in summary
+

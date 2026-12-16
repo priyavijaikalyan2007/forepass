@@ -233,3 +233,63 @@ def test_forepass_comments_are_ignored_when_the_mode_honors_none() -> None:
 def test_a_forepass_comment_cannot_hide_a_suppression_comment_finding() -> None:
     report = normalizer.normalize([_comment_result("forepass.suppression-comment", 5)], honor_forepass_comments=True)
     assert _kept_rules(report) == ["forepass.suppression-comment"]
+
+
+def _register(*entries):
+    from forepass.core import risk_register
+
+    return risk_register.RiskRegister(entries=tuple(entries))
+
+
+def _entry(fingerprint: str, review: str = "2027-03-01", reason: str = "A public test key."):
+    import datetime as dt
+
+    from forepass.core import risk_register
+
+    return risk_register.RiskEntry(fingerprint, reason, dt.date.fromisoformat(review))
+
+
+def _day(text: str):
+    import datetime as dt
+
+    return dt.date.fromisoformat(text)
+
+
+def test_an_accepted_finding_carries_an_external_suppression() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize([_result([finding])], risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16"))
+    kept = report.findings[0]
+    assert kept.accepted is True
+    assert kept.result["suppressions"] == [
+        {
+            "kind": "external",
+            "status": "accepted",
+            "justification": "A public test key.",
+            "properties": {"forepass/review_date": "2027-03-01"},
+        }
+    ]
+    assert report.merged()[0].accepted is True
+
+
+def test_an_expired_entry_leaves_its_finding_active() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    entry = _entry(_fp(finding), review="2026-12-01")
+    report = normalizer.normalize([_result([finding])], risks=_register(entry), run_date=_day("2026-12-16"))
+    assert report.findings[0].accepted is False
+    assert "suppressions" not in report.findings[0].result
+    assert report.expired_risks == [entry]
+
+
+def test_an_entry_is_still_valid_on_its_review_date() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize(
+        [_result([finding])], risks=_register(_entry(_fp(finding), review="2026-12-16")), run_date=_day("2026-12-16")
+    )
+    assert report.findings[0].accepted is True
+
+
+def test_an_entry_that_matches_no_finding_is_reported() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    stale = _entry("f" * 64)
+    report = normalizer.normalize([_result([finding])], risks=_register(stale), run_date=_day("2026-12-16"))
+    assert report.unmatched_risks == [stale]

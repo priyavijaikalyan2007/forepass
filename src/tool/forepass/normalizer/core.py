@@ -19,11 +19,13 @@ baseline. A suppressed finding is removed from the findings list but recorded,
 so a report can show that it was suppressed and never hide it in silence.
 """
 
+import datetime as dt
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
+from forepass.core.risk_register import RiskEntry, RiskRegister
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.runners import base
@@ -98,7 +100,8 @@ class NormalizedFinding:
 
     An updated finding names in `changes` the parts that differ from the
     earlier run: "level", "line", or "message". `category` is the taxonomy
-    category number, or None when the rule is uncategorized.
+    category number, or None when the rule is uncategorized. `accepted` is
+    true when an accepted-risk entry that has not expired covers the finding.
     """
 
     tool_name: str
@@ -109,6 +112,7 @@ class NormalizedFinding:
     result: dict
     changes: tuple[str, ...] = ()
     category: str | None = None
+    accepted: bool = False
 
 
 @dataclass(frozen=True)
@@ -144,6 +148,7 @@ class MergedFinding:
             updated, otherwise existing.
         level: The most severe level among the members.
         category: The taxonomy category of the first categorized member, or None.
+        accepted: Whether the accepted-risk register covers every member.
     """
 
     uri: str
@@ -154,6 +159,7 @@ class MergedFinding:
     state: FindingState
     level: str
     category: str | None = None
+    accepted: bool = False
 
 
 @dataclass(frozen=True)
@@ -166,12 +172,18 @@ class NormalizationReport:
         suppressed: The findings that a suppression removed.
         fixed_entries: The earlier (tool, result) of each fixed finding, when
             the baseline held the earlier results.
+        accepted_risks: Each accepted finding with the register entry that covers it.
+        expired_risks: The accepted-risk entries whose review date has passed.
+        unmatched_risks: The accepted-risk entries that match no finding.
     """
 
     findings: list[NormalizedFinding]
     fixed: list[str]
     suppressed: list[SuppressedFinding]
     fixed_entries: list[comparison.Entry] = field(default_factory=list)
+    accepted_risks: list[tuple[NormalizedFinding, RiskEntry]] = field(default_factory=list)
+    expired_risks: list[RiskEntry] = field(default_factory=list)
+    unmatched_risks: list[RiskEntry] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed."""
@@ -212,6 +224,7 @@ class NormalizationReport:
                     state=state,
                     level=_highest_level(members),
                     category=next((m.category for m in members if m.category is not None), None),
+                    accepted=all(member.accepted for member in members),
                 )
             )
         merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
@@ -284,6 +297,8 @@ def normalize(
     suppressions: Sequence[Suppression] = (),
     categories: category_map.CategoryMap | None = None,
     honor_forepass_comments: bool = False,
+    risks: RiskRegister | None = None,
+    run_date: dt.date | None = None,
 ) -> NormalizationReport:
     """Merges, deduplicates, suppresses, and labels the runner results.
 
@@ -296,6 +311,9 @@ def normalize(
         categories: The taxonomy category map, or None to leave findings uncategorized.
         honor_forepass_comments: Whether a ForePass comment with a reason drops
             the finding of its rule on its line or on the line below.
+        risks: The accepted-risk register, or None for no register.
+        run_date: The day of the run, to decide whether an entry has expired.
+            None means today in Coordinated Universal Time.
 
     Returns:
         The normalization report with present findings, fixed fingerprints, and
@@ -305,6 +323,10 @@ def normalize(
     findings: list[NormalizedFinding] = []
     suppressed: list[SuppressedFinding] = []
     covered = _forepass_comment_cover(results) if honor_forepass_comments else frozenset()
+    register = risks or RiskRegister()
+    day = run_date or dt.datetime.now(dt.timezone.utc).date()
+    accepted_risks: list[tuple[NormalizedFinding, RiskEntry]] = []
+    expired: list[RiskEntry] = []
 
     for result in results:
         for tool_name, sarif_result in _iter_results(result):
@@ -332,13 +354,41 @@ def normalize(
                 properties = sarif_result.get("properties")
                 base_properties = properties if isinstance(properties, dict) else {}
                 annotated["properties"] = {**base_properties, CATEGORY_PROPERTY: category}
-            findings.append(
-                NormalizedFinding(tool_name, rule_id, uri, fingerprint, state, annotated, changes, category)
+            entry = register.get(fingerprint)
+            accepted = entry is not None and not entry.expired_on(day)
+            if entry is not None and accepted:
+                annotated["suppressions"] = [_accepted_suppression(entry)]
+            elif entry is not None:
+                expired.append(entry)
+            normalized = NormalizedFinding(
+                tool_name, rule_id, uri, fingerprint, state, annotated, changes, category, accepted
             )
+            findings.append(normalized)
+            if entry is not None and accepted:
+                accepted_risks.append((normalized, entry))
 
     fixed = sorted(set(baseline) - seen)
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
-    return NormalizationReport(findings=findings, fixed=fixed, suppressed=suppressed, fixed_entries=fixed_entries)
+    unmatched = [entry for entry in register.entries if entry.fingerprint not in seen]
+    return NormalizationReport(
+        findings=findings,
+        fixed=fixed,
+        suppressed=suppressed,
+        fixed_entries=fixed_entries,
+        accepted_risks=accepted_risks,
+        expired_risks=expired,
+        unmatched_risks=unmatched,
+    )
+
+
+def _accepted_suppression(entry: RiskEntry) -> dict:
+    """Builds the SARIF suppression that marks a finding as an accepted risk."""
+    return {
+        "kind": "external",
+        "status": "accepted",
+        "justification": entry.reason,
+        "properties": {"forepass/review_date": entry.review_date.isoformat()},
+    }
 
 
 def _forepass_comment_cover(results: Sequence[base.RunnerResult]) -> frozenset[tuple[str, str, int]]:
