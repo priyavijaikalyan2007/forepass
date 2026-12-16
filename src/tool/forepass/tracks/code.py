@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import output_layout, process, tool_lock
-from forepass.core.configuration import Configuration, load as load_config
+from forepass.core.configuration import Configuration, load as load_config, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
@@ -69,6 +69,7 @@ def run_code_track(
     output_root: str | None = None,
     baseline: str | None = None,
     force_success: bool = False,
+    inline_suppressions: str | None = None,
     command_runner: process.CommandRunner | None = None,
     lock: tool_lock.ToolLock | None = None,
     config: Configuration | None = None,
@@ -83,6 +84,8 @@ def run_code_track(
         baseline: A baseline run directory or findings file, or None to use the
             latest previous run under the output folder.
         force_success: When true, the run always returns exit code zero.
+        inline_suppressions: The inline suppression mode that the run option
+            asks for, or None. It can make the configured mode stricter only.
         command_runner: The subprocess boundary, injected for tests.
         lock: The pinned tools, or None to load tools.lock.
         config: The configuration, or None for the defaults.
@@ -122,7 +125,8 @@ def run_code_track(
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
 
-    context = base.RunnerContext(target_path=target_path, layout=layout)
+    mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
+    context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
     for name in registry.names():
@@ -136,7 +140,9 @@ def run_code_track(
         results, baseline=baseline_entries, suppressions=suppressions, categories=categories
     )
 
-    inputs = run_record.RunInputs(started_at=now, target_path=target_path, lock=resolved_lock)
+    inputs = run_record.RunInputs(
+        started_at=now, target_path=target_path, lock=resolved_lock, inline_suppressions=mode
+    )
     run_writer.write_run(layout, report, results, inputs=inputs)
     return CodeRunOutcome(
         layout=layout,

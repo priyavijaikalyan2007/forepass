@@ -198,3 +198,50 @@ def test_load_merges_global_target_and_folder_files(tmp_path: Path) -> None:
     assert config.budget() == 1.0
     assert config.output_folder() == "out"
     assert config.raw["exclude_paths"] == ["generated/"]
+
+
+def test_inline_suppressions_default_to_always() -> None:
+    assert configuration.Configuration(raw={}).inline_suppressions() == "always"
+
+
+@pytest.mark.parametrize("mode", ["always", "forepass", "never"])
+def test_inline_suppressions_accept_each_mode(mode: str) -> None:
+    merged = configuration.merge_layers([(Layer.TARGET, {"inline_suppressions": mode})])
+    assert configuration.Configuration(raw=merged).inline_suppressions() == mode
+
+
+def test_inline_suppressions_refuse_an_unknown_mode() -> None:
+    with pytest.raises(ForePassError, match="always, forepass, never"):
+        configuration.merge_layers([(Layer.TARGET, {"inline_suppressions": "sometimes"})])
+
+
+def test_a_global_strict_mode_cannot_be_loosened_by_the_target() -> None:
+    merged = configuration.merge_layers(
+        [(Layer.GLOBAL, {"inline_suppressions": "never"}), (Layer.TARGET, {"inline_suppressions": "always"})]
+    )
+    assert configuration.Configuration(raw=merged).inline_suppressions() == "never"
+
+
+def test_the_target_may_tighten_a_global_mode() -> None:
+    merged = configuration.merge_layers(
+        [(Layer.GLOBAL, {"inline_suppressions": "forepass"}), (Layer.TARGET, {"inline_suppressions": "never"})]
+    )
+    assert configuration.Configuration(raw=merged).inline_suppressions() == "never"
+
+
+def test_a_folder_may_not_set_the_inline_suppression_mode() -> None:
+    with pytest.raises(ForePassError, match="per-folder"):
+        configuration.merge_layers([(Layer.FOLDER, {"inline_suppressions": "never"})])
+
+
+@pytest.mark.parametrize(
+    ("configured", "requested", "effective"),
+    [
+        ("always", None, "always"),
+        ("always", "never", "never"),
+        ("forepass", "always", "forepass"),
+        ("never", "forepass", "never"),
+    ],
+)
+def test_a_run_option_only_tightens_the_configured_mode(configured: str, requested: str | None, effective: str) -> None:
+    assert configuration.stricter_inline_mode(configured, requested) == effective

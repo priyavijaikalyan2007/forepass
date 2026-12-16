@@ -48,11 +48,13 @@ class RunInputs:
         started_at: The start time of the run, in Coordinated Universal Time.
         target_path: The folder that the run examined.
         lock: The pinned tools that the run used.
+        inline_suppressions: The inline suppression mode of the run.
     """
 
     started_at: dt.datetime
     target_path: Path
     lock: ToolLock
+    inline_suppressions: str = "always"
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -72,6 +74,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "run_id": run_id,
         "started_at": _iso_utc(inputs.started_at),
         "forepass_version": __version__,
+        "inline_suppressions": inputs.inline_suppressions,
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
         # No runner installs a package or uses a model yet. The lists stay in

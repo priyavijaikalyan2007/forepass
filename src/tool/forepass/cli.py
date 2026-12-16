@@ -96,6 +96,14 @@ def build_parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="Always exit with status zero, even when there is a finding",
             )
+            subparser.add_argument(
+                "--allow-inline-suppressions",
+                choices=("always", "forepass", "never"),
+                help=(
+                    "Which suppression comments in the target to honor: always (the default), "
+                    "forepass, or never. The option can make the configured mode stricter, never looser"
+                ),
+            )
             subparser.set_defaults(handler=_handle_code)
         elif name == "diff":
             subparser.add_argument(
@@ -120,6 +128,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             output_root=args.out,
             baseline=args.baseline,
             force_success=args.force_success,
+            inline_suppressions=args.allow_inline_suppressions,
             progress=_print_progress,
         )
     except ForePassError as error:

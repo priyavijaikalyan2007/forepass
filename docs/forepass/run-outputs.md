@@ -75,6 +75,7 @@ runner reported can reach it.
 | `run_id` | The name of the run folder |
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
+| `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |

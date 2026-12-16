@@ -47,11 +47,15 @@ class RunnerContext:
         settings: The per-tool settings from the configuration, such as the
             network permission. The default is an empty mapping, which means
             no setting is granted.
+        inline_suppressions: The inline suppression mode for the run: "always",
+            "forepass", or "never". A runner turns off its tool's own comments
+            in the two stricter modes.
     """
 
     target_path: Path
     layout: OutputLayout
     settings: Mapping[str, object] = field(default_factory=dict)
+    inline_suppressions: str = "always"
 
 
 @dataclass(frozen=True)

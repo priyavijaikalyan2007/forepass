@@ -133,3 +133,30 @@ def test_a_missing_folder_raises(tmp_path: Path) -> None:
             lock=_LOCK,
             config=configuration.Configuration(raw={}),
         )
+
+
+def test_the_run_option_tightens_the_configured_inline_mode(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path),
+        inline_suppressions="never",
+        command_runner=_FakeCommandRunner(""),
+        lock=_LOCK,
+        config=configuration.Configuration(raw={"inline_suppressions": "forepass"}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["inline_suppressions"] == "never"
+
+
+def test_the_run_option_cannot_loosen_the_configured_inline_mode(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path),
+        inline_suppressions="always",
+        command_runner=_FakeCommandRunner(""),
+        lock=_LOCK,
+        config=configuration.Configuration(raw={"inline_suppressions": "forepass"}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["inline_suppressions"] == "forepass"
+

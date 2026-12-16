@@ -42,6 +42,12 @@ DEFAULT_MIN_TOOL_AGE_DAYS = 7
 DEFAULT_CONTAINER_RUNTIME = "docker"
 _SUPPORTED_CONTAINER_RUNTIMES = ("docker", "podman")
 
+# The inline suppression modes, from the loosest to the strictest, per decision
+# D29. "always" honors each tool's own comments. "forepass" honors only ForePass
+# comments. "never" honors no comment.
+INLINE_SUPPRESSION_MODES = ("always", "forepass", "never")
+DEFAULT_INLINE_SUPPRESSIONS = "always"
+
 
 class Layer(Enum):
     """A configuration layer, from the widest default to the narrowest scope."""
@@ -67,6 +73,7 @@ class MergeStrategy(Enum):
     APPEND = auto()
     CEILING = auto()
     FLOOR = auto()
+    STRICTEST = auto()
 
 
 @dataclass(frozen=True)
@@ -99,6 +106,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "budget": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
     "request_rate": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
     "min_tool_age_days": SettingSpec(SettingKind.LIMIT, MergeStrategy.FLOOR),
+    # The inline suppression mode tightens toward "never", so a later layer can
+    # never loosen the mode that an earlier layer set.
+    "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.STRICTEST),
 }
 
 # A per-folder file may narrow only these neutral settings.
@@ -130,6 +140,11 @@ class Configuration:
         """Returns the minimum tool age in days, or the default when unset."""
         value = self.raw.get("min_tool_age_days")
         return int(value) if isinstance(value, int) else DEFAULT_MIN_TOOL_AGE_DAYS
+
+    def inline_suppressions(self) -> str:
+        """Returns the inline suppression mode, or "always" when unset."""
+        value = self.raw.get("inline_suppressions")
+        return value if value in INLINE_SUPPRESSION_MODES else DEFAULT_INLINE_SUPPRESSIONS
 
     def suppressions(self) -> list:
         """Returns the suppression list, or an empty list when unset."""
@@ -262,6 +277,37 @@ def _apply(result: dict[str, object], key: str, value: object, strategy: MergeSt
         result[key] = _tighten(result.get(key), _as_number(key, value), take_min=True)
     elif strategy is MergeStrategy.FLOOR:
         result[key] = _tighten(result.get(key), _as_number(key, value), take_min=False)
+    elif strategy is MergeStrategy.STRICTEST:
+        existing = result.get(key)
+        result[key] = stricter_inline_mode(existing if isinstance(existing, str) else None, _as_mode(key, value))
+
+
+def stricter_inline_mode(configured: str | None, requested: str | None) -> str:
+    """Returns the stricter of two inline suppression modes.
+
+    A run option or a later layer may tighten the mode, and never loosen it.
+
+    Args:
+        configured: The mode so far, or None for the default.
+        requested: The mode that a run option or a later layer asks for, or None.
+
+    Returns:
+        The stricter mode of the two.
+    """
+    order = INLINE_SUPPRESSION_MODES
+    current = configured if configured in order else DEFAULT_INLINE_SUPPRESSIONS
+    if requested is None:
+        return current
+    candidate = requested if requested in order else current
+    return max(current, candidate, key=order.index)
+
+
+def _as_mode(key: str, value: object) -> str:
+    """Returns the value as an inline suppression mode, or raises a literate error."""
+    if value not in INLINE_SUPPRESSION_MODES:
+        modes = ", ".join(INLINE_SUPPRESSION_MODES)
+        raise ForePassError(f"The setting '{key}' expects one of: {modes}. It got '{value}'.")
+    return str(value)
 
 
 def _tighten(existing: object, incoming: float, take_min: bool) -> float:

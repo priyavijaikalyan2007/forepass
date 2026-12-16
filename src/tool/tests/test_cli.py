@@ -63,3 +63,12 @@ def test_unknown_command_returns_two() -> None:
 
     # Assert
     assert exit_code == 2
+
+
+def test_code_accepts_the_inline_suppression_option() -> None:
+    args = cli.build_parser().parse_args(["code", ".", "--allow-inline-suppressions", "forepass"])
+    assert args.allow_inline_suppressions == "forepass"
+
+
+def test_code_refuses_an_unknown_inline_suppression_mode(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["code", ".", "--allow-inline-suppressions", "sometimes"]) == 2
