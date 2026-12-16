@@ -198,7 +198,7 @@ class CategoryMap:
         """
         if tool_name in _SECURITY_TOOLS:
             return _CODE_SECURITY
-        if tool_name == "forepass" and rule_id == "forepass.suppression-comment":
+        if tool_name == "forepass" and rule_id in ("forepass.suppression-comment", "forepass.suppression-file"):
             # Row T12-03: a new suppression in the target.
             return _GUIDE_CONFORMANCE
         if tool_name == "eslint":

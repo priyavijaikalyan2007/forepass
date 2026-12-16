@@ -26,6 +26,10 @@ from forepass.runners import base, exclusions, scan_inputs
 from forepass.runners.secrets import gitleaks_sarif
 
 
+# The gitleaks ignore file, which lists the fingerprints that gitleaks skips.
+_IGNORE_FILE = ".gitleaksignore"
+
+
 class GitleaksRunner:
     """Runs gitleaks for the secrets concern."""
 
@@ -98,19 +102,24 @@ class GitleaksRunner:
             "--config",
             scan_inputs.container_path("gitleaks.toml"),
         ]
+        # gitleaks applies a .gitleaksignore file from the ignore path and from
+        # the scanned folder. The ignore path is the inputs folder, which has
+        # none, and an empty file hides the target's own, per decision D35.
+        tool_args += ["--gitleaks-ignore-path", scan_inputs.MOUNT_TARGET]
         if not base.honors_tool_comments(context):
             # A stricter inline mode reports a secret on a `gitleaks:allow` line.
             tool_args.append("--ignore-gitleaks-allow")
-        target_mount = container.Mount(
-            source=context.target_path.resolve(),
-            target=self._MOUNT_TARGET,
-            read_only=True,
-        )
+        target = context.target_path.resolve()
+        target_mount = container.Mount(source=target, target=self._MOUNT_TARGET, read_only=True)
+        mounts = [target_mount, config_mount, *base.scope_masks(context, self._MOUNT_TARGET)]
+        if (target / _IGNORE_FILE).is_file():
+            empty = scan_inputs.empty_file(context.layout)
+            mounts.append(container.Mount(source=empty, target=f"{self._MOUNT_TARGET}/{_IGNORE_FILE}"))
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=tool_args,
-            mounts=[target_mount, config_mount, *base.scope_masks(context, self._MOUNT_TARGET)],
+            mounts=mounts,
             network=container.NETWORK_NONE,
         )
 

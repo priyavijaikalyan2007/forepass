@@ -30,8 +30,10 @@ MOUNT_TARGET = "/forepass-inputs"
 # The subdirectory of the run that holds the generated inputs.
 _SUBDIR = "scan-inputs"
 
-# The empty folder that hides an excluded folder from a tool.
+# The empty folder that hides an excluded folder from a tool, and the empty
+# file that hides a tool's ignore file in the target.
 _EMPTY = "empty"
+_EMPTY_FILE = "empty-file"
 
 
 def write(layout: OutputLayout, filename: str, content: str) -> container.Mount:
@@ -62,3 +64,12 @@ def empty_dir(layout: OutputLayout) -> Path:
     directory = layout.ensure_inside(layout.run_dir / _SUBDIR / _EMPTY)
     directory.mkdir(parents=True, exist_ok=True)
     return directory
+
+
+def empty_file(layout: OutputLayout) -> Path:
+    """Returns an empty file inside the run, to mount over a file the tool must not read."""
+    directory = layout.ensure_inside(layout.run_dir / _SUBDIR)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = layout.ensure_inside(directory / _EMPTY_FILE)
+    path.write_text("", encoding="utf-8")
+    return path

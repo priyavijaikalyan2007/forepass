@@ -38,6 +38,8 @@ CATEGORY_PROPERTY = "forepass/category"
 
 # The rule of a suppression comment finding. No comment can hide one.
 _COMMENT_RULE = "forepass.suppression-comment"
+# No ForePass comment can hide a finding that reports a suppression.
+_UNHIDEABLE_RULES = frozenset({_COMMENT_RULE, "forepass.suppression-file"})
 
 # How the levels rank, so a merged finding takes the most severe of its members.
 _LEVEL_RANK = {"error": 3, "warning": 2, "note": 1}
@@ -347,7 +349,7 @@ def normalize(
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, match))
                 continue
             line = comparison.start_line_of(sarif_result)
-            if rule_id != _COMMENT_RULE and (rule_id, uri, line) in covered:
+            if rule_id not in _UNHIDEABLE_RULES and (rule_id, uri, line) in covered:
                 comment = Suppression(rule=rule_id, tool=tool_name, paths=(uri,))
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, comment, "comment"))
                 continue

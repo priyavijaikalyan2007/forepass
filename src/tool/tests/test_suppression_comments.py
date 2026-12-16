@@ -152,3 +152,22 @@ def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path)
     properties = result.sarif["runs"][0]["results"][0]["properties"]
     assert properties == {"forepass/suppresses": "bandit.B602", "forepass/has_reason": True}
 
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [(".gitleaksignore", "gitleaks"), (".semgrepignore", "Opengrep"), (".bandit", "Bandit"),
+     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets")],
+)
+def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, label: str) -> None:
+    target = tmp_path / "target"
+    (target / "sub").mkdir(parents=True)
+    (target / "sub" / name).write_text("entry\n", encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    (item,) = result.sarif["runs"][0]["results"]
+    assert item["ruleId"] == suppression_comments.FILE_RULE_ID
+    assert item["level"] == "note"
+    assert item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == f"sub/{name}"
+    assert item["message"]["text"].startswith(f"A {label} ignore file. ForePass does not apply it")
+    assert "entry" not in item["message"]["text"]
+    assert categories.CategoryMap().category_of("forepass", suppression_comments.FILE_RULE_ID) == "12"

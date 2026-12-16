@@ -146,3 +146,23 @@ def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) ->
     argv = _argv_in_mode(tmp_path, mode)
     assert all(flag in argv for flag in ['--ignore-gitleaks-allow'])
 
+
+
+def test_the_target_gitleaksignore_is_hidden_from_gitleaks(tmp_path: Path) -> None:
+    (tmp_path / ".gitleaksignore").write_text("/scan/a.py:github-pat:1\n", encoding="utf-8")
+    fake = _FakeCommandRunner()
+    context = _context(tmp_path)
+    _runner(fake).run(context)
+    argv = fake.argv
+    assert argv[argv.index("--gitleaks-ignore-path") + 1] == "/forepass-inputs"
+    empty = context.layout.run_dir / "scan-inputs" / "empty-file"
+    assert f"{empty}:/scan/.gitleaksignore:ro" in argv
+    assert empty.read_text(encoding="utf-8") == ""
+    assert (tmp_path / ".gitleaksignore").read_text(encoding="utf-8") != ""
+
+
+def test_a_target_without_a_gitleaksignore_gets_no_file_mount(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(tmp_path))
+    assert not any(part.endswith(":/scan/.gitleaksignore:ro") for part in fake.argv)
+    assert "--gitleaks-ignore-path" in fake.argv

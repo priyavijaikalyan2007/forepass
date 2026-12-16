@@ -57,5 +57,7 @@ and a secret value never reaches a report.
 The setting `inline_suppressions` decides whether this tool honors its own
 suppression comment, `gitleaks:allow`. The default honors it, and the modes
 `forepass` and `never` ignore it. In every mode, each comment is a finding of
-rule `forepass.suppression-comment`. The [configuration page](configuration.md)
+rule `forepass.suppression-comment`. ForePass never applies a `.gitleaksignore`
+file from the target, and reports it as a note of rule
+`forepass.suppression-file`. The [configuration page](configuration.md)
 describes the modes.

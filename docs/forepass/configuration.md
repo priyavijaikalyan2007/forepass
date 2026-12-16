@@ -141,9 +141,20 @@ applies to every tool:
 | detect-secrets | The allowlist filter is turned off |
 | .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
 
-Two limits apply. A ForePass comment covers only its own line and the line
-below, so it cannot cover a block. A `.gitleaksignore` file in the target is a
-file of fingerprints, not a comment, and the mode does not change it.
+One limit applies. A ForePass comment covers only its own line and the line
+below, so it cannot cover a block.
+
+### Ignore files of each tool
+
+Some tools read an ignore or settings file from the target: `.gitleaksignore`
+for gitleaks, `.semgrepignore` for Opengrep, `.bandit` for Bandit,
+`.eslintignore` for ESLint, and `.secrets.baseline` for detect-secrets. Such a
+file can hide a finding with no trace in the code. ForePass applies none of
+them, in every mode. Each such file is a note of rule
+`forepass.suppression-file`, in category 12, so you can move its entries. To
+keep a finding out of the failures, add it to the
+[accepted-risk register](accepted-risks.md). To leave a path out, use
+`exclude_paths` or `.gitignore`.
 
 ## The scan scope
 

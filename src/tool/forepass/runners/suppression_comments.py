@@ -39,6 +39,7 @@ from forepass.runners import base, exclusions
 from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
+FILE_RULE_ID = "forepass.suppression-file"
 _TOOL_ID = "forepass"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 _BINARY_PROBE_BYTES = 8192
@@ -61,6 +62,17 @@ _TOOL_LABELS = {
     "detect-secrets": "detect-secrets",
     "dotnet": ".NET",
     "forepass": "ForePass",
+}
+
+# The ignore and settings files of each tool that can hide a finding. ForePass
+# applies none of them, per decision D35, and reports each one, so a user can
+# move its entries to the accepted-risk register.
+_SUPPRESSION_FILES = {
+    ".gitleaksignore": "gitleaks",
+    ".semgrepignore": "opengrep",
+    ".bandit": "bandit",
+    ".eslintignore": "eslint",
+    ".secrets.baseline": "detect-secrets",
 }
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
@@ -144,6 +156,8 @@ class SuppressionCommentRunner:
         findings: list[sarif.Finding] = []
         for path in _text_files(root, context.scope):
             relative = path.relative_to(root).as_posix()
+            if path.name in _SUPPRESSION_FILES:
+                findings.append(_file_finding(relative, _SUPPRESSION_FILES[path.name]))
             lines = _read_lines(path)
             if lines is None:
                 continue
@@ -155,6 +169,21 @@ class SuppressionCommentRunner:
             sarif=log,
             message=f"ForePass found {len(findings)} suppression comment(s).",
         )
+
+
+def _file_finding(relative: str, tool: str) -> sarif.Finding:
+    """Returns the finding for a tool's ignore file in the target."""
+    return sarif.Finding(
+        rule_id=FILE_RULE_ID,
+        message=(
+            f"A {_TOOL_LABELS[tool]} ignore file. ForePass does not apply it, so it hides no finding. "
+            "To keep a finding out of the failures, add it to forepass-risks.toml."
+        ),
+        uri=relative,
+        start_line=None,
+        level="note",
+        fingerprint_key=f"file:{tool}",
+    )
 
 
 def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
