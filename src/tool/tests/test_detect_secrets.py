@@ -107,6 +107,8 @@ def test_run_builds_an_all_files_command_in_the_target_workdir(tmp_path: Path) -
     assert "scan" in argv and "--all-files" in argv
     assert argv[argv.index("--workdir") + 1] == "/scan"
     assert argv[argv.index("--network") + 1] == "none"
+    # A self-built image is a local tag, so the runtime never pulls it from a registry.
+    assert argv[argv.index("--pull") + 1] == "never"
     # Heavy directories are excluded so a real repo does not stall the scan.
     exclude = argv[argv.index("--exclude-files") + 1]
     assert "node_modules" in exclude and ".git" in exclude
@@ -114,7 +116,7 @@ def test_run_builds_an_all_files_command_in_the_target_workdir(tmp_path: Path) -
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="Unable to find image 'forepass/detect-secrets:1.5.0' locally")
+        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/detect-secrets:1.5.0")
     )
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED

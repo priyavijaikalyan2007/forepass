@@ -133,6 +133,8 @@ def test_run_builds_a_recursive_json_command_without_a_workdir(tmp_path: Path) -
     assert "-r" in argv and "/scan" in argv
     assert argv[argv.index("-f") + 1] == "json"
     assert argv[argv.index("--network") + 1] == "none"
+    # A self-built image is a local tag, so the runtime never pulls it from a registry.
+    assert argv[argv.index("--pull") + 1] == "never"
     # No working directory, so a checked-in .bandit file cannot silence findings.
     assert "--workdir" not in argv
     # Heavy directories are excluded with a glob form that avoids substring matches.
@@ -142,7 +144,7 @@ def test_run_builds_a_recursive_json_command_without_a_workdir(tmp_path: Path) -
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="Unable to find image 'forepass/bandit:1.9.4' locally")
+        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/bandit:1.9.4")
     )
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED

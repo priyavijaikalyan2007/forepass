@@ -124,6 +124,8 @@ def test_run_builds_the_pinned_offline_command(tmp_path: Path) -> None:
     assert "scan" in argv and "--sarif" in argv and "--no-rewrite-rule-ids" in argv
     assert argv[argv.index("--config") + 1] == "/rules"
     assert argv[argv.index("--network") + 1] == "none"
+    # A self-built image is a local tag, so the runtime never pulls it from a registry.
+    assert argv[argv.index("--pull") + 1] == "never"
     assert any(part.endswith(":/scan:ro") for part in argv)
     assert any(part.endswith(":/rules:ro") for part in argv)
 
@@ -138,7 +140,7 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
     rules = tmp_path / "rules"
     rules.mkdir()
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="Unable to find image 'forepass/opengrep:2.1.0' locally")
+        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/opengrep:2.1.0")
     )
     result = _runner(fake, rules).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED

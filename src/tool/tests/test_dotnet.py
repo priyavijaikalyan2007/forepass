@@ -359,6 +359,9 @@ def test_run_restores_with_network_then_builds_offline(tmp_path: Path) -> None:
     # The build runs with no network at all.
     build = build_calls[0]
     assert build[build.index("--network") + 1] == "none"
+    # The self-built image is a local tag. Neither step may pull it from a registry.
+    assert build[build.index("--pull") + 1] == "never"
+    assert restore_calls[0][restore_calls[0].index("--pull") + 1] == "never"
     assert "--no-restore" in build
     # The injection hook and the image are present.
     joined = " ".join(build)
@@ -424,7 +427,7 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
     def run_missing(args, *, timeout=None):
         fake_missing.calls.append(list(args))
         return process.CommandResult(
-            exit_code=125, stdout="", stderr="Unable to find image 'forepass/dotnet:10.0' locally"
+            exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/dotnet:10.0"
         )
 
     fake_missing.run = run_missing  # type: ignore[method-assign]

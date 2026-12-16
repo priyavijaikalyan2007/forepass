@@ -38,7 +38,9 @@ gap is caught at build time rather than during a scan.
 Set `FOREPASS_CONTAINER_RUNTIME=podman` to build with Podman instead of Docker.
 
 A runner whose self-built image is not present reports a skip with a hint to run
-the build script, so the run continues and the report records it.
+the build script, so the run continues and the report records it. ForePass runs
+a self-built image with `--pull never`, so a missing image is never fetched from
+a registry under the same name.
 
 ## Images
 

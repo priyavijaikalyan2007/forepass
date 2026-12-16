@@ -114,6 +114,8 @@ def test_run_builds_a_pinned_offline_command(tmp_path: Path) -> None:
     assert "ghcr.io/gitleaks/gitleaks@sha256:c00b" in argv
     assert "dir" in argv and "/scan" in argv
     assert argv[argv.index("--network") + 1] == "none"
+    # A digest-pinned image may be pulled, because the digest fixes its content.
+    assert "--pull" not in argv
     assert any(part.endswith(":/scan:ro") for part in argv)
 
 

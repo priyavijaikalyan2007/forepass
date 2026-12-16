@@ -6,10 +6,11 @@
 # Created: 2026
 
 # COMPONENT: ForePassContainer
-# PURPOSE: Builds a hardened docker or podman run command for a digest-pinned tool image.
+# PURPOSE: Builds a hardened docker or podman run command for a tool image.
 # RELATES: [[ForePassPackage]] [[ForePassProcess]]
 # FLOW: Runner -> container.build_run_command -> argv -> CommandRunner.run
-# SECURITY: No root, no added privileges, read-only root filesystem, network off by default.
+# SECURITY: No root, no added privileges, read-only root filesystem, network off by default,
+#           and no registry pull of a self-built local tag.
 
 """The container invocation builder for ForePass.
 
@@ -31,6 +32,9 @@ _SUPPORTED_RUNTIMES = ("docker", "podman")
 
 # The network value that turns off all network access.
 NETWORK_NONE = "none"
+
+# The separator between an image name and its content digest.
+_DIGEST_SEPARATOR = "@sha256:"
 
 
 @dataclass(frozen=True)
@@ -63,7 +67,9 @@ def build_run_command(
 
     Args:
         runtime: The container runtime, "docker" or "podman".
-        image: The digest-pinned image reference.
+        image: The image reference. A digest-pinned reference may be pulled.
+            A reference without a digest is a self-built local tag, so the
+            command forbids a pull of it.
         command: The tool's own arguments, run inside the container.
         mounts: The bind mounts, read-only by default.
         network: The network mode. The default is "none". A value of None omits
@@ -103,6 +109,12 @@ def build_run_command(
 
     if network is not None:
         argv += ["--network", network]
+
+    # An image without a digest is a self-built local tag. If the user has not
+    # built it, the runtime would pull whatever a registry holds under that
+    # name, so a missing local image must fail instead.
+    if _DIGEST_SEPARATOR not in image:
+        argv += ["--pull", "never"]
 
     argv += ["--user", user or _default_user()]
 

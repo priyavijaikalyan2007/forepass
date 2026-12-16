@@ -21,6 +21,7 @@ Created: 2026
 ### Fixed
 
 - The wheel no longer holds the test folder as a top-level `tests` package.
+- A self-built tool image that the user has not built is no longer fetched from a registry. The runtime looked for a missing local tag, such as `forepass/bandit:1.9.4`, on Docker Hub. Anyone who registered that name could have put an image into the scan. ForePass now runs each image without a digest with `--pull never`, and the runner reports a skip with its build hint.
 
 - The .NET runner now reports a resource acquired and never released, through the dispose rules `CA2000`, `CA2213`, and `CA1001`. The rule settings had turned these rules off with their categories. The image now turns on each one by its ID, in `containers/dotnet/forepass.globalconfig`. The image build fails unless each rule fires on a planted leak. Rebuild the image with `containers/dotnet/build.sh`.
 

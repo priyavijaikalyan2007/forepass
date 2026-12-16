@@ -133,6 +133,8 @@ def test_run_builds_a_hardened_pinned_command(tmp_path: Path) -> None:
     # Network is off by default, so verification is disabled.
     assert "--no-verification" in argv
     assert argv[argv.index("--network") + 1] == "none"
+    # A digest-pinned image may be pulled, because the digest fixes its content.
+    assert "--pull" not in argv
     assert any(part.endswith(":/scan:ro") for part in argv)
 
 

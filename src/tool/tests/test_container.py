@@ -77,6 +77,20 @@ def test_network_none_value_omits_the_flag_for_the_runtime_default() -> None:
     assert "--network" not in argv
 
 
+def test_a_tag_without_a_digest_is_never_pulled() -> None:
+    # A self-built image has a local tag only. If it is missing, a pull would
+    # fetch whatever a registry holds under that name, so the runtime must fail.
+    argv = _build(image="forepass/bandit:1.9.4")
+    assert argv[argv.index("--pull") + 1] == "never"
+    assert argv.index("--pull") < argv.index("forepass/bandit:1.9.4")
+
+
+def test_a_digest_pinned_image_keeps_the_default_pull() -> None:
+    # The digest fixes the content, so a pull of a missing image is safe.
+    assert "--pull" not in _build(image=_IMAGE)
+    assert "--pull" not in _build(image="ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:abc")
+
+
 def test_environment_variables_render_as_e_flags() -> None:
     argv = _build(env={"HOME": "/work", "NUGET_PACKAGES": "/work/nuget"})
     pairs = [argv[i + 1] for i, token in enumerate(argv) if token == "-e"]
