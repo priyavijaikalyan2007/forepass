@@ -23,6 +23,8 @@ import re
 
 # Directory names that hold no first-party source. A scan skips them by default.
 DEFAULT_EXCLUDE_DIRS: tuple[str, ...] = (
+    # The default ForePass output folder. A run never scans an earlier run.
+    ".forepass",
     ".git",
     "node_modules",
     ".venv",
