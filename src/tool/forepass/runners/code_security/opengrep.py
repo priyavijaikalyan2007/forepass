@@ -87,7 +87,10 @@ class OpengrepRunner:
             return self._failed(str(error))
 
         findings = opengrep_sarif.to_findings(
-            result.stdout, mount_prefix=self._MOUNT_TARGET, honor_in_source=base.honors_tool_comments(context)
+            result.stdout,
+            mount_prefix=self._MOUNT_TARGET,
+            honor_in_source=base.honors_tool_comments(context),
+            source_root=context.target_path.resolve(),
         )
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):

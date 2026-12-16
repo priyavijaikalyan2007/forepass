@@ -138,8 +138,18 @@ holds each finding with its state in the field `baselineState`, so a tool can
 read the change without parsing prose. `findings.sarif` in each run carries the
 same field.
 
-The secrets runners give each finding a stable key, so a finding that moves to
-another line keeps its fingerprint and shows as updated. The code-security
-runners do not give a stable key yet. A code-security finding that moves to
-another line shows as fixed and new. Issue #402 tracks the fix.
+A finding that moves to another line keeps its fingerprint and shows as
+updated. The fingerprint does not hold the line number:
+
+- A secret finding holds a hash of the secret, from the tool, or from ForePass
+  for gitleaks.
+- A code finding holds a hash of the flagged source line, with its whitespace
+  collapsed. A new indent keeps the fingerprint. An edit of the flagged line
+  itself gives a new fingerprint, so the finding shows as fixed and new.
+
+Two findings of one rule with the same key in one file, such as two identical
+lines or one secret in two places, each keep a fingerprint. The second one, in
+line order, gets an occurrence number in its key. When ForePass cannot read the
+flagged line, such as in a file over 8 MB, the fingerprint holds the message
+and the line, and a move shows as fixed and new.
 

@@ -24,8 +24,9 @@ message instead of the issue text, so no secret value reaches a report.
 """
 
 import json
+from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import line_keys, sarif
 
 # Bandit severity maps to the SARIF level.
 _LEVEL_BY_SEVERITY = {"HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
@@ -35,13 +36,15 @@ _PASSWORD_TESTS = frozenset({"B105", "B106", "B107"})
 _PASSWORD_MESSAGE = "Possible hardcoded password."
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path | None = None) -> list[sarif.Finding]:
     """Converts the Bandit JSON output into findings.
 
     Args:
         stdout: The Bandit standard output, a JSON object with a results list.
         mount_prefix: The path at which the target was mounted, stripped from
             each file path so the report is target-relative.
+        source_root: The target root, read to key each finding on its source
+            line, so the fingerprint survives a line move. None keeps no key.
 
     Returns:
         The findings parsed from the output. Malformed output yields no findings.
@@ -53,7 +56,7 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
             finding = _finding_from_record(record, mount_prefix)
             if finding is not None:
                 findings.append(finding)
-    return findings
+    return line_keys.with_line_keys(findings, source_root)
 
 
 def _results(stdout: str) -> list:

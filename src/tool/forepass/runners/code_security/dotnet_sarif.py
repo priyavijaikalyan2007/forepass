@@ -33,7 +33,7 @@ converter never reads the region snippet, so no source text reaches a report.
 import json
 from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import line_keys, sarif
 
 _SARIF_LEVELS = {"error", "warning", "note"}
 
@@ -47,7 +47,11 @@ _FILE_SCHEME = "file://"
 
 
 def to_findings_from_dir(
-    directory: Path, *, mount_prefix: str = "/work/src", honor_in_source: bool = True
+    directory: Path,
+    *,
+    mount_prefix: str = "/work/src",
+    honor_in_source: bool = True,
+    source_root: Path | None = None,
 ) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
@@ -61,6 +65,8 @@ def to_findings_from_dir(
         mount_prefix: The container path at which the scratch source was
             mounted, stripped from each file path.
         honor_in_source: Whether to drop a result that the source suppressed.
+        source_root: The target root, read to key each finding on its source
+            line, so the fingerprint survives a line move. None keeps no key.
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -79,7 +85,7 @@ def to_findings_from_dir(
             if key not in seen:
                 seen.add(key)
                 findings.append(finding)
-    return findings
+    return line_keys.with_line_keys(findings, source_root)
 
 
 def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: bool = True) -> list[sarif.Finding]:

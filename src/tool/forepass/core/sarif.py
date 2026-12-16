@@ -19,6 +19,7 @@ recognize the same finding. A converter may pass a tool-provided key, such as a
 redacted detector result, to keep the fingerprint stable when a line moves.
 """
 
+import dataclasses
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -131,12 +132,39 @@ def build_log(
     if information_uri is not None:
         driver["informationUri"] = information_uri
 
-    results = [_result_of(tool_name, finding) for finding in findings]
+    results = [_result_of(tool_name, finding) for finding in _numbered(findings)]
     return {
         "version": SARIF_VERSION,
         "$schema": SARIF_SCHEMA,
         "runs": [{"tool": {"driver": driver}, "results": results}],
     }
+
+
+def _numbered(findings: Sequence[Finding]) -> list[Finding]:
+    """Numbers the findings that share a rule, a file, and a fingerprint key.
+
+    Two findings can share a key, such as one secret in two places in a file,
+    or two identical lines that a rule flags. Each place after the first, in
+    line order, gets an occurrence number in its key, so neither finding hides
+    the other. Two findings at one line with one message are one finding that
+    a tool reported twice, so they keep one key.
+    """
+    places: dict[tuple[str, str, str], set[tuple[int, str]]] = {}
+    for finding in findings:
+        if finding.fingerprint_key is not None:
+            group = (finding.rule_id, finding.uri, finding.fingerprint_key)
+            places.setdefault(group, set()).add((finding.start_line or 0, finding.message))
+    ranks = {group: {place: rank for rank, place in enumerate(sorted(found))} for group, found in places.items()}
+
+    numbered: list[Finding] = []
+    for finding in findings:
+        if finding.fingerprint_key is None:
+            numbered.append(finding)
+            continue
+        rank = ranks[(finding.rule_id, finding.uri, finding.fingerprint_key)][(finding.start_line or 0, finding.message)]
+        key = finding.fingerprint_key if rank == 0 else f"{finding.fingerprint_key}#{rank}"
+        numbered.append(dataclasses.replace(finding, fingerprint_key=key))
+    return numbered
 
 
 def _rules_of(findings: Sequence[Finding]) -> list[dict]:

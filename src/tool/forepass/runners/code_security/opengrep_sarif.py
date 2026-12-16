@@ -20,13 +20,16 @@ to a warning.
 """
 
 import json
+from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import line_keys, sarif
 
 _LEVELS = {"error", "warning", "note"}
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bool = True) -> list[sarif.Finding]:
+def to_findings(
+    stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bool = True, source_root: Path | None = None
+) -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
 
     Opengrep keeps a result that a `nosem` comment hides, and marks it with an
@@ -37,6 +40,8 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bo
         mount_prefix: The path at which the target was mounted, stripped from
             each file path so the report is target-relative.
         honor_in_source: Whether to drop a result that a `nosem` comment hides.
+        source_root: The target root, read to key each finding on its source
+            line, so the fingerprint survives a line move. None keeps no key.
 
     Returns:
         The findings parsed from the SARIF. Malformed output yields no findings.
@@ -51,7 +56,7 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bo
                 finding = _finding_from_result(result, mount_prefix)
                 if finding is not None:
                     findings.append(finding)
-    return findings
+    return line_keys.with_line_keys(findings, source_root)
 
 
 def _runs(stdout: str) -> list:

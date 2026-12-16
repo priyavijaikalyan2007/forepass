@@ -183,7 +183,7 @@ class DotnetRunner:
             return self._failed(str(error))
 
         findings = dotnet_sarif.to_findings_from_dir(
-            out_dir, mount_prefix=self._SRC_TARGET, honor_in_source=honor_in_source
+            out_dir, mount_prefix=self._SRC_TARGET, honor_in_source=honor_in_source, source_root=target
         )
         findings += dotnet_suppressions.disabled_notes(target)
 

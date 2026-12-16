@@ -78,6 +78,8 @@ or fix the finding.
 
 `summary.md` also lists each entry that matches no finding in the run. Such an
 entry usually means that the finding is fixed, so you can remove the entry.
+An entry also matches no finding after a ForePass change to a fingerprint, as
+the changelog records. Then copy the new fingerprint from `findings.sarif`.
 
 ## The JSON form
 

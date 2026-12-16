@@ -16,6 +16,7 @@ The canned output matches the real gitleaks JSON shape observed from v8.30.1,
 including the Secret and Match fields, which the converter must never emit.
 """
 
+import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -81,7 +82,8 @@ def test_converter_parses_and_strips_the_mount_prefix() -> None:
     assert finding.rule_id == "secret.private-key"
     assert finding.uri == "throwaway.pem"
     assert finding.start_line == 1
-    assert finding.fingerprint_key == "throwaway.pem:private-key:1"
+    # The key holds a hash of the secret, not the line, so a moved secret keeps it.
+    assert finding.fingerprint_key == "private-key:" + hashlib.sha256(_RAW_SECRET.encode("utf-8")).hexdigest()
 
 
 def test_converter_never_reads_the_raw_secret() -> None:

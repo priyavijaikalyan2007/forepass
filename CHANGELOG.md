@@ -13,8 +13,14 @@ Created: 2026
 
 ## 2026-12-16
 
+### Changed
+
+- The fingerprints of Bandit, ESLint, Opengrep, .NET, and gitleaks findings changed once, so that a moved finding keeps its fingerprint. The first run after this change, compared with an earlier run, shows those findings as fixed and new. An accepted-risk entry for one of those findings matches no finding until you replace its fingerprint with the new value from `findings.sarif`.
+
 ### Fixed
 
+- A Bandit, ESLint, Opengrep, .NET, or gitleaks finding that moves to another line now shows as updated, not as fixed and new. A code finding's fingerprint holds a hash of its source line, and a gitleaks finding's fingerprint holds a hash of the secret, never the line number.
+- Two findings of one rule with the same key in one file, such as one secret in two places, no longer collapse into one finding.
 - The .NET and Opengrep runners now honor a suppression comment in the default mode. Both tools keep a suppressed result in their output with an `inSource` mark, and ForePass reported it anyway. The default mode now drops it, and the modes `forepass` and `never` keep it.
 - A run no longer scans the reports of an earlier run in the default output folder, `.forepass/history`.
 - Two runs that start in the same second no longer share a run folder. The second run takes the folder name with the suffix `-2`, so the run history stays append-only.
