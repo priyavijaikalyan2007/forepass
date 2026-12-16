@@ -170,3 +170,26 @@ def test_a_suppression_comment_in_the_target_is_a_category_12_finding(tmp_path: 
     # A suppression comment is a warning, so it never fails the run.
     assert outcome.exit_code == 0
 
+
+_PY_OUTPUT = (
+    '{"SourceMetadata":{"Data":{"Filesystem":{"file":"/scan/app.py","line":1}}},'
+    '"DetectorName":"AWS","Verified":true,"Raw":"AKIA","Redacted":"AKIA****"}'
+)
+
+
+@pytest.mark.parametrize(("mode", "kept"), [("always", False), ("forepass", False), ("never", True)])
+def test_a_forepass_comment_follows_the_inline_mode(tmp_path: Path, mode: str, kept: bool) -> None:
+    (tmp_path / "app.py").write_text('KEY = "x"  # forepass:ignore secret.aws -- a sample value\n', encoding="utf-8")
+    outcome = code.run_code_track(
+        target=str(tmp_path),
+        inline_suppressions=mode,
+        command_runner=_FakeCommandRunner(_PY_OUTPUT),
+        lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    rules = {finding.rule_id for finding in outcome.report.findings}
+    assert ("secret.aws" in rules) is kept
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert ("by a ForePass comment" in summary) is not kept
+

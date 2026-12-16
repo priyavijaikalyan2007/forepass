@@ -139,7 +139,11 @@ def run_code_track(
     baseline_entries = _resolve_baseline(root, layout.run_id, baseline)
     categories = category_map.CategoryMap(opengrep_packs=category_map.load_opengrep_packs(_default_rules_dir()))
     report = normalizer.normalize(
-        results, baseline=baseline_entries, suppressions=suppressions, categories=categories
+        results,
+        baseline=baseline_entries,
+        suppressions=suppressions,
+        categories=categories,
+        honor_forepass_comments=mode in ("always", "forepass"),
     )
 
     inputs = run_record.RunInputs(

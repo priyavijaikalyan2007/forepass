@@ -33,6 +33,9 @@ _FINGERPRINT_KEY = "forepass/v1"
 # The SARIF result property that carries the taxonomy category.
 CATEGORY_PROPERTY = "forepass/category"
 
+# The rule of a suppression comment finding. No comment can hide one.
+_COMMENT_RULE = "forepass.suppression-comment"
+
 # How the levels rank, so a merged finding takes the most severe of its members.
 _LEVEL_RANK = {"error": 3, "warning": 2, "note": 1}
 _NON_ALPHANUMERIC = re.compile(r"[^a-z0-9]+")
@@ -110,13 +113,18 @@ class NormalizedFinding:
 
 @dataclass(frozen=True)
 class SuppressedFinding:
-    """A finding that a suppression removed, kept for the record."""
+    """A finding that a suppression removed, kept for the record.
+
+    `origin` is "configuration" for a suppression list entry, or "comment" for a
+    ForePass comment in the target.
+    """
 
     tool_name: str
     rule_id: str
     uri: str
     fingerprint: str
     suppression: Suppression
+    origin: str = "configuration"
 
 
 @dataclass(frozen=True)
@@ -275,6 +283,7 @@ def normalize(
     baseline: Collection[str] | Mapping[str, comparison.Entry] = frozenset(),
     suppressions: Sequence[Suppression] = (),
     categories: category_map.CategoryMap | None = None,
+    honor_forepass_comments: bool = False,
 ) -> NormalizationReport:
     """Merges, deduplicates, suppresses, and labels the runner results.
 
@@ -285,6 +294,8 @@ def normalize(
             labels a changed finding as updated, and keeps each fixed result.
         suppressions: The suppression rules to apply.
         categories: The taxonomy category map, or None to leave findings uncategorized.
+        honor_forepass_comments: Whether a ForePass comment with a reason drops
+            the finding of its rule on its line or on the line below.
 
     Returns:
         The normalization report with present findings, fixed fingerprints, and
@@ -293,6 +304,7 @@ def normalize(
     seen: set[str] = set()
     findings: list[NormalizedFinding] = []
     suppressed: list[SuppressedFinding] = []
+    covered = _forepass_comment_cover(results) if honor_forepass_comments else frozenset()
 
     for result in results:
         for tool_name, sarif_result in _iter_results(result):
@@ -306,6 +318,11 @@ def normalize(
             match = _first_match(suppressions, rule_id=rule_id, tool_name=tool_name, uri=uri)
             if match is not None:
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, match))
+                continue
+            line = comparison.start_line_of(sarif_result)
+            if rule_id != _COMMENT_RULE and (rule_id, uri, line) in covered:
+                comment = Suppression(rule=rule_id, tool=tool_name, paths=(uri,))
+                suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, comment, "comment"))
                 continue
 
             state, changes = _state_against(baseline, fingerprint, sarif_result)
@@ -322,6 +339,28 @@ def normalize(
     fixed = sorted(set(baseline) - seen)
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
     return NormalizationReport(findings=findings, fixed=fixed, suppressed=suppressed, fixed_entries=fixed_entries)
+
+
+def _forepass_comment_cover(results: Sequence[base.RunnerResult]) -> frozenset[tuple[str, str, int]]:
+    """Returns the (rule, file, line) places that a ForePass comment with a reason covers.
+
+    A comment covers its own line and the line below it, so it can sit at the
+    end of the line or on the line above.
+    """
+    covered: set[tuple[str, str, int]] = set()
+    for result in results:
+        for tool_name, sarif_result in _iter_results(result):
+            if tool_name != "forepass" or sarif_result.get("ruleId") != _COMMENT_RULE:
+                continue
+            properties = sarif_result.get("properties")
+            if not isinstance(properties, dict) or properties.get("forepass/has_reason") is not True:
+                continue
+            rule = properties.get("forepass/suppresses")
+            line = comparison.start_line_of(sarif_result)
+            if isinstance(rule, str) and line is not None:
+                uri = _uri_of(sarif_result)
+                covered.update({(rule, uri, line), (rule, uri, line + 1)})
+    return frozenset(covered)
 
 
 def _state_against(

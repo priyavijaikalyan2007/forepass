@@ -177,3 +177,59 @@ def test_an_uncategorized_finding_has_no_category_property() -> None:
     report = normalizer.normalize([_result([finding], tool="other")], categories=categories.CategoryMap())
     assert report.findings[0].category is None
     assert "forepass/category" not in report.findings[0].result.get("properties", {})
+
+
+def _comment_result(rule: str, line: int, *, has_reason: bool = True, uri: str = "a.py") -> base.RunnerResult:
+    # A ForePass comment as the suppression comment runner reports it.
+    comment = sarif.Finding(
+        rule_id="forepass.suppression-comment", message="m", uri=uri, start_line=line,
+        level="note" if has_reason else "warning", fingerprint_key=f"c{line}",
+        properties={"forepass/suppresses": rule, "forepass/has_reason": has_reason},
+    )
+    return _result([comment], tool="forepass")
+
+
+def _at(line: int, rule: str = "bandit.B602", uri: str = "a.py") -> base.RunnerResult:
+    finding = sarif.Finding(rule_id=rule, message="m", uri=uri, start_line=line, level="error", fingerprint_key=f"k{line}{rule}")
+    return _result([finding], tool="bandit")
+
+
+def _kept_rules(report: normalizer.NormalizationReport) -> list[str]:
+    return sorted(f.rule_id for f in report.findings)
+
+
+def test_a_forepass_comment_on_the_line_suppresses_its_rule() -> None:
+    report = normalizer.normalize([_at(5), _comment_result("bandit.B602", 5)], honor_forepass_comments=True)
+    assert _kept_rules(report) == ["forepass.suppression-comment"]
+    assert [(s.rule_id, s.origin) for s in report.suppressed] == [("bandit.B602", "comment")]
+
+
+def test_a_forepass_comment_on_the_line_above_suppresses_its_rule() -> None:
+    report = normalizer.normalize([_at(6), _comment_result("bandit.B602", 5)], honor_forepass_comments=True)
+    assert "bandit.B602" not in _kept_rules(report)
+
+
+def test_a_forepass_comment_two_lines_above_suppresses_nothing() -> None:
+    report = normalizer.normalize([_at(7), _comment_result("bandit.B602", 5)], honor_forepass_comments=True)
+    assert "bandit.B602" in _kept_rules(report)
+
+
+def test_a_forepass_comment_for_another_rule_or_file_suppresses_nothing() -> None:
+    results = [_at(5), _at(5, uri="b.py"), _comment_result("bandit.B101", 5), _comment_result("bandit.B602", 5, uri="c.py")]
+    report = normalizer.normalize(results, honor_forepass_comments=True)
+    assert _kept_rules(report).count("bandit.B602") == 2
+
+
+def test_a_forepass_comment_without_a_reason_suppresses_nothing() -> None:
+    report = normalizer.normalize([_at(5), _comment_result("bandit.B602", 5, has_reason=False)], honor_forepass_comments=True)
+    assert "bandit.B602" in _kept_rules(report)
+
+
+def test_forepass_comments_are_ignored_when_the_mode_honors_none() -> None:
+    report = normalizer.normalize([_at(5), _comment_result("bandit.B602", 5)], honor_forepass_comments=False)
+    assert "bandit.B602" in _kept_rules(report)
+
+
+def test_a_forepass_comment_cannot_hide_a_suppression_comment_finding() -> None:
+    report = normalizer.normalize([_comment_result("forepass.suppression-comment", 5)], honor_forepass_comments=True)
+    assert _kept_rules(report) == ["forepass.suppression-comment"]

@@ -48,6 +48,9 @@ _DOCUMENT_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
 # The lines after a SuppressMessage attribute that may hold its Justification.
 _ATTRIBUTE_LOOKAHEAD = 4
 
+# The longest rule identifier that a ForePass comment may name.
+_MAX_RULE_CHARS = 200
+
 _TOOL_LABELS = {
     "bandit": "Bandit",
     "opengrep": "Opengrep",
@@ -246,6 +249,10 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
         seen[(hit.marker, digest)] = occurrence + 1
         label = _TOOL_LABELS[hit.tool]
         reason_text = "gives a reason" if hit.has_reason else "gives no reason"
+        properties = None
+        if hit.tool == "forepass" and hit.rule is not None:
+            # The normalizer reads these to honor the comment, per the inline mode.
+            properties = {"forepass/suppresses": hit.rule[:_MAX_RULE_CHARS], "forepass/has_reason": hit.has_reason}
         findings.append(
             sarif.Finding(
                 rule_id=RULE_ID,
@@ -254,6 +261,7 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
                 start_line=hit.line,
                 level="note" if hit.has_reason else "warning",
                 fingerprint_key=f"{hit.marker}:{digest}:{occurrence}",
+                properties=properties,
             )
         )
     return findings

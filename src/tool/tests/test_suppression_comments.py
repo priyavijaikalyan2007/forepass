@@ -142,3 +142,13 @@ def test_a_moved_comment_keeps_its_fingerprint(tmp_path: Path) -> None:
 
 def test_a_suppression_comment_is_category_12() -> None:
     assert categories.CategoryMap().category_of("forepass", "forepass.suppression-comment") == "12"
+
+
+def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "a.py").write_text("x = 1  # forepass:ignore bandit.B602 -- a constant command\n", encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    properties = result.sarif["runs"][0]["results"][0]["properties"]
+    assert properties == {"forepass/suppresses": "bandit.B602", "forepass/has_reason": True}
+

@@ -118,7 +118,8 @@ def _summary_markdown(report: NormalizationReport, results: Sequence[base.Runner
     lines.append(f"Active suppressions removed {report.suppressed_count()} finding(s).")
     lines.append("")
     for suppressed in report.suppressed:
-        lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}")
+        source = "a ForePass comment" if suppressed.origin == "comment" else "the suppression list"
+        lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}, by {source}")
     if report.suppressed:
         lines.append("")
     lines += _findings_lines(merged)

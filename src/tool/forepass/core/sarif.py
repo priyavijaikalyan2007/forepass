@@ -20,7 +20,7 @@ redacted detector result, to keep the fingerprint stable when a line moves.
 """
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 SARIF_VERSION = "2.1.0"
@@ -43,6 +43,8 @@ class Finding:
         fingerprint_key: An optional tool-provided key that keeps the
             fingerprint stable when the line moves. It must never be a raw
             secret value.
+        properties: Optional SARIF result properties, such as the rule that a
+            ForePass comment suppresses. They must never hold a secret value.
     """
 
     rule_id: str
@@ -51,6 +53,7 @@ class Finding:
     start_line: int | None = None
     level: str = "warning"
     fingerprint_key: str | None = None
+    properties: Mapping[str, object] | None = None
 
 
 def suppressed_in_source(result: dict) -> bool:
@@ -140,10 +143,13 @@ def _result_of(tool_name: str, finding: Finding) -> dict:
     if region:
         physical_location["region"] = region
 
-    return {
+    result = {
         "ruleId": finding.rule_id,
         "level": finding.level,
         "message": {"text": finding.message},
         "locations": [{"physicalLocation": physical_location}],
         "partialFingerprints": {FINGERPRINT_KEY: fingerprint(tool_name, finding)},
     }
+    if finding.properties:
+        result["properties"] = dict(finding.properties)
+    return result

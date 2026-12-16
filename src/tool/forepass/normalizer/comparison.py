@@ -207,6 +207,11 @@ def _uri_of(result: dict) -> str:
     return str(artifact.get("uri", "")) if isinstance(artifact, dict) else ""
 
 
+def start_line_of(result: dict) -> int | None:
+    """Returns the start line of a SARIF result, or None."""
+    return _start_line_of(result)
+
+
 def _start_line_of(result: dict) -> int | None:
     """Returns the start line of a result, or None."""
     region = _physical_location(result).get("region", {})
