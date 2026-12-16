@@ -180,7 +180,8 @@ scan_ignored_files = true
 ```
 
 ForePass applies the scope to every runner. Each tool that scans in a container
-sees an empty folder in place of each excluded folder, and the code track drops
+sees an empty folder in place of each excluded folder, and an empty file in place
+of each excluded file, and the code track drops
 any finding a tool still reports in an excluded path. The .NET runner builds a
 full copy of the target, because a build can need an ignored file, and the
 track drops its findings in excluded paths. `summary.md` and `run.json` record

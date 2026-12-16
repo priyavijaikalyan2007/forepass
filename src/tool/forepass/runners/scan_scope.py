@@ -20,9 +20,9 @@ A run leaves out two kinds of path beyond the default exclusions:
   `scan_ignored_files` is true, per decision D34.
 
 ForePass applies the scope twice. Each container runner mounts an empty folder
-over each excluded folder, so the tool never reads it. Then the code track drops
-each finding whose path is in the scope, whatever the tool did, so the scope
-holds for every runner.
+over each excluded folder, and an empty file over each excluded file, so the
+tool never reads it. Then the code track drops each finding whose path is in
+the scope, whatever the tool did, so the scope holds for every runner.
 
 git decides which files are ignored, because git's rules are subtle: a tracked
 file is never ignored, and a later pattern can re-include a file. git reads the
@@ -105,30 +105,37 @@ class ScanScope:
         """Returns whether a target-relative path is out of the scope."""
         return any(_under(uri, prefix) for prefix in (*self.exclude_paths, *self.ignored_paths))
 
-    def mask_mounts(self, target_root: Path, mount_target: str, empty_dir: Path) -> list[container.Mount]:
-        """Returns the read-only mounts that hide each excluded folder from a tool.
+    def mask_mounts(
+        self, target_root: Path, mount_target: str, empty_dir: Path, empty_file: Path
+    ) -> list[container.Mount]:
+        """Returns the read-only mounts that hide each excluded folder and file from a tool.
 
         Args:
             target_root: The target folder on the host.
             mount_target: The path at which the runner mounts the target.
             empty_dir: An empty host folder inside the output folder.
+            empty_file: An empty host file inside the output folder.
 
         Returns:
-            One mount of the empty folder over each excluded folder, outermost
-            first. A file, a link, or a path that leaves the root is not masked.
+            One mount of the empty folder over each excluded folder, and of the
+            empty file over each excluded file, outermost first. A link or a
+            path that leaves the root is not masked.
         """
         root = target_root.resolve()
-        masked: list[str] = []
+        masked: list[tuple[str, Path]] = []
         for prefix in sorted({*self.exclude_paths, *self.ignored_paths}):
             if len(masked) >= _MAX_MASKS:
                 break
-            if any(_under(prefix, outer) for outer in masked) or any(mark in prefix for mark in _UNMOUNTABLE):
+            if any(_under(prefix, outer) for outer, _ in masked) or any(mark in prefix for mark in _UNMOUNTABLE):
                 continue
             path = root / prefix
-            if path.is_symlink() or not path.is_dir() or not path.resolve().is_relative_to(root):
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
                 continue
-            masked.append(prefix)
-        return [container.Mount(source=empty_dir, target=f"{mount_target}/{prefix}") for prefix in masked]
+            if path.is_dir():
+                masked.append((prefix, empty_dir))
+            elif path.is_file():
+                masked.append((prefix, empty_file))
+        return [container.Mount(source=source, target=f"{mount_target}/{prefix}") for prefix, source in masked]
 
     def filter_sarif(self, log: dict | None) -> tuple[dict | None, int]:
         """Returns the SARIF log without the results out of the scope, and how many it dropped."""

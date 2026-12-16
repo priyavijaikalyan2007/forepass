@@ -25,6 +25,7 @@ import pytest
 
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
+from forepass.runners.scan_scope import ScanScope
 from forepass.runners.secrets import gitleaks, gitleaks_sarif
 
 _RAW_SECRET = "-----BEGIN RSA PRIVATE KEY-----MIIEraw-----END RSA PRIVATE KEY-----"
@@ -166,3 +167,12 @@ def test_a_target_without_a_gitleaksignore_gets_no_file_mount(tmp_path: Path) ->
     _runner(fake).run(_context(tmp_path))
     assert not any(part.endswith(":/scan/.gitleaksignore:ro") for part in fake.argv)
     assert "--gitleaks-ignore-path" in fake.argv
+
+
+def test_an_ignored_gitleaksignore_is_mounted_over_once(tmp_path: Path) -> None:
+    (tmp_path / ".gitleaksignore").write_text("x\n", encoding="utf-8")
+    fake = _FakeCommandRunner()
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path, layout=layout, scope=ScanScope(ignored_paths=(".gitleaksignore",)))
+    _runner(fake).run(context)
+    assert sum(part.endswith(":/scan/.gitleaksignore:ro") for part in fake.argv) == 1

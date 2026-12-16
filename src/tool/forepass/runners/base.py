@@ -92,20 +92,22 @@ def honors_tool_comments(context: RunnerContext) -> bool:
 
 
 def scope_masks(context: RunnerContext, mount_target: str) -> list[container.Mount]:
-    """Returns the mounts that hide each excluded folder from a tool.
+    """Returns the mounts that hide each excluded folder and file from a tool.
 
     Args:
         context: The run context, with the scope and the output layout.
         mount_target: The path at which the runner mounts the target.
 
     Returns:
-        A read-only mount of an empty folder over each excluded folder.
+        A read-only mount of an empty folder over each excluded folder, and
+        of an empty file over each excluded file.
     """
     scope = context.scope
     if not (scope.exclude_paths or scope.ignored_paths):
         return []
-    empty = scan_inputs.empty_dir(context.layout)
-    return scope.mask_mounts(context.target_path, mount_target, empty)
+    empty_dir = scan_inputs.empty_dir(context.layout)
+    empty_file = scan_inputs.empty_file(context.layout)
+    return scope.mask_mounts(context.target_path, mount_target, empty_dir, empty_file)
 
 
 @runtime_checkable

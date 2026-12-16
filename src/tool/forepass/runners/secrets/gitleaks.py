@@ -112,9 +112,11 @@ class GitleaksRunner:
         target = context.target_path.resolve()
         target_mount = container.Mount(source=target, target=self._MOUNT_TARGET, read_only=True)
         mounts = [target_mount, config_mount, *base.scope_masks(context, self._MOUNT_TARGET)]
-        if (target / _IGNORE_FILE).is_file():
+        ignore_target = f"{self._MOUNT_TARGET}/{_IGNORE_FILE}"
+        # The scope can already hide the file, such as when git ignores it.
+        if (target / _IGNORE_FILE).is_file() and all(mount.target != ignore_target for mount in mounts):
             empty = scan_inputs.empty_file(context.layout)
-            mounts.append(container.Mount(source=empty, target=f"{self._MOUNT_TARGET}/{_IGNORE_FILE}"))
+            mounts.append(container.Mount(source=empty, target=ignore_target))
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,

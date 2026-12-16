@@ -111,18 +111,20 @@ def test_an_empty_scope_keeps_the_log_as_it_is() -> None:
     assert ScanScope().filter_sarif(log) == (log, 0)
 
 
-def test_masks_cover_real_folders_only_and_the_outermost_once(tmp_path: Path) -> None:
+def test_masks_cover_real_folders_and_files_and_the_outermost_once(tmp_path: Path) -> None:
     for folder in ("generated/deep", "local", "a:b"):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / "file.txt").write_text("x", encoding="utf-8")
     (tmp_path / "link").symlink_to(tmp_path / "local")
-    empty = tmp_path / "empty"
+    (tmp_path / "local" / ".env").write_text("x", encoding="utf-8")
+    empty, empty_file = tmp_path / "empty", tmp_path / "empty-file"
     scope = ScanScope(
         exclude_paths=("generated", "file.txt", "link", "missing", "a:b"),
-        ignored_paths=("generated/deep", "local"),
+        ignored_paths=("generated/deep", "local", "local/.env"),
     )
-    mounts = scope.mask_mounts(tmp_path, "/scan", empty)
+    mounts = scope.mask_mounts(tmp_path, "/scan", empty, empty_file)
     assert [(mount.target, mount.read_only, mount.source) for mount in mounts] == [
+        ("/scan/file.txt", True, empty_file),
         ("/scan/generated", True, empty),
         ("/scan/local", True, empty),
     ]
