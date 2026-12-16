@@ -232,9 +232,9 @@ def test_converter_maps_performance_rules_to_note_even_at_warning() -> None:
     assert [f.level for f in findings] == ["note"]
 
 
-def test_converter_keeps_the_dispose_rules_at_their_level() -> None:
-    # The dispose rules serve taxonomy row T08-12. They are outside the CA18xx
-    # range, so they keep the level the build gives them.
+def test_converter_lowers_the_dispose_rules_to_a_note() -> None:
+    # The dispose rules serve taxonomy row T08-12, in category 8, so they are
+    # notes, like each finding in that category.
     results = [
         {
             "ruleId": rule,
@@ -247,9 +247,9 @@ def test_converter_keeps_the_dispose_rules_at_their_level() -> None:
     log = json.dumps({"version": "2.1.0", "runs": [{"results": results}]})
     findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src")
     assert {(f.rule_id, f.level) for f in findings} == {
-        ("CA2000", "warning"),
-        ("CA2213", "warning"),
-        ("CA1001", "warning"),
+        ("CA2000", "note"),
+        ("CA2213", "note"),
+        ("CA1001", "note"),
     }
 
 

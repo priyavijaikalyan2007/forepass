@@ -206,3 +206,38 @@ def test_a_result_without_a_level_takes_the_level_of_its_rule() -> None:
     }]})
     findings = opengrep_sarif.to_findings(log, mount_prefix="/scan")
     assert [finding.level for finding in findings] == ["error", "note", "warning"]
+
+
+_RULES_DIR = Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+
+# A deprecated call (category 6), an unclosed resource (category 8), and an
+# integer downcast (category 11). The Go pack marks each rule as an error.
+_GO_ERROR_SARIF = json.dumps({"version": "2.1.0", "runs": [{
+    "tool": {"driver": {"name": "Opengrep OSS", "rules": [
+        {"id": rule, "defaultConfiguration": {"level": "error"}}
+        for rule in ("deprecated-ioutil-readfile", "rows-not-closed", "parseint-downcast")
+    ]}},
+    "results": [
+        {"ruleId": rule, "message": {"text": "m"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": line}}}]}
+        for line, rule in enumerate(("deprecated-ioutil-readfile", "rows-not-closed", "parseint-downcast"), start=1)
+    ],
+}]})
+
+
+def test_a_rule_in_a_note_category_is_a_note() -> None:
+    categories = {"deprecated-ioutil-readfile": "6", "rows-not-closed": "8", "parseint-downcast": "11"}
+    findings = opengrep_sarif.to_findings(_GO_ERROR_SARIF, mount_prefix="/scan", category_of=categories.get)
+    assert [finding.level for finding in findings] == ["note", "note", "error"]
+
+
+def test_without_a_category_map_each_level_stays_as_the_rule_sets_it() -> None:
+    findings = opengrep_sarif.to_findings(_GO_ERROR_SARIF, mount_prefix="/scan")
+    assert [finding.level for finding in findings] == ["error", "error", "error"]
+
+
+def test_the_runner_reports_a_bundled_maintainability_rule_as_a_note(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_GO_ERROR_SARIF, stderr=""))
+    result = _runner(fake, _RULES_DIR).run(_context(tmp_path))
+    levels = {item["ruleId"]: item["level"] for item in result.sarif["runs"][0]["results"]}
+    assert levels == {"deprecated-ioutil-readfile": "note", "rows-not-closed": "note", "parseint-downcast": "error"}

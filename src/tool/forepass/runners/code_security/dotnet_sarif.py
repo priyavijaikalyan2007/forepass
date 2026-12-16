@@ -19,10 +19,11 @@ that compilation. This converter reads those files and keeps the findings that
 belong in a security pre-pass.
 
 It keeps the built-in security analyzer rules (the CA prefix) and the Security
-Code Scan rules (the SCS prefix). It keeps the Roslynator rules (the RCS prefix)
-and the built-in performance rules (the CA18xx range) but lowers them to the note
-level, because they are code quality and performance, not security, so they
-never trip the new-high exit code. It drops the plain compiler
+Code Scan rules (the SCS prefix). It keeps the Roslynator rules (the RCS prefix),
+the built-in performance rules (the CA18xx range), and the dispose rules, but
+lowers them to the note level, because they are maintainability, performance,
+and resource use, not security, so they never trip the new-high exit code. It
+drops the plain compiler
 diagnostics (the CS prefix) and any other prefix, which would otherwise flood a
 security report.
 
@@ -34,14 +35,15 @@ import json
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.normalizer import categories
 
 _SARIF_LEVELS = {"error", "warning", "note"}
 
-# The rule prefixes the runner injects, and how each maps into the report. A
-# prefix absent from this table is dropped. The note prefixes are checked first,
-# so a performance rule (the CA18xx range) is a note, not a security finding.
+# The security rule prefixes the runner injects. A rule in a note category, such
+# as Roslynator (the RCS prefix) or a performance rule (the CA18xx range), is
+# checked first and is a note. A rule outside both is dropped.
 _SECURITY_PREFIXES = ("CA", "SCS")
-_NOTE_PREFIXES = ("RCS", "CA18")
+_CATEGORY_MAP = categories.CategoryMap()
 
 _FILE_SCHEME = "file://"
 
@@ -158,7 +160,7 @@ def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]
 
 def _level_for(rule_id: str, raw_level: object) -> str | None:
     """Returns the report level for a rule, or None when the rule is dropped."""
-    if rule_id.startswith(_NOTE_PREFIXES):
+    if _CATEGORY_MAP.category_of("dotnet", rule_id) in categories.NOTE_CATEGORIES:
         return "note"
     if rule_id.startswith(_SECURITY_PREFIXES):
         return raw_level if raw_level in _SARIF_LEVELS else "warning"

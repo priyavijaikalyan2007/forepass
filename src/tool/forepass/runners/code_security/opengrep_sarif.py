@@ -16,19 +16,27 @@
 Opengrep writes SARIF. This converter reads that SARIF and produces ForePass
 findings, so Opengrep joins the same normalizer and fingerprints as the other
 runners. It strips the mount prefix from each path and defaults a missing level
-to a warning.
+to a warning. A finding in a note category, such as maintainability, is a note.
 """
 
+import dataclasses
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.normalizer.categories import NOTE_CATEGORIES
 
 _LEVELS = {"error", "warning", "note"}
 
 
 def to_findings(
-    stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bool = True, source_root: Path | None = None
+    stdout: str,
+    *,
+    mount_prefix: str = "/scan",
+    honor_in_source: bool = True,
+    source_root: Path | None = None,
+    category_of: Callable[[str], str | None] | None = None,
 ) -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
 
@@ -42,6 +50,8 @@ def to_findings(
         honor_in_source: Whether to drop a result that a `nosem` comment hides.
         source_root: The target root, read to key each finding on its source
             line, so the fingerprint survives a line move. None keeps no key.
+        category_of: Returns the category of a rule. A rule in a note category
+            is reported as a note. None keeps each level as the rule sets it.
 
     Returns:
         The findings parsed from the SARIF. Malformed output yields no findings.
@@ -56,8 +66,15 @@ def to_findings(
                     continue
                 finding = _finding_from_result(result, mount_prefix, levels)
                 if finding is not None:
-                    findings.append(finding)
+                    findings.append(_capped(finding, category_of))
     return line_keys.with_line_keys(findings, source_root)
+
+
+def _capped(finding: sarif.Finding, category_of: Callable[[str], str | None] | None) -> sarif.Finding:
+    """Returns the finding as a note when its rule is in a note category."""
+    if category_of is None or category_of(finding.rule_id) not in NOTE_CATEGORIES:
+        return finding
+    return dataclasses.replace(finding, level="note")
 
 
 def _runs(stdout: str) -> list:

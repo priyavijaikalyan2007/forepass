@@ -60,7 +60,7 @@ A finding gets its category from its tool and its rule:
 - The ESLint security rules are category 1.
 - For the .NET analyzers, the security rules are category 1. The performance rules and the dispose rules are category 8. Roslynator is category 6.
 - An Opengrep rule takes the category of its rule pack. The ForePass rules and the security packs are category 1.
-- The Go rules of the vendored Opengrep pack `dgryski-semgrep-go` span several categories, so each rule has its own. A likely logic mistake, such as `^` used as a power, is category 19. A resource that the code never releases is category 8. A deprecated API is category 6.
+- The Go rules of the vendored Opengrep pack `dgryski-semgrep-go` span several categories, so each rule has its own. A likely logic mistake, such as `^` used as a power, is category 19. A resource that the code never releases is category 8. A deprecated API is category 6. An Opengrep finding in category 6 or 8 is reported as a note, so it never fails a run.
 
 A rule that the map does not name is uncategorized, and the table counts it
 under "uncategorized". Each bundled Opengrep rule has a category, and a test

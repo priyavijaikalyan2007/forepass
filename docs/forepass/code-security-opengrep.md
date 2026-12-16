@@ -49,6 +49,15 @@ Opengrep is part of the code track. A finding's rule is the rule identifier,
 such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 `forepass.toml`, the same way as any runner.
 
+## Levels
+
+A finding takes the severity of its rule. A rule of severity `ERROR` gives an
+`error`, which fails the run when the finding is new. A rule in the
+maintainability category (6) or the performance and resource category (8) is
+reported as a `note`, whatever its severity, so it never fails a run. The Go
+pack marks most rules as `ERROR`, including the deprecated calls. The .NET
+runner applies the same policy.
+
 ## Suppression comments
 
 The setting `inline_suppressions` decides whether this tool honors its own

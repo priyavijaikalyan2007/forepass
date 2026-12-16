@@ -24,6 +24,7 @@ from pathlib import Path
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import opengrep_sarif
 
@@ -86,11 +87,13 @@ class OpengrepRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
+        category_map = categories.CategoryMap(opengrep_packs=categories.load_opengrep_packs(self._rules_dir))
         findings = opengrep_sarif.to_findings(
             result.stdout,
             mount_prefix=self._MOUNT_TARGET,
             honor_in_source=base.honors_tool_comments(context),
             source_root=context.target_path.resolve(),
+            category_of=lambda rule_id: category_map.category_of(self._TOOL_ID, rule_id),
         )
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):

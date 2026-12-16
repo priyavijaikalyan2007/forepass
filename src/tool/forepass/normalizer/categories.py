@@ -58,6 +58,12 @@ _INPUT_HANDLING = "11"
 _GUIDE_CONFORMANCE = "12"
 _LOGIC = "19"
 
+# A finding in one of these categories is reported as a note, so it never fails
+# a run, per decision D33. A rule pack can mark a maintainability or a
+# performance rule as an error, such as a deprecated call. The Opengrep and the
+# .NET converters apply this.
+NOTE_CATEGORIES = frozenset({_MAINTAINABILITY, _PERFORMANCE})
+
 # Each of these tools checks code security only, so each rule is category 1.
 # The secrets tools serve row T01-07.
 _SECURITY_TOOLS = frozenset({"trufflehog", "gitleaks", "detect-secrets", "bandit"})

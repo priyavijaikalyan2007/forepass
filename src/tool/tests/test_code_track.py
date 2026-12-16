@@ -243,3 +243,28 @@ def test_a_new_register_entry_shows_in_the_summary_and_the_run_diff(tmp_path: Pa
     diff = second.layout.report_path("diff").read_text(encoding="utf-8")
     assert "## Newly accepted risks (1)" in diff
 
+
+
+_OPENGREP_LOCK = tool_lock.loads(
+    '[tools.opengrep]\nversion = "2.1.0"\ndigest = "self-built"\n'
+    'license_class = "A"\nsource = "forepass/opengrep:2.1.0"\n'
+)
+
+
+def _opengrep_output(rule_id: str) -> str:
+    return json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Opengrep OSS", "rules": [{"id": rule_id, "defaultConfiguration": {"level": "error"}}]}},
+        "results": [{"ruleId": rule_id, "message": {"text": "m"}, "locations": [
+            {"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": 1}}}]}],
+    }]})
+
+
+@pytest.mark.parametrize(("rule_id", "exit_code"), [("deprecated-ioutil-readfile", 0), ("parseint-downcast", 1)])
+def test_a_new_maintainability_error_does_not_fail_the_run(tmp_path: Path, rule_id: str, exit_code: int) -> None:
+    # The Go pack marks both rules as an error. The deprecated call is category 6.
+    outcome = code.run_code_track(
+        target=str(tmp_path), command_runner=_FakeCommandRunner(_opengrep_output(rule_id)), lock=_OPENGREP_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    assert outcome.exit_code == exit_code
