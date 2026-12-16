@@ -1,0 +1,283 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: ea10980d-b9f9-4f64-bfa1-764bf6daf32b
+# Created: 2026
+
+# COMPONENT: ForePassSuppressionComments
+# PURPOSE: Finds each suppression comment in a target and reports it as a finding, row T12-03.
+# RELATES: [[ForePassRunner]] [[ForePassCategories]]
+# FLOW: Code track -> SuppressionCommentRunner.run -> scan each text file -> SARIF findings
+# SECURITY: Reads the target without changing it. A finding names the marker and the place,
+#           never the comment text, because a suppressed line can hold a secret.
+
+"""The suppression comment finder.
+
+A suppression comment in the target is itself a finding, because an agent can
+hide a defect that way. This runner reads each text file in the target and
+reports each comment that silences a tool that ForePass runs, and each ForePass
+comment. A comment without a reason is a warning. A comment with a reason is a
+note. Neither fails a run.
+
+A reason follows the syntax of each tool where the tool has one: the text after
+`--` for ESLint and for a ForePass comment, the `Justification` of a .NET
+`SuppressMessage` attribute, and a trailing `//` comment on a .NET pragma. A tool
+with no reason syntax counts any further text in the comment as a reason, after
+its rule list.
+"""
+
+import hashlib
+import os
+import re
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from forepass.core import sarif
+from forepass.runners import base, exclusions
+
+RULE_ID = "forepass.suppression-comment"
+_TOOL_ID = "forepass"
+_MAX_FILE_BYTES = 2 * 1024 * 1024
+_BINARY_PROBE_BYTES = 8192
+
+# Documents quote the markers, so the finder skips them.
+_DOCUMENT_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
+
+# The lines after a SuppressMessage attribute that may hold its Justification.
+_ATTRIBUTE_LOOKAHEAD = 4
+
+_TOOL_LABELS = {
+    "bandit": "Bandit",
+    "opengrep": "Opengrep",
+    "eslint": "ESLint",
+    "trufflehog": "TruffleHog",
+    "gitleaks": "gitleaks",
+    "detect-secrets": "detect-secrets",
+    "dotnet": ".NET",
+    "forepass": "ForePass",
+}
+
+_BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
+_OPENGREP = re.compile(r"\b(?P<marker>nosemgrep|noopengrep|nosem)\b(?P<rest>.*)")
+_ESLINT = re.compile(r"(?P<marker>eslint-disable(?:-next-line|-line)?)\b(?P<rest>.*)")
+_TRUFFLEHOG = re.compile(r"(?P<marker>trufflehog:ignore)\b(?P<rest>.*)")
+_GITLEAKS = re.compile(r"(?P<marker>gitleaks:allow)\b(?P<rest>.*)")
+_DETECT_SECRETS = re.compile(r"(?P<marker>pragma:\s*allowlist(?:\s+nextline)?\s+secret)\b(?P<rest>.*)")
+_PRAGMA = re.compile(r"#\s*pragma\s+warning\s+(?P<marker>disable)\b(?P<rest>.*)")
+_SUPPRESS_MESSAGE = re.compile(r"\b(?P<marker>SuppressMessage)\s*\(")
+_JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
+_FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
+
+_COMMENT_CLOSERS = re.compile(r"(\*/|-->)\s*$")
+_BANDIT_TEST_ID = re.compile(r"^B\d{3}$")
+_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+@dataclass(frozen=True)
+class CommentHit:
+    """One suppression comment in a file.
+
+    Attributes:
+        tool: The tool that the comment silences, or "forepass".
+        marker: The marker keyword, such as "nosec".
+        line: The one-based line of the comment.
+        has_reason: Whether the comment gives a reason.
+        rule: The rule that a ForePass comment names, or None.
+    """
+
+    tool: str
+    marker: str
+    line: int
+    has_reason: bool
+    rule: str | None = None
+
+
+def scan_lines(lines: Sequence[str]) -> list[CommentHit]:
+    """Finds each suppression comment in the lines of one file.
+
+    Args:
+        lines: The lines of a file, without line endings.
+
+    Returns:
+        One hit for each comment, in line order.
+    """
+    hits: list[CommentHit] = []
+    for index, line in enumerate(lines):
+        number = index + 1
+        hits.extend(_line_hits(line, number))
+        attribute = _SUPPRESS_MESSAGE.search(line)
+        if attribute is not None:
+            window = " ".join(lines[index:index + 1 + _ATTRIBUTE_LOOKAHEAD])
+            window = window[: _attribute_end(window, attribute.start())]
+            justification = _JUSTIFICATION.search(window)
+            has_reason = justification is not None and bool(justification.group("text").strip())
+            hits.append(CommentHit("dotnet", "SuppressMessage", number, has_reason))
+    return hits
+
+
+class SuppressionCommentRunner:
+    """Reports each suppression comment in the target as a finding."""
+
+    @property
+    def name(self) -> str:
+        """Returns the runner name."""
+        return "suppression-comments"
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the tool identifier, ForePass itself."""
+        return _TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Reads each text file in the target and reports its suppression comments."""
+        root = context.target_path.resolve()
+        findings: list[sarif.Finding] = []
+        for path in _text_files(root):
+            relative = path.relative_to(root).as_posix()
+            lines = _read_lines(path)
+            if lines is None:
+                continue
+            findings.extend(_findings_for(relative, lines))
+        log = sarif.build_log(_TOOL_ID, findings)
+        return base.RunnerResult(
+            tool_id=_TOOL_ID,
+            status=base.RunnerStatus.RAN,
+            sarif=log,
+            message=f"ForePass found {len(findings)} suppression comment(s).",
+        )
+
+
+def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
+    """Yields the comment hits on one line, except a SuppressMessage attribute."""
+    forepass = _FOREPASS.search(line)
+    if forepass is not None:
+        rule, reason = _split_rule_and_reason(forepass.group("rest"))
+        yield CommentHit("forepass", "forepass:ignore", number, bool(reason) and rule is not None, rule)
+
+    for tool, pattern, reason_of in (
+        ("bandit", _BANDIT, _bandit_reason),
+        ("opengrep", _OPENGREP, _opengrep_reason),
+        ("eslint", _ESLINT, _dash_reason),
+        ("trufflehog", _TRUFFLEHOG, _free_reason),
+        ("gitleaks", _GITLEAKS, _free_reason),
+        ("detect-secrets", _DETECT_SECRETS, _free_reason),
+        ("dotnet", _PRAGMA, _pragma_reason),
+    ):
+        match = pattern.search(line)
+        if match is not None:
+            marker = re.sub(r"\s+", " ", match.group("marker"))
+            if tool == "dotnet":
+                marker = "#pragma warning disable"
+            yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
+
+
+def _strip_closer(rest: str) -> str:
+    """Removes a trailing block-comment closer from the rest of a comment."""
+    return _COMMENT_CLOSERS.sub("", rest).strip()
+
+
+def _has_words(text: str) -> bool:
+    """Returns whether the text holds at least one word."""
+    return _WORD.search(text) is not None
+
+
+def _dash_reason(rest: str) -> bool:
+    """A reason is the text after "--", as ESLint defines it."""
+    _, separator, reason = rest.partition("--")
+    return bool(separator) and _has_words(reason)
+
+
+def _free_reason(rest: str) -> bool:
+    """A tool with no reason syntax: any further words count as a reason."""
+    return _has_words(rest.removeprefix(":").replace("--", " "))
+
+
+def _bandit_reason(rest: str) -> bool:
+    """A reason is any word after the Bandit test identifiers."""
+    words = [word for word in re.split(r"[\s,:]+", rest.replace("--", " ")) if word]
+    return _has_words(" ".join(word for word in words if not _BANDIT_TEST_ID.match(word)))
+
+
+def _opengrep_reason(rest: str) -> bool:
+    """A reason is the text after "--", or any words when no rule list follows a colon."""
+    if "--" in rest:
+        return _dash_reason(rest)
+    if rest.startswith(":"):
+        return False
+    return _has_words(rest)
+
+
+def _pragma_reason(rest: str) -> bool:
+    """A reason is a trailing "//" comment after the rule list."""
+    _, separator, reason = rest.partition("//")
+    return bool(separator) and _has_words(reason)
+
+
+def _split_rule_and_reason(rest: str) -> tuple[str | None, str]:
+    """Splits a ForePass comment into its rule and its reason."""
+    head, _, reason = _strip_closer(rest).partition("--")
+    parts = head.split()
+    rule = parts[0] if parts else None
+    return rule, reason.strip() if _has_words(reason) else ""
+
+
+def _attribute_end(window: str, start: int) -> int:
+    """Returns the end of the attribute that starts at `start`, at its closing "]"."""
+    end = window.find("]", start)
+    return len(window) if end < 0 else end + 1
+
+
+def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
+    """Builds one finding for each comment in a file, with a fingerprint that survives a move."""
+    findings: list[sarif.Finding] = []
+    seen: dict[tuple[str, str], int] = {}
+    for hit in scan_lines(lines):
+        digest = hashlib.sha256(lines[hit.line - 1].strip().encode("utf-8")).hexdigest()[:16]
+        occurrence = seen.get((hit.marker, digest), 0)
+        seen[(hit.marker, digest)] = occurrence + 1
+        label = _TOOL_LABELS[hit.tool]
+        reason_text = "gives a reason" if hit.has_reason else "gives no reason"
+        findings.append(
+            sarif.Finding(
+                rule_id=RULE_ID,
+                message=f"A {label} suppression comment ({hit.marker}) {reason_text}.",
+                uri=relative,
+                start_line=hit.line,
+                level="note" if hit.has_reason else "warning",
+                fingerprint_key=f"{hit.marker}:{digest}:{occurrence}",
+            )
+        )
+    return findings
+
+
+def _text_files(root: Path) -> Iterator[Path]:
+    """Yields each file under the root that the finder reads, in a stable order."""
+    excluded_dirs = set(exclusions.DEFAULT_EXCLUDE_DIRS)
+    excluded_files = set(exclusions.DEFAULT_EXCLUDE_FILES)
+    for directory, subdirectories, files in os.walk(root, followlinks=False):
+        subdirectories[:] = sorted(name for name in subdirectories if name not in excluded_dirs)
+        for name in sorted(files):
+            lowered = name.lower()
+            if name in excluded_files or lowered.endswith(exclusions.DEFAULT_EXCLUDE_SUFFIXES):
+                continue
+            if lowered.endswith(_DOCUMENT_SUFFIXES):
+                continue
+            path = Path(directory) / name
+            if path.is_symlink() or not path.is_file():
+                continue
+            yield path
+
+
+def _read_lines(path: Path) -> list[str] | None:
+    """Reads a text file as lines, or returns None for a large or binary file."""
+    try:
+        if path.stat().st_size > _MAX_FILE_BYTES:
+            return None
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if b"\x00" in data[:_BINARY_PROBE_BYTES]:
+        return None
+    return data.decode("utf-8", errors="replace").splitlines()

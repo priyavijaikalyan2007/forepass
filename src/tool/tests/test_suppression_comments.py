@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 2e9818d4-c2a8-4e71-8180-b134e05af382
+# Created: 2026
+
+# COMPONENT: ForePassSuppressionCommentTests
+# PURPOSE: Verifies that each suppression comment in a target becomes a finding.
+# RELATES: [[ForePassSuppressionComments]]
+# FLOW: pytest -> scan_line / SuppressionCommentRunner.run -> hits and SARIF findings
+
+"""Tests for the suppression comment finder."""
+
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout
+from forepass.normalizer import categories
+from forepass.runners import base, suppression_comments
+
+
+@pytest.mark.parametrize(
+    ("line", "tool", "has_reason"),
+    [
+        ("x = run(cmd)  # nosec", "bandit", False),
+        ("x = run(cmd)  # nosec B602", "bandit", False),
+        ("x = run(cmd)  # nosec B602, B607", "bandit", False),
+        ("x = run(cmd)  # nosec B602 -- the command is a constant", "bandit", True),
+        ("eval(x)  # nosemgrep", "opengrep", False),
+        ("eval(x)  # nosemgrep: forepass.python.dangerous-eval", "opengrep", False),
+        ("eval(x)  # nosemgrep: forepass.python.dangerous-eval -- input is trusted", "opengrep", True),
+        ("eval(x)  // noopengrep", "opengrep", False),
+        ("// eslint-disable-next-line security/detect-eval-with-expression", "eslint", False),
+        ("// eslint-disable-next-line security/detect-eval-with-expression -- a fixed string", "eslint", True),
+        ("/* eslint-disable */", "eslint", False),
+        ("/* eslint-disable no-unsanitized/property -- sanitized above */", "eslint", True),
+        ('key = "AKIA"  # trufflehog:ignore', "trufflehog", False),
+        ('key = "AKIA"  # trufflehog:ignore test fixture', "trufflehog", True),
+        ('key = "AKIA"  # gitleaks:allow', "gitleaks", False),
+        ('key = "AKIA"  # pragma: allowlist secret', "detect-secrets", False),
+        ('key = "AKIA"  # pragma: allowlist nextline secret -- sample value', "detect-secrets", True),
+        ("#pragma warning disable CA5351", "dotnet", False),
+        ("#pragma warning disable CA5351 // MD5 names a cache key only", "dotnet", True),
+        ("eval(x)  # forepass:ignore forepass.python.dangerous-eval", "forepass", False),
+        ("eval(x)  # forepass:ignore forepass.python.dangerous-eval -- input is a constant", "forepass", True),
+    ],
+)
+def test_each_marker_is_found_with_its_reason(line: str, tool: str, has_reason: bool) -> None:
+    hits = suppression_comments.scan_lines([line])
+    assert [(hit.tool, hit.has_reason) for hit in hits] == [(tool, has_reason)]
+
+
+def test_a_line_without_a_marker_gives_no_hit() -> None:
+    assert suppression_comments.scan_lines(["x = 1  # a plain comment", "nosecurity = True"]) == []
+
+
+def test_a_suppress_message_attribute_reads_its_justification() -> None:
+    lines = [
+        '[SuppressMessage("Security", "CA5351",',
+        '    Justification = "MD5 names a cache key only")]',
+        "public void Hash() { }",
+        '[SuppressMessage("Security", "CA5350")]',
+        "public void Other() { }",
+        '[SuppressMessage("Security", "CA5350", Justification = "")]',
+    ]
+    hits = suppression_comments.scan_lines(lines)
+    assert [(hit.tool, hit.line, hit.has_reason) for hit in hits] == [
+        ("dotnet", 1, True),
+        ("dotnet", 4, False),
+        ("dotnet", 6, False),
+    ]
+
+
+def test_a_forepass_comment_names_its_rule() -> None:
+    hit = suppression_comments.scan_lines(["# forepass:ignore bandit.B602 -- reviewed"])[0]
+    assert hit.rule == "bandit.B602"
+    assert hit.marker == "forepass:ignore"
+
+
+def _context(tmp_path: Path, target: Path) -> base.RunnerContext:
+    return base.RunnerContext(
+        target_path=target, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+
+
+def _target(tmp_path: Path) -> Path:
+    target = tmp_path / "target"
+    (target / "src").mkdir(parents=True)
+    (target / "src" / "app.py").write_text(
+        'import subprocess\nsubprocess.call(cmd, shell=True)  # nosec\nKEY = "AKIAVALUE"  # gitleaks:allow sample\n',
+        encoding="utf-8",
+    )
+    (target / "node_modules" / "lib").mkdir(parents=True)
+    (target / "node_modules" / "lib" / "x.js").write_text("// eslint-disable-line\n", encoding="utf-8")
+    (target / "README.md").write_text("Use `# nosec` with care.\n", encoding="utf-8")
+    (target / "blob.bin").write_bytes(b"\x00\x01# nosec\n")
+    return target
+
+
+def test_the_runner_reports_each_comment_as_a_finding(tmp_path: Path) -> None:
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, _target(tmp_path)))
+    assert result.status is base.RunnerStatus.RAN
+    results = result.sarif["runs"][0]["results"]
+    found = sorted(
+        (
+            r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            r["locations"][0]["physicalLocation"]["region"]["startLine"],
+            r["level"],
+        )
+        for r in results
+    )
+    # The excluded folder, the Markdown file, and the binary file give no finding.
+    assert found == [("src/app.py", 2, "warning"), ("src/app.py", 3, "note")]
+    assert {r["ruleId"] for r in results} == {"forepass.suppression-comment"}
+
+
+def test_a_finding_never_holds_the_comment_text(tmp_path: Path) -> None:
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, _target(tmp_path)))
+    text = str(result.sarif)
+    assert "AKIAVALUE" not in text
+    assert "sample" not in text
+
+
+def test_a_moved_comment_keeps_its_fingerprint(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "a.py").write_text("x = 1  # nosec\n", encoding="utf-8")
+    first = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    (target / "a.py").write_text("\n\nx = 1  # nosec\n", encoding="utf-8")
+    second = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+
+    def fingerprint(result: base.RunnerResult) -> str:
+        return result.sarif["runs"][0]["results"][0]["partialFingerprints"]["forepass/v1"]
+
+    assert fingerprint(first) == fingerprint(second)
+
+
+def test_a_suppression_comment_is_category_12() -> None:
+    assert categories.CategoryMap().category_of("forepass", "forepass.suppression-comment") == "12"

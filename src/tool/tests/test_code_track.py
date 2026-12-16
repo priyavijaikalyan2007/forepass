@@ -160,3 +160,13 @@ def test_the_run_option_cannot_loosen_the_configured_inline_mode(tmp_path: Path)
     record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
     assert record["inline_suppressions"] == "forepass"
 
+
+def test_a_suppression_comment_in_the_target_is_a_category_12_finding(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("x = 1  # nosec\n", encoding="utf-8")
+    outcome = _run(tmp_path, "")
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "forepass.suppression-comment" in summary
+    assert "| 12 guide conformance | 0 | 1 | 0 | 1 |" in summary
+    # A suppression comment is a warning, so it never fails the run.
+    assert outcome.exit_code == 0
+

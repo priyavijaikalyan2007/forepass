@@ -48,6 +48,7 @@ CATEGORY_NAMES: dict[str, str] = {
 _CODE_SECURITY = "1"
 _MAINTAINABILITY = "6"
 _PERFORMANCE = "8"
+_GUIDE_CONFORMANCE = "12"
 
 # Each of these tools checks code security only, so each rule is category 1.
 # The secrets tools serve row T01-07.
@@ -88,6 +89,9 @@ class CategoryMap:
         """
         if tool_name in _SECURITY_TOOLS:
             return _CODE_SECURITY
+        if tool_name == "forepass" and rule_id == "forepass.suppression-comment":
+            # Row T12-03: a new suppression in the target.
+            return _GUIDE_CONFORMANCE
         if tool_name == "eslint":
             return _CODE_SECURITY if rule_id.startswith(_ESLINT_SECURITY_PREFIXES) else None
         if tool_name == "dotnet":

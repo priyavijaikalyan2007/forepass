@@ -42,6 +42,7 @@ from forepass.runners.code_security.opengrep import OpengrepRunner
 from forepass.runners.secrets.detect_secrets import DetectSecretsRunner
 from forepass.runners.secrets.gitleaks import GitleaksRunner
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
+from forepass.runners.suppression_comments import SuppressionCommentRunner
 
 _HIGH_LEVEL = "error"
 
@@ -124,6 +125,7 @@ def run_code_track(
     registry.register(BanditRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(SuppressionCommentRunner())
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
     context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode)
