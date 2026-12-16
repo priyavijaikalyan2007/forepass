@@ -81,6 +81,8 @@ DEFAULT_EXCLUDE_FILES: tuple[str, ...] = (
     "pnpm-lock.yaml",
     "poetry.lock",
     "Cargo.lock",
+    # The accepted-risk register. Its fingerprints read as high-entropy strings.
+    "forepass-risks.toml",
 )
 
 

@@ -1,0 +1,97 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 0887e565-a4e7-403e-8c7c-2cec0b09166e
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for the accepted-risk register, forepass-risks.toml. -->
+
+# The accepted-risk register
+
+The accepted-risk register lists the findings that you decided not to fix. Each
+entry gives a reason and a date to review the decision again. The register is
+separate from the suppression list in `forepass.toml`:
+
+- A suppression drops known noise, such as a rule that does not fit the target.
+- An accepted risk records a real finding that you chose to keep for now.
+
+## The file
+
+The register is the file `forepass-risks.toml` in the root of the target.
+ForePass reads it and never writes it.
+
+```toml
+[[risk]]
+fingerprint = "3f9c2a7d0b1e4c68a5d2f7e9b0c1d3a4e5f60718293a4b5c6d7e8f9a0b1c2d3e"
+reason = "The command comes from a fixed list, so no input reaches the shell."
+review_date = 2027-03-01
+```
+
+Each `[[risk]]` entry needs three fields:
+
+| Field | Content |
+|---|---|
+| `fingerprint` | The ForePass fingerprint of the finding, 64 hexadecimal characters |
+| `reason` | Why you accept the risk. It cannot be empty |
+| `review_date` | The date to review the entry, such as `2027-03-01`. A date with a time is refused |
+
+ForePass refuses a register with a missing field, an empty reason, a date that
+is not a date, a fingerprint that is not 64 hexadecimal characters, a
+fingerprint that appears twice, or an unknown key. The error names the entry.
+
+## Find the fingerprint of a finding
+
+Each result in `findings.sarif` carries its fingerprint in the field
+`partialFingerprints`, under the key `forepass/v1`. For example, this command
+lists the rule, the file, and the fingerprint of each finding:
+
+```bash
+jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri,
+  .partialFingerprints["forepass/v1"]] | @tsv' findings.sarif
+```
+
+## What an accepted finding does
+
+- It stays in `findings.sarif`, with a SARIF suppression of kind `external` and
+  status `accepted`. The suppression carries the reason and the review date.
+- It does not fail the run.
+- The agent brief leaves it out, so a coding agent does not try to fix it.
+- `summary.md` lists it in the section "Accepted risks", with its reason, its
+  review date, and whether the entry is new since the baseline.
+
+An entry is new when the baseline did not accept its finding. The section
+"Accepted risks" counts the new entries. `diff.md`, in a run and from
+`forepass diff`, lists them under "Newly accepted risks". A new entry is a new
+way to keep a finding out of the failures, so each report names it.
+
+## After the review date
+
+An entry is valid up to and including its review date. After that date, the
+entry is expired. Its finding is active again and can fail the run.
+`summary.md` lists each expired entry, so you can review it and set a new date
+or fix the finding.
+
+`summary.md` also lists each entry that matches no finding in the run. Such an
+entry usually means that the finding is fixed, so you can remove the entry.
+
+## The JSON form
+
+A JSON Schema defines the register. The package holds it as
+`forepass/schemas/forepass-risks.schema.json`. The same structure can come
+from a JSON document, such as one from a backend, and ForePass applies the same
+checks to it. In JSON, the review date is a string:
+
+```json
+{
+  "risk": [
+    {
+      "fingerprint": "3f9c2a7d0b1e4c68a5d2f7e9b0c1d3a4e5f60718293a4b5c6d7e8f9a0b1c2d3e",
+      "reason": "The command comes from a fixed list, so no input reaches the shell.",
+      "review_date": "2027-03-01"
+    }
+  ]
+}
+```

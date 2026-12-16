@@ -40,6 +40,8 @@ runs. This page and the pages below grow as each tool is integrated.
   settings they hold.
 - [Run outputs](run-outputs.md): the files that each run writes, the run
   record `run.json`, and `forepass diff`.
+- [Accepted risks](accepted-risks.md): the register of findings that you
+  decided not to fix, `forepass-risks.toml`.
 - [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
   in the code track.
 - [Secrets scanning with gitleaks](secrets-gitleaks.md): the second secrets
