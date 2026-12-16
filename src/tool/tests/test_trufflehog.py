@@ -17,13 +17,14 @@ canned TruffleHog JSONL and verify the conversion, the run command, and that a
 raw secret never reaches the output.
 """
 
+import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.core import configuration, output_layout, process, sarif, tool_lock
 from forepass.runners import base
 from forepass.runners.secrets import trufflehog, trufflehog_sarif
 
@@ -96,11 +97,37 @@ def test_converter_marks_an_unverified_finding_as_a_warning() -> None:
     assert gcp.level == "warning"
 
 
-def test_converter_uses_the_redacted_value_not_the_raw_secret() -> None:
+def test_converter_keys_on_a_hash_of_the_secret_never_the_secret() -> None:
     findings = trufflehog_sarif.to_findings(_CANNED_OUTPUT, mount_prefix="/scan")
     for finding in findings:
         assert _RAW_SECRET not in (finding.fingerprint_key or "")
         assert _RAW_SECRET not in finding.message
+    assert findings[0].fingerprint_key == "AWS:" + hashlib.sha256(_RAW_SECRET.encode("utf-8")).hexdigest()
+
+
+def _github_record(line: int, raw: str) -> str:
+    return json.dumps({"SourceMetadata": {"Data": {"Filesystem": {"file": "/scan/a.py", "line": line}}},
+                       "DetectorName": "Github", "Verified": False, "Raw": raw, "Redacted": ""})
+
+
+def test_two_tokens_in_one_file_keep_their_fingerprints_when_a_line_is_added_above() -> None:
+    # TruffleHog leaves Redacted empty for a GitHub token, so the key must not rest on it.
+    def fingerprints(first: str, second: str, shift: int) -> dict[str, str]:
+        output = "\n".join([_github_record(2 + shift, first), _github_record(5 + shift, second)])
+        log = sarif.build_log("trufflehog", trufflehog_sarif.to_findings(output, mount_prefix="/scan"))
+        results = log["runs"][0]["results"]
+        return {str(item["locations"][0]["physicalLocation"]["region"]["startLine"] - shift):
+                item["partialFingerprints"][sarif.FINGERPRINT_KEY] for item in results}
+
+    before = fingerprints("ghp_tokenA", "ghp_tokenB", 0)
+    after = fingerprints("ghp_tokenA", "ghp_tokenB", 3)
+    assert before == after
+    assert len(set(before.values())) == 2
+    # A new token above both gives one new fingerprint and keeps the other two.
+    output = "\n".join([_github_record(1, "ghp_tokenC"), _github_record(5, "ghp_tokenA"), _github_record(8, "ghp_tokenB")])
+    log = sarif.build_log("trufflehog", trufflehog_sarif.to_findings(output, mount_prefix="/scan"))
+    added = {item["partialFingerprints"][sarif.FINGERPRINT_KEY] for item in log["runs"][0]["results"]}
+    assert set(before.values()) < added and len(added) == 3
 
 
 # ---- The runner ----

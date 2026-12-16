@@ -9,15 +9,17 @@
 # PURPOSE: Converts TruffleHog JSON lines into ForePass findings.
 # RELATES: [[ForePassTruffleHogRunner]] [[ForePassSarif]] [[ForePassPlaceholderCredentials]]
 # FLOW: TruffleHog stdout -> to_findings -> list of sarif.Finding
-# SECURITY: Reads the redacted value only. It never reads or emits the raw secret. A connection-string line is read in memory to drop a placeholder.
+# SECURITY: Hashes the raw secret in memory for the fingerprint and keeps only the hash. It never emits the secret.
 
 """The TruffleHog output converter.
 
 TruffleHog prints one JSON object per finding. This converter reads that output
-and produces ForePass findings. It reads the redacted value for the fingerprint,
-never the raw secret, so a secret value never reaches a report.
+and produces ForePass findings. The fingerprint holds a sha256 hash of the raw
+secret, made in memory, so two secrets in one file keep their own fingerprints.
+Only the hash is kept, so a secret value never reaches a report.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -52,6 +54,19 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
     return placeholders.without_placeholder_credentials(findings, source_root)
 
 
+def _secret_key(detector: str, raw: object) -> str | None:
+    """Returns a fingerprint key from the detector and a hash of the secret, or None.
+
+    The Redacted field is empty for many detectors, such as GitHub, so a key on
+    it would give each such secret in a file the same key. A hash of the secret
+    tells them apart and stays the same when the secret moves. The key holds
+    the hash only, never the secret.
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    return f"{detector}:{hashlib.sha256(raw.encode('utf-8')).hexdigest()}"
+
+
 def _parse_line(line: str) -> dict | None:
     """Parses one line as a JSON object, or returns None when it does not parse."""
     try:
@@ -69,7 +84,6 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
 
     detector = str(record.get("DetectorName") or "unknown")
     verified = bool(record.get("Verified"))
-    redacted = record.get("Redacted")
     status = "verified" if verified else "unverified"
 
     return sarif.Finding(
@@ -78,7 +92,7 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
         uri=_strip_prefix(file_path, mount_prefix),
         start_line=_line_number(record),
         level="error" if verified else "warning",
-        fingerprint_key=f"{detector}:{redacted}" if isinstance(redacted, str) else None,
+        fingerprint_key=_secret_key(detector, record.get("Raw")),
     )
 
 

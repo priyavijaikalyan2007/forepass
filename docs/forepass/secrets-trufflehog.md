@@ -97,8 +97,10 @@ writes none of it to a report.
 
 ## What is never written
 
-ForePass never writes a raw secret to a report. The report identifies a finding
-by its detector and its redacted value, not by the secret itself.
+ForePass never writes a raw secret to a report. The fingerprint of a finding
+holds its detector and a sha256 hash of the secret, which ForePass makes in
+memory. The redacted value is empty for many detectors, such as GitHub, so it
+cannot tell two secrets in one file apart.
 
 ## Suppression comments
 

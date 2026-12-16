@@ -151,7 +151,7 @@ A finding that moves to another line keeps its fingerprint and shows as
 updated. The fingerprint does not hold the line number:
 
 - A secret finding holds a hash of the secret, from the tool, or from ForePass
-  for gitleaks.
+  for gitleaks and TruffleHog.
 - A code finding holds a hash of the flagged source line, with its whitespace
   collapsed. A new indent keeps the fingerprint. An edit of the flagged line
   itself gives a new fingerprint, so the finding shows as fixed and new.
