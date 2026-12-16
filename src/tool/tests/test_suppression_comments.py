@@ -36,6 +36,8 @@ from forepass.runners import base, suppression_comments
         ("// eslint-disable-next-line security/detect-eval-with-expression -- a fixed string", "eslint", True),
         ("/* eslint-disable */", "eslint", False),
         ("/* eslint-disable no-unsanitized/property -- sanitized above */", "eslint", True),
+        ('/* eslint no-unsanitized/property: "off" */', "eslint", False),
+        ('/* eslint security/detect-eval-with-expression: 0 -- a fixed string */', "eslint", True),
         ('key = "AKIA"  # trufflehog:ignore', "trufflehog", False),
         ('key = "AKIA"  # trufflehog:ignore test fixture', "trufflehog", True),
         ('key = "AKIA"  # gitleaks:allow', "gitleaks", False),
@@ -53,7 +55,8 @@ def test_each_marker_is_found_with_its_reason(line: str, tool: str, has_reason: 
 
 
 def test_a_line_without_a_marker_gives_no_hit() -> None:
-    assert suppression_comments.scan_lines(["x = 1  # a plain comment", "nosecurity = True"]) == []
+    lines = ["x = 1  # a plain comment", "nosecurity = True", "/* eslint-env node */", "/* eslint-enable */"]
+    assert suppression_comments.scan_lines(lines) == []
 
 
 def test_a_suppress_message_attribute_reads_its_justification() -> None:

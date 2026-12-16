@@ -21,6 +21,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
 from forepass.runners.secrets import trufflehog, trufflehog_sarif
@@ -148,3 +150,23 @@ def test_run_fails_when_the_container_errors(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(process.CommandResult(exit_code=1, stdout="", stderr="no such image"))
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.FAILED
+
+
+def _argv_in_mode(tmp_path: Path, mode: str) -> list[str]:
+    import dataclasses
+
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout="", stderr=""))
+    _runner(fake).run(dataclasses.replace(_context(tmp_path), inline_suppressions=mode))
+    return fake.argv
+
+
+def test_the_default_mode_honors_the_tool_comments(tmp_path: Path) -> None:
+    argv = _argv_in_mode(tmp_path, "always")
+    assert not any(flag in argv for flag in ['--no-ignore-tag'])
+
+
+@pytest.mark.parametrize("mode", ["forepass", "never"])
+def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) -> None:
+    argv = _argv_in_mode(tmp_path, mode)
+    assert all(flag in argv for flag in ['--no-ignore-tag'])
+

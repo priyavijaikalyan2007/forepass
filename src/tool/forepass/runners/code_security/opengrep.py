@@ -86,7 +86,9 @@ class OpengrepRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
-        findings = opengrep_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        findings = opengrep_sarif.to_findings(
+            result.stdout, mount_prefix=self._MOUNT_TARGET, honor_in_source=base.honors_tool_comments(context)
+        )
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The Opengrep image is not built. {self._BUILD_HINT}")
@@ -111,6 +113,9 @@ class OpengrepRunner:
             "--sarif",
             "--no-rewrite-rule-ids",
         ]
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode reports the lines that a `nosem` comment hides.
+            tool_args.append("--disable-nosem")
         mounts = [
             container.Mount(source=context.target_path.resolve(), target=self._MOUNT_TARGET, read_only=True),
             container.Mount(source=self._rules_dir.resolve(), target=self._MOUNT_RULES, read_only=True),

@@ -46,7 +46,9 @@ _NOTE_PREFIXES = ("RCS", "CA18")
 _FILE_SCHEME = "file://"
 
 
-def to_findings_from_dir(directory: Path, *, mount_prefix: str = "/work/src") -> list[sarif.Finding]:
+def to_findings_from_dir(
+    directory: Path, *, mount_prefix: str = "/work/src", honor_in_source: bool = True
+) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
     A build writes one SARIF file per project and per target framework, so the
@@ -58,6 +60,7 @@ def to_findings_from_dir(directory: Path, *, mount_prefix: str = "/work/src") ->
         directory: The folder that holds the compiler SARIF files.
         mount_prefix: The container path at which the scratch source was
             mounted, stripped from each file path.
+        honor_in_source: Whether to drop a result that the source suppressed.
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -71,7 +74,7 @@ def to_findings_from_dir(directory: Path, *, mount_prefix: str = "/work/src") ->
             text = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        for finding in to_findings(text, mount_prefix=mount_prefix):
+        for finding in to_findings(text, mount_prefix=mount_prefix, honor_in_source=honor_in_source):
             key = (finding.rule_id, finding.uri, finding.start_line)
             if key not in seen:
                 seen.add(key)
@@ -79,12 +82,17 @@ def to_findings_from_dir(directory: Path, *, mount_prefix: str = "/work/src") ->
     return findings
 
 
-def to_findings(text: str, *, mount_prefix: str = "/work/src") -> list[sarif.Finding]:
+def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: bool = True) -> list[sarif.Finding]:
     """Converts one compiler SARIF document into findings.
+
+    The compiler applies `#pragma warning disable` and `SuppressMessage` itself,
+    and it keeps each such result in its log with an "inSource" suppression. The
+    default inline mode drops those results. A stricter mode keeps them.
 
     Args:
         text: The SARIF log as text.
         mount_prefix: The container path to strip from each file path.
+        honor_in_source: Whether to drop a result that the source suppressed.
 
     Returns:
         The kept findings. Malformed input yields no findings.
@@ -93,6 +101,8 @@ def to_findings(text: str, *, mount_prefix: str = "/work/src") -> list[sarif.Fin
     for run in _runs(text):
         for result in run.get("results", []):
             if isinstance(result, dict):
+                if honor_in_source and sarif.suppressed_in_source(result):
+                    continue
                 finding = _finding_from_result(result, mount_prefix)
                 if finding is not None:
                     findings.append(finding)

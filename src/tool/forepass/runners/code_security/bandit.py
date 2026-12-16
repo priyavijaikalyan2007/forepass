@@ -116,6 +116,9 @@ class BanditRunner:
             "-x",
             exclusions.bandit_exclude_globs(),
         ]
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode reports the lines that a `# nosec` comment hides.
+            command.append("--ignore-nosec")
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,

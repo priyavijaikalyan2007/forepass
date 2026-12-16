@@ -62,6 +62,10 @@ _TOOL_LABELS = {
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 _OPENGREP = re.compile(r"\b(?P<marker>nosemgrep|noopengrep|nosem)\b(?P<rest>.*)")
 _ESLINT = re.compile(r"(?P<marker>eslint-disable(?:-next-line|-line)?)\b(?P<rest>.*)")
+# An inline rule config comment that turns a rule off, such as /* eslint rule: "off" */.
+_ESLINT_RULE_OFF = re.compile(
+    r"/\*\s*(?P<marker>eslint)\s+[@\w./-]+\s*:\s*\[?\s*(?:[\"']off[\"']|0\b)(?P<rest>.*)"
+)
 _TRUFFLEHOG = re.compile(r"(?P<marker>trufflehog:ignore)\b(?P<rest>.*)")
 _GITLEAKS = re.compile(r"(?P<marker>gitleaks:allow)\b(?P<rest>.*)")
 _DETECT_SECRETS = re.compile(r"(?P<marker>pragma:\s*allowlist(?:\s+nextline)?\s+secret)\b(?P<rest>.*)")
@@ -160,6 +164,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("bandit", _BANDIT, _bandit_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
+        ("eslint", _ESLINT_RULE_OFF, _dash_reason),
         ("trufflehog", _TRUFFLEHOG, _free_reason),
         ("gitleaks", _GITLEAKS, _free_reason),
         ("detect-secrets", _DETECT_SECRETS, _free_reason),
@@ -170,6 +175,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
             marker = re.sub(r"\s+", " ", match.group("marker"))
             if tool == "dotnet":
                 marker = "#pragma warning disable"
+            elif pattern is _ESLINT_RULE_OFF:
+                marker = "eslint rule off"
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 

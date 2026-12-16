@@ -103,10 +103,14 @@ class DetectSecretsRunner:
             target=self._MOUNT_TARGET,
             read_only=True,
         )
+        command = ["scan", "--all-files", "--exclude-files", exclusions.detect_secrets_regex()]
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode reports a secret on a `pragma: allowlist secret` line.
+            command += ["--disable-filter", "detect_secrets.filters.allowlist.is_line_allowlisted"]
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
-            command=["scan", "--all-files", "--exclude-files", exclusions.detect_secrets_regex()],
+            command=command,
             mounts=[mount],
             network=container.NETWORK_NONE,
             workdir=self._MOUNT_TARGET,

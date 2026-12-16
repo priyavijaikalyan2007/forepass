@@ -75,6 +75,15 @@ class RunnerResult:
     message: str = ""
 
 
+def honors_tool_comments(context: RunnerContext) -> bool:
+    """Returns whether a tool may apply its own suppression comments in this run.
+
+    Only the mode "always" lets a tool honor its own comments. The modes
+    "forepass" and "never" turn them off, per decision D29.
+    """
+    return context.inline_suppressions == "always"
+
+
 @runtime_checkable
 class Runner(Protocol):
     """The contract every tool adapter implements."""

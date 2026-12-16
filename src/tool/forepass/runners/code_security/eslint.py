@@ -110,9 +110,11 @@ class EslintRunner:
             target=self._MOUNT_TARGET,
             read_only=True,
         )
-        command = [
-            "--no-config-lookup",
-            "--no-inline-config",
+        command = ["--no-config-lookup"]
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode ignores each `eslint-disable` and inline rule comment.
+            command.append("--no-inline-config")
+        command += [
             "-c",
             self._CONFIG_PATH,
             "-f",

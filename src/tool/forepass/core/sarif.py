@@ -53,6 +53,24 @@ class Finding:
     fingerprint_key: str | None = None
 
 
+def suppressed_in_source(result: dict) -> bool:
+    """Returns whether a tool marked a SARIF result as suppressed in the source.
+
+    A tool that keeps a suppressed result in its log, such as the .NET compiler
+    or Opengrep, marks it with a suppression of kind "inSource".
+
+    Args:
+        result: One SARIF result from a tool's log.
+
+    Returns:
+        True when the result carries an "inSource" suppression.
+    """
+    suppressions = result.get("suppressions")
+    if not isinstance(suppressions, list):
+        return False
+    return any(isinstance(item, dict) and item.get("kind") == "inSource" for item in suppressions)
+
+
 def fingerprint(tool_name: str, finding: Finding) -> str:
     """Computes a stable fingerprint for a finding.
 

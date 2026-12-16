@@ -15,11 +15,13 @@ Created: 2026
 
 ### Fixed
 
+- The .NET and Opengrep runners now honor a suppression comment in the default mode. Both tools keep a suppressed result in their output with an `inSource` mark, and ForePass reported it anyway. The default mode now drops it, and the modes `forepass` and `never` keep it.
 - A run no longer scans the reports of an earlier run in the default output folder, `.forepass/history`.
 
 ### Added
 
 - Each suppression comment in the target is now a finding of rule `forepass.suppression-comment`, in category 12. ForePass finds the comments of each tool it runs, such as `# nosec`, `eslint-disable`, `gitleaks:allow`, and `#pragma warning disable`, and the ForePass comment `forepass:ignore`. A comment without a reason is a warning, and a comment with a reason is a note. Neither fails a run. A finding names the marker and the place, never the comment text.
+- In the modes `forepass` and `never`, each tool ignores its own suppression comments: Bandit `--ignore-nosec`, Opengrep `--disable-nosem`, ESLint `--no-inline-config`, TruffleHog `--no-ignore-tag`, gitleaks `--ignore-gitleaks-allow`, detect-secrets without its allowlist filter, and the .NET results that the source suppressed. In the default mode, ESLint now honors the target's `eslint-disable` comments.
 - The setting `inline_suppressions` and the option `--allow-inline-suppressions` choose which comments ForePass honors: `always`, the default, `forepass`, or `never`. The option can tighten the configured mode, never loosen it. `run.json` records the mode.
 - Each finding now carries the taxonomy category of its rule. `summary.md` and `report.html` count the findings by category and level, and `findings.sarif` holds the category in the property `forepass/category`. A rule outside the map is counted as uncategorized.
 - `forepass diff <PREVIOUS> <CURRENT>` compares two finished runs with no new scan. It writes `diff.md` and `diff.sarif` to a new folder, and it never changes an earlier run. Each finding is new, updated, unchanged, or fixed. An updated finding has the same fingerprint with a changed level, line, or message.

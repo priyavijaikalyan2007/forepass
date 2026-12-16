@@ -129,7 +129,8 @@ class DotnetRunner:
         workdir = context.layout.run_dir / "scratch" / "dotnet"
         output_root = context.layout.output_root
         try:
-            return self._scan(locked, target, build_targets, workdir, output_root)
+            honor = base.honors_tool_comments(context)
+            return self._scan(locked, target, build_targets, workdir, output_root, honor_in_source=honor)
         finally:
             # Remove the whole scratch directory, not only this runner's folder,
             # so an empty scratch is not left in the run history. The copy can
@@ -143,6 +144,8 @@ class DotnetRunner:
         build_targets: list[str],
         workdir: Path,
         output_root: Path,
+        *,
+        honor_in_source: bool = True,
     ) -> base.RunnerResult:
         """Copies the target, restores and builds it, and converts the SARIF."""
         out_dir = workdir / "out"
@@ -179,7 +182,9 @@ class DotnetRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
-        findings = dotnet_sarif.to_findings_from_dir(out_dir, mount_prefix=self._SRC_TARGET)
+        findings = dotnet_sarif.to_findings_from_dir(
+            out_dir, mount_prefix=self._SRC_TARGET, honor_in_source=honor_in_source
+        )
         findings += dotnet_suppressions.disabled_notes(target)
 
         if not findings and build_failed:

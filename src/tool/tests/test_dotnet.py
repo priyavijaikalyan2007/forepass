@@ -458,3 +458,29 @@ def test_run_reports_disabled_analyzers_as_notes(tmp_path: Path) -> None:
     result = _runner(fake).run(_context(tmp_path, target))
     messages = " ".join(r["message"]["text"] for r in result.sarif["runs"][0]["results"])
     assert "CA5350" in messages
+
+
+_SUPPRESSED_SARIF = json.dumps({
+    "version": "2.1.0",
+    "runs": [{"results": [
+        {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 8}}}]},
+        {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
+         "suppressions": [{"kind": "inSource", "properties": {"suppressionType": "Pragma Directive"}}],
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 11}}}]},
+        {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
+         "suppressions": [{"kind": "inSource", "justification": "A cache key only"}],
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 15}}}]},
+    ]}],
+})
+
+
+def test_the_default_mode_drops_a_result_that_the_source_suppressed() -> None:
+    findings = dotnet_sarif.to_findings(_SUPPRESSED_SARIF, mount_prefix="/work/src")
+    assert [finding.start_line for finding in findings] == [8]
+
+
+def test_a_strict_mode_keeps_a_result_that_the_source_suppressed() -> None:
+    findings = dotnet_sarif.to_findings(_SUPPRESSED_SARIF, mount_prefix="/work/src", honor_in_source=False)
+    assert [finding.start_line for finding in findings] == [8, 11, 15]
+

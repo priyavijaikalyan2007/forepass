@@ -21,6 +21,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
 from forepass.runners.code_security import opengrep, opengrep_sarif
@@ -145,3 +147,45 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
     result = _runner(fake, rules).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
     assert "build" in result.message.lower()
+
+
+def _argv_in_mode(tmp_path: Path, mode: str) -> list[str]:
+    import dataclasses
+
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout=_EMPTY_SARIF, stderr=""))
+    rules = tmp_path / "rules"
+    rules.mkdir(exist_ok=True)
+    _runner(fake, rules).run(dataclasses.replace(_context(tmp_path), inline_suppressions=mode))
+    return fake.argv
+
+
+def test_the_default_mode_honors_the_tool_comments(tmp_path: Path) -> None:
+    argv = _argv_in_mode(tmp_path, "always")
+    assert not any(flag in argv for flag in ['--disable-nosem'])
+
+
+@pytest.mark.parametrize("mode", ["forepass", "never"])
+def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) -> None:
+    argv = _argv_in_mode(tmp_path, mode)
+    assert all(flag in argv for flag in ['--disable-nosem'])
+
+
+_NOSEM_SARIF = json.dumps({
+    "version": "2.1.0",
+    "runs": [{"results": [
+        {"ruleId": "forepass.python.subprocess-shell-true", "level": "warning", "message": {"text": "m"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 5}}}]},
+        {"ruleId": "forepass.python.dangerous-eval", "level": "warning", "message": {"text": "m"},
+         "suppressions": [{"kind": "inSource"}],
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 9}}}]},
+    ]}],
+})
+
+
+def test_the_default_mode_drops_a_result_that_a_nosem_comment_hides() -> None:
+    assert [f.start_line for f in opengrep_sarif.to_findings(_NOSEM_SARIF)] == [5]
+
+
+def test_a_strict_mode_keeps_a_result_that_a_nosem_comment_hides() -> None:
+    assert [f.start_line for f in opengrep_sarif.to_findings(_NOSEM_SARIF, honor_in_source=False)] == [5, 9]
+

@@ -98,6 +98,9 @@ class GitleaksRunner:
             "--config",
             scan_inputs.container_path("gitleaks.toml"),
         ]
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode reports a secret on a `gitleaks:allow` line.
+            tool_args.append("--ignore-gitleaks-allow")
         target_mount = container.Mount(
             source=context.target_path.resolve(),
             target=self._MOUNT_TARGET,

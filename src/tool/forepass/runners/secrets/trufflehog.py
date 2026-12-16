@@ -100,6 +100,9 @@ class TruffleHogRunner:
         ]
         if network == container.NETWORK_NONE:
             tool_args.append("--no-verification")
+        if not base.honors_tool_comments(context):
+            # A stricter inline mode reports a secret on a `trufflehog:ignore` line.
+            tool_args.append("--no-ignore-tag")
 
         target_mount = container.Mount(
             source=context.target_path.resolve(),

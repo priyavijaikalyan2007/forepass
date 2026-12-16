@@ -26,13 +26,17 @@ from forepass.core import sarif
 _LEVELS = {"error", "warning", "note"}
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan", honor_in_source: bool = True) -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
+
+    Opengrep keeps a result that a `nosem` comment hides, and marks it with an
+    "inSource" suppression. The default inline mode drops such a result.
 
     Args:
         stdout: The Opengrep standard output, a SARIF log.
         mount_prefix: The path at which the target was mounted, stripped from
             each file path so the report is target-relative.
+        honor_in_source: Whether to drop a result that a `nosem` comment hides.
 
     Returns:
         The findings parsed from the SARIF. Malformed output yields no findings.
@@ -42,6 +46,8 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
     for run in runs:
         for result in run.get("results", []):
             if isinstance(result, dict):
+                if honor_in_source and sarif.suppressed_in_source(result):
+                    continue
                 finding = _finding_from_result(result, mount_prefix)
                 if finding is not None:
                     findings.append(finding)

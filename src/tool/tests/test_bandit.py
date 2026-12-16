@@ -23,6 +23,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
 from forepass.runners.code_security import bandit, bandit_json
@@ -154,3 +156,23 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(raises=process.CommandNotFoundError("docker not found"))
     assert _runner(fake).run(_context(tmp_path)).status is base.RunnerStatus.SKIPPED
+
+
+def _argv_in_mode(tmp_path: Path, mode: str) -> list[str]:
+    import dataclasses
+
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout='{"results":[]}', stderr=""))
+    _runner(fake).run(dataclasses.replace(_context(tmp_path), inline_suppressions=mode))
+    return fake.argv
+
+
+def test_the_default_mode_honors_the_tool_comments(tmp_path: Path) -> None:
+    argv = _argv_in_mode(tmp_path, "always")
+    assert not any(flag in argv for flag in ['--ignore-nosec'])
+
+
+@pytest.mark.parametrize("mode", ["forepass", "never"])
+def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) -> None:
+    argv = _argv_in_mode(tmp_path, mode)
+    assert all(flag in argv for flag in ['--ignore-nosec'])
+
