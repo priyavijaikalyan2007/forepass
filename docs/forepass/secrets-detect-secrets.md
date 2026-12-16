@@ -59,6 +59,14 @@ A key must name a hash, so `api_key = "<HEX>"` and `shared_secret = "<HEX>"`
 are still scanned. detect-secrets skips each secret on a skipped line, so do not
 put a secret on the same line as a hash.
 
+## Connection strings with a placeholder
+
+A connection string such as `postgres://app:$pg_pass@db/app` names a variable,
+not a password. ForePass drops such a finding when each password on the line is
+a placeholder: `$VAR`, `${VAR}`, `{{ name }}`, `%s`, `%(name)s`, or `<name>`.
+A literal password is still reported. ForePass reads the line in memory and
+writes none of it to a report.
+
 ## What is never written
 
 detect-secrets stores a hash of each secret, never the secret itself. ForePass

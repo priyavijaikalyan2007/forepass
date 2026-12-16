@@ -75,7 +75,9 @@ class TruffleHogRunner:
             detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
             return self._failed(f"TruffleHog did not run: {detail}")
 
-        findings = trufflehog_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        findings = trufflehog_sarif.to_findings(
+            result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
+        )
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
             tool_id=self._TOOL_ID,

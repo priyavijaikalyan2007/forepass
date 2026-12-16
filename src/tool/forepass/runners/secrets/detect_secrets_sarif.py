@@ -7,9 +7,9 @@
 
 # COMPONENT: ForePassDetectSecretsConverter
 # PURPOSE: Converts detect-secrets JSON output into ForePass findings.
-# RELATES: [[ForePassDetectSecretsRunner]] [[ForePassSarif]]
+# RELATES: [[ForePassDetectSecretsRunner]] [[ForePassSarif]] [[ForePassPlaceholderCredentials]]
 # FLOW: detect-secrets stdout -> to_findings -> list of sarif.Finding
-# SECURITY: Reads the type, line, and hashed secret only. detect-secrets stores no raw secret.
+# SECURITY: Reads the type, line, and hashed secret only. A connection-string line is read in memory to drop a placeholder.
 
 """The detect-secrets output converter.
 
@@ -21,13 +21,15 @@ secret value reaches a report.
 
 import json
 import re
+from pathlib import Path
 
 from forepass.core import sarif
+from forepass.runners.secrets import placeholders
 
 _SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path | None = None) -> list[sarif.Finding]:
     """Converts detect-secrets JSON output into findings.
 
     Args:
@@ -35,6 +37,8 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
             "results" map.
         mount_prefix: A path prefix to strip from a filename, in case the scan
             reported an absolute path.
+        source_root: The target root, read to drop a connection string whose
+            password is a placeholder. None keeps each finding.
 
     Returns:
         The findings parsed from the output. Malformed output yields no findings.
@@ -49,7 +53,7 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
                 finding = _finding_from_record(record, mount_prefix)
                 if finding is not None:
                     findings.append(finding)
-    return findings
+    return placeholders.without_placeholder_credentials(findings, source_root)
 
 
 def _results(stdout: str) -> dict:

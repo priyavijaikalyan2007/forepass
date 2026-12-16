@@ -64,7 +64,7 @@ def _line_digest(finding: Finding, root: Path, lines_by_uri: dict[str, list[str]
     if finding.fingerprint_key is not None or finding.start_line is None:
         return None
     if finding.uri not in lines_by_uri:
-        lines_by_uri[finding.uri] = _read_lines(root, finding.uri)
+        lines_by_uri[finding.uri] = read_lines(root, finding.uri)
     lines = lines_by_uri[finding.uri]
     if lines is None or finding.start_line > len(lines):
         return None
@@ -72,7 +72,7 @@ def _line_digest(finding: Finding, root: Path, lines_by_uri: dict[str, list[str]
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:_DIGEST_CHARS]
 
 
-def _read_lines(root: Path, uri: str) -> list[str] | None:
+def read_lines(root: Path, uri: str) -> list[str] | None:
     """Reads the lines of a file inside the root, or returns None."""
     try:
         path = (root / uri).resolve()

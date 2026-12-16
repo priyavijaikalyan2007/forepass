@@ -87,6 +87,14 @@ By default the run exits with status zero unless there is a finding at the high
 level, which is a verified secret. The option `--force-success` always exits
 with status zero.
 
+## Connection strings with a placeholder
+
+A connection string such as `postgres://app:$pg_pass@db/app` names a variable,
+not a password. ForePass drops such a finding when each password on the line is
+a placeholder: `$VAR`, `${VAR}`, `{{ name }}`, `%s`, `%(name)s`, or `<name>`.
+A literal password is still reported. ForePass reads the line in memory and
+writes none of it to a report.
+
 ## What is never written
 
 ForePass never writes a raw secret to a report. The report identifies a finding

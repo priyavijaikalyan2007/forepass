@@ -7,9 +7,9 @@
 
 # COMPONENT: ForePassTruffleHogConverter
 # PURPOSE: Converts TruffleHog JSON lines into ForePass findings.
-# RELATES: [[ForePassTruffleHogRunner]] [[ForePassSarif]]
+# RELATES: [[ForePassTruffleHogRunner]] [[ForePassSarif]] [[ForePassPlaceholderCredentials]]
 # FLOW: TruffleHog stdout -> to_findings -> list of sarif.Finding
-# SECURITY: Reads the redacted value only. It never reads or emits the raw secret.
+# SECURITY: Reads the redacted value only. It never reads or emits the raw secret. A connection-string line is read in memory to drop a placeholder.
 
 """The TruffleHog output converter.
 
@@ -19,17 +19,21 @@ never the raw secret, so a secret value never reaches a report.
 """
 
 import json
+from pathlib import Path
 
 from forepass.core import sarif
+from forepass.runners.secrets import placeholders
 
 
-def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
+def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path | None = None) -> list[sarif.Finding]:
     """Converts TruffleHog JSON-line output into findings.
 
     Args:
         stdout: The TruffleHog standard output, one JSON object per line.
         mount_prefix: The path at which the target was mounted, stripped from
             each file path so the report shows a target-relative path.
+        source_root: The target root, read to drop a connection string whose
+            password is a placeholder. None keeps each finding.
 
     Returns:
         The findings parsed from the output. Lines that do not parse are skipped.
@@ -45,7 +49,7 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
         finding = _finding_from_record(record, mount_prefix)
         if finding is not None:
             findings.append(finding)
-    return findings
+    return placeholders.without_placeholder_credentials(findings, source_root)
 
 
 def _parse_line(line: str) -> dict | None:
