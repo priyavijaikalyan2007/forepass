@@ -86,6 +86,26 @@ DEFAULT_EXCLUDE_FILES: tuple[str, ...] = (
 )
 
 
+# Lines that hold a hash, not a secret: a digest pin, a checksum, or a hash list.
+# detect-secrets drops each secret on such a line, so each pattern needs a hash
+# keyword beside a hex value, or a line that holds only a sha256 value. A
+# keyword alone is never enough, so `shared_secret = "..."` still matches.
+DIGEST_LINE_PATTERNS: tuple[str, ...] = (
+    # A digest pin, such as image@sha256:<hex> or digest = "sha256:<hex>".
+    r"\bsha(?:1|224|256|384|512):[0-9a-fA-F]{40,128}\b",
+    # A hash key with a hex value, such as ARG BATS_SHA256=<hex>, "checksum": "<hex>",
+    # "commit_sha": "<hex>", or a ForePass fingerprint in forepass-risks.toml.
+    r"(?i)(?:^|[^a-z])(?:sha(?:1|224|256|384|512)?(?:sum)?|checksums?|digests?|integrity|fingerprints?)"
+    r"['\"]?\s*[:=]\s*['\"]?[0-9a-f]{7,128}\b",
+    # A line that holds only a sha256 value, such as an element of a hash list.
+    r"^\s*['\"]?[0-9a-f]{64}['\"]?,?\s*$",
+    # A line of a checksum file, such as SHA256SUMS: the hash, then the file name.
+    r"^(?:[0-9a-f]{64}|[0-9a-f]{128})\s+\*?\S+\s*$",
+    # A checksum check, such as echo "<hex>  file" | sha256sum -c.
+    r"(?i)\bsha(?:1|224|256|384|512)sum\b",
+)
+
+
 def default_patterns() -> list[str]:
     """Returns the default exclusions as a list of path regular expressions."""
     patterns = [rf"(^|/){re.escape(name)}/" for name in DEFAULT_EXCLUDE_DIRS]
@@ -97,6 +117,11 @@ def default_patterns() -> list[str]:
 def detect_secrets_regex() -> str:
     """Builds the single exclude-files regex for detect-secrets."""
     return "|".join(default_patterns())
+
+
+def detect_secrets_digest_args() -> list[str]:
+    """Builds the exclude-lines options for detect-secrets, one per digest line pattern."""
+    return [part for pattern in DIGEST_LINE_PATTERNS for part in ("--exclude-lines", pattern)]
 
 
 def trufflehog_exclude_paths() -> str:

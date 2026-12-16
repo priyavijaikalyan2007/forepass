@@ -23,6 +23,7 @@ Created: 2026
 - The setting `exclude_paths` now reaches every runner. It takes path prefixes relative to the target root, such as `"generated/"`, and refuses an absolute path, a path with `..`, and a glob.
 - A run now skips the files that the target's `.gitignore` files exclude. A file that git tracks is still scanned. The new setting `scan_ignored_files = true` scans the ignored files too. git runs in the pinned gitleaks image, offline, on a read-only mount. `summary.md` and `run.json` record the scope.
 - Bandit no longer reports each `assert` in a test file. The assert test, `B101`, skips test files, and every other test still runs on them.
+- detect-secrets no longer reports a digest pin, a checksum, or a list of file hashes as a secret. On this repository, its findings fell from 182 to 16. A key must name a hash, so `api_key = "<HEX>"` is still reported.
 - A `.gitleaksignore` file in the target no longer hides a gitleaks finding. ForePass applies no tool's ignore file from the target: `.gitleaksignore`, `.semgrepignore`, `.bandit`, `.eslintignore`, or `.secrets.baseline`. Each such file is now a note of rule `forepass.suppression-file`, in category 12. Move its entries to `forepass-risks.toml`.
 - A `.bandit` file in the target no longer changes the Bandit scan. Bandit read such a file from anywhere in the target, so it could skip a test, such as `B602` for `shell=True`.
 - Opengrep now scans the same files as the other tools. Its own ignore list skipped test folders and scanned build output, and a target's `.semgrepignore` could hide any file.

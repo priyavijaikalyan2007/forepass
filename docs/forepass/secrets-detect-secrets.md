@@ -41,6 +41,24 @@ detect-secrets is part of the code track. Its findings join the same reports.
 A rule appears as `secret.<type>`, such as `secret.private-key`. Suppress a
 noisy rule in `forepass.toml`, the same way as any runner.
 
+## Hashes are not secrets
+
+A digest pin, a checksum, and a list of file hashes are long hex values, so
+detect-secrets reads them as high-entropy strings. ForePass skips a line that
+holds a hash in one of these forms:
+
+- A digest pin, such as `image@sha256:<HEX>` or `digest = "sha256:<HEX>"`.
+- A hash key with a hex value, such as `ARG BATS_SHA256=<HEX>`,
+  `"checksum": "<HEX>"`, `"commit_sha": "<HEX>"`, or `fingerprint = "<HEX>"`.
+  The keys are `sha`, `sha1` to `sha512`, `sha256sum`, `checksum`, `digest`,
+  `integrity`, and `fingerprint`.
+- A line that holds only a sha256 value, such as an element of a hash list.
+- A line of a checksum file, such as `SHA256SUMS`, or a `sha256sum` check.
+
+A key must name a hash, so `api_key = "<HEX>"` and `shared_secret = "<HEX>"`
+are still scanned. detect-secrets skips each secret on a skipped line, so do not
+put a secret on the same line as a hash.
+
 ## What is never written
 
 detect-secrets stores a hash of each secret, never the secret itself. ForePass

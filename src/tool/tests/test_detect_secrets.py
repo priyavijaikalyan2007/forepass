@@ -18,13 +18,14 @@ is_verified. The converter uses the hashed secret, never a raw secret.
 """
 
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from forepass.core import configuration, output_layout, process, tool_lock
-from forepass.runners import base
+from forepass.runners import base, exclusions
 from forepass.runners.secrets import detect_secrets, detect_secrets_sarif
 
 _CANNED_OUTPUT = json.dumps(
@@ -148,3 +149,47 @@ def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) ->
     argv = _argv_in_mode(tmp_path, mode)
     assert all(flag in argv for flag in ['--disable-filter', 'detect_secrets.filters.allowlist.is_line_allowlisted'])
 
+
+
+_HEX = "a3f1" * 16
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"FROM python:3.12-slim@sha256:{_HEX}",
+        f'digest = "sha256:{_HEX}"',
+        f"ARG BATS_SHA256={_HEX}",
+        f'    amd64) asset="opengrep_linux_x86"; sha="{_HEX}"; ;; \\',
+        f'    "{_HEX}",',
+        f'  "b.md": {{"checksum": "{_HEX}"}}',
+        '      "commit\\_sha": "a1b2c3d4e5f6",',
+        f'fingerprint = "{_HEX}"',
+        f"{_HEX}  dist/tool.tar.gz",
+        f'RUN echo "{_HEX}  bats.tgz" | sha256sum -c -',
+    ],
+)
+def test_a_digest_or_checksum_line_is_excluded(line: str) -> None:
+    assert any(re.search(pattern, line) for pattern in exclusions.DIGEST_LINE_PATTERNS)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f'shared_secret = "{_HEX}"',
+        f'api_key = "{_HEX}"',
+        f"token: {_HEX}",
+        f'password = "{_HEX}"  # sha256',
+        'sha = "not-hex-at-all"',
+        f'"password_fingerprint_salt": "x{_HEX}"',
+    ],
+)
+def test_a_secret_beside_a_hash_word_is_still_scanned(line: str) -> None:
+    assert not any(re.search(pattern, line) for pattern in exclusions.DIGEST_LINE_PATTERNS)
+
+
+def test_run_passes_each_digest_pattern_to_detect_secrets(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(tmp_path))
+    passed = [fake.argv[index + 1] for index, part in enumerate(fake.argv) if part == "--exclude-lines"]
+    assert passed == list(exclusions.DIGEST_LINE_PATTERNS)

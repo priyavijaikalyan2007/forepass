@@ -103,7 +103,13 @@ class DetectSecretsRunner:
             target=self._MOUNT_TARGET,
             read_only=True,
         )
-        command = ["scan", "--all-files", "--exclude-files", exclusions.detect_secrets_regex()]
+        command = [
+            "scan",
+            "--all-files",
+            "--exclude-files",
+            exclusions.detect_secrets_regex(),
+            *exclusions.detect_secrets_digest_args(),
+        ]
         if not base.honors_tool_comments(context):
             # A stricter inline mode reports a secret on a `pragma: allowlist secret` line.
             command += ["--disable-filter", "detect_secrets.filters.allowlist.is_line_allowlisted"]
