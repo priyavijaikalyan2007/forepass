@@ -293,3 +293,22 @@ def test_an_entry_that_matches_no_finding_is_reported() -> None:
     stale = _entry("f" * 64)
     report = normalizer.normalize([_result([finding])], risks=_register(stale), run_date=_day("2026-12-16"))
     assert report.unmatched_risks == [stale]
+
+
+def test_an_entry_is_new_when_the_baseline_did_not_accept_its_finding() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    report = normalizer.normalize(
+        [_result([finding])], baseline=_entries(finding), risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16")
+    )
+    assert report.newly_accepted == [_fp(finding)]
+
+
+def test_an_entry_is_not_new_when_the_baseline_accepted_its_finding() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    earlier = _entries(finding)
+    for _, result in earlier.values():
+        result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": "R."}]
+    report = normalizer.normalize(
+        [_result([finding])], baseline=earlier, risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16")
+    )
+    assert report.newly_accepted == []

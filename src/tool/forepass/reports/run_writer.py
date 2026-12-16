@@ -139,12 +139,16 @@ def _accepted_risk_lines(report: NormalizationReport) -> list[str]:
         return lines + ["The accepted-risk register covers no finding in this run.", ""]
 
     lines.append(f"The register accepts {len(accepted)} finding(s). An accepted finding does not fail a run.")
+    lines.append(f"New entries since the baseline: {len(report.newly_accepted)}.")
     lines.append("")
     if accepted:
-        lines += ["| Rule | Location | Reason | Review date |", "|---|---|---|---|"]
+        newly = set(report.newly_accepted)
+        lines += ["| Rule | Location | Reason | Review date | New |", "|---|---|---|---|---|"]
         for finding, entry in sorted(accepted, key=lambda pair: (pair[0].uri, pair[0].rule_id)):
             location = _finding_location(finding)
-            lines.append(f"| {finding.rule_id} | {location} | {_cell(entry.reason)} | {entry.review_date.isoformat()} |")
+            new = "yes" if finding.fingerprint in newly else "no"
+            review = entry.review_date.isoformat()
+            lines.append(f"| {finding.rule_id} | {location} | {_cell(entry.reason)} | {review} | {new} |")
         lines.append("")
     if report.expired_risks:
         lines.append(f"Expired entries: {len(report.expired_risks)}. Their findings are active again.")

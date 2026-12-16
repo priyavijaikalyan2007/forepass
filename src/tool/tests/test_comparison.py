@@ -102,3 +102,27 @@ def test_an_updated_finding_names_what_changed() -> None:
     after = _finding("K1", line=9, level="error", message="New.")
     item = comparison.compare(comparison.entries_from_sarif(_log(before)), comparison.entries_from_sarif(_log(after)))[0]
     assert item.changes == ("level", "line", "message")
+
+
+def _accepted(log: dict) -> dict:
+    # Marks each result of a log as an accepted risk, as the normalizer does.
+    for run in log["runs"]:
+        for result in run["results"]:
+            result["suppressions"] = [{"kind": "external", "status": "accepted", "justification": "R."}]
+    return log
+
+
+def test_a_finding_accepted_since_the_earlier_run_is_newly_accepted() -> None:
+    same = _finding("K1")
+    compared = comparison.compare(
+        comparison.entries_from_sarif(_log(same)), comparison.entries_from_sarif(_accepted(_log(same)))
+    )
+    assert compared[0].newly_accepted is True
+
+
+def test_a_finding_accepted_in_both_runs_is_not_newly_accepted() -> None:
+    same = _finding("K1")
+    compared = comparison.compare(
+        comparison.entries_from_sarif(_accepted(_log(same))), comparison.entries_from_sarif(_accepted(_log(same)))
+    )
+    assert compared[0].newly_accepted is False

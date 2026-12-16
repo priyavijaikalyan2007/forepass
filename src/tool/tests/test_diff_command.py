@@ -132,3 +132,17 @@ def test_cli_diff_returns_one_on_an_error(tmp_path: Path, capsys: pytest.Capture
     exit_code = cli.main(["diff", str(tmp_path / "nothing"), str(current)])
     assert exit_code == 1
     assert "findings.sarif" in capsys.readouterr().err
+
+
+def test_diff_lists_a_newly_accepted_finding(tmp_path: Path) -> None:
+    history = tmp_path / "history"
+    previous = _run_dir(history, "run-1", _finding("KEEP"))
+    current = _run_dir(history, "run-2", _finding("KEEP"))
+    log = json.loads((current / "findings.sarif").read_text(encoding="utf-8"))
+    log["runs"][0]["results"][0]["suppressions"] = [{"kind": "external", "status": "accepted", "justification": "R."}]
+    (current / "findings.sarif").write_text(json.dumps(log), encoding="utf-8")
+    outcome = diff_command.run_diff(previous=str(previous), current=str(current))
+    text = (outcome.out_dir / "diff.md").read_text(encoding="utf-8")
+    assert "## Newly accepted risks (1)" in text
+    assert "| newly accepted | 1 |" in text
+

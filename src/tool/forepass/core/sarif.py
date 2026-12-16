@@ -74,6 +74,21 @@ def suppressed_in_source(result: dict) -> bool:
     return any(isinstance(item, dict) and item.get("kind") == "inSource" for item in suppressions)
 
 
+def accepted_risk(result: dict) -> bool:
+    """Returns whether a SARIF result is marked as an accepted risk.
+
+    ForePass marks a finding that the accepted-risk register covers with a
+    suppression of kind "external" and status "accepted".
+    """
+    suppressions = result.get("suppressions")
+    if not isinstance(suppressions, list):
+        return False
+    return any(
+        isinstance(item, dict) and item.get("kind") == "external" and item.get("status") == "accepted"
+        for item in suppressions
+    )
+
+
 def fingerprint(tool_name: str, finding: Finding) -> str:
     """Computes a stable fingerprint for a finding.
 

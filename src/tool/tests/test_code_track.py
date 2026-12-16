@@ -222,3 +222,24 @@ def test_an_accepted_high_finding_does_not_fail_the_run_until_it_expires(
     else:
         assert "expired" in summary
 
+
+def test_a_new_register_entry_shows_in_the_summary_and_the_run_diff(tmp_path: Path) -> None:
+    fingerprint = _fingerprint_of_first_finding(tmp_path)
+    target = tmp_path / "target"
+    target.mkdir()
+    first = _run(target, _HIGH_OUTPUT)
+    (target / "forepass-risks.toml").write_text(
+        f'[[risk]]\nfingerprint = "{fingerprint}"\nreason = "A revoked sample key."\nreview_date = 2027-03-01\n',
+        encoding="utf-8",
+    )
+    second = code.run_code_track(
+        target=str(target), command_runner=_FakeCommandRunner(_HIGH_OUTPUT), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 5, 0, tzinfo=dt.timezone.utc),
+    )
+    assert first.layout.run_id != second.layout.run_id
+    summary = second.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "New entries since the baseline: 1." in summary
+    diff = second.layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Newly accepted risks (1)" in diff
+

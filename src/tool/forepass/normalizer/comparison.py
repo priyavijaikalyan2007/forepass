@@ -30,6 +30,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 
+from forepass.core import sarif
+
 FINGERPRINT_KEY = "forepass/v1"
 
 # A finding from a SARIF log: the name of the tool and the SARIF result.
@@ -60,6 +62,8 @@ class ComparedFinding:
         result: The SARIF result with its baselineState set. An absent finding
             holds the earlier result.
         changes: For an updated finding, the names of the parts that changed.
+        newly_accepted: Whether the current run accepts the finding as a risk
+            and the earlier run did not.
     """
 
     state: DiffState
@@ -71,6 +75,7 @@ class ComparedFinding:
     fingerprint: str | None
     result: dict
     changes: tuple[str, ...] = ()
+    newly_accepted: bool = False
 
 
 def entries_from_sarif(log: dict) -> list[Entry]:
@@ -144,12 +149,14 @@ def compare(previous: Iterable[Entry], current: Iterable[Entry]) -> list[Compare
                 continue
             seen.add(fingerprint)
         changes: tuple[str, ...] = ()
-        if fingerprint is None or fingerprint not in earlier:
+        previous_result = earlier[fingerprint][1] if fingerprint is not None and fingerprint in earlier else None
+        if previous_result is None:
             state = DiffState.NEW
         else:
-            changes = changes_between(earlier[fingerprint][1], result)
+            changes = changes_between(previous_result, result)
             state = DiffState.UPDATED if changes else DiffState.UNCHANGED
-        compared.append(_compared(state, tool_name, result, fingerprint, changes))
+        newly = sarif.accepted_risk(result) and not (previous_result is not None and sarif.accepted_risk(previous_result))
+        compared.append(_compared(state, tool_name, result, fingerprint, changes, newly))
 
     for fingerprint, (tool_name, result) in earlier.items():
         if fingerprint not in seen:
@@ -158,7 +165,12 @@ def compare(previous: Iterable[Entry], current: Iterable[Entry]) -> list[Compare
 
 
 def _compared(
-    state: DiffState, tool_name: str, result: dict, fingerprint: str | None, changes: tuple[str, ...]
+    state: DiffState,
+    tool_name: str,
+    result: dict,
+    fingerprint: str | None,
+    changes: tuple[str, ...],
+    newly_accepted: bool = False,
 ) -> ComparedFinding:
     """Builds a compared finding with its baselineState set on a copy of the result."""
     return ComparedFinding(
@@ -171,6 +183,7 @@ def _compared(
         fingerprint=fingerprint,
         result={**result, "baselineState": state.value},
         changes=changes,
+        newly_accepted=newly_accepted,
     )
 
 

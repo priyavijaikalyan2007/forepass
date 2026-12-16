@@ -25,6 +25,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
+from forepass.core import sarif as sarif_model
 from forepass.core.risk_register import RiskEntry, RiskRegister
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
@@ -175,6 +176,8 @@ class NormalizationReport:
         accepted_risks: Each accepted finding with the register entry that covers it.
         expired_risks: The accepted-risk entries whose review date has passed.
         unmatched_risks: The accepted-risk entries that match no finding.
+        newly_accepted: The fingerprints of the accepted findings that the
+            baseline did not accept, which are the new register entries.
     """
 
     findings: list[NormalizedFinding]
@@ -184,6 +187,7 @@ class NormalizationReport:
     accepted_risks: list[tuple[NormalizedFinding, RiskEntry]] = field(default_factory=list)
     expired_risks: list[RiskEntry] = field(default_factory=list)
     unmatched_risks: list[RiskEntry] = field(default_factory=list)
+    newly_accepted: list[str] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed."""
@@ -327,6 +331,7 @@ def normalize(
     day = run_date or dt.datetime.now(dt.timezone.utc).date()
     accepted_risks: list[tuple[NormalizedFinding, RiskEntry]] = []
     expired: list[RiskEntry] = []
+    newly_accepted: list[str] = []
 
     for result in results:
         for tool_name, sarif_result in _iter_results(result):
@@ -366,6 +371,8 @@ def normalize(
             findings.append(normalized)
             if entry is not None and accepted:
                 accepted_risks.append((normalized, entry))
+                if not _accepted_in_baseline(baseline, fingerprint):
+                    newly_accepted.append(fingerprint)
 
     fixed = sorted(set(baseline) - seen)
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
@@ -378,7 +385,15 @@ def normalize(
         accepted_risks=accepted_risks,
         expired_risks=expired,
         unmatched_risks=unmatched,
+        newly_accepted=newly_accepted,
     )
+
+
+def _accepted_in_baseline(baseline: Collection[str] | Mapping[str, comparison.Entry], fingerprint: str) -> bool:
+    """Returns whether the baseline marked a finding as an accepted risk."""
+    if not isinstance(baseline, Mapping) or fingerprint not in baseline:
+        return False
+    return sarif_model.accepted_risk(baseline[fingerprint][1])
 
 
 def _accepted_suppression(entry: RiskEntry) -> dict:

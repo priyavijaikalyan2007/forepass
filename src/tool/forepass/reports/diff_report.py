@@ -21,6 +21,7 @@ finding with its SARIF baseline state, so a tool can read the change without
 parsing prose.
 """
 
+import dataclasses
 import json
 from collections.abc import Sequence
 
@@ -54,8 +55,10 @@ def from_report(report: NormalizationReport) -> list[ComparedFinding]:
         earlier result the baseline held.
     """
     compared: list[ComparedFinding] = []
+    newly = set(report.newly_accepted)
     for finding in report.findings:
-        compared.append(_compared(_STATE_OF[finding.state], finding.tool_name, finding.result, finding.changes))
+        item = _compared(_STATE_OF[finding.state], finding.tool_name, finding.result, finding.changes)
+        compared.append(dataclasses.replace(item, newly_accepted=finding.fingerprint in newly))
     for tool_name, result in report.fixed_entries:
         compared.append(_compared(DiffState.ABSENT, tool_name, result, ()))
     return compared
@@ -85,10 +88,18 @@ def render_markdown(
     for state, word in _SECTIONS:
         count = fixed_count if state is DiffState.ABSENT else len(by_state[state])
         lines.append(f"| {word.lower()} | {count} |")
+    newly = sorted((item for item in compared if item.newly_accepted), key=lambda item: (item.uri, item.rule_id))
+    lines.append(f"| newly accepted | {len(newly)} |")
     lines.append("")
 
-    if not by_state[DiffState.NEW] and not by_state[DiffState.UPDATED] and fixed_count == 0:
+    if not by_state[DiffState.NEW] and not by_state[DiffState.UPDATED] and fixed_count == 0 and not newly:
         lines += ["No change from the baseline.", ""]
+
+    if newly:
+        # A new accepted-risk entry is a new way to hide a finding, so the diff names it.
+        lines += [f"## Newly accepted risks ({len(newly)})", ""]
+        lines += [_line(item) for item in newly]
+        lines.append("")
 
     for state, word in _SECTIONS:
         items = sorted(by_state[state], key=lambda item: (item.uri, item.start_line or 0, item.rule_id))
