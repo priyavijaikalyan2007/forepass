@@ -47,6 +47,7 @@ Each issue category maps to an Epic, and each taxonomy row maps to a Feature. A 
 File the Tasks for a Feature when the Feature starts.
 Before filing or closing an issue, check the brief, the taxonomy, the coverage matrix, and the open issues for the whole category.
 Do not close an issue after one slice of its scope.
+Fix a gap or a defect when it is found. Do not defer it to a later step as debt. A known gap in a check is a defect of ForePass.
 Write each issue in the style of [the language guide](<instructions/LANGUAGE.md>).
 
 ## Operations
