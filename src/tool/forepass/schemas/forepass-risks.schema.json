@@ -1,0 +1,40 @@
+{
+  "$comment": "SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>. SPDX-FileCopyrightText: 2026 Outcrop Inc. SPDX-License-Identifier: GPL-3.0-or-later. Repository: forepass. File GUID: a60f517c-9b20-44e9-8d33-c4b79b5a2232. Created: 2026.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forepass.outcrop.us/schemas/forepass-risks.schema.json",
+  "title": "ForePass accepted-risk register",
+  "description": "The findings that the user decided not to fix, each with a reason and a review date. ForePass reads the register from forepass-risks.toml in the target root, or from the same structure as JSON.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "risk": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "description": "The ForePass fingerprint of the finding, from partialFingerprints forepass/v1 in findings.sarif.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+            "description": "Why the user accepts the risk.",
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "review_date": {
+            "description": "The date to review the entry again. After this date the finding is active again.",
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": ["fingerprint", "reason", "review_date"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

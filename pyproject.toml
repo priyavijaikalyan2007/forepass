@@ -33,6 +33,10 @@ where = ["src/tool"]
 # must not land in site-packages as a top-level "tests" package.
 include = ["forepass*"]
 
+[tool.setuptools.package-data]
+# The JSON Schemas that define the structures a user edits, per decision D30.
+forepass = ["schemas/*.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src/tool"]
 testpaths = ["src/tool/tests"]
