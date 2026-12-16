@@ -1,7 +1,7 @@
 <!--
 SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 SPDX-FileCopyrightText: 2026 Outcrop Inc
-SPDX-License-Identifier: MIT
+SPDX-License-Identifier: GPL-3.0-or-later
 Repository: ForePass
 File GUID: 825c7c02-e7fd-4319-a3ef-ec4354c8b686
 Created: 2026
@@ -118,15 +118,13 @@ Keep Source state: planned explicit for absent paths. Do not enable future compo
 ### tool
 
 - [x] Enabled
-- Source paths: src/
+- Source paths: src/tool, containers, rules, test
 - Targets: tools
-- Languages: C#, TypeScript, JavaScript, Python, Go, Rust, Java, Swift, Shell
+- Languages: Python, Shell, JavaScript
 - Platforms: macOS, Linux
 - SaaS client: no
 - SDK component: none
-- Deployment: Extension libraries such as Maven packages for Java, NuGet packages for C# are packaged using the native packaging system for that language or platform.
-- Source state: planned
-- Source folders: src/
+- Deployment: The forepass command ships as a wheel attached to a GitHub release, installed with pipx. Each ForePass package gets its own component when its work starts.
 
 ### workspace-extension
 

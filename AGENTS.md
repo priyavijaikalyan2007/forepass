@@ -13,8 +13,9 @@ Created: 2026
 
 <!-- instructions:managed:start -->
 Read [the shared workflow](instructions/WORKFLOW.md) before planning or editing.
-Read `PROJECT_PROFILE.md` and its configured facts and additional instructions. Read specs/design-brief.md for the main thesis of this repository.
-The profile is authoritative. Use its tool-role assignments with [shared role definitions](instructions/AGENT_ROLES.md).
+Read `PROJECT_PROFILE.md` and its configured facts and additional instructions.
+The profile is authoritative. Regenerate this block after changing its selections.
+Use its tool-role assignments with [shared role definitions](instructions/AGENT_ROLES.md).
 
 Common requirements apply in every profile. Read the relevant task sections:
 
@@ -35,16 +36,10 @@ Common requirements apply in every profile. Read the relevant task sections:
 
 Enabled target and language guides. Read only those affected by the task:
 
-- [csharp/CSHARP.md](instructions/csharp/CSHARP.md)
-- [go/GO.md](instructions/go/GO.md)
-- [java/JAVA.md](instructions/java/JAVA.md)
 - [javascript/JAVASCRIPT.md](instructions/javascript/JAVASCRIPT.md)
 - [python/PYTHON.md](instructions/python/PYTHON.md)
-- [rust/RUST.md](instructions/rust/RUST.md)
 - [shell/SHELL.md](instructions/shell/SHELL.md)
-- [swift/SWIFT.md](instructions/swift/SWIFT.md)
 - [tools/TOOLS.md](instructions/tools/TOOLS.md)
-- [typescript/TYPESCRIPT.md](instructions/typescript/TYPESCRIPT.md)
 
 For AI or ML work, also read [AIML_SECURITY.md](instructions/AIML_SECURITY.md).
 For credentials or sensitive data, read [SECRET_HANDLING.md](instructions/SECRET_HANDLING.md).

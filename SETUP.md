@@ -1,7 +1,7 @@
 <!--
 SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
 SPDX-FileCopyrightText: 2026 Outcrop Inc
-SPDX-License-Identifier: MIT
+SPDX-License-Identifier: GPL-3.0-or-later
 File GUID: b9cb9b0a-f2d6-4f51-9512-0afcb0f12233
 Created: 2026
 -->
@@ -15,14 +15,14 @@ Complete these items before treating the project as ready.
 
 ## Files to complete
 
-- [ ] `PROJECT_PROFILE.md`: Confirm source paths, languages, delivery choices, and tool roles.
+- [x] `PROJECT_PROFILE.md`: Confirm source paths, languages, delivery choices, and tool roles.
 - [x] `PROJECT.md`: Complete business facts, architecture, commands, and environments.
 - [x] `ADDITIONAL.md`: Record local refinements and project-specific exceptions.
 - [x] `README.md`: Write verified prerequisites, installation steps, and first-use instructions.
 - [x] `CONTRIBUTING.md`: Set contribution and validation rules.
 - [x] `CODE_OF_CONDUCT.md`: Set conduct rules and private reporting contacts.
 - [x] `SECURITY.md`: Set private vulnerability contacts and supported-version policy.
-- [ ] `LICENSE`: Review the selected terms and copyright ownership.
+- [x] `LICENSE`: Review the selected terms and copyright ownership.
 - [x] `THIRD_PARTY_NOTICES.md`: Add project dependency notices and verify attribution.
 - [x] `build.sh`: Build selected components and prepare their configured outputs. Replace the TODO with verified commands.
 - [x] `test.sh`: Run configured component and cross-component tests. Replace the TODO with verified commands.
