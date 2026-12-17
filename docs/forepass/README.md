@@ -52,6 +52,8 @@ runs. This page and the pages below grow as each tool is integrated.
   analyzer, with a bundled rule set.
 - [Static analysis with Bandit](code-security-bandit.md): the Python
   code-security analyzer, from a self-built image.
+- [Logic rules for Python with Ruff](logic-ruff.md): the Python logic
+  analyzer, from a self-built image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and
   TypeScript code-security analyzer, from a self-built image.
 - [Static analysis with the .NET analyzers](code-security-dotnet.md): the C#

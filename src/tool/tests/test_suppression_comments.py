@@ -45,6 +45,14 @@ from forepass.runners import base, suppression_comments
         ('key = "AKIA"  # pragma: allowlist nextline secret -- sample value', "detect-secrets", True),
         ("#pragma warning disable CA5351", "dotnet", False),
         ("#pragma warning disable CA5351 // MD5 names a cache key only", "dotnet", True),
+        ("import plugin  # noqa", "ruff", False),
+        ("import plugin  # noqa: F401", "ruff", False),
+        ("import plugin  # noqa: F401 the import registers a plugin", "ruff", True),
+        ("x = 1  # NOQA:E501", "ruff", False),
+        ("# ruff: noqa", "ruff", False),
+        ("# flake8: noqa", "ruff", False),
+        ("# ruff: disable[PLR0124]", "ruff", False),
+        ("y = x == x  # ruff: ignore[PLR0124] a NaN test on purpose", "ruff", True),
         ("eval(x)  # forepass:ignore forepass.python.dangerous-eval", "forepass", False),
         ("eval(x)  # forepass:ignore forepass.python.dangerous-eval -- input is a constant", "forepass", True),
     ],
@@ -55,7 +63,14 @@ def test_each_marker_is_found_with_its_reason(line: str, tool: str, has_reason: 
 
 
 def test_a_line_without_a_marker_gives_no_hit() -> None:
-    lines = ["x = 1  # a plain comment", "nosecurity = True", "/* eslint-env node */", "/* eslint-enable */"]
+    lines = [
+        "x = 1  # a plain comment",
+        "nosecurity = True",
+        "/* eslint-env node */",
+        "/* eslint-enable */",
+        "# ruff: enable[PLR0124]",
+        "noqa_count = 1",
+    ]
     assert suppression_comments.scan_lines(lines) == []
 
 
@@ -157,7 +172,8 @@ def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path)
 @pytest.mark.parametrize(
     ("name", "label"),
     [(".gitleaksignore", "gitleaks"), (".semgrepignore", "Opengrep"), (".bandit", "Bandit"),
-     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets")],
+     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets"), ("ruff.toml", "Ruff"),
+     (".ruff.toml", "Ruff")],
 )
 def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, label: str) -> None:
     target = tmp_path / "target"

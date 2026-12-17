@@ -311,6 +311,9 @@ class CategoryMap:
             return _CODE_SECURITY if rule_id.startswith(_ESLINT_SECURITY_PREFIXES) else None
         if tool_name == "dotnet":
             return _dotnet_category(rule_id)
+        if tool_name == "ruff":
+            # The Ruff runner selects only the logic rules of row T19-01.
+            return _LOGIC
         if tool_name == "opengrep":
             return self._opengrep_category(rule_id)
         return None

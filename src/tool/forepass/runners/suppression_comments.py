@@ -61,6 +61,7 @@ _TOOL_LABELS = {
     "gitleaks": "gitleaks",
     "detect-secrets": "detect-secrets",
     "dotnet": ".NET",
+    "ruff": "Ruff",
     "forepass": "ForePass",
 }
 
@@ -73,9 +74,18 @@ _SUPPRESSION_FILES = {
     ".bandit": "bandit",
     ".eslintignore": "eslint",
     ".secrets.baseline": "detect-secrets",
+    "ruff.toml": "ruff",
+    ".ruff.toml": "ruff",
 }
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
+# Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
+# comments, such as `# ruff: disable[F632]`. `# ruff: enable` ends a range, so it
+# hides nothing.
+_RUFF = re.compile(
+    r"#\s*(?P<marker>ruff:\s*noqa|flake8:\s*noqa|ruff:\s*disable|ruff:\s*ignore|noqa)\b(?P<rest>.*)",
+    re.IGNORECASE,
+)
 _OPENGREP = re.compile(r"\b(?P<marker>nosemgrep|noopengrep|nosem)\b(?P<rest>.*)")
 _ESLINT = re.compile(r"(?P<marker>eslint-disable(?:-next-line|-line)?)\b(?P<rest>.*)")
 # An inline rule config comment that turns a rule off, such as /* eslint rule: "off" */.
@@ -92,6 +102,7 @@ _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
 
 _COMMENT_CLOSERS = re.compile(r"(\*/|-->)\s*$")
 _BANDIT_TEST_ID = re.compile(r"^B\d{3}$")
+_RUFF_RULE_CODE = re.compile(r"^[A-Z]{1,4}\d{1,4}$")
 _WORD = re.compile(r"[A-Za-z]{2,}")
 
 
@@ -195,6 +206,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
 
     for tool, pattern, reason_of in (
         ("bandit", _BANDIT, _bandit_reason),
+        ("ruff", _RUFF, _ruff_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
         ("eslint", _ESLINT_RULE_OFF, _dash_reason),
@@ -210,6 +222,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "#pragma warning disable"
             elif pattern is _ESLINT_RULE_OFF:
                 marker = "eslint rule off"
+            elif tool == "ruff":
+                marker = marker.lower()
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 
@@ -238,6 +252,12 @@ def _bandit_reason(rest: str) -> bool:
     """A reason is any word after the Bandit test identifiers."""
     words = [word for word in re.split(r"[\s,:]+", rest.replace("--", " ")) if word]
     return _has_words(" ".join(word for word in words if not _BANDIT_TEST_ID.match(word)))
+
+
+def _ruff_reason(rest: str) -> bool:
+    """A reason is any word after the Ruff rule codes."""
+    words = [word for word in re.split(r"[\s,:\[\]]+", rest.replace("--", " ")) if word]
+    return _has_words(" ".join(word for word in words if not _RUFF_RULE_CODE.match(word)))
 
 
 def _opengrep_reason(rest: str) -> bool:

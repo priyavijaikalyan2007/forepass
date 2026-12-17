@@ -48,6 +48,15 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/bandit:1.9.4"
 
+# Ruff runs the Python logic rules of row T19-01. ForePass builds it from
+# containers/ruff/Dockerfile, on the base image that the Bandit image pins. MIT,
+# class A. Version 0.17.6 was released on 19 November 2026.
+[tools.ruff]
+version = "0.17.6"
+digest = "self-built"
+license_class = "A"
+source = "forepass/ruff:0.17.6"
+
 # ESLint with the security plugins has no official ForePass image. ForePass
 # builds it from containers/eslint/Dockerfile. The version is the pinned ESLint
 # version; the plugins are pinned in containers/eslint/package.json.

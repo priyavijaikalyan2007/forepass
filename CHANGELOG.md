@@ -45,6 +45,7 @@ Created: 2026
 
 ### Added
 
+- A new Ruff runner checks Python for 129 logic rules, such as `x == x`, `x is "done"`, a NaN test with `==`, or a closure that does not bind its loop variable. Each finding is in category 19. Build the image with `./containers/ruff/build.sh`. Each `# noqa` or `# ruff:` suppression comment is a category 12 finding, and each `ruff.toml` or `.ruff.toml` is a category 12 note.
 - The .NET runner now reports 35 rules that find a likely logic defect in C#, such as a NaN test with `==`, a comparison with itself, or a cast that always fails. Each finding is in category 19 and is a warning. Rebuild the .NET image with `./containers/dotnet/build.sh`.
 - The ESLint runner now runs 49 ESLint and typescript-eslint rules that find a likely logic defect, such as `x === NaN`, `typeof x === "strnig"`, or a `for` loop that counts the wrong way. Each finding is in category 19. Rebuild the ESLint image with `./containers/eslint/build.sh`.
 - Category 19, "logic correctness", holds likely logic mistakes that a code pattern shows, such as `^` used as a power or a comparison that is always true. Each of the 66 Go rules of the Opengrep pack `dgryski-semgrep-go` now has a category: 21 in category 19, and the others in categories 1, 4, 5, 6, 8, 10, and 11.
