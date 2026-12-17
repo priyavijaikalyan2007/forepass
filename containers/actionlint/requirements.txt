@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 3028b152-c32a-4873-a5c3-954e4d61db63
+# Created: 2026
+#
+# The Python packages of the actionlint image, pinned by version and hash.
+# pyflakes 4.1.0, MIT, released on 28 October 2026: actionlint runs it on each
+# Python run: step. PyYAML 6.0.4, MIT, released on 20 November 2026: the runner
+# reads the labels and variables from a target's actionlint config with it.
+pyflakes==4.1.0 \
+    --hash=sha256:b2e05e6bac8e49b67be2a6ffa63422c60f7193fc72e8180255907b41ec997dc1
+pyyaml==6.0.4 \
+    --hash=sha256:45e37dd647db9d67b757444c74060c064ace5fdaa08f42bf4fda3812275d423e \
+    --hash=sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0

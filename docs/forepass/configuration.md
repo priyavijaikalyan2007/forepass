@@ -196,7 +196,7 @@ binary files.
 |---|---|---|
 | Bandit | `# nosec`, with optional test identifiers such as `B602` | Any words after the test identifiers |
 | Ruff | `# noqa`, `# ruff: noqa`, `# flake8: noqa`, `# ruff: ignore[...]`, and `# ruff: disable[...]`, with optional rule codes such as `F632` | Any words after the rule codes |
-| ShellCheck | `# shellcheck disable=...`, with check codes such as `SC2086`, or `all` | The text after a second `#` |
+| ShellCheck | `# shellcheck disable=...`, with check codes such as `SC2086`, or `all`. It also works inside a `run:` step of a GitHub Actions workflow, which actionlint checks | The text after a second `#` |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
 | TruffleHog | `trufflehog:ignore` | Any words after the marker |
@@ -233,6 +233,7 @@ applies to every tool:
 | Bandit | `--ignore-nosec` |
 | Ruff | `--ignore-noqa`, which covers each Ruff comment form |
 | ShellCheck | It has no option, so ForePass scans a copy of the scripts with each `disable=` removed |
+| actionlint | It has no comment of its own. For a ShellCheck directive in a `run:` step, ForePass mounts a copy of the workflow with each `disable=` removed |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
 | TruffleHog | `--no-ignore-tag` |
@@ -255,6 +256,12 @@ them, in every mode. Each such file is a note of rule
 keep a finding out of the failures, add it to the
 [accepted-risk register](accepted-risks.md). To leave a path out, use
 `exclude_paths` or `.gitignore`.
+
+The actionlint config, `.github/actionlint.yaml`, is a special case. ForePass
+uses its runner labels and its configuration variables, because they are
+facts about the target, and drops its ignore patterns. A config with an ignore
+pattern is a note of the same rule. See
+[GitHub Actions workflows with actionlint](ci-actionlint.md).
 
 ## The scan scope
 

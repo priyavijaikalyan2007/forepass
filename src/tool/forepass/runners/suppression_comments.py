@@ -63,6 +63,7 @@ _TOOL_LABELS = {
     "dotnet": ".NET",
     "ruff": "Ruff",
     "shellcheck": "ShellCheck",
+    "actionlint": "actionlint",
     "forepass": "ForePass",
 }
 
@@ -79,6 +80,13 @@ _SUPPRESSION_FILES = {
     ".ruff.toml": "ruff",
     ".shellcheckrc": "shellcheck",
 }
+
+# actionlint reads its config from the .github folder of a project. The config
+# holds facts that ForePass uses, the runner labels and the variables, and it
+# can hold ignore patterns, which ForePass does not apply. A config with an
+# ignore pattern is reported.
+_ACTIONLINT_CONFIGS = ("actionlint.yaml", "actionlint.yml")
+_ACTIONLINT_IGNORE = re.compile(r"^\s*ignore\s*:", re.MULTILINE)
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -177,6 +185,9 @@ class SuppressionCommentRunner:
             lines = _read_lines(path)
             if lines is None:
                 continue
+            if path.name in _ACTIONLINT_CONFIGS and path.parent.name == ".github":
+                if _ACTIONLINT_IGNORE.search("\n".join(lines)):
+                    findings.append(_actionlint_config_finding(relative))
             findings.extend(_findings_for(relative, lines))
         log = sarif.build_log(_TOOL_ID, findings)
         return base.RunnerResult(
@@ -199,6 +210,22 @@ def _file_finding(relative: str, tool: str) -> sarif.Finding:
         start_line=None,
         level="note",
         fingerprint_key=f"file:{tool}",
+    )
+
+
+def _actionlint_config_finding(relative: str) -> sarif.Finding:
+    """Returns the finding for an actionlint config that holds an ignore pattern."""
+    return sarif.Finding(
+        rule_id=FILE_RULE_ID,
+        message=(
+            "An actionlint config with ignore patterns. ForePass uses only its runner labels and variables, "
+            "so its ignore patterns hide no finding. "
+            "To keep a finding out of the failures, add it to forepass-risks.toml."
+        ),
+        uri=relative,
+        start_line=None,
+        level="note",
+        fingerprint_key="file:actionlint",
     )
 
 

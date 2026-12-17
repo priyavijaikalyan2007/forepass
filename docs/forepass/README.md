@@ -30,9 +30,11 @@ the target, and it never commits.
 
 ForePass is under construction. The command line registers every command, and
 each command runs as its track is built. A command that is not built yet prints
-a message and exits with status 2. The `code` command runs today, with the
-secrets and code-security runners. The `diff` command compares two finished
-runs. This page and the pages below grow as each tool is integrated.
+a message and exits with status 2. The `code` command runs today. It runs the
+secrets runners, the code-security runners, the logic rules for C#,
+JavaScript, TypeScript, and Python, ShellCheck for shell scripts, and
+actionlint for GitHub Actions workflows. The `diff` command compares two
+finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
 
@@ -56,6 +58,8 @@ runs. This page and the pages below grow as each tool is integrated.
   analyzer, from a self-built image.
 - [Shell scripts with ShellCheck](shell-shellcheck.md): the shell script
   analyzer, for logic and other defects, from a self-built image.
+- [GitHub Actions workflows with actionlint](ci-actionlint.md): the workflow
+  analyzer, for logic defects and script injection, from a self-built image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and
   TypeScript code-security analyzer, from a self-built image.
 - [Static analysis with the .NET analyzers](code-security-dotnet.md): the C#

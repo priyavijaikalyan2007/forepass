@@ -235,6 +235,18 @@ SHELLCHECK_LOGIC_RULES = frozenset(
 # assertion, row T10-01.
 _SHELLCHECK_OTHER_ROWS = {"SC2034": _MAINTAINABILITY, "SC2314": _TEST_QUALITY, "SC2315": _TEST_QUALITY}
 
+# The actionlint rules outside category 19. An expression that puts untrusted
+# input into a script, and a password written into a workflow, are code
+# security. A deprecated workflow command and an unused Python name in a run:
+# step are maintainability. Each other actionlint rule finds a workflow that
+# does not do what it reads as, so it is in category 19, row T19-01.
+_ACTIONLINT_OTHER_ROWS = {
+    "actionlint.untrusted-input": _CODE_SECURITY,
+    "actionlint.credentials": _CODE_SECURITY,
+    "actionlint.deprecated-commands": _MAINTAINABILITY,
+    "actionlint.pyflakes-unused": _MAINTAINABILITY,
+}
+
 # The prefix of each ShellCheck rule identifier, such as "shellcheck.SC2050".
 SHELLCHECK_RULE_PREFIX = "shellcheck."
 
@@ -416,7 +428,10 @@ class CategoryMap:
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
-        if tool_name == "shellcheck":
+        if tool_name == "actionlint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
+            return _ACTIONLINT_OTHER_ROWS.get(rule_id, _LOGIC)
+        if tool_name in ("shellcheck", "actionlint"):
+            # actionlint runs ShellCheck on each run: step, and keeps its codes.
             code = rule_id.removeprefix(SHELLCHECK_RULE_PREFIX)
             if code in SHELLCHECK_LOGIC_RULES:
                 return _LOGIC

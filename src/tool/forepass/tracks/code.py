@@ -36,6 +36,7 @@ from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
+from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
@@ -139,6 +140,7 @@ def run_code_track(
     registry.register(BanditRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(RuffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(ShellCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(ActionlintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(SuppressionCommentRunner())

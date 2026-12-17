@@ -193,3 +193,25 @@ def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, 
     assert item["message"]["text"].startswith(f"A {label} ignore file. ForePass does not apply it")
     assert "entry" not in item["message"]["text"]
     assert categories.CategoryMap().category_of("forepass", suppression_comments.FILE_RULE_ID) == "12"
+
+
+@pytest.mark.parametrize(
+    ("folder", "text", "reported"),
+    [
+        (".github", "paths:\n  .github/workflows/*.yml:\n    ignore:\n      - 'SC2086'\n", True),
+        (".github", "self-hosted-runner:\n  labels: [gpu]\n", False),
+        ("config", "paths:\n  x:\n    ignore: ['.*']\n", False),
+    ],
+)
+def test_an_actionlint_config_is_a_note_only_when_it_holds_an_ignore(
+    tmp_path: Path, folder: str, text: str, reported: bool
+) -> None:
+    target = tmp_path / "target"
+    (target / folder).mkdir(parents=True)
+    (target / folder / "actionlint.yaml").write_text(text, encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    items = result.sarif["runs"][0]["results"]
+    assert len(items) == (1 if reported else 0)
+    if reported:
+        assert items[0]["ruleId"] == suppression_comments.FILE_RULE_ID
+        assert "uses only its runner labels and variables" in items[0]["message"]["text"]

@@ -57,6 +57,12 @@ Run `./scripts/repo-index.sh rebuild` after each commit.
 Run ./test.sh for the tool test suite, and ./test.sh scripts for the root script tests.
 Put repository-wide tests in `test/`, such as the BATS tests in `test/scripts/`.
 
+## User documentation
+
+Write the user-facing documentation in `docs/` as each piece is built, in the same change.
+Give each tool that ForePass runs its own page, and keep the ForePass pages current: the overview, configuration, run outputs, and each command.
+Write each page for a reader outside this repository. The pages will be published on the outcrop.us site.
+
 ## Ownership and licensing
 
 Files from the instruction library keep MIT, such as `AGENTS.md`, `CLAUDE.md`, `configure.sh`, and `instructions/`.

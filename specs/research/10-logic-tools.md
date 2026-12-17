@@ -155,6 +155,13 @@ Image options:
 | A1 | The local image, `rhysd/actionlint` 1.7.12, the latest release | No pull. It holds ShellCheck from `koalaman/shellcheck-alpine:stable` and pyflakes from Alpine, both fixed when the image was built |
 | A2 | A self-built image: the release binary, plus the ShellCheck that ForePass pins for #428, on the Bandit base | One ShellCheck version for every runner. pyflakes would come from a pinned wheel |
 
+The build of #431 found two facts that this step did not record. actionlint
+reads `.github/actionlint.yaml` only when it finds a `.git` folder, and the
+config can hold ignore patterns beside the runner labels. The runner passes a
+config of its own with only the labels and the variables. actionlint also
+turns off seven ShellCheck checks on `run:` steps, which
+`docs/forepass/ci-actionlint.md` lists.
+
 ## SQL (#429)
 
 No tool that step 3 selected checks SQL for logic. The candidates:

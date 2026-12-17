@@ -25,7 +25,7 @@ authors = [
 forepass = "forepass.cli:cli"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis", "build"]
+dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis", "build", "pyyaml==6.0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src/tool"]

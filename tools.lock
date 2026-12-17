@@ -67,6 +67,17 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/shellcheck:0.12.0"
 
+# actionlint checks GitHub Actions workflows, for row T19-01. ForePass builds it
+# from containers/actionlint/Dockerfile, which checks the release archive by
+# the release's checksums file, on the base image that the Bandit image pins.
+# The image also holds ShellCheck 0.12.0, pyflakes 4.1.0, and PyYAML 6.0.4. MIT,
+# class A. Version 1.7.12 was released on 30 March 2026.
+[tools.actionlint]
+version = "1.7.12"
+digest = "self-built"
+license_class = "A"
+source = "forepass/actionlint:1.7.12"
+
 # ESLint with the security plugins has no official ForePass image. ForePass
 # builds it from containers/eslint/Dockerfile. The version is the pinned ESLint
 # version; the plugins are pinned in containers/eslint/package.json.
