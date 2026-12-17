@@ -109,19 +109,19 @@ def run_code_track(
         raise ForePassError(f"The code track needs a folder. '{target}' is not a directory.")
 
     resolved_lock = lock or tool_lock.load(_find_tools_lock())
+    runner = command_runner or process.SubprocessRunner()
     if config is not None:
         resolved_config, config_files = config, ()
+        scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
     else:
-        loaded = configuration.load(
-            target_path, global_path=_global_config_path(global_config), skip_dirs=exclusions.DEFAULT_EXCLUDE_DIRS
+        resolved_config, config_files, scope = _load_config_and_scope(
+            target_path, _global_config_path(global_config), resolved_lock, runner
         )
-        resolved_config, config_files = loaded.config, loaded.files
 
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = _output_root(target_path, output_root, resolved_config)
     now = (clock or _utc_now)()
     layout = output_layout.new_run(root, now)
-    runner = command_runner or process.SubprocessRunner()
 
     registry = base.RunnerRegistry()
     registry.register(TruffleHogRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
@@ -142,11 +142,7 @@ def run_code_track(
     registry.register(SuppressionCommentRunner())
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
-    scope = _without_output(
-        scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner),
-        target_path,
-        root,
-    )
+    scope = _without_output(scope, target_path, root)
     context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
@@ -255,6 +251,24 @@ def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:
         if fingerprint is not None:
             entries.setdefault(fingerprint, (tool_name, result))
     return entries
+
+
+def _load_config_and_scope(
+    target_path: Path, global_path: Path | None, lock: tool_lock.ToolLock, runner: process.CommandRunner
+) -> tuple[Configuration, tuple[configuration.ConfigFile, ...], scan_scope.ScanScope]:
+    """Loads the configuration and resolves the scan scope from it.
+
+    The global and per-target files decide the scope, so they load first. A
+    per-folder file in a folder out of that scope, such as a folder that git
+    ignores, is then not read, so a vendored project's file cannot stop a run.
+    The per-folder exclusions join the scope last.
+    """
+    skip_dirs = exclusions.DEFAULT_EXCLUDE_DIRS
+    base_files = configuration.load(target_path, global_path=global_path, skip_dirs=skip_dirs, skip_folder=lambda _: True)
+    scope = scan_scope.resolve(target_path, config=base_files.config, lock=lock, command_runner=runner)
+    loaded = configuration.load(target_path, global_path=global_path, skip_dirs=skip_dirs, skip_folder=scope.excludes)
+    scope = dataclasses.replace(scope, exclude_paths=loaded.config.exclude_paths())
+    return loaded.config, loaded.files, scope
 
 
 def _output_root(target_path: Path, option: str | None, config: Configuration) -> Path:

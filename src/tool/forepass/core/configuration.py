@@ -32,7 +32,7 @@ source of truth for the merge, so a new setting states its own rule.
 
 import os
 import tomllib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -323,6 +323,7 @@ def load(
     *,
     global_path: Path | None = None,
     skip_dirs: Collection[str] = (),
+    skip_folder: Callable[[str], bool] | None = None,
 ) -> LoadedConfiguration:
     """Reads and merges the global, per-target, and per-folder files of a target.
 
@@ -331,6 +332,9 @@ def load(
         global_path: The global file, or None for no global file.
         skip_dirs: The folder names whose per-folder files are not read, such
             as `node_modules`.
+        skip_folder: Returns whether a target-relative folder is out of the
+            scan scope, so its per-folder file is not read. None reads them all.
+            A folder that a wider per-folder file excludes is skipped too.
 
     Returns:
         The merged configuration and each file that it read, widest first.
@@ -351,13 +355,21 @@ def load(
     if target_file.is_file():
         layers.append((Layer.TARGET, _read_layer(Layer.TARGET, target_file)))
         files.append(ConfigFile(Layer.TARGET, Path(CONFIG_FILE_NAME)))
+    excluded: list[str] = []
     for folder in _folders_with_a_file(root, skip_dirs):
+        relative = folder.as_posix()
+        if (skip_folder is not None and skip_folder(relative)) or any(
+            relative == prefix or relative.startswith(prefix + "/") for prefix in excluded
+        ):
+            continue
         path = root / folder / CONFIG_FILE_NAME
         mapping = _read_layer(Layer.FOLDER, path)
         try:
-            layers.append((Layer.FOLDER, _scoped_to_folder(mapping, folder.as_posix())))
+            scoped = _scoped_to_folder(mapping, relative)
         except ForePassError as error:
             raise ForePassError(f"{error} The file is '{path}'.") from error
+        layers.append((Layer.FOLDER, scoped))
+        excluded += [str(item) for item in scoped.get("exclude_paths", [])]
         files.append(ConfigFile(Layer.FOLDER, folder / CONFIG_FILE_NAME))
     return LoadedConfiguration(config=Configuration(raw=merge_layers(layers)), files=tuple(files))
 

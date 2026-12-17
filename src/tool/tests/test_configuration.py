@@ -360,3 +360,18 @@ def test_output_folder_may_not_leave_the_target(value: str) -> None:
 def test_unread_settings_names_each_set_setting_that_no_command_reads() -> None:
     config = configuration.Configuration(raw={"budget": 1.0, "profiles": {}, "exclude_paths": []})
     assert config.unread_settings() == ("budget", "profiles")
+
+
+def test_a_folder_out_of_the_scope_is_not_read(tmp_path: Path) -> None:
+    # A vendored project that git ignores can hold its own per-target file.
+    _write(tmp_path / "third_party" / "lib" / "forepass.toml", 'profiles = ["web"]\n')
+    _write(tmp_path / "apps" / "forepass.toml", 'exclude_paths = ["gen/"]\n')
+    loaded = configuration.load(tmp_path, skip_folder=lambda folder: folder.startswith("third_party"))
+    assert [item.path.as_posix() for item in loaded.files] == ["apps/forepass.toml"]
+
+
+def test_a_folder_that_a_wider_folder_file_excludes_is_not_read(tmp_path: Path) -> None:
+    _write(tmp_path / "apps" / "forepass.toml", 'exclude_paths = ["gen/"]\n')
+    _write(tmp_path / "apps" / "gen" / "forepass.toml", 'profiles = ["web"]\n')
+    loaded = configuration.load(tmp_path)
+    assert [item.path.as_posix() for item in loaded.files] == ["apps/forepass.toml"]

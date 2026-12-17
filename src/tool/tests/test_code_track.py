@@ -339,3 +339,32 @@ def test_an_out_folder_inside_the_target_is_left_out_of_the_scan(tmp_path: Path)
     assert record["scope"]["exclude_paths"] == ["scans"]
     summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
     assert "## Settings with no effect" not in summary
+
+
+# The scope check runs git in the pinned gitleaks image.
+_GIT_LOCK = tool_lock.loads(
+    '[tools.gitleaks]\nversion = "8.30.1"\ndigest = "sha256:1b2c"\n'
+    'license_class = "A"\nsource = "ghcr.io/gitleaks/gitleaks@sha256:1b2c"\n'
+)
+
+
+class _IgnoringCommandRunner:
+    """Answers the git scope check with one ignored folder, and every tool with no output."""
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        stdout = "third_party/\0" if "--entrypoint" in args else ""
+        return process.CommandResult(exit_code=0, stdout=stdout, stderr="")
+
+
+def test_a_folder_file_that_git_ignores_does_not_stop_the_run(tmp_path: Path) -> None:
+    (tmp_path / "third_party").mkdir()
+    (tmp_path / "third_party" / "forepass.toml").write_text('profiles = ["web"]\n', encoding="utf-8")
+    (tmp_path / "apps").mkdir()
+    (tmp_path / "apps" / "forepass.toml").write_text('exclude_paths = ["gen/"]\n', encoding="utf-8")
+    outcome = code.run_code_track(
+        target=str(tmp_path), command_runner=_IgnoringCommandRunner(), lock=_GIT_LOCK,
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert [item["path"] for item in record["config_files"] if item["layer"] == "per-folder"] == ["apps/forepass.toml"]
+    assert record["scope"]["exclude_paths"] == ["apps/gen"]

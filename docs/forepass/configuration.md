@@ -37,6 +37,9 @@ The per-target and per-folder files live in the target. For a target at
 and `~/Work/project/apps/web/forepass.toml` is a per-folder file. ForePass looks
 for per-folder files in every folder of the target, except the default
 excluded folders, such as `node_modules`, and folders reached through a link.
+It also skips each folder out of the scan scope: a folder that git ignores, a
+folder in `exclude_paths`, and a folder that a wider per-folder file excludes.
+So a vendored project's own `forepass.toml` never changes or stops a run.
 
 ## Which layer wins
 
