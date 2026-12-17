@@ -109,6 +109,15 @@ exit 0
 CHECK_SQL = """\\set ON_ERROR_STOP on
 SET session_replication_role = replica;
 SET client_min_messages = warning;
+DO $ensure$
+BEGIN
+    -- A schema that drops the public schema drops the extension too.
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'plpgsql_check') THEN
+        CREATE SCHEMA IF NOT EXISTS forepass_check;
+        CREATE EXTENSION plpgsql_check SCHEMA forepass_check;
+    END IF;
+END
+$ensure$;
 CREATE TEMP TABLE forepass_result (
     oid oid, schema text, name text, args text, kind text, prosrc text, tables int, issues jsonb, error text
 );
@@ -118,7 +127,14 @@ DECLARE
     rels oid[];
     rel oid;
     found jsonb;
+    one jsonb;
+    ext text;
+    honor boolean := current_setting('forepass.honor_comments')::boolean;
 BEGIN
+    -- The check calls the extension by its schema, whatever search_path the target set.
+    SELECT n.nspname INTO ext
+    FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+    WHERE e.extname = 'plpgsql_check';
     FOR r IN
         SELECT p.oid, n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) AS args,
                p.prokind::text AS kind, p.prosrc, p.prorettype
@@ -146,15 +162,15 @@ BEGIN
         BEGIN
             found := '[]'::jsonb;
             FOREACH rel IN ARRAY rels LOOP
-                SELECT found || coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object(
-                           'table', CASE WHEN rel = 0 THEN NULL ELSE rel::regclass::text END)), '[]'::jsonb)
-                  INTO found
-                FROM plpgsql_check_function_tb(
-                    r.oid, rel,
-                    fatal_errors => false, other_warnings => true, extra_warnings => true,
-                    performance_warnings => false, security_warnings => true,
-                    use_incomment_options => current_setting('forepass.honor_comments')::boolean
-                ) c;
+                EXECUTE format(
+                    'SELECT coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object(''table'', $3)), ''[]''::jsonb)'
+                    ' FROM %I.plpgsql_check_function_tb($1, $2, fatal_errors => false, other_warnings => true,'
+                    ' extra_warnings => true, performance_warnings => false, security_warnings => true,'
+                    ' use_incomment_options => $4) c', ext)
+                    INTO one
+                    USING r.oid::regprocedure, rel::regclass,
+                          CASE WHEN rel = 0 THEN NULL ELSE rel::regclass::text END, honor;
+                found := found || one;
             END LOOP;
             INSERT INTO forepass_result VALUES (r.oid, r.nspname, r.proname, r.args, r.kind, r.prosrc,
                 CASE WHEN rels = ARRAY[0::oid] THEN 0 ELSE cardinality(rels) END, found, NULL);
@@ -217,6 +233,8 @@ class PlpgsqlCheckRunner:
     _TOOL_ID = "plpgsql_check"
     _INFO_URI = "https://github.com/okbob/plpgsql_check"
     _TIMEOUT_SECONDS = 1800.0
+    # The container stops itself after this many seconds, before the run's limit.
+    _CONTAINER_SECONDS = 1700
     _INSPECT_TIMEOUT_SECONDS = 60.0
     _BUILD_SCRIPT = "containers/plpgsql_check/build.sh"
 
@@ -253,11 +271,15 @@ class PlpgsqlCheckRunner:
 
         scanned = sql_files(target, context.scope)
         defining = plpgsql_files(target, scanned)
-        if not defining:
-            return self._skipped("The target has no SQL file that defines a PL/pgSQL function, so plpgsql_check did not run.")
         if order and command:
             return self._failed("Set only one of sql_schema_order and sql_schema_command, so the schema is built one way.")
         if not order and not command:
+            # A set schema setting always runs, since a schema can define a
+            # function that no SQL file shows, such as through a command.
+            if not defining:
+                return self._skipped(
+                    "The target has no SQL file that defines a PL/pgSQL function, so plpgsql_check did not run."
+                )
             return self._skipped(
                 f"{len(defining)} SQL file(s) define PL/pgSQL functions, but ForePass does not know the order to"
                 " apply the schema in. Set sql_schema_order or sql_schema_command, as the plpgsql_check page of"
@@ -294,7 +316,10 @@ class PlpgsqlCheckRunner:
                 return self._failed(
                     f"The image {image} has no plpgsql_check extension. Run {self._BUILD_SCRIPT} {base_image}. {log}"
                 )
-            return self._failed(f"The throwaway database did not start, at the step {stage}: {log}")
+            detail = plpgsql_check_report.mask_secrets(log)
+            if stage == "check":
+                return self._failed(f"plpgsql_check did not finish: {detail}")
+            return self._failed(f"The throwaway database did not start, at the step {stage}: {detail}")
         if not output.checked:
             detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
             return self._failed(f"plpgsql_check did not run: {detail}")
@@ -325,14 +350,29 @@ class PlpgsqlCheckRunner:
         scan_inputs.write(context.layout, _ORDER_INPUT, "".join(f"{entry}\n" for entry in entries))
         inputs = scan_inputs.write(context.layout, _CHECK_INPUT, CHECK_SQL)
         mode = "command" if command else "order"
+        # timeout is the first process of the container. It kills the script
+        # and the database before the run's own limit, so the container stops
+        # by itself, even when the run gives up on it.
         return container.build_run_command(
             runtime=self._config.container_runtime(),
             image=image,
-            command=["-c", _SCRIPT, "sh", mode, command or "", scan_inputs.container_path(_ORDER_INPUT), honor],
+            command=[
+                "-s",
+                "KILL",
+                str(self._CONTAINER_SECONDS),
+                "sh",
+                "-c",
+                _SCRIPT,
+                "sh",
+                mode,
+                command or "",
+                scan_inputs.container_path(_ORDER_INPUT),
+                honor,
+            ],
             mounts=[container.Mount(source=context.target_path.resolve(), target=_MOUNT_TARGET), inputs],
             network=container.NETWORK_NONE,
             user="postgres",
-            entrypoint="sh",
+            entrypoint="timeout",
         )
 
     def _image_id(self, image: str) -> str | None:
@@ -392,7 +432,8 @@ class PlpgsqlCheckRunner:
             if exit_code == 0:
                 message += " The schema command succeeded."
             else:
-                message += f" The schema command exited with code {exit_code}, so the schema may be partial: {error[-300:]}"
+                detail = plpgsql_check_report.mask_secrets(error[-300:])
+                message += f" The schema command exited with code {exit_code}, so the schema may be partial: {detail}"
         return message
 
     def _skipped(self, message: str) -> base.RunnerResult:

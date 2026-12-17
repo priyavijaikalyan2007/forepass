@@ -53,6 +53,59 @@ _CREATE = r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+(?:(?:\"?{sc
 _MISSING_RELATION = re.compile(r'relation "([^"]+)" does not exist')
 _CREATE_TEMP = r"\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?TEMP(?:ORARY)?\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\"?{name}\"?(?![\w$])"
 
+# A run of characters that may be a key or a token.
+_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{16,}")
+
+# The codes of plpgsql_check's own warnings, which are not errors.
+_NO_ERROR_CODES = frozenset({"00000", "01000"})
+
+# The PostgreSQL error codes that plpgsql_check reports, with their condition
+# names from the PostgreSQL documentation, appendix A, written with "-".
+_CONDITION_NAMES = {
+    "0A000": "feature-not-supported",
+    "21000": "cardinality-violation",
+    "22003": "numeric-value-out-of-range",
+    "22004": "null-value-not-allowed",
+    "22007": "invalid-datetime-format",
+    "22008": "datetime-field-overflow",
+    "22012": "division-by-zero",
+    "22023": "invalid-parameter-value",
+    "22P02": "invalid-text-representation",
+    "2F005": "function-executed-no-return-statement",
+    "42601": "syntax-error",
+    "42602": "invalid-name",
+    "42611": "invalid-column-definition",
+    "42622": "name-too-long",
+    "42701": "duplicate-column",
+    "42702": "ambiguous-column",
+    "42703": "undefined-column",
+    "42704": "undefined-object",
+    "42710": "duplicate-object",
+    "42712": "duplicate-alias",
+    "42725": "ambiguous-function",
+    "42803": "grouping-error",
+    "42804": "datatype-mismatch",
+    "42809": "wrong-object-type",
+    "42830": "invalid-foreign-key",
+    "42846": "cannot-coerce",
+    "42883": "undefined-function",
+    "42939": "reserved-name",
+    "428C9": "generated-always",
+    "42P01": "undefined-table",
+    "42P02": "undefined-parameter",
+    "42P08": "ambiguous-parameter",
+    "42P09": "ambiguous-alias",
+    "42P10": "invalid-column-reference",
+    "42P13": "invalid-function-definition",
+    "42P18": "indeterminate-datatype",
+    "42P19": "invalid-recursion",
+    "42P20": "windowing-error",
+    "P0001": "raise-exception",
+    "P0002": "no-data-found",
+    "P0003": "too-many-rows",
+    "P0004": "assert-failure",
+}
+
 # The plpgsql_check levels, and the SARIF level of each.
 _LEVELS = {
     "error": "error",
@@ -130,16 +183,43 @@ def parse(stdout: str) -> Output:
     return Output(tuple(applied), command, failure, functions, checked)
 
 
-def rule_slug(message: str, level: str) -> str:
-    """Returns the rule identifier of an issue, from its message without the quoted names.
+def rule_slug(message: str, level: str, sqlstate: str = "") -> str:
+    """Returns the rule identifier of an issue.
 
-    For example, 'column "emial" does not exist' gives "column-does-not-exist".
-    A security issue gets the prefix "security-".
+    An issue with a PostgreSQL error code is keyed on the code's condition
+    name, such as "undefined-column" for 42703, because PostgreSQL's message
+    holds the target's names, such as 'column u.emial does not exist'. A code
+    without a known name gives "sqlstate-" and the code. plpgsql_check's own
+    warnings have the code 00000 and a fixed message with each name in
+    quotes, so they are keyed on the message without the quoted names, such as
+    "unused-variable". A security issue gets the prefix "security-".
     """
-    slug = _NOT_SLUG.sub("-", _QUOTED.sub(" ", message).lower()).strip("-")[:_MAX_SLUG].strip("-") or "issue"
+    if sqlstate and sqlstate not in _NO_ERROR_CODES:
+        slug = _CONDITION_NAMES.get(sqlstate, f"sqlstate-{_NOT_SLUG.sub('', sqlstate.lower())[:5]}")
+    else:
+        slug = _NOT_SLUG.sub("-", _QUOTED.sub(" ", message).lower()).strip("-")[:_MAX_SLUG].strip("-") or "issue"
     if level == "security":
         slug = f"{PLPGSQL_CHECK_SECURITY_PREFIX}{slug}"
     return f"{PLPGSQL_CHECK_RULE_PREFIX}{slug}"
+
+
+def mask_secrets(text: str) -> str:
+    """Masks each value in a text that has the shape of a key or a token.
+
+    The text comes from the target's SQL, such as the message of an error that
+    a schema file raises, so it can hold a secret. A run never writes a secret
+    to a report. A masked value is a run of 16 or more letters, digits, and
+    "+/=_-" that holds both a letter and a digit, and at most one "_" or "-".
+    A file name or a UUID has more separators, so it stays.
+    """
+    def masked(match: re.Match[str]) -> str:
+        value = match.group(0)
+        letters = any(char.isalpha() for char in value)
+        digits = any(char.isdigit() for char in value)
+        separators = value.count("_") + value.count("-")
+        return "[masked]" if letters and digits and separators <= 1 else value
+
+    return _TOKEN.sub(masked, text)
 
 
 def locate(function: dict, files: Sequence[SourceFile]) -> tuple[str, int | None, bool]:
@@ -202,7 +282,7 @@ def to_findings(
             findings.append(
                 sarif.Finding(
                     rule_id=SCHEMA_FILE_FAILED_RULE,
-                    message=(
+                    message=mask_secrets(
                         "The schema file did not apply in the throwaway database, so nothing after its first"
                         f" error was created or checked: {located.group(2) if located else reason}"
                     ),
@@ -219,7 +299,7 @@ def to_findings(
             findings.append(
                 sarif.Finding(
                     rule_id=NOT_CHECKED_RULE,
-                    message=f"plpgsql_check could not check {label}: {error[:_MAX_TEXT]}",
+                    message=mask_secrets(f"plpgsql_check could not check {label}: {error[:_MAX_TEXT]}"),
                     uri=uri,
                     start_line=body_line,
                     level="note",
@@ -310,13 +390,14 @@ def _issue_finding(
         value = issue.get(key)
         if isinstance(value, str) and value:
             text += f" {value[:_MAX_TEXT]}"
+    sqlstate = str(issue.get("sqlstate") or "")[:5]
     return sarif.Finding(
-        rule_id=rule_slug(message, level),
-        message=text,
+        rule_id=rule_slug(message, level, sqlstate),
+        message=mask_secrets(text),
         uri=uri,
         start_line=line,
         level=_LEVELS.get(level, "warning"),
-        properties={"function": label, "sqlstate": str(issue.get("sqlstate") or "")[:5]},
+        properties={"function": label, "sqlstate": sqlstate},
     )
 
 

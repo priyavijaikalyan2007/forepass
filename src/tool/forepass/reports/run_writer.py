@@ -130,7 +130,7 @@ def _summary_markdown(
     lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
     for result in results:
-        lines.append(f"| {result.tool_id} | {result.status.name} | {result.message} |")
+        lines.append(f"| {result.tool_id} | {result.status.name} | {_cell(result.message)} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -210,7 +210,7 @@ def _finding_location(finding) -> str:
 
 def _cell(text: str) -> str:
     """Makes text safe for one Markdown table cell."""
-    return text.replace("|", "\\|").replace("\n", " ")
+    return text.replace("|", "\\|").replace("\n", " ").replace("<", "&lt;")
 
 
 def _findings_lines(merged: Sequence) -> list[str]:

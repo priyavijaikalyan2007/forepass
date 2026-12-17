@@ -159,12 +159,23 @@ def test_an_empty_or_missing_order_file_is_refused(tmp_path: Path) -> None:
 # The runner.
 
 
-def test_a_target_without_a_plpgsql_function_skips(tmp_path: Path) -> None:
+def test_a_target_without_a_plpgsql_function_or_a_setting_skips(tmp_path: Path) -> None:
     target = _target(tmp_path)
     (target / "db" / "002.sql").write_text("SELECT 1;\n", encoding="utf-8")
-    result = _runner(_FakeCommandRunner()).run(_context(target, tmp_path))
+    runner = plpgsql_check.PlpgsqlCheckRunner(
+        lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=_FakeCommandRunner()
+    )
+    result = runner.run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
     assert "no SQL file that defines a PL/pgSQL function" in result.message
+
+
+def test_a_set_schema_setting_runs_without_a_plpgsql_file(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / "db" / "002.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    fake = _FakeCommandRunner(_output([_function()]))
+    result = _runner(fake).run(_context(target, tmp_path))
+    assert result.status is base.RunnerStatus.RAN
 
 
 def test_without_an_order_or_a_command_the_runner_skips_and_says_how(tmp_path: Path) -> None:
@@ -209,6 +220,10 @@ def test_the_container_is_hardened_offline_and_runs_as_postgres(tmp_path: Path) 
     assert argv[argv.index("--network") + 1] == "none"
     assert argv[argv.index("--user") + 1] == "postgres"
     assert argv[argv.index("--pull") + 1] == "never"
+    # timeout is the first process, so the container stops itself before the run's limit.
+    assert argv[argv.index("--entrypoint") + 1] == "timeout"
+    image = argv.index(f"forepass/plpgsql-check:2.12.1-{_BASE_ID[:12]}")
+    assert argv[image + 1 : image + 4] == ["-s", "KILL", "1700"]
     assert "--read-only" in argv and "no-new-privileges" in argv
     assert f"{target.resolve()}:/scan:ro" in argv
     assert argv[argv.index("sh", argv.index("-c")) + 1 :] == [
@@ -226,8 +241,11 @@ def test_the_mode_always_honors_the_comment_options(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(_output([_function()]))
     _runner(fake).run(_context(_target(tmp_path), tmp_path))
     assert fake.calls[-1][-1] == "true"
-    assert "use_incomment_options => current_setting('forepass.honor_comments')::boolean" in plpgsql_check.CHECK_SQL
+    assert "honor boolean := current_setting('forepass.honor_comments')::boolean" in plpgsql_check.CHECK_SQL
+    assert "use_incomment_options => $4" in plpgsql_check.CHECK_SQL
     assert "session_replication_role = replica" in plpgsql_check.CHECK_SQL
+    assert "CREATE EXTENSION plpgsql_check SCHEMA forepass_check" in plpgsql_check.CHECK_SQL
+    assert "%I.plpgsql_check_function_tb" in plpgsql_check.CHECK_SQL
     assert "NOT LIKE 'pg\\_%'" in plpgsql_check.CHECK_SQL
 
 
@@ -247,13 +265,15 @@ def test_the_command_mode_passes_the_command(tmp_path: Path) -> None:
 
 def test_a_finding_points_at_the_line_in_the_file(tmp_path: Path) -> None:
     target = _target(tmp_path)
-    function = _function(issues=[_issue('column "emial" does not exist'), _issue('unused variable "unused_v"', "warning", 4)])
+    function = _function(
+        issues=[_issue('column "emial" does not exist'), _issue('unused variable "unused_v"', "warning", 4, sqlstate="00000")]
+    )
     result = _runner(_FakeCommandRunner(_output([function]))).run(_context(target, tmp_path))
     results = result.sarif["runs"][0]["results"]
     located = {(item["ruleId"], item["locations"][0]["physicalLocation"]["region"]["startLine"]) for item in results}
-    assert located == {("plpgsql_check.column-does-not-exist", 8), ("plpgsql_check.unused-variable", 6)}
+    assert located == {("plpgsql_check.undefined-column", 8), ("plpgsql_check.unused-variable", 6)}
     levels = {item["ruleId"]: item["level"] for item in results}
-    assert levels == {"plpgsql_check.column-does-not-exist": "error", "plpgsql_check.unused-variable": "note"}
+    assert levels == {"plpgsql_check.undefined-column": "error", "plpgsql_check.unused-variable": "note"}
     assert "checked 1 PL/pgSQL function(s)" in result.message and "2 of 2 schema file(s) applied" in result.message
 
 
@@ -266,6 +286,8 @@ def test_a_failed_start_or_a_missing_extension_fails(tmp_path: Path) -> None:
     assert "has no plpgsql_check extension" in result.message
     result = _runner(_FakeCommandRunner("@@fail\tinitdb\tno space\n")).run(_context(target, tmp_path))
     assert "at the step initdb: no space" in result.message
+    result = _runner(_FakeCommandRunner("@@fail\tcheck\tboom\n")).run(_context(target, tmp_path))
+    assert result.message == "plpgsql_check did not finish: boom"
     result = _runner(_FakeCommandRunner("")).run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.FAILED
 
@@ -283,22 +305,43 @@ def test_the_parser_reads_only_marked_lines() -> None:
 
 
 @pytest.mark.parametrize(
-    ("message", "level", "rule"),
+    ("message", "level", "sqlstate", "rule"),
     [
-        ('column "emial" does not exist', "error", "plpgsql_check.column-does-not-exist"),
-        ('record "new" has no field "emails"', "error", "plpgsql_check.record-has-no-field"),
-        ("control reached end of function without RETURN", "warning extra",
-         "plpgsql_check.control-reached-end-of-function-without-return"),
-        ("text type variable is not sanitized", "security", "plpgsql_check.security-text-type-variable-is-not-sanitized"),
+        ("column u.emial does not exist", "error", "42703", "plpgsql_check.undefined-column"),
+        ("function no_such_helper(integer, unknown) does not exist", "error", "42883", "plpgsql_check.undefined-function"),
+        ("operator does not exist: text > integer", "error", "42883", "plpgsql_check.undefined-function"),
+        ('record "new" has no field "emails"', "error", "42703", "plpgsql_check.undefined-column"),
+        ("control reached end of function without RETURN", "warning extra", "2F005",
+         "plpgsql_check.function-executed-no-return-statement"),
+        ("odd", "error", "XX999", "plpgsql_check.sqlstate-xx"),
+        ('unused variable "unused_v"', "warning", "00000", "plpgsql_check.unused-variable"),
+        ("unreachable code", "warning extra", "00000", "plpgsql_check.unreachable-code"),
+        ("text type variable is not sanitized", "security", "00000",
+         "plpgsql_check.security-text-type-variable-is-not-sanitized"),
     ],
 )
-def test_a_rule_is_the_message_without_its_names(message: str, level: str, rule: str) -> None:
-    assert plpgsql_check_report.rule_slug(message, level) == rule
+def test_a_rule_is_the_error_condition_or_the_warning_without_its_names(
+    message: str, level: str, sqlstate: str, rule: str
+) -> None:
+    assert plpgsql_check_report.rule_slug(message, level, sqlstate) == rule
+
+
+def test_a_key_shaped_value_is_masked_and_a_file_name_stays() -> None:
+    text = "seed failed for AKIAZ7Q4KX2M9TPLWR3N in 20261022_0001_rbac_rows.sql, id 3f2b1c4d-aaaa-bbbb-cccc-1234567890ab"
+    masked = plpgsql_check_report.mask_secrets(text)
+    assert "AKIAZ7Q4KX2M9TPLWR3N" not in masked and "[masked]" in masked
+    assert "20261022_0001_rbac_rows.sql" in masked and "3f2b1c4d-aaaa-bbbb-cccc-1234567890ab" in masked
+
+
+def test_the_error_text_of_a_schema_file_is_masked() -> None:
+    output = plpgsql_check_report.parse("@@apply\t1\t3\tpsql:/scan/db/001.sql:1: ERROR:  token AKIAZ7Q4KX2M9TPLWR3N\n")
+    (finding,) = plpgsql_check_report.to_findings(output, files=[], applied_files=["db/001.sql"])
+    assert "AKIAZ7Q4KX2M9TPLWR3N" not in finding.message and "[masked]" in finding.message
 
 
 def test_the_categories_of_the_rules() -> None:
     category_map = categories.CategoryMap()
-    assert category_map.category_of("plpgsql_check", "plpgsql_check.column-does-not-exist") == "19"
+    assert category_map.category_of("plpgsql_check", "plpgsql_check.undefined-column") == "19"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.unused-variable") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.parameter-is-never-read") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.security-text-type-variable-is-not-sanitized") == "1"
@@ -333,15 +376,18 @@ def test_an_issue_of_some_trigger_tables_only_is_a_note_and_one_of_all_stays() -
     output = plpgsql_check_report.Output(functions=(_function(tables=2, issues=both + one),), checked=True)
     findings = plpgsql_check_report.to_findings(output, files=[])
     assert [(item.rule_id, item.level) for item in findings] == [
-        ("plpgsql_check.column-does-not-exist", "error"),
-        ("plpgsql_check.record-has-no-field", "note"),
+        ("plpgsql_check.undefined-column", "error"),
+        ("plpgsql_check.undefined-column", "note"),
     ]
     assert "only for a, one of the 2 tables" in findings[1].message
 
 
 def test_a_missing_relation_that_the_function_creates_as_a_temporary_table_is_a_note() -> None:
     body = "\nBEGIN\n  CREATE TEMP TABLE chosen ON COMMIT DROP AS SELECT 1;\n  PERFORM * FROM chosen;\nEND;\n"
-    issues = [_issue('relation "chosen" does not exist', lineno=4), _issue('relation "other" does not exist', lineno=4)]
+    issues = [
+        _issue('relation "chosen" does not exist', lineno=4, sqlstate="42P01"),
+        _issue('relation "other" does not exist', lineno=4, sqlstate="42P01"),
+    ]
     output = plpgsql_check_report.Output(functions=(_function(prosrc=body, issues=issues),), checked=True)
     findings = plpgsql_check_report.to_findings(output, files=[])
     assert [item.level for item in findings] == ["note", "error"]
@@ -353,7 +399,7 @@ def test_a_missing_relation_that_the_function_creates_as_a_temporary_table_is_a_
 
 def test_the_comment_options_and_a_disabling_pragma_are_suppression_comments() -> None:
     lines = [
-        "-- @plpgsql_check_options: disable_check",
+        "-- @plpgsql_check_options: without_warnings",
         "PERFORM plpgsql_check_pragma('disable:check'); -- the dynamic SQL is checked by tests",
         "PERFORM plpgsql_check_pragma('table: chosen(id int)');",
     ]

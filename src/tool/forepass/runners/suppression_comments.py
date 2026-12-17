@@ -108,8 +108,8 @@ _SQLFLUFF_NOQA = re.compile(
 _SQLFLUFF_DIRECTIVE = re.compile(r"--\s*(?P<marker>sqlfluff\s*:\s*(?!dialect\s*:)[\w.]+)\s*:(?P<rest>.*)")
 
 # plpgsql_check reads options from a comment in a function body, such as
-# `-- @plpgsql_check_options: disable_check` or `other_warnings = false`. The
-# option can stop the check of the function, so each one is a suppression
+# `-- @plpgsql_check_options: without_warnings` or `extra_warnings = false`. An
+# option can turn checks off for the function, so each one is a suppression
 # comment, with no place for a reason. The stricter modes turn the options off.
 _PLPGSQL_OPTIONS = re.compile(r"(?P<marker>@plpgsql_check_options)\s*:(?P<rest>.*)", re.IGNORECASE)
 # A plpgsql_check pragma that turns a check off, such as

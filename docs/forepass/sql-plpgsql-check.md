@@ -72,7 +72,8 @@ plpgsql_check is MIT, so it is class A. Version 2.12.1 was released on
 
 ForePass does not guess the order of your schema files, because it depends on
 your migration tool. Set one of two settings in `forepass.toml`. With
-neither, the runner skips and says so.
+neither, the runner skips and says so. With one, the runner runs, even when
+no SQL file shows a PL/pgSQL function, since a command can create one.
 
 ## The order file
 
@@ -155,7 +156,9 @@ call reaches it:
 | `PGDATABASE` | `forepass` |
 
 A script that sets these variables only when they are empty, such as
-`: "${PGHOST:=localhost}"`, works as it is. The command has 20 minutes. When
+`: "${PGHOST:=localhost}"`, works as it is. The command has 20 minutes. The
+container stops itself after 1,700 seconds in all, so it never outlives the
+run. When
 it exits with an error, the run checks the functions that the schema holds so
 far, and the runner message shows the last lines of its error output.
 
@@ -189,15 +192,23 @@ When a schema file fails, the functions after its error are not created, so
 they are not checked. The runner message counts the files that applied and
 names the first one that failed.
 
-Each rule name is `plpgsql_check.` and the tool's message without the names in
-quotes. For example, `column "emial" does not exist` is the rule
-`plpgsql_check.column-does-not-exist`.
+Each rule name starts with `plpgsql_check.`. An error is named by its
+PostgreSQL error condition, so the name holds none of your names. For
+example, `column u.emial does not exist` has the code 42703, so its rule is
+`plpgsql_check.undefined-column`. A warning of plpgsql_check's own is named by
+its message without the names in quotes, such as
+`plpgsql_check.unused-variable`. A security warning starts with `security-`.
+
+A message can hold text from your SQL, such as the message of an exception
+that a schema file raises. ForePass masks each value in it that has the shape
+of a key or a token, so a report holds no secret.
 
 ## Suppression comments
 
 plpgsql_check reads options from a comment in a function body, such as
-`-- @plpgsql_check_options: disable_check`, and a pragma statement, such as
-`PERFORM plpgsql_check_pragma('disable:check');`. The setting
+`-- @plpgsql_check_options: without_warnings` or
+`-- @plpgsql_check_options: extra_warnings = false`, and a pragma statement,
+such as `PERFORM plpgsql_check_pragma('disable:check');`. The setting
 `inline_suppressions` decides whether they apply. The default, `always`,
 honors them. The modes `forepass` and `never` turn off the comment options.
 

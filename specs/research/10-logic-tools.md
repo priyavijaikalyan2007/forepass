@@ -247,14 +247,16 @@ PGDG publishes `postgresql-<16|17|18>-plpgsql-check` 2.12.1 for Debian 12 and
 PostgreSQL 17.11. So one Dockerfile adds the signed package to any such image.
 
 The first run, on 17 December 2026, used the user's schema script in the sample application
-through `sql_schema_command`. It checked 24 functions in 40 seconds. The script
+through `sql_schema_command`. It checked 24 functions, and the whole code track
+took 40 seconds. The script
 stopped at a migration that needs seed data, so the schema was partial, and
 the runner said so. An order file of the baseline and the 91 later migrations
 reached 33 functions. Two results were real defects:
 
 - `user_has_tenant_access` sets `search_path` to an empty value, then names
   `users` and `tenant_memberships` without a schema, so it fails each time
-  it runs.
+  it runs. A call in a throwaway database built from the baseline failed with
+  `relation "users" does not exist`.
 - `audit_logs_prevent_mutation` is a trigger function that no trigger uses,
   since a later migration dropped its table.
 
