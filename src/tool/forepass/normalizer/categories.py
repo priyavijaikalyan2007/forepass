@@ -149,7 +149,8 @@ SHELLCHECK_LOGIC_RULES = frozenset(
         # Parser: a test of a command's output where its exit code was meant,
         # `$10` read as `$1` and `0`, `$` on the left of an assignment, `==` as a
         # command, a backslash that a comment swallows, a stray `&` or `<`, a
-        # shebang without `!`, and a pasted Unicode space, quote, or HTML entity.
+        # shebang without `!`, which is a comment, so another shell runs the
+        # script, and a pasted Unicode space, quote, or HTML entity.
         "SC1012", "SC1014", "SC1018", "SC1037", "SC1066", "SC1097", "SC1109", "SC1110",
         "SC1113", "SC1132", "SC1142", "SC1143",
         # A pipeline or a string where a command's output was meant, a loop that

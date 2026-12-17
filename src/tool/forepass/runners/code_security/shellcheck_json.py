@@ -26,10 +26,11 @@ note, per decision D33, unless the setting `note_categories` leaves it out.
 """
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
-from forepass.normalizer.categories import NOTE_CATEGORIES, SHELLCHECK_RULE_PREFIX, CategoryMap
+from forepass.normalizer.categories import NOTE_CATEGORIES, SHELLCHECK_RULE_PREFIX
 
 # The levels that the runner reports. The option --severity=warning keeps out
 # "info" and "style", so any other level is dropped.
@@ -44,6 +45,7 @@ def to_findings(
     *,
     mount_prefix: str,
     source_root: Path | None = None,
+    category_of: Callable[[str], str | None] | None = None,
     note_categories: frozenset[str] = NOTE_CATEGORIES,
 ) -> list[sarif.Finding]:
     """Converts ShellCheck json1 output into findings.
@@ -54,6 +56,8 @@ def to_findings(
             each file path so the report shows a target-relative path.
         source_root: The target root, read to key each finding on its source
             line, so the fingerprint survives a line move. None keeps no key.
+        category_of: Returns the category of a rule. A rule in a note category
+            is a note. None keeps the level of each check.
         note_categories: The categories reported as notes, from the setting
             `note_categories`.
 
@@ -63,7 +67,7 @@ def to_findings(
     findings = [
         finding
         for record in _records(stdout)
-        if (finding := _finding_from_record(record, mount_prefix, note_categories)) is not None
+        if (finding := _finding_from_record(record, mount_prefix, category_of, note_categories)) is not None
     ]
     return line_keys.with_line_keys(findings, source_root)
 
@@ -92,7 +96,12 @@ def _records(stdout: str) -> list[dict]:
     return [record for record in comments if isinstance(record, dict)] if isinstance(comments, list) else []
 
 
-def _finding_from_record(record: dict, mount_prefix: str, note_categories: frozenset[str]) -> sarif.Finding | None:
+def _finding_from_record(
+    record: dict,
+    mount_prefix: str,
+    category_of: Callable[[str], str | None] | None,
+    note_categories: frozenset[str],
+) -> sarif.Finding | None:
     """Builds a finding from one record, or None when it lacks a code, a file, or a reported level."""
     code = record.get("code")
     file_path = record.get("file")
@@ -103,7 +112,7 @@ def _finding_from_record(record: dict, mount_prefix: str, note_categories: froze
         return None
     rule = f"SC{code}"
     rule_id = f"{SHELLCHECK_RULE_PREFIX}{rule}"
-    if CategoryMap().category_of("shellcheck", rule_id) in note_categories:
+    if category_of is not None and category_of(rule_id) in note_categories:
         level = "note"
     message = record.get("message")
     return sarif.Finding(

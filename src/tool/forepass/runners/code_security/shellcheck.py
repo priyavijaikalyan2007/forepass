@@ -39,6 +39,7 @@ from pathlib import Path
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import shellcheck_json
 from forepass.runners.scan_scope import ScanScope
@@ -205,7 +206,10 @@ class ShellCheckRunner:
             copied = self._copy_scripts(target, scripts, workdir, strip=not base.honors_tool_comments(context))
             if copied is None:
                 return self._skipped("ShellCheck could not copy the shell scripts to a scratch folder, so it did not run.")
-            return self._scan(locked, context, workdir, copied, unsupported)
+            not_checked = _with_oversized(_with_unsupported("", unsupported), len(scripts) - len(copied))
+            if not copied:
+                return self._skipped(f"Each shell script was too large, so ShellCheck did not run.{not_checked}")
+            return self._scan(locked, context, workdir, copied, not_checked)
         finally:
             # The copy holds target source, so a leftover is both clutter and a leak.
             shutil.rmtree(workdir, ignore_errors=True)
@@ -217,7 +221,7 @@ class ShellCheckRunner:
         context: base.RunnerContext,
         workdir: Path,
         scripts: list[str],
-        unsupported: int,
+        not_checked: str,
     ) -> base.RunnerResult:
         """Runs the container on the copied scripts and converts the output."""
         argv = self._build_argv(locked, workdir)
@@ -239,6 +243,7 @@ class ShellCheckRunner:
             result.stdout,
             mount_prefix=prefix,
             source_root=context.target_path.resolve(),
+            category_of=lambda rule_id: categories.CategoryMap().category_of(self._TOOL_ID, rule_id),
             note_categories=self._config.note_categories(),
         )
         message = f"ShellCheck checked {len(scripts)} script(s) and reported {len(findings)} finding(s)."
@@ -252,7 +257,7 @@ class ShellCheckRunner:
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
             sarif=log,
-            message=_with_unsupported(message, unsupported),
+            message=message + not_checked,
         )
 
     def _copy_scripts(self, target: Path, scripts: list[str], workdir: Path, *, strip: bool) -> list[str] | None:
@@ -314,6 +319,13 @@ def _with_unsupported(message: str, unsupported: int) -> str:
     if not unsupported:
         return message
     return f"{message} {unsupported} script(s) are for a shell that ShellCheck does not support, such as zsh, so they were not checked."
+
+
+def _with_oversized(message: str, oversized: int) -> str:
+    """Adds the count of scripts that the runner did not copy, because each was too large."""
+    if not oversized:
+        return message
+    return f"{message} {oversized} script(s) are larger than 2 MB, so they were not checked."
 
 
 def _remove_if_empty(directory: Path) -> None:

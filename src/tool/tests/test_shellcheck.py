@@ -126,7 +126,12 @@ def test_converter_prefixes_each_code_and_strips_the_mount() -> None:
 @pytest.mark.parametrize(("notes", "level"), [(frozenset({"6", "8"}), "note"), (frozenset({"8"}), "warning")])
 def test_an_unused_variable_is_a_note_unless_the_setting_leaves_out_category_6(notes: frozenset, level: str) -> None:
     stdout = json.dumps({"comments": [_record(2034, "/work/src/a.sh", 3, message="x appears unused.")]})
-    findings = shellcheck_json.to_findings(stdout, mount_prefix="/work/src", note_categories=notes)
+    findings = shellcheck_json.to_findings(
+        stdout,
+        mount_prefix="/work/src",
+        category_of=lambda rule_id: categories.CategoryMap().category_of("shellcheck", rule_id),
+        note_categories=notes,
+    )
     assert [f.level for f in findings] == [level]
 
 
@@ -216,6 +221,15 @@ def test_a_target_with_no_script_is_a_skip(tmp_path: Path) -> None:
     result = _runner(_FakeCommandRunner()).run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
     assert "no shell script" in result.message and "zsh" in result.message
+
+
+def test_a_script_over_2_mb_is_counted_and_not_checked(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / "big.sh").write_text("#!/bin/sh\n" + "#" * (2 * 1024 * 1024), encoding="utf-8")
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(target, tmp_path))
+    assert "/work/src/big.sh" not in fake.listing
+    assert "1 script(s) are larger than 2 MB" in result.message
 
 
 def test_a_missing_image_is_a_skip_with_a_build_hint(tmp_path: Path) -> None:
