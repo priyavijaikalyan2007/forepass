@@ -49,9 +49,18 @@ lists the rules again from the pinned image, as #425, #426, and #427 did.
 | Local image | `koalaman/shellcheck@sha256:61862eba…`, version 0.11.0, pulled for step 4 |
 | Noise in step 4 | 29 findings, 13 true. All 4 false findings were at the level "info". Each error and warning was true |
 
-A scan of ShellCheck's source at v0.12.0 found 283 checks with a level: 84
-errors, 123 warnings, 43 at "info", and 33 at "style". About 70 of the errors
-and warnings are logic defects, by this step's reading. Examples:
+This step first scanned ShellCheck's source at v0.12.0 and found 283 checks
+in its analyzer. That scan missed each check whose message is not on the same
+line as its level. The build of #428 scanned the source again, on 17 December
+2026, and found 323 checks in the analyzer, codes SC2000 to SC2341. 238 of
+them can be an error or a warning. The parser adds its own errors and
+warnings, codes SC1000 to SC1146, and the portability checks for `sh` add
+codes SC3000 and above.
+
+This step first read about 70 of the errors and warnings as logic defects. The
+build of #428 read each one again and put 197 in category 19: 185 analyzer
+checks and 12 parser checks. `docs/forepass/shell-shellcheck.md` describes
+them. Examples:
 
 | Code | Defect |
 |---|---|
@@ -66,8 +75,8 @@ and warnings are logic defects, by this step's reading. Examples:
 | SC2283, SC2284 | An assignment or a comparison written as a command |
 
 The other errors and warnings are about quoting, portability, and robustness.
-They belong to category 2, the shell rows, or to category 1 where quoting
-lets input run as a command.
+They belong to category 2, in the new row T02-15. No ShellCheck check is in
+category 1. Opengrep covers command injection, row T01-03.
 
 Image options:
 

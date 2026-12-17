@@ -50,6 +50,7 @@ a registry under the same name.
 | opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
 | bandit | `bandit/` | `forepass/bandit:1.9.4` |
 | ruff | `ruff/` | `forepass/ruff:0.17.6` |
+| shellcheck | `shellcheck/` | `forepass/shellcheck:0.12.0` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

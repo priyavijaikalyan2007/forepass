@@ -57,6 +57,16 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/ruff:0.17.6"
 
+# ShellCheck checks shell scripts, for row T19-01 and row T02-15. ForePass
+# builds it from containers/shellcheck/Dockerfile, which checks the release
+# archive by its sha256, on the base image that the Bandit image pins. GPL-3.0,
+# class A. Version 0.12.0 was released on 3 December 2026.
+[tools.shellcheck]
+version = "0.12.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/shellcheck:0.12.0"
+
 # ESLint with the security plugins has no official ForePass image. ForePass
 # builds it from containers/eslint/Dockerfile. The version is the pinned ESLint
 # version; the plugins are pinned in containers/eslint/package.json.

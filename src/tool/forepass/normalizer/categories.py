@@ -51,6 +51,7 @@ CATEGORY_NAMES: dict[str, str] = {
 }
 
 _CODE_SECURITY = "1"
+_SUPPLY_CHAIN = "2"
 _CONCURRENCY = "4"
 _CONTRACTS = "5"
 _MAINTAINABILITY = "6"
@@ -138,6 +139,104 @@ _DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
 # turns on each CA and RCS rule, and a test checks that this list matches that
 # file. The C# compiler raises each CS warning by default: an always-true null
 # test, an assignment to the same variable, and a comparison with itself.
+# The ShellCheck checks that find a likely logic defect, for row T19-01. Each
+# code and its level was read from the source of the pinned release, v0.12.0.
+# The runner reports each error and warning. Each other check is in category 2,
+# row T02-15, such as a syntax error, an unquoted expansion, a portability
+# defect, or an unsafe command, except the two kinds in _SHELLCHECK_OTHER_ROWS.
+SHELLCHECK_LOGIC_RULES = frozenset(
+    {
+        # Parser: a test of a command's output where its exit code was meant,
+        # `$10` read as `$1` and `0`, `$` on the left of an assignment, `==` as a
+        # command, a backslash that a comment swallows, a stray `&` or `<`, a
+        # shebang without `!`, and a pasted Unicode space, quote, or HTML entity.
+        "SC1012", "SC1014", "SC1018", "SC1037", "SC1066", "SC1097", "SC1109", "SC1110",
+        "SC1113", "SC1132", "SC1142", "SC1143",
+        # A pipeline or a string where a command's output was meant, a loop that
+        # runs once, and commas where spaces separate the items.
+        "SC2033", "SC2036", "SC2037", "SC2041", "SC2042", "SC2043", "SC2054",
+        # A test that is constant, always true, or always false, an operator that
+        # does not exist, and a glob where a regex was meant.
+        "SC2049", "SC2050", "SC2051", "SC2055", "SC2056", "SC2057", "SC2058",
+        "SC2063", "SC2070", "SC2073", "SC2074", "SC2075", "SC2076", "SC2077",
+        "SC2078", "SC2079", "SC2080", "SC2158", "SC2159", "SC2193", "SC2194",
+        "SC2195", "SC2198", "SC2199", "SC2200", "SC2201", "SC2202", "SC2203",
+        "SC2204", "SC2205", "SC2252", "SC2255", "SC2333", "SC2334",
+        "SC2071", "SC2072", "SC2081", "SC2122", "SC2144", "SC2157", "SC2245",
+        "SC2309", "SC2332",
+        # A trap, an alias, or a here document that expands at the wrong time, and
+        # a redirection in the wrong order or read as a comparison.
+        "SC2064", "SC2065", "SC2069", "SC2087", "SC2139", "SC2142", "SC2262",
+        # A double-quoted loop list, a broken find -exec or -o, and an indirection
+        # that does not work.
+        "SC2066", "SC2067", "SC2082", "SC2146", "SC2227",
+        # Output that runs as a command, a path with a space that runs another
+        # command, an exec that ends the script, an assignment only a subshell
+        # sees, and an exit that leaves only a subshell.
+        "SC2083", "SC2084", "SC2091", "SC2092", "SC2093", "SC2097", "SC2098", "SC2104", "SC2106",
+        "SC2105", "SC2150",
+        # A tilde in quotes, arithmetic without $((..)), a character class without
+        # its outer brackets, and && or || inside a single test.
+        "SC2088", "SC2099", "SC2100", "SC2101", "SC2107", "SC2108", "SC2109", "SC2110",
+        # An assignment that does not assign: set var=value, PATH as a plain name,
+        # an array assigned to a string, a glob in an assignment, an export of
+        # the value, a read of the wrong name, and += that appends.
+        "SC2121", "SC2123", "SC2124", "SC2125", "SC2141", "SC2163", "SC2209",
+        "SC2229", "SC2316", "SC2318", "SC2324",
+        # Quotes kept in a variable that the shell will not respect, an array
+        # read as its first element or as a string, a loop over values where
+        # keys were meant, and a variable read but never assigned.
+        "SC2089", "SC2090", "SC2128", "SC2154", "SC2178", "SC2179", "SC2302", "SC2303",
+        # A return or an exit outside 0 to 255, and a status that wraps.
+        "SC2151", "SC2152", "SC2241", "SC2242", "SC2340", "SC2341",
+        # A nested loop that overrides its parent's index, local outside a
+        # function, an invalid number, and a signal that cannot be trapped.
+        "SC2165", "SC2167", "SC2168", "SC2170", "SC2171", "SC2173", "SC2174",
+        # Arrays and printf arguments that do not match.
+        "SC2180", "SC2182", "SC2183", "SC2190", "SC2191", "SC2192",
+        # A redirection with no command, one that overrides a pipe, and output
+        # that a command substitution loses.
+        "SC2188", "SC2189", "SC2210", "SC2238", "SC2257", "SC2259", "SC2260",
+        "SC2261", "SC2327", "SC2328",
+        # A glob or a flag used as a command name, piping to a command that reads
+        # no input, getopts flags that the case does not match, and case
+        # patterns that override or never match.
+        "SC2211", "SC2213", "SC2214", "SC2215", "SC2216", "SC2217", "SC2221", "SC2222",
+        # A function called before its definition or that calls itself, and sudo
+        # with a builtin.
+        "SC2218", "SC2232", "SC2264",
+        # A function that reads arguments that no caller passes, a command that
+        # swallows the loop's input, and sudo that does not cover a redirection.
+        "SC2120", "SC2095", "SC2024",
+        # mv, cp, or ln with no destination, and chmod -r.
+        "SC2224", "SC2225", "SC2226", "SC2253",
+        # A translated string that is a variable name, and a trailing comma.
+        "SC2247", "SC2256", "SC2258",
+        # & or | where && or || was meant.
+        "SC2265", "SC2266",
+        # A comparison or an assignment that runs as a command, and a merge
+        # conflict marker.
+        "SC2270", "SC2271", "SC2272", "SC2273", "SC2274", "SC2275", "SC2276",
+        "SC2277", "SC2278", "SC2279", "SC2280", "SC2281", "SC2282", "SC2283",
+        "SC2284", "SC2285", "SC2286", "SC2287", "SC2288", "SC2289", "SC2290",
+        # A parameter expansion that cannot work, and expr arguments that it
+        # misreads.
+        "SC2296", "SC2297", "SC2299", "SC2300", "SC2301", "SC2304", "SC2307",
+        # $? that reads the status of the wrong command, ! in the middle of a
+        # pipeline, an invalid nested expansion, and grep -q whose status a
+        # pipefail pipeline can lose.
+        "SC2319", "SC2320", "SC2326", "SC2298", "SC2337",
+    }
+)
+
+# Two ShellCheck checks fit other rows: an unused variable is dead code, row
+# T06-04, and a Bats `!` that never fails its test is a test with no
+# assertion, row T10-01.
+_SHELLCHECK_OTHER_ROWS = {"SC2034": _MAINTAINABILITY, "SC2314": _TEST_QUALITY, "SC2315": _TEST_QUALITY}
+
+# The prefix of each ShellCheck rule identifier, such as "shellcheck.SC2050".
+SHELLCHECK_RULE_PREFIX = "shellcheck."
+
 DOTNET_LOGIC_RULES = frozenset(
     {
         "CS0472",
@@ -316,6 +415,11 @@ class CategoryMap:
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
+        if tool_name == "shellcheck":
+            code = rule_id.removeprefix(SHELLCHECK_RULE_PREFIX)
+            if code in SHELLCHECK_LOGIC_RULES:
+                return _LOGIC
+            return _SHELLCHECK_OTHER_ROWS.get(code, _SUPPLY_CHAIN)
         if tool_name == "opengrep":
             return self._opengrep_category(rule_id)
         return None

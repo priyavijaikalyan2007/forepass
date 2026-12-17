@@ -13,6 +13,11 @@ Created: 2026
 
 ## 2026-12-17
 
+### Added
+
+- A ShellCheck runner checks shell scripts, from a self-built image of ShellCheck 0.12.0. It checks each file named `.sh`, `.bash`, or `.bats`, and each file with a shebang for a shell that ShellCheck supports. It reports each error and warning. 197 checks that find a logic defect, such as a test that is always true, are in category 19. An unused variable is in category 6, so it is a note by default. A Bats `!` that never fails its test is in category 10. The others, such as a syntax error or an unsafe `rm`, are in category 2. Build the image with `containers/shellcheck/build.sh`. See `docs/forepass/shell-shellcheck.md`.
+- A `# shellcheck disable=` directive is now a suppression comment finding, and a `.shellcheckrc` is a suppression file note. The modes `forepass` and `never` scan a copy of the scripts without the directives, because ShellCheck cannot ignore them.
+
 ### Fixed
 
 - The comment at the top of `config/global.toml` now says that a global `request_rate` holds for every target, as `min_tool_age_days` does. It named only `min_tool_age_days` before.

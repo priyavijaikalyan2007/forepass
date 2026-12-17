@@ -61,7 +61,7 @@ Each row names the category, its main detection method, the tools at L1, and the
 | 16 | Resilience and cloud design patterns | Pattern match, configuration query | Opengrep rules for the code rows, Steampipe queries for T16-05 and T16-08 | L3. This category is new and mostly custom |
 | 17 | Data integrity | Database consistency query, change analysis | Squawk, the framework's drift check | L3 for some rows. Five rows moved here from categories 4 and 5 |
 | 18 | Accessibility | Runtime probe, pattern match | axe-core, Lighthouse, IBM Equal Access (live). html-validate (HTML), eslint-plugin-jsx-a11y (JSX), Stylelint (CSS) | L2. Plain TypeScript that builds the DOM has no static tool (G7). On by default for a web front end (HD12) |
-| 19 | Logic correctness | Pattern match | Go: Opengrep with `dgryski-semgrep-go`. JavaScript and TypeScript: ESLint core and typescript-eslint rules. C#: the .NET analyzers and Roslynator. Python: Ruff | L1. Shell, SQL, Dockerfiles, and CI workflows have no rules running yet (G12). The user added this category on 16 December 2026 |
+| 19 | Logic correctness | Pattern match | Go: Opengrep with `dgryski-semgrep-go`. JavaScript and TypeScript: ESLint core and typescript-eslint rules. C#: the .NET analyzers and Roslynator. Python: Ruff. Shell: ShellCheck | L1. SQL, Dockerfiles, and CI workflows have no rules running yet (G12). The user added this category on 16 December 2026 |
 
 The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-13, and T09-10. No tool provides it. It is a ForePass component at L3, and it is the main original value, with the outlier check.
 
@@ -80,7 +80,7 @@ The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-1
 | G9 | Nuclei's template filter, from step 6 | L1, operational | Select templates by tag and severity, and record the selection in the run |
 | G10 | A dependency whose license the target does not allow, T02-14 | L2, with target configuration | Without a license allow-list, ForePass reports an informational inventory, decision HD9 |
 | G11 | Atheris may support only Python up to 3.10 | L1, with a fallback | Confirm support in step 4's successor. For newer Python, fall back to Hypothesis property tests |
-| G12 | Logic correctness, T19-01, has no rules running for shell, SQL, Dockerfiles, or CI workflows, each tier 1. Added on 16 December 2026. The same day, ESLint, the .NET runner, and a new Ruff runner began to run logic rules for the other tier 1 languages (#425, #426, #427). Go has the vendored Opengrep pack `dgryski-semgrep-go` | L1 | ShellCheck for shell (#428), SQLFluff for SQL (#429), plpgsql_check for PL/pgSQL functions (#432), hadolint for Dockerfiles (#430), and actionlint for CI workflows (#431). `10-logic-tools.md` holds the research and the image that the user chose for each one on 17 December 2026 |
+| G12 | Logic correctness, T19-01, has no rules running for SQL, Dockerfiles, or CI workflows, each tier 1. Added on 16 December 2026. The same day, ESLint, the .NET runner, and a new Ruff runner began to run logic rules for the other tier 1 languages (#425, #426, #427). Go has the vendored Opengrep pack `dgryski-semgrep-go`. A ShellCheck runner closed the shell part on 17 December 2026 (#428) | L1 | SQLFluff for SQL (#429), plpgsql_check for PL/pgSQL functions (#432), hadolint for Dockerfiles (#430), and actionlint for CI workflows (#431). `10-logic-tools.md` holds the research and the image that the user chose for each one on 17 December 2026 |
 
 ## What ForePass must build
 

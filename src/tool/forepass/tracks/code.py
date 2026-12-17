@@ -41,6 +41,7 @@ from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.opengrep import OpengrepRunner
 from forepass.runners.code_security.ruff import RuffRunner
+from forepass.runners.code_security.shellcheck import ShellCheckRunner
 from forepass.runners.secrets.detect_secrets import DetectSecretsRunner
 from forepass.runners.secrets.gitleaks import GitleaksRunner
 from forepass.runners.secrets.trufflehog import TruffleHogRunner
@@ -137,6 +138,7 @@ def run_code_track(
     )
     registry.register(BanditRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(RuffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(ShellCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(SuppressionCommentRunner())

@@ -62,6 +62,7 @@ _TOOL_LABELS = {
     "detect-secrets": "detect-secrets",
     "dotnet": ".NET",
     "ruff": "Ruff",
+    "shellcheck": "ShellCheck",
     "forepass": "ForePass",
 }
 
@@ -76,6 +77,7 @@ _SUPPRESSION_FILES = {
     ".secrets.baseline": "detect-secrets",
     "ruff.toml": "ruff",
     ".ruff.toml": "ruff",
+    ".shellcheckrc": "shellcheck",
 }
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
@@ -86,6 +88,9 @@ _RUFF = re.compile(
     r"#\s*(?P<marker>ruff:\s*noqa|flake8:\s*noqa|ruff:\s*disable|ruff:\s*ignore|noqa)\b(?P<rest>.*)",
     re.IGNORECASE,
 )
+# A ShellCheck directive that turns checks off, such as
+# `# shellcheck disable=SC2086`. The keys shell= and source= hide nothing.
+_SHELLCHECK = re.compile(r"#\s*(?P<marker>shellcheck)\s+(?P<rest>(?:[\w-]+=\S*\s+)*disable=.*)")
 _OPENGREP = re.compile(r"\b(?P<marker>nosemgrep|noopengrep|nosem)\b(?P<rest>.*)")
 _ESLINT = re.compile(r"(?P<marker>eslint-disable(?:-next-line|-line)?)\b(?P<rest>.*)")
 # An inline rule config comment that turns a rule off, such as /* eslint rule: "off" */.
@@ -207,6 +212,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
     for tool, pattern, reason_of in (
         ("bandit", _BANDIT, _bandit_reason),
         ("ruff", _RUFF, _ruff_reason),
+        ("shellcheck", _SHELLCHECK, _shellcheck_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
         ("eslint", _ESLINT_RULE_OFF, _dash_reason),
@@ -224,6 +230,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "eslint rule off"
             elif tool == "ruff":
                 marker = marker.lower()
+            elif tool == "shellcheck":
+                marker = "shellcheck disable"
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 
@@ -258,6 +266,12 @@ def _ruff_reason(rest: str) -> bool:
     """A reason is any word after the Ruff rule codes."""
     words = [word for word in re.split(r"[\s,:\[\]]+", rest.replace("--", " ")) if word]
     return _has_words(" ".join(word for word in words if not _RUFF_RULE_CODE.match(word)))
+
+
+def _shellcheck_reason(rest: str) -> bool:
+    """A reason is a comment after a second "#", the only text ShellCheck allows after a directive."""
+    _, separator, reason = rest.partition("#")
+    return bool(separator) and _has_words(reason)
 
 
 def _opengrep_reason(rest: str) -> bool:
