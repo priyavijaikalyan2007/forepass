@@ -12,6 +12,7 @@
 
 """Tests for the taxonomy category map."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,22 @@ def test_each_category_has_a_name() -> None:
     assert categories.CATEGORY_NAMES["8"] == "performance and resource use"
     assert categories.CATEGORY_NAMES["19"] == "logic correctness"
     assert len(categories.CATEGORY_NAMES) == 19
+
+
+def _eslint_config_rules() -> dict[str, str]:
+    """Reads each rule and level of the ForePass ESLint config from its logicRules table."""
+    config = (Path(__file__).resolve().parents[3] / "containers" / "eslint" / "eslint.config.mjs").read_text(encoding="utf-8")
+    table = config[config.index("const logicRules = {"):config.index("};", config.index("const logicRules = {"))]
+    return dict(re.findall(r'^\s*"([^"]+)": "(error|warn)",$', table, flags=re.MULTILINE))
+
+
+def test_each_eslint_logic_rule_in_the_config_is_category_19() -> None:
+    rules = _eslint_config_rules()
+    assert len(rules) > 40
+    assert {rule for rule in rules if categories.CategoryMap().category_of("eslint", rule) != "19"} == set()
+    assert set(rules) == set(categories._ESLINT_LOGIC_RULES)
+
+
+@pytest.mark.parametrize("rule", ["no-undef", "no-redeclare", "no-dupe-class-members"])
+def test_the_eslint_rules_that_misread_typescript_stay_off(rule: str) -> None:
+    assert rule not in _eslint_config_rules()

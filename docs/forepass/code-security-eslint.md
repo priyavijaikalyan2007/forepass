@@ -14,7 +14,9 @@ Created: 2026
 ESLint with the security plugins covers the JavaScript and TypeScript
 code-security rows, beside Opengrep. It runs eslint-plugin-security and
 eslint-plugin-no-unsanitized, with the TypeScript parser, from a self-built
-image. It runs offline, over the target mounted read-only.
+image. It also runs the ESLint and typescript-eslint rules that find a likely
+logic defect, for taxonomy row T19-01. It runs offline, over the target
+mounted read-only.
 
 ## Build the image first
 
@@ -50,6 +52,36 @@ severity becomes an error, and a rule at the warning severity becomes a warning.
 The config enables the recommended security rules and the no-unsanitized rules.
 It turns `security/detect-object-injection` off, because that rule flags every
 bracket access and is noise on a real codebase.
+
+## Logic rules
+
+The config turns on the rules of type "problem" that find a likely logic
+defect and need no type information. Each finding of one is in category 19,
+"Logic correctness". The list is `logicRules` in
+`containers/eslint/eslint.config.mjs`.
+
+| Defect | Rules |
+|---|---|
+| A test that is always true or always false | `no-constant-binary-expression`, `no-constant-condition`, `no-self-compare`, `no-compare-neg-zero`, `use-isnan`, `valid-typeof`, `no-unsafe-negation` |
+| A branch or a key that repeats | `no-dupe-else-if`, `no-duplicate-case`, `no-dupe-keys`, `no-dupe-args`, `@typescript-eslint/no-duplicate-enum-values` |
+| A loop that runs the wrong way, once, or forever | `for-direction`, `no-unreachable-loop`, `no-unmodified-loop-condition` |
+| An assignment that is likely a mistake | `no-cond-assign`, `no-self-assign`, `no-const-assign`, `no-class-assign`, `no-func-assign`, `no-import-assign`, `no-ex-assign`, `no-unassigned-vars` |
+| A value that is lost or wrong | `no-loss-of-precision`, `no-sparse-arrays`, `no-unsafe-optional-chaining`, `no-template-curly-in-string`, `no-unexpected-multiline`, `no-fallthrough` |
+| A function or a class that returns the wrong thing | `array-callback-return`, `getter-return`, `no-setter-return`, `no-constructor-return`, `no-promise-executor-return`, `no-async-promise-executor`, `no-unsafe-finally` |
+| A constructor called wrong | `constructor-super`, `no-this-before-super`, `no-new-native-nonconstructor`, `no-obj-calls`, `@typescript-eslint/no-misused-new` |
+| A regular expression that cannot match as written | `no-invalid-regexp`, `no-empty-character-class`, `no-misleading-character-class`, `no-useless-backreference` |
+| A non-null assertion that hides a null | `@typescript-eslint/no-non-null-asserted-optional-chain`, `@typescript-eslint/no-non-null-asserted-nullish-coalescing`, `@typescript-eslint/no-extra-non-null-assertion` |
+| A class and an interface that merge by mistake | `@typescript-eslint/no-unsafe-declaration-merging` |
+
+A rule in the recommended set of ESLint or typescript-eslint is an error, so a
+new finding of it fails a run. The other rules are warnings: `no-self-compare`,
+`array-callback-return`, `no-constructor-return`, `no-promise-executor-return`,
+`no-template-curly-in-string`, `no-unmodified-loop-condition`,
+`no-unreachable-loop`, and `@typescript-eslint/no-non-null-asserted-nullish-coalescing`.
+
+Three rules stay off, because without type information they misread
+TypeScript: `no-undef`, `no-redeclare`, and `no-dupe-class-members`, which reads
+an overload as a duplicate.
 
 ## Run it
 

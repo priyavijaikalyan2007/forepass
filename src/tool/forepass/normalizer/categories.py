@@ -72,8 +72,64 @@ NOTE_CATEGORIES = frozenset(NOTE_CATEGORY_CHOICES)
 # The secrets tools serve row T01-07.
 _SECURITY_TOOLS = frozenset({"trufflehog", "gitleaks", "detect-secrets", "bandit"})
 
-# ESLint runs the two security plugins only.
+# ESLint runs the two security plugins and the logic rules of row T19-01.
 _ESLINT_SECURITY_PREFIXES = ("security/", "no-unsanitized/")
+
+# The ESLint logic rules, which `containers/eslint/eslint.config.mjs` turns on.
+# A test checks that this list matches the config.
+_ESLINT_LOGIC_RULES = frozenset(
+    {
+        "array-callback-return",
+        "constructor-super",
+        "for-direction",
+        "getter-return",
+        "no-async-promise-executor",
+        "no-class-assign",
+        "no-compare-neg-zero",
+        "no-cond-assign",
+        "no-const-assign",
+        "no-constant-binary-expression",
+        "no-constant-condition",
+        "no-constructor-return",
+        "no-dupe-args",
+        "no-dupe-else-if",
+        "no-dupe-keys",
+        "no-duplicate-case",
+        "no-empty-character-class",
+        "no-ex-assign",
+        "no-fallthrough",
+        "no-func-assign",
+        "no-import-assign",
+        "no-invalid-regexp",
+        "no-loss-of-precision",
+        "no-misleading-character-class",
+        "no-new-native-nonconstructor",
+        "no-obj-calls",
+        "no-promise-executor-return",
+        "no-self-assign",
+        "no-self-compare",
+        "no-setter-return",
+        "no-sparse-arrays",
+        "no-template-curly-in-string",
+        "no-this-before-super",
+        "no-unassigned-vars",
+        "no-unexpected-multiline",
+        "no-unmodified-loop-condition",
+        "no-unreachable-loop",
+        "no-unsafe-finally",
+        "no-unsafe-negation",
+        "no-unsafe-optional-chaining",
+        "no-useless-backreference",
+        "use-isnan",
+        "valid-typeof",
+        "@typescript-eslint/no-duplicate-enum-values",
+        "@typescript-eslint/no-extra-non-null-assertion",
+        "@typescript-eslint/no-misused-new",
+        "@typescript-eslint/no-non-null-asserted-nullish-coalescing",
+        "@typescript-eslint/no-non-null-asserted-optional-chain",
+        "@typescript-eslint/no-unsafe-declaration-merging",
+    }
+)
 
 # The dispose rules that ForePass turns on by ID for row T08-12.
 _DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
@@ -206,6 +262,8 @@ class CategoryMap:
             # Row T12-03: a new suppression in the target.
             return _GUIDE_CONFORMANCE
         if tool_name == "eslint":
+            if rule_id in _ESLINT_LOGIC_RULES:
+                return _LOGIC
             return _CODE_SECURITY if rule_id.startswith(_ESLINT_SECURITY_PREFIXES) else None
         if tool_name == "dotnet":
             return _dotnet_category(rule_id)
