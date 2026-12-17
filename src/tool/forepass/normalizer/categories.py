@@ -515,6 +515,9 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
+        if tool_name == "compose":
+            # Each Compose rule finds a project that Compose rejects or that fails at start.
+            return _LOGIC
         if tool_name == "plpgsql_check":
             code = rule_id.removeprefix(PLPGSQL_CHECK_RULE_PREFIX)
             if code in PLPGSQL_CHECK_MAINTAINABILITY_RULES:

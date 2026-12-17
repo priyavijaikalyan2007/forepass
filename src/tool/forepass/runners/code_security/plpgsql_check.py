@@ -43,7 +43,7 @@ on the PostgreSQL version and extensions of the user's own database.
 import re
 from pathlib import Path
 
-from forepass.core import container, process, sarif, tool_lock
+from forepass.core import container, masking, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -316,7 +316,7 @@ class PlpgsqlCheckRunner:
                 return self._failed(
                     f"The image {image} has no plpgsql_check extension. Run {self._BUILD_SCRIPT} {base_image}. {log}"
                 )
-            detail = plpgsql_check_report.mask_secrets(log)
+            detail = masking.mask_secrets(log)
             if stage == "check":
                 return self._failed(f"plpgsql_check did not finish: {detail}")
             return self._failed(f"The throwaway database did not start, at the step {stage}: {detail}")
@@ -432,7 +432,7 @@ class PlpgsqlCheckRunner:
             if exit_code == 0:
                 message += " The schema command succeeded."
             else:
-                detail = plpgsql_check_report.mask_secrets(error[-300:])
+                detail = masking.mask_secrets(error[-300:])
                 message += f" The schema command exited with code {exit_code}, so the schema may be partial: {detail}"
         return message
 

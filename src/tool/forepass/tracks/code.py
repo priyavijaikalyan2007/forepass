@@ -41,6 +41,7 @@ from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
+from forepass.runners.code_security.compose import ComposeRunner
 from forepass.runners.code_security.plpgsql_check import PlpgsqlCheckRunner
 from forepass.runners.code_security.sqlfluff import SqlfluffRunner
 from forepass.runners.code_security.opengrep import OpengrepRunner
@@ -145,6 +146,7 @@ def run_code_track(
     registry.register(ShellCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(ActionlintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(HadolintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(ComposeRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

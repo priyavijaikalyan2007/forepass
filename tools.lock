@@ -35,6 +35,16 @@ digest = "sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451df
 license_class = "A"
 source = "sqlfluff/sqlfluff@sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa"
 
+# Docker Compose validates Compose files with `docker compose config`, for row
+# T19-01. ForePass builds it from containers/compose/Dockerfile, which checks the
+# release binary by the sha256 file beside it, on the base image that the Bandit
+# image pins. Apache-2.0, class A. Version 5.8.1 was released on 27 November 2026.
+[tools.compose]
+version = "5.8.1"
+digest = "self-built"
+license_class = "A"
+source = "forepass/compose:5.8.1"
+
 # plpgsql_check checks the body of each PL/pgSQL function, for row T19-01.
 # ForePass builds it with containers/plpgsql_check/build.sh, which adds the
 # signed PGDG package to a PostgreSQL image on this machine, named by the

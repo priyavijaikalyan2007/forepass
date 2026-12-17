@@ -1,0 +1,354 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b810e11c-7732-43b6-a537-5f3ff8771906
+# Created: 2026
+
+# COMPONENT: ForePassComposeConverter
+# PURPOSE: Turns the output of `docker compose config` into findings, and checks the model for host port conflicts.
+# RELATES: [[ForePassComposeRunner]] [[ForePassSarif]] [[ForePassMasking]]
+# FLOW: container stdout -> parse -> Project results -> to_findings -> findings
+# SECURITY: Compose interpolates values from the target's .env file, so each message is masked.
+#           The parser reads only its own marked lines.
+
+"""The converter for the Docker Compose runner.
+
+The container script runs `docker compose config` once for each Compose
+project and writes marked lines:
+
+- `@@project <n> <exit code>` when the run of project n ends.
+- `@@stderr <n> <line>` for each line that Compose wrote to its error output.
+- `@@json <n> <model>` with the project's resolved model, on one line.
+
+Compose stops at the first error of a project, so a project gives at most one
+error finding. A warning, such as a variable with no value, gives one finding
+each. When the project is valid, ForePass checks its model for two services
+that publish the same host port, which Compose does not check and which fails
+when the second service starts.
+"""
+
+import json
+import re
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from forepass.core import line_keys, sarif
+from forepass.core.masking import mask_secrets
+
+RULE_PREFIX = "compose."
+DUPLICATE_PORT_RULE = f"{RULE_PREFIX}duplicate-published-port"
+UNSET_VARIABLE_RULE = f"{RULE_PREFIX}unset-variable"
+
+_MAX_TEXT = 500
+_WARNING = re.compile(r'level=warning msg="(?P<msg>(?:[^"\\]|\\.)*)"')
+_UNSET = re.compile(r'The \\?"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\\?" variable is not set')
+_LINE = re.compile(r"\bline (\d+)\b")
+_REPEATED_KEY_LINE = re.compile(r"\bline (\d+): mapping key")
+_UNDEFINED_REFERENCE = re.compile(
+    r'service "(?P<service>[^"]+)" (?:depends on undefined service|refers to undefined \w+) "?(?P<name>[^":\s]+)"?'
+)
+_SCAN_PATH = re.compile(r"/scan/(?P<path>[^\s:'\"]+\.ya?ml)")
+_PATH_IN_ERROR = re.compile(r"\b((?:services|networks|volumes|secrets|configs)(?:\.[\w.-]+)+)")
+
+# Each kind of error that `docker compose config` reports, with its rule.
+# The first pattern that matches names the rule.
+_ERROR_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"depends on undefined service"), "undefined-service"),
+    (re.compile(r"refers to undefined network"), "undefined-network"),
+    (re.compile(r"refers to undefined volume"), "undefined-volume"),
+    (re.compile(r"refers to undefined secret"), "undefined-secret"),
+    (re.compile(r"refers to undefined config"), "undefined-config"),
+    (re.compile(r"mapping key .* already defined"), "duplicate-key"),
+    (re.compile(r"container name .* is already in use"), "duplicate-container-name"),
+    (re.compile(r"additional propert(?:y|ies) .* not allowed|false schema"), "unknown-key"),
+    (re.compile(r"must be |is invalid|does not match|invalid type|expected"), "invalid-value"),
+    (re.compile(r"failed to parse|yaml:"), "yaml-syntax"),
+    (re.compile(r"circular|cycle"), "dependency-cycle"),
+)
+_DEFAULT_ERROR_RULE = "invalid-project"
+
+
+@dataclass(frozen=True)
+class ProjectResult:
+    """The output of `docker compose config` for one project."""
+
+    index: int
+    exit_code: int | None = None
+    stderr: tuple[str, ...] = ()
+    model: dict | None = None
+
+
+@dataclass(frozen=True)
+class Project:
+    """A Compose project: the files that one `docker compose config` run reads.
+
+    Attributes:
+        folder: The project folder, relative to the target root, "." for the root.
+        files: The files passed with -f, relative to the folder. Empty means
+            Compose's own discovery, which adds the override file.
+        sources: Every Compose file of the project, relative to the target
+            root, the one read last first.
+    """
+
+    folder: str
+    files: tuple[str, ...] = ()
+    sources: tuple[str, ...] = field(default=())
+
+
+def parse(stdout: str) -> dict[int, ProjectResult]:
+    """Parses the container output into one result for each project."""
+    exits: dict[int, int] = {}
+    stderr: dict[int, list[str]] = {}
+    models: dict[int, dict] = {}
+    for line in stdout.splitlines():
+        marker, _, rest = line.partition("\t")
+        index_text, _, value = rest.partition("\t")
+        if not index_text.isdigit():
+            continue
+        index = int(index_text)
+        if marker == "@@project" and value.strip().isdigit():
+            exits[index] = int(value.strip())
+        elif marker == "@@stderr":
+            stderr.setdefault(index, []).append(value[:2000])
+        elif marker == "@@json":
+            try:
+                model = json.loads(value)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(model, dict):
+                models[index] = model
+    indexes = set(exits) | set(stderr) | set(models)
+    return {
+        index: ProjectResult(index, exits.get(index), tuple(stderr.get(index, [])), models.get(index))
+        for index in sorted(indexes)
+    }
+
+
+def error_rule(message: str) -> str:
+    """Returns the rule of an error that `docker compose config` reported."""
+    for pattern, rule in _ERROR_RULES:
+        if pattern.search(message):
+            return f"{RULE_PREFIX}{rule}"
+    return f"{RULE_PREFIX}{_DEFAULT_ERROR_RULE}"
+
+
+def to_findings(
+    projects: Sequence[Project],
+    results: dict[int, ProjectResult],
+    *,
+    source_root: Path,
+) -> list[sarif.Finding]:
+    """Converts each project's result into findings.
+
+    Args:
+        projects: The projects, in the order the script ran them, from 1.
+        results: The parsed results, by project number.
+        source_root: The target root, to read each Compose file and locate a line.
+    """
+    findings: list[sarif.Finding] = []
+    texts: dict[str, str] = {}
+    for index, project in enumerate(projects, start=1):
+        result = results.get(index)
+        if result is None:
+            continue
+        sources = [(uri, _text(source_root, uri, texts)) for uri in project.sources]
+        findings += _warning_findings(result, sources)
+        if result.exit_code not in (None, 0):
+            findings.append(_error_finding(result, sources))
+        elif result.model is not None:
+            findings += _port_findings(result.model, sources)
+    unique: dict[tuple, sarif.Finding] = {}
+    for finding in findings:
+        unique.setdefault((finding.rule_id, finding.uri, finding.start_line, finding.message), finding)
+    return line_keys.with_line_keys(list(unique.values()), source_root)
+
+
+def _warning_findings(result: ProjectResult, sources: list[tuple[str, str]]) -> Iterator[sarif.Finding]:
+    """Yields a finding for each variable that has no value and no default."""
+    for line in result.stderr:
+        warning = _WARNING.search(line)
+        unset = _UNSET.search(warning.group("msg")) if warning else None
+        if unset is None:
+            continue
+        name = unset.group("name")
+        uri, number = _locate_pattern(sources, re.compile(rf"\$\{{?{re.escape(name)}\b(?![:?-])"))
+        yield sarif.Finding(
+            rule_id=UNSET_VARIABLE_RULE,
+            message=(
+                f"The variable {name} has no value and no default, so Compose uses an empty string."
+                f" Give it a default, such as ${{{name}:-value}}, or require it with ${{{name}:?message}}."
+            ),
+            uri=uri,
+            start_line=number,
+            level="warning",
+        )
+
+
+def _error_finding(result: ProjectResult, sources: list[tuple[str, str]]) -> sarif.Finding:
+    """Builds the finding of the error that stopped `docker compose config`."""
+    lines = [line for line in result.stderr if not _WARNING.search(line) and line.strip()]
+    message = lines[-1].strip() if lines else f"docker compose config exited with code {result.exit_code}"
+    rule = error_rule(message)
+    uri, number = _locate_error(message, sources)
+    text = mask_secrets(message.replace("/scan/", "")[:_MAX_TEXT])
+    return sarif.Finding(
+        rule_id=rule,
+        message=f"Compose rejects this project: {text}",
+        uri=uri,
+        start_line=number,
+        level="error",
+    )
+
+
+def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Finding]:
+    """Finds two services that can run together and publish the same host port.
+
+    Two bindings conflict when they share the protocol and the published port,
+    and their host addresses overlap. No host address means every address.
+    Services in profiles that never run together do not conflict.
+    """
+    services = model.get("services")
+    if not isinstance(services, dict):
+        return []
+    bindings: list[tuple[str, str, str, str, frozenset[str]]] = []
+    for name, service in sorted(services.items()):
+        if not isinstance(service, dict):
+            continue
+        profiles = frozenset(str(item) for item in service.get("profiles") or [] if isinstance(item, str))
+        for port in service.get("ports") or []:
+            if not isinstance(port, dict) or not port.get("published"):
+                continue
+            published = str(port["published"])
+            protocol = str(port.get("protocol") or "tcp")
+            host = str(port.get("host_ip") or "")
+            bindings.append((str(name), published, protocol, host, profiles))
+    findings = []
+    reported: set[tuple[str, str]] = set()
+    for first, second in _pairs(bindings):
+        name_a, published, protocol, host_a, profiles_a = first
+        name_b, _, _, host_b, profiles_b = second
+        if name_a == name_b or (name_b, published) in reported:
+            continue
+        if profiles_a and profiles_b and not profiles_a & profiles_b:
+            continue
+        if host_a and host_b and host_a != host_b:
+            continue
+        reported.add((name_b, published))
+        uri, number = _locate_in_service(sources, name_b, re.compile(rf"(?<![\d.]){re.escape(published)}(?!\d)"))
+        findings.append(
+            sarif.Finding(
+                rule_id=DUPLICATE_PORT_RULE,
+                message=(
+                    f"The services {name_a} and {name_b} both publish host port {published}/{protocol}"
+                    f"{' on ' + (host_a or host_b) if (host_a or host_b) else ''}, so the second one to start fails."
+                ),
+                uri=uri,
+                start_line=number,
+                level="error",
+            )
+        )
+    return findings
+
+
+def _pairs(bindings: list) -> Iterator[tuple]:
+    """Yields each pair of bindings with the same published port and protocol."""
+    for position, first in enumerate(bindings):
+        for second in bindings[position + 1 :]:
+            if first[1] == second[1] and first[2] == second[2]:
+                yield first, second
+
+
+def _locate_error(message: str, sources: list[tuple[str, str]]) -> tuple[str, int | None]:
+    """Returns the file and the line of an error: the file it names, and its line or key."""
+    reference = _UNDEFINED_REFERENCE.search(message)
+    if reference is not None:
+        name = re.escape(reference.group("name"))
+        return _locate_in_service(sources, reference.group("service"), re.compile(rf"(?<![\w-]){name}(?![\w-])"))
+    named = _SCAN_PATH.search(message)
+    candidates = sources
+    if named is not None:
+        candidates = [item for item in sources if item[0].endswith(named.group("path"))] or sources
+    # A duplicate key names the line of the repeat before the line of the first.
+    repeat = _REPEATED_KEY_LINE.search(message)
+    line = [repeat.group(1)] if repeat else _LINE.findall(message)
+    if line and candidates:
+        return candidates[0][0], int(line[-1])
+    path = _PATH_IN_ERROR.search(message)
+    if path is not None:
+        keys = [key for key in path.group(1).split(".")[1:] if key]
+        for uri, text in candidates:
+            number = _key_line(text, keys)
+            if number is not None:
+                return uri, number
+    service = re.search(r'service "([^"]+)"', message)
+    if service is not None:
+        for uri, text in candidates:
+            number = _key_line(text, [service.group(1)])
+            if number is not None:
+                return uri, number
+    return (candidates[0][0], None) if candidates else ("", None)
+
+
+def _key_line(text: str, keys: list[str]) -> int | None:
+    """Returns the line of the deepest key of a path that the text holds, such as web, then environment."""
+    best = None
+    start = 0
+    lines = text.splitlines()
+    for key in keys:
+        pattern = re.compile(rf"^\s*-?\s*[\"']?{re.escape(key)}[\"']?\s*:")
+        for number in range(start, len(lines)):
+            if pattern.match(lines[number]):
+                best, start = number + 1, number + 1
+                break
+        else:
+            break
+    return best
+
+
+def _locate_in_service(
+    sources: list[tuple[str, str]], service: str, wanted: re.Pattern[str]
+) -> tuple[str, int | None]:
+    """Returns the line in a service's block that matches a pattern, or the service's line."""
+    fallback: tuple[str, int | None] | None = None
+    for uri, text in sources:
+        lines = text.splitlines()
+        header = re.compile(rf"^(\s*)[\"']?{re.escape(service)}[\"']?\s*:\s*(#.*)?$")
+        for number, line in enumerate(lines):
+            match = header.match(line)
+            if match is None:
+                continue
+            indent = len(match.group(1))
+            fallback = fallback or (uri, number + 1)
+            for inner in range(number + 1, len(lines)):
+                body = lines[inner]
+                if body.strip() and len(body) - len(body.lstrip()) <= indent:
+                    break
+                if wanted.search(body):
+                    return uri, inner + 1
+    if fallback is not None:
+        return fallback
+    return (sources[0][0], None) if sources else ("", None)
+
+
+def _locate_pattern(sources: list[tuple[str, str]], pattern: re.Pattern[str]) -> tuple[str, int | None]:
+    """Returns the first file and line that match a pattern."""
+    for uri, text in sources:
+        for number, line in enumerate(text.splitlines(), start=1):
+            if pattern.search(line):
+                return uri, number
+    return (sources[0][0], None) if sources else ("", None)
+
+
+def _text(root: Path, uri: str, cache: dict[str, str]) -> str:
+    """Reads a Compose file of at most 2 MB once, or returns an empty string."""
+    if uri not in cache:
+        path = root / uri
+        try:
+            ok = path.is_file() and not path.is_symlink() and path.stat().st_size <= 2 * 1024 * 1024
+            cache[uri] = path.read_text(encoding="utf-8", errors="replace") if ok else ""
+        except OSError:
+            cache[uri] = ""
+    return cache[uri]
+

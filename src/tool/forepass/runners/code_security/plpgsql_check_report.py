@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.core.masking import mask_secrets
 from forepass.normalizer.categories import NOTE_CATEGORIES, PLPGSQL_CHECK_RULE_PREFIX, PLPGSQL_CHECK_SECURITY_PREFIX
 
 # The rule of a function that plpgsql_check could not check.
@@ -52,9 +53,6 @@ _CREATE = r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+(?:(?:\"?{sc
 # A missing relation, and a temporary table that a function body creates.
 _MISSING_RELATION = re.compile(r'relation "([^"]+)" does not exist')
 _CREATE_TEMP = r"\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?TEMP(?:ORARY)?\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\"?{name}\"?(?![\w$])"
-
-# A run of characters that may be a key or a token.
-_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{16,}")
 
 # The codes of plpgsql_check's own warnings, which are not errors.
 _NO_ERROR_CODES = frozenset({"00000", "01000"})
@@ -201,25 +199,6 @@ def rule_slug(message: str, level: str, sqlstate: str = "") -> str:
     if level == "security":
         slug = f"{PLPGSQL_CHECK_SECURITY_PREFIX}{slug}"
     return f"{PLPGSQL_CHECK_RULE_PREFIX}{slug}"
-
-
-def mask_secrets(text: str) -> str:
-    """Masks each value in a text that has the shape of a key or a token.
-
-    The text comes from the target's SQL, such as the message of an error that
-    a schema file raises, so it can hold a secret. A run never writes a secret
-    to a report. A masked value is a run of 16 or more letters, digits, and
-    "+/=_-" that holds both a letter and a digit, and at most one "_" or "-".
-    A file name or a UUID has more separators, so it stays.
-    """
-    def masked(match: re.Match[str]) -> str:
-        value = match.group(0)
-        letters = any(char.isalpha() for char in value)
-        digits = any(char.isdigit() for char in value)
-        separators = value.count("_") + value.count("-")
-        return "[masked]" if letters and digits and separators <= 1 else value
-
-    return _TOKEN.sub(masked, text)
 
 
 def locate(function: dict, files: Sequence[SourceFile]) -> tuple[str, int | None, bool]:

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.core import configuration, masking, output_layout, process, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base, scan_scope, suppression_comments
@@ -336,7 +336,7 @@ def test_a_rule_is_the_error_condition_or_the_warning_without_its_names(
 
 def test_a_key_shaped_value_is_masked_and_a_file_name_stays() -> None:
     text = "seed failed for AKIAZ7Q4KX2M9TPLWR3N in 20261022_0001_rbac_rows.sql, id 3f2b1c4d-aaaa-bbbb-cccc-1234567890ab"
-    masked = plpgsql_check_report.mask_secrets(text)
+    masked = masking.mask_secrets(text)
     assert "AKIAZ7Q4KX2M9TPLWR3N" not in masked and "[masked]" in masked
     assert "20261022_0001_rbac_rows.sql" in masked and "3f2b1c4d-aaaa-bbbb-cccc-1234567890ab" in masked
 
