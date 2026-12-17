@@ -16,6 +16,7 @@ The central property is the tightens-only rule. A global or per-folder file may
 not grant a permission, and a later layer may only make a limit stricter.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -230,13 +231,13 @@ def test_a_folder_suppression_applies_only_to_its_folder(tmp_path: Path) -> None
 @pytest.mark.parametrize("entry", ['"../other/"', '"/etc/"', '"*.py"'])
 def test_a_folder_path_may_not_leave_its_folder(tmp_path: Path, entry: str) -> None:
     _write(tmp_path / "apps" / "forepass.toml", f"exclude_paths = [{entry}]\n")
-    with pytest.raises(ForePassError, match="apps/forepass.toml"):
+    with pytest.raises(ForePassError, match=re.escape("apps/forepass.toml")):
         configuration.load(tmp_path)
 
 
 def test_a_folder_file_that_grants_a_permission_names_the_file(tmp_path: Path) -> None:
     _write(tmp_path / "apps" / "forepass.toml", 'profiles = ["web"]\n')
-    with pytest.raises(ForePassError, match="per-folder.*apps/forepass.toml"):
+    with pytest.raises(ForePassError, match=r"per-folder.*apps/forepass\.toml"):
         configuration.load(tmp_path)
 
 

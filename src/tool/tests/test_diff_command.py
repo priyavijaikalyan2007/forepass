@@ -13,6 +13,7 @@
 """Tests for the forepass diff command."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,7 @@ def test_diff_refuses_to_write_inside_a_run_folder(tmp_path: Path) -> None:
 
 def test_diff_names_a_missing_input(tmp_path: Path) -> None:
     _, current = _two_runs(tmp_path)
-    with pytest.raises(ForePassError, match="findings.sarif"):
+    with pytest.raises(ForePassError, match=re.escape("findings.sarif")):
         diff_command.run_diff(previous=str(tmp_path / "nothing"), current=str(current))
 
 
