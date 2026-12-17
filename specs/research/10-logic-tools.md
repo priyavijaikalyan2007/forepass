@@ -295,7 +295,7 @@ publish the same host port, which fails when the second one starts.
 | C1 | Docker Compose v5.8.1, `docker compose config --quiet --no-env-resolution`, self-built from the release binary, checked against its `.sha256` file | Apache-2.0, class A. Released on 27 November 2026. It is the reference parser, so it finds what Compose itself rejects |
 | C2 | dclint 3.1.0, the official image `zavoloklom/dclint`, pinned by digest | MIT, class A. Released on 24 July 2025. The last change other than CI was in 2025. One logic rule that C1 lacks, `no-duplicate-exported-ports`. `no-build-and-image` is a style choice, since Compose allows both. The rest are order and quoting rules |
 | C3 | A ForePass check of the normalized model that C1 prints with `--format json`: two services that publish the same host port and interface | No new tool. It covers the one logic gap of C1 |
-| K1 | KICS v2.2.3, the official image `checkmarx/kics`, pinned by digest, its 21 Docker Compose queries | Apache-2.0, class A. Released on 4 December 2026. Security posture, such as a privileged container or a mounted Docker socket, not logic. No taxonomy row holds such checks yet |
+| K1 | KICS v2.2.3, the official image `checkmarx/kics`, pinned by digest, its 21 Docker Compose queries | Apache-2.0, class A. Released on 4 December 2026. Security posture, such as a privileged container or a mounted Docker socket, not logic. No taxonomy row held such checks, so rows T02-17, T08-13, and T16-11 were added |
 
 Markdown is in tier 1 for the documentation rows, such as T10-07. A
 Markdown file holds no program logic, so row T19-01 does not apply to it. The
@@ -315,6 +315,7 @@ The user decided each question on 17 December 2026.
 | Q6 | When does plpgsql_check come in? | As its own Task under #429. #429 stays open until it ships |
 | Q7 | Which PostgreSQL image does plpgsql_check run on? | The user names it in the setting `postgres_image`, so it matches the user's own database, such as `pgvector/pgvector:pg17`. `containers/plpgsql_check/build.sh` adds the PGDG package to it, pinned by its digest. Decided on 17 December 2026 |
 | Q8 | How does the runner know the order of the schema files? | The user sets `sql_schema_order`, a file that lists them, or `sql_schema_command`, a command that builds the schema in the container. With neither, the runner skips. The documentation shows how to generate the list. Decided on 17 December 2026 |
+| Q9 | Which Compose checkers run? | All four: C1, C3, C2, and K1. Where two check the same thing, one runs it. C1 rejects two services with one container name, C3 finds two services on one host port, and K1 finds a port bound to every address, so dclint's rules for these are off. The other dclint rules are style, except the moving-tag rule and the `version` key. Decided on 17 December 2026 |
 
 ## Sources
 

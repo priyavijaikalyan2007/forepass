@@ -68,6 +68,9 @@ NOTE_CATEGORY_CHOICES = ("6", "8")
 # The default PostgreSQL image for plpgsql_check. The user names the image of
 # their own database, so that the check runs on the same version and extensions.
 DEFAULT_POSTGRES_IMAGE = "postgres:17"
+# How KICS reports a Compose setting that is absent, per decision D39: "advice"
+# makes it a note, and "required" keeps the KICS severity.
+COMPOSE_HARDENING_CHOICES = ("advice", "required")
 
 # An image reference: a name with an optional tag and an optional digest.
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
@@ -147,6 +150,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "min_tool_age_days": SettingSpec(SettingKind.LIMIT, MergeStrategy.FLOOR),
     "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
+    "compose_hardening": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,
@@ -288,6 +292,14 @@ class Configuration:
         if not isinstance(value, str) or not value.strip():
             raise ForePassError("The setting 'sql_dialect' expects the name of a SQLFluff dialect, such as \"postgres\".")
         return value.strip().lower()
+
+    def compose_hardening(self) -> str:
+        """Returns how KICS reports a Compose setting that is absent: "advice", the default, or "required".
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        return _as_compose_hardening("compose_hardening", self.raw.get("compose_hardening", "advice"))
 
     def postgres_image(self) -> str:
         """Returns the PostgreSQL image that the plpgsql_check image builds on. The default is "postgres:17".
@@ -563,6 +575,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "budget": lambda key, value: _as_number(key, value),
     "inline_suppressions": lambda key, value: _as_mode(key, value),
     "note_categories": lambda key, value: _as_note_categories(key, value),
+    "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
 }
 
 
@@ -584,6 +597,15 @@ def stricter_inline_mode(configured: str | None, requested: str | None) -> str:
         return current
     candidate = requested if requested in order else current
     return max(current, candidate, key=order.index)
+
+
+def _as_compose_hardening(key: str, value: object) -> str:
+    """Returns the value as a Compose hardening choice, or raises a literate error."""
+    if value not in COMPOSE_HARDENING_CHOICES:
+        raise ForePassError(
+            f"The setting '{key}' accepts \"advice\" or \"required\", per decision D39. It got '{value}'."
+        )
+    return str(value)
 
 
 def _as_note_categories(key: str, value: object) -> list[str]:

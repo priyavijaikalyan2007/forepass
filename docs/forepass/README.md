@@ -34,7 +34,7 @@ a message and exits with status 2. The `code` command runs today. It runs the
 secrets runners, the code-security runners, the logic rules for C#,
 JavaScript, TypeScript, and Python, ShellCheck for shell scripts,
 actionlint for GitHub Actions workflows, hadolint for Dockerfiles, Docker
-Compose and dclint for Compose files, SQLFluff
+Compose, dclint, and KICS for Compose files, SQLFluff
 for SQL, and plpgsql_check for PL/pgSQL functions. The `diff` command compares two
 finished runs. This page and the pages below grow as each tool is integrated.
 
@@ -71,6 +71,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
   a self-built image.
 - [Compose files with dclint](compose-dclint.md): moving image tags and the
   obsolete `version` key, from the official image.
+- [Compose files with KICS](compose-kics.md): the runtime posture of each
+  Compose service, such as a privileged container or the Docker socket, from
+  the official image.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

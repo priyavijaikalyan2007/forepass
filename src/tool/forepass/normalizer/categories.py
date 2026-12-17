@@ -59,6 +59,7 @@ _PERFORMANCE = "8"
 _TEST_QUALITY = "10"
 _INPUT_HANDLING = "11"
 _GUIDE_CONFORMANCE = "12"
+_RESILIENCE = "16"
 _LOGIC = "19"
 
 # A finding in one of these categories is reported as a note by default, so it
@@ -305,6 +306,33 @@ SQLFLUFF_RULE_PREFIX = "sqlfluff."
 # The prefix of each plpgsql_check rule identifier, such as
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
+# The category of each KICS Docker Compose rule. The KICS runner maps each query
+# ID to its rule. Isolation and exposure go to row T02-17, resource limits to
+# row T08-13, and the health check and restart policy to row T16-11.
+KICS_RULE_CATEGORIES = {
+    "kics.cgroup-not-default": _SUPPLY_CHAIN,
+    "kics.container-capabilities-unrestricted": _SUPPLY_CHAIN,
+    "kics.container-traffic-not-bound-to-host-interface": _SUPPLY_CHAIN,
+    "kics.cpus-not-limited": _PERFORMANCE,
+    "kics.default-seccomp-profile-disabled": _SUPPLY_CHAIN,
+    "kics.docker-socket-mounted-in-container": _SUPPLY_CHAIN,
+    "kics.healthcheck-not-set": _RESILIENCE,
+    "kics.host-namespace-is-shared": _SUPPLY_CHAIN,
+    "kics.memory-not-limited": _PERFORMANCE,
+    "kics.no-new-privileges-not-set": _SUPPLY_CHAIN,
+    "kics.pids-limit-not-set": _PERFORMANCE,
+    "kics.privileged-containers-enabled": _SUPPLY_CHAIN,
+    "kics.privileged-ports-mapped-in-container": _SUPPLY_CHAIN,
+    "kics.restart-policy-on-failure-not-set-to-5": _RESILIENCE,
+    "kics.security-opt-not-set": _SUPPLY_CHAIN,
+    "kics.shared-host-ipc-namespace": _SUPPLY_CHAIN,
+    "kics.shared-host-network-namespace": _SUPPLY_CHAIN,
+    "kics.shared-host-user-namespace": _SUPPLY_CHAIN,
+    "kics.shared-volumes-between-containers": _SUPPLY_CHAIN,
+    "kics.volume-has-sensitive-host-directory": _SUPPLY_CHAIN,
+    "kics.volume-mounted-in-multiple-containers": _SUPPLY_CHAIN,
+}
+
 PLPGSQL_CHECK_RULE_PREFIX = "plpgsql_check."
 
 # The plpgsql_check rules of dead code, row T06-04: a variable or a parameter
@@ -515,6 +543,9 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
+        if tool_name == "kics":
+            # A query that a later KICS adds is about container posture, so it goes to row T02-17.
+            return KICS_RULE_CATEGORIES.get(rule_id, _SUPPLY_CHAIN)
         if tool_name == "dclint":
             # Row T02-04 for a moving image tag, row T06-09 for the obsolete version key.
             if rule_id == "dclint.service-image-require-explicit-tag":

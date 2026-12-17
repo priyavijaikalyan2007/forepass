@@ -29,6 +29,11 @@
 # tool's level for its findings.
 # note_categories = [6, 8]
 
+# The level of a KICS finding about a Compose setting that is absent, such as a
+# service with no health check. "advice", the default, makes it a note.
+# "required" keeps the KICS severity, so it can fail a run.
+# compose_hardening = "advice"
+
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 

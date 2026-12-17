@@ -54,6 +54,16 @@ digest = "sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e7
 license_class = "A"
 source = "zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
 
+# KICS checks the runtime posture of Compose services, for rows T02-17 and
+# T16-11 and category 8. The official image, pinned by its index digest, which
+# covers amd64 and arm64. Apache-2.0, class A. Version 2.2.3 was released on
+# 4 December 2026.
+[tools.kics]
+version = "2.2.3"
+digest = "sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
+license_class = "A"
+source = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
+
 # plpgsql_check checks the body of each PL/pgSQL function, for row T19-01.
 # ForePass builds it with containers/plpgsql_check/build.sh, which adds the
 # signed PGDG package to a PostgreSQL image on this machine, named by the

@@ -46,6 +46,22 @@ SHELLCHECK_NAMES = (".shellcheckrc", "shellcheckrc")
 RUFF_NAMES = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 GITLEAKS_NAMES = (".gitleaks.toml",)
 SQLFLUFF_NAMES = (".sqlfluff", "setup.cfg", "tox.ini", "pep8.ini", "pyproject.toml")
+# KICS reads `kics.config` from the folder it scans, when it scans one folder.
+KICS_NAMES = ("kics.config",)
+# The KICS settings that hide results. Each other setting sets the output or the
+# run, which ForePass sets for itself, so ForePass applies no KICS setting.
+_KICS_HIDING = (
+    "exclude-queries",
+    "exclude-paths",
+    "exclude-severities",
+    "exclude-categories",
+    "exclude-results",
+    "include-queries",
+    "type",
+    "fail-on",
+    "ignore-on-exit",
+)
+
 # The places where dclint looks for its settings, in the order that cosmiconfig 9
 # searches them for cosmiconfigSync("dclint"). dclint reads only the first one
 # that exists, in the folder it runs in. ForePass reads the JSON and YAML forms.
@@ -141,7 +157,7 @@ HADOLINT_LABEL_TYPES = frozenset({"", "email", "hash", "text", "rfc3339", "semve
 _HADOLINT_CODE = re.compile(r"^(?:DL|SC)\d{4}$")
 
 # The tools that read a settings file only at the target root.
-ROOT_ONLY_NAMES = frozenset(HADOLINT_NAMES + GITLEAKS_NAMES)
+ROOT_ONLY_NAMES = frozenset(HADOLINT_NAMES + GITLEAKS_NAMES + KICS_NAMES)
 
 # The Python versions that the pinned Ruff accepts as a target version.
 RUFF_TARGET_VERSIONS = frozenset(f"py3{minor}" for minor in range(7, 16))
@@ -206,6 +222,8 @@ def review(name: str, parent: str, text: str) -> list[Review]:
         sqlfluff = sqlfluff_config(name, text)[1]
         if sqlfluff is not None:
             reviews.append(sqlfluff)
+    if name in KICS_NAMES:
+        reviews.append(kics_config(text))
     if name == "package.json" or name in DCLINT_NAMES:
         place = f"{parent}/{name}" if parent == ".config" else name
         if is_dclint_settings(place, text):
@@ -558,6 +576,21 @@ def _ruff_hiding(settings: object) -> tuple[str, ...]:
     if isinstance(lint, dict):
         found += [f"lint.{key}" for key in _RUFF_HIDING if lint.get(key)]
     return tuple(found)
+
+
+def kics_config(text: str) -> Review:
+    """Reviews a target's `kics.config`, which can be JSON, YAML, TOML, or HCL.
+
+    ForePass applies none of it: each setting hides results or sets the output.
+    A file that is not JSON, YAML, or TOML, such as HCL, is unreadable to
+    ForePass, which never needs it.
+    """
+    data = _yaml_mapping(text)
+    if data is None:
+        data = _toml(text)
+    if not isinstance(data, dict):
+        return Review("kics", unreadable=True)
+    return Review("kics", hiding=tuple(key for key in _KICS_HIDING if data.get(key)))
 
 
 def dclint_place(relative: str) -> str | None:

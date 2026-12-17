@@ -68,6 +68,7 @@ _TOOL_LABELS = {
     "sqlfluff": "SQLFluff",
     "plpgsql_check": "plpgsql_check",
     "dclint": "dclint",
+    "kics": "KICS",
     "forepass": "ForePass",
 }
 
@@ -94,6 +95,7 @@ _SETTINGS_NAMES = frozenset(
     + tool_settings.GITLEAKS_NAMES
     + tool_settings.SQLFLUFF_NAMES
     + tool_settings.DCLINT_NAMES
+    + tool_settings.KICS_NAMES
     + ("package.json",)
 )
 
@@ -126,6 +128,11 @@ _PLPGSQL_PRAGMA = re.compile(
 # `# dclint disable-line` or `# dclint disable service-keys-order`. dclint reads
 # the words after it as rule names, so it has no place for a reason.
 _DCLINT = re.compile(r"#\s*(?P<marker>dclint\s+disable(?:-line|-next-line|-file)?)\b(?P<rest>.*)")
+
+# A KICS command comment that hides results, such as `# kics-scan ignore-line`,
+# `# kics-scan ignore`, or `# kics-scan disable=<query id>`. `enable=` hides every
+# other query. KICS reads only the command, so it has no place for a reason.
+_KICS = re.compile(r"#\s*(?P<marker>kics-scan\s+(?:ignore-line|ignore-block|ignore|disable|enable))\b(?P<rest>.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -326,6 +333,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("sqlfluff", _SQLFLUFF_NOQA, _no_reason),
         ("sqlfluff", _SQLFLUFF_DIRECTIVE, _no_reason),
         ("dclint", _DCLINT, _no_reason),
+        ("kics", _KICS, _no_reason),
         ("plpgsql_check", _PLPGSQL_OPTIONS, _no_reason),
         ("plpgsql_check", _PLPGSQL_PRAGMA, _dash_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
@@ -353,7 +361,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "sqlfluff noqa"
             elif tool == "sqlfluff":
                 marker = re.sub(r"\s", "", marker)
-            elif tool in ("plpgsql_check", "dclint"):
+            elif tool in ("plpgsql_check", "dclint", "kics"):
                 marker = re.sub(r"\s+", " ", marker.lower())
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 

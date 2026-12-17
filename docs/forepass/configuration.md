@@ -113,6 +113,7 @@ This rule stops one global file from widening access to every target.
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
 | `inline_suppressions` | Limit | Global or per-target | The per-target value replaces the global value |
 | `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
+| `compose_hardening` | Limit | Global or per-target | The per-target value replaces the global value |
 
 No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
@@ -157,7 +158,14 @@ rule of severity `WARNING` stays a warning, which does not fail a run.
 - The list accepts only 6 and 8. Any other category is refused, so no setting
   can quiet a security finding.
 - The setting applies to the Opengrep and .NET runners, which report findings
-  in these categories.
+  in these categories, and to KICS, which reports Compose resource limits in
+  category 8.
+
+The setting `compose_hardening` sets the level of a KICS finding about a
+Compose setting that is absent, such as a service with no health check, per
+decision D39. The default, `"advice"`, makes it a note. `"required"` keeps the
+KICS severity, so a missing `cap_drop` fails a run. See
+[Compose files with KICS](compose-kics.md).
 - The per-target list replaces a global list.
 - `run.json` records the list of each run.
 
@@ -205,6 +213,7 @@ binary files.
 | hadolint | `# hadolint ignore=...`, `# hadolint stage ignore=...`, and `# hadolint global ignore=...`, with rule codes such as `DL3008` | The text after a second `#` |
 | SQLFluff | `-- noqa`, `-- noqa: AM09`, `-- noqa: disable=...`, and each `-- sqlfluff:` directive but `dialect`, such as `-- sqlfluff:exclude_rules:AM09` | None. SQLFluff does not apply a `noqa` with words after its rules |
 | dclint | `# dclint disable`, `# dclint disable-file`, and `# dclint disable-line`, with optional rule names | None. dclint reads each word after the comment as a rule name |
+| KICS | `# kics-scan ignore`, `# kics-scan ignore-line`, `# kics-scan ignore-block`, `# kics-scan disable=<id>`, and `# kics-scan enable=<id>` | None. KICS reads only the command |
 | plpgsql_check | `@plpgsql_check_options:` in a function's comment, and a pragma that turns a check off, such as `plpgsql_check_pragma('disable:check')` | None for the comment options. For a pragma, the text after `--` on its line |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
@@ -246,6 +255,7 @@ plpgsql_check pragma, as the limits below describe:
 | hadolint | `--disable-ignore-pragma` |
 | SQLFluff | `--disable-noqa`, and each `-- sqlfluff:` directive but `dialect` is removed from the scanned copy |
 | dclint | It has no option, so ForePass scans a copy of the Compose files with each `# dclint disable` comment removed |
+| KICS | It has no option, so ForePass scans a copy of the Compose files with each `# kics-scan` comment removed |
 | plpgsql_check | `use_incomment_options => false` turns off the comment options. A pragma still applies |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
@@ -307,15 +317,21 @@ missing label, DL3049, and an extra label, DL3050, at the level "info". So
 them. A label in the wrong format, DL3058, is a warning, so it shows.
 
 hadolint, gitleaks, and dclint read their settings file only at the folder
-where they run, the target root. Such a file below the root is a note that says
+where they run, the target root, and KICS reads `kics.config` only in the
+folder it scans. Such a file below the root is a note that says
 ForePass applies none of it. A dclint settings file in JavaScript or
 TypeScript, such as `dclint.config.js`, is a note too, because applying it
 means running the target's code.
 
-Three tools have a settings file that ForePass cannot apply this way:
+Four tools have a settings file that ForePass cannot apply this way:
 
 - ESLint reads `eslint.config.js`, which is JavaScript. Reading it means
   running the target's code, so ForePass uses its own config alone.
+- KICS reads `kics.config`, whose settings either hide results, such as
+  `exclude-queries`, or set the output, which ForePass sets for itself. So
+  ForePass applies none of it, and a file that holds a hiding setting is a
+  note. ForePass scans a copy that holds only Compose files, so KICS never
+  reads the file.
 - Bandit reads its YAML settings only when a run names the file, and
   `.bandit` holds only scope and skipped tests. ForePass passes its own.
 - .NET reads `.editorconfig`, `.globalconfig`, and the `NoWarn` list of a
