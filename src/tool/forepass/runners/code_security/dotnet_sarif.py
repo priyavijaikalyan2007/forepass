@@ -39,11 +39,11 @@ from forepass.normalizer import categories
 
 _SARIF_LEVELS = {"error", "warning", "note"}
 
-# The security rule prefixes the runner injects. A rule in a note category, such
-# as Roslynator (the RCS prefix) or a performance rule (the CA18xx range), is
-# checked first. It is a note unless the setting `note_categories` leaves its
-# category out. A rule outside both is dropped.
-_SECURITY_PREFIXES = ("CA", "SCS")
+# The category map decides which rules the runner keeps: the security rules, the
+# logic rules, Roslynator, and the performance and dispose rules. A rule in a
+# note category is a note unless the setting `note_categories` leaves its
+# category out. A rule with no category, such as a plain compiler warning, is
+# dropped.
 _CATEGORY_MAP = categories.CategoryMap()
 
 _FILE_SCHEME = "file://"
@@ -176,12 +176,12 @@ def _finding_from_result(
 def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str]) -> str | None:
     """Returns the report level for a rule, or None when the rule is dropped."""
     category = _CATEGORY_MAP.category_of("dotnet", rule_id)
+    if category is None:
+        return None
     if category in note_categories:
         return "note"
     # A category that the setting took off the note list keeps the tool's level.
-    if category in categories.NOTE_CATEGORIES or rule_id.startswith(_SECURITY_PREFIXES):
-        return raw_level if raw_level in _SARIF_LEVELS else "warning"
-    return None
+    return raw_level if raw_level in _SARIF_LEVELS else "warning"
 
 
 def _physical_location(result: dict) -> dict | None:

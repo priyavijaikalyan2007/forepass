@@ -28,7 +28,7 @@ COPY forepass.globalconfig /forepass/forepass.globalconfig
 # a scan. It proves the packages restore on this SDK. It fails the image build
 # if any analyzer, such as the 2022-era Security Code Scan, cannot load on this
 # SDK's Roslyn, which the compiler reports as a CS803x warning. And the stub
-# holds planted leaks, so the build fails unless each rule that
+# holds planted leaks, so the build fails unless each dispose rule that
 # forepass.globalconfig turns on by ID actually fires. The leaks use FileStream
 # and StreamReader, because the dispose analysis exempts MemoryStream.
 RUN set -eux; \

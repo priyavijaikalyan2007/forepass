@@ -21,8 +21,8 @@ static read of the target's configuration and reports each one as a note.
 
 It reads three places: the "none" severity in an .editorconfig or .globalconfig,
 and the NoWarn list in a project file or a props file. It reports only the rules
-in the families the runner injects, so a disabled plain compiler warning is not
-noise.
+in the families the runner injects and the compiler's logic warnings, so a
+disabled plain compiler warning is not noise.
 """
 
 import os
@@ -30,13 +30,14 @@ import re
 from pathlib import Path
 
 from forepass.core import sarif
+from forepass.normalizer import categories
 from forepass.runners import exclusions
 
 _DISABLED_RULE_ID = "dotnet.analyzer-disabled"
 
 # The analyzer families the runner injects. A disabled rule outside these is not
 # reported, because it is not a security analyzer this runner would have run.
-_TRACKED_RULE = re.compile(r"^(?:CA|SCS|RCS)\d+$")
+_TRACKED_PREFIX = re.compile(r"^(?:CA|SCS|RCS)\d+$")
 
 # dotnet_diagnostic.<ID>.severity = none in an editorconfig or globalconfig.
 _PER_RULE_NONE = re.compile(
@@ -53,6 +54,11 @@ _NOWARN = re.compile(r"<NoWarn>(.*?)</NoWarn>", re.IGNORECASE | re.DOTALL)
 _EDITORCONFIG_NAMES = (".editorconfig", ".globalconfig")
 _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj", ".props", ".targets")
 _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
+
+
+def _tracked(rule: str) -> bool:
+    """Returns whether a disabled rule is one the runner reports: an injected family or a logic warning."""
+    return bool(_TRACKED_PREFIX.match(rule)) or rule.upper() in categories.DOTNET_LOGIC_RULES
 
 
 def disabled_notes(target_path: Path) -> list[sarif.Finding]:
@@ -94,14 +100,17 @@ def _disabled_rules(file_name: str, text: str) -> list[str]:
     """Returns the tracked rule identifiers a file disables."""
     rules: list[str] = []
     if file_name in _EDITORCONFIG_NAMES:
-        rules += [rule for rule in _PER_RULE_NONE.findall(text) if _TRACKED_RULE.match(rule)]
+        rules += [rule for rule in _PER_RULE_NONE.findall(text) if _tracked(rule)]
         if _BULK_NONE.search(text):
             rules.append("all-analyzers")
     else:
         for block in _NOWARN.findall(text):
             for token in re.split(r"[;,\s]+", block):
                 token = token.strip()
-                if _TRACKED_RULE.match(token):
+                # NoWarn takes a compiler warning by its number alone, such as 1718.
+                if token.isdigit():
+                    token = f"CS{int(token):04d}"
+                if _tracked(token):
                     rules.append(token)
     return rules
 

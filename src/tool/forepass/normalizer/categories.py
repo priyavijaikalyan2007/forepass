@@ -134,6 +134,50 @@ _ESLINT_LOGIC_RULES = frozenset(
 # The dispose rules that ForePass turns on by ID for row T08-12.
 _DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
 
+# The .NET logic rules of row T19-01. `containers/dotnet/forepass.globalconfig`
+# turns on each CA and RCS rule, and a test checks that this list matches that
+# file. The C# compiler raises each CS warning by default: an always-true null
+# test, an assignment to the same variable, and a comparison with itself.
+DOTNET_LOGIC_RULES = frozenset(
+    {
+        "CS0472",
+        "CS1717",
+        "CS1718",
+        "CA1508",
+        "CA2011",
+        "CA2013",
+        "CA2017",
+        "CA2018",
+        "CA2019",
+        "CA2021",
+        "CA2022",
+        "CA2023",
+        "CA2241",
+        "CA2242",
+        "CA2244",
+        "CA2245",
+        "CA2246",
+        "CA2247",
+        "CA2248",
+        "CA2259",
+        "CA2260",
+        "CA2261",
+        "CA2264",
+        "CA2265",
+        "RCS1130",
+        "RCS1157",
+        "RCS1165",
+        "RCS1166",
+        "RCS1200",
+        "RCS1202",
+        "RCS1210",
+        "RCS1215",
+        "RCS1233",
+        "RCS1234",
+        "RCS1256",
+    }
+)
+
 # The Opengrep rule packs whose rules are all about code security.
 _OPENGREP_SECURITY_PACKS = frozenset({"forepass", "elttam", "federicodotta"})
 
@@ -283,6 +327,8 @@ class CategoryMap:
 
 def _dotnet_category(rule_id: str) -> str | None:
     """Returns the category of a .NET analyzer rule."""
+    if rule_id in DOTNET_LOGIC_RULES:
+        return _LOGIC
     if rule_id in _DOTNET_DISPOSE_RULES or rule_id.startswith("CA18"):
         return _PERFORMANCE
     if rule_id.startswith("RCS"):

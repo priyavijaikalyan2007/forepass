@@ -15,6 +15,7 @@ Created: 2026
 
 ### Changed
 
+- Eleven Roslynator rules that find a logic defect, such as `RCS1215` for an expression that is always true, moved from category 6 to category 19. Their findings are now warnings, not notes.
 - The setting `rule_settings` is no longer accepted. No rule read it, so a value in it had no effect. It returns with the first rule that reads it.
 - The new setting `note_categories` decides whether a maintainability (6) or a performance and resource (8) finding is a note. The default, `[6, 8]`, keeps both as notes. A category left out keeps the level of its rule, so a rule of severity `ERROR` fails the run. The setting accepts no other category. `run.json` records it.
 - The fingerprints of Bandit, ESLint, Opengrep, .NET, gitleaks, and TruffleHog findings changed once, so that a moved finding keeps its fingerprint. A TruffleHog finding now holds a hash of the secret, because the redacted value that it held is empty for many detectors, such as GitHub. The first run after this change, compared with an earlier run, shows those findings as fixed and new. An accepted-risk entry for one of those findings matches no finding until you replace its fingerprint with the new value from `findings.sarif`.
@@ -44,6 +45,7 @@ Created: 2026
 
 ### Added
 
+- The .NET runner now reports 35 rules that find a likely logic defect in C#, such as a NaN test with `==`, a comparison with itself, or a cast that always fails. Each finding is in category 19 and is a warning. Rebuild the .NET image with `./containers/dotnet/build.sh`.
 - The ESLint runner now runs 49 ESLint and typescript-eslint rules that find a likely logic defect, such as `x === NaN`, `typeof x === "strnig"`, or a `for` loop that counts the wrong way. Each finding is in category 19. Rebuild the ESLint image with `./containers/eslint/build.sh`.
 - Category 19, "logic correctness", holds likely logic mistakes that a code pattern shows, such as `^` used as a power or a comparison that is always true. Each of the 66 Go rules of the Opengrep pack `dgryski-semgrep-go` now has a category: 21 in category 19, and the others in categories 1, 4, 5, 6, 8, 10, and 11.
 - The accepted-risk register, `forepass-risks.toml` in the target root, lists findings that the user decided not to fix. Each entry names a fingerprint, a reason, and a review date. An accepted finding stays in `findings.sarif` with an `external` suppression, does not fail the run, and is left out of the agent brief. After its review date, the finding is active again. `summary.md` lists each accepted finding, each expired entry, and each entry that matches no finding. A JSON Schema defines the register, and the same structure loads from JSON. A new entry, one whose finding the baseline did not accept, appears in `summary.md`, in the run's `diff.md`, and in the output of `forepass diff`.

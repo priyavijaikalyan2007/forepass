@@ -84,6 +84,31 @@ resource category (8), which holds the performance and dispose rules. See
 
 Design, style, and naming rules stay off, so they add no noise.
 
+## Logic rules
+
+The runner also reports the rules that find a likely logic defect, for
+taxonomy row T19-01. Each finding of one is in category 19, "Logic
+correctness", and keeps the analyzer's level, a warning, so it does not fail a
+run on its own. The rules were listed from the analyzer packages in the image.
+
+| Defect | Rules |
+|---|---|
+| A test that is always true or always false | `CA1508`, `CA2013`, `CA2242`, `CA2265`, `RCS1165`, `RCS1166`, `RCS1215`, `CS0472`, `CS1718` |
+| An assignment that does nothing | `CA2245`, `CA2246`, `CS1717` |
+| A call with the wrong argument | `CA2017`, `CA2018`, `CA2023`, `CA2241`, `CA2247`, `CA2248`, `CA2260`, `CA2261`, `CA2264`, `RCS1256` |
+| A cast that always fails | `CA2021` |
+| A read that may stop short | `CA2022` |
+| Infinite recursion | `CA2011` |
+| A value that repeats or a flag that is not defined | `CA2244`, `RCS1157`, `RCS1234` |
+| A bitwise operator where a logical one was meant | `RCS1130`, `RCS1233` |
+| A field marked `ThreadStatic` that does not act as one | `CA2019`, `CA2259` |
+| A null that the caller does not expect | `RCS1202`, `RCS1210` |
+| A sort that discards the sort before it | `RCS1200` |
+
+`containers/dotnet/forepass.globalconfig` turns on each CA and RCS rule by its
+ID. The three CS rules are compiler warnings, which are on by default. A target
+that turns one of these rules off gets a note, like any other disabled rule.
+
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,
 because that would flood a security report. The converter reads the rule, the
 file, the line, and the message, and it never reads a code snippet, so no source

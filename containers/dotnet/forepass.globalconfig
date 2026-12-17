@@ -23,3 +23,42 @@ is_global = true
 dotnet_diagnostic.CA2000.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
 dotnet_diagnostic.CA1001.severity = warning
+
+# Taxonomy row T19-01: a likely logic defect that a code pattern shows. The
+# rules are listed from the analyzer packages in this image. Each is in a
+# category that stays off, or Roslynator leaves it off or at a low level. Each
+# is a warning, so a finding of one never fails a run on its own.
+# Built-in rules.
+dotnet_diagnostic.CA1508.severity = warning
+dotnet_diagnostic.CA2011.severity = warning
+dotnet_diagnostic.CA2013.severity = warning
+dotnet_diagnostic.CA2017.severity = warning
+dotnet_diagnostic.CA2018.severity = warning
+dotnet_diagnostic.CA2019.severity = warning
+dotnet_diagnostic.CA2021.severity = warning
+dotnet_diagnostic.CA2022.severity = warning
+dotnet_diagnostic.CA2023.severity = warning
+dotnet_diagnostic.CA2241.severity = warning
+dotnet_diagnostic.CA2242.severity = warning
+dotnet_diagnostic.CA2244.severity = warning
+dotnet_diagnostic.CA2245.severity = warning
+dotnet_diagnostic.CA2246.severity = warning
+dotnet_diagnostic.CA2247.severity = warning
+dotnet_diagnostic.CA2248.severity = warning
+dotnet_diagnostic.CA2259.severity = warning
+dotnet_diagnostic.CA2260.severity = warning
+dotnet_diagnostic.CA2261.severity = warning
+dotnet_diagnostic.CA2264.severity = warning
+dotnet_diagnostic.CA2265.severity = warning
+# Roslynator rules.
+dotnet_diagnostic.RCS1130.severity = warning
+dotnet_diagnostic.RCS1157.severity = warning
+dotnet_diagnostic.RCS1165.severity = warning
+dotnet_diagnostic.RCS1166.severity = warning
+dotnet_diagnostic.RCS1200.severity = warning
+dotnet_diagnostic.RCS1202.severity = warning
+dotnet_diagnostic.RCS1210.severity = warning
+dotnet_diagnostic.RCS1215.severity = warning
+dotnet_diagnostic.RCS1233.severity = warning
+dotnet_diagnostic.RCS1234.severity = warning
+dotnet_diagnostic.RCS1256.severity = warning

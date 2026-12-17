@@ -24,12 +24,14 @@ meaningful.
 """
 
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import dotnet, dotnet_sarif, dotnet_suppressions
 
@@ -334,6 +336,44 @@ def test_disabled_reader_finds_nowarn_in_a_project(tmp_path: Path) -> None:
     assert "SCS0002" in mentioned
     assert "CA5350" in mentioned
     assert "CS1591" not in mentioned
+
+
+def test_disabled_reader_finds_a_disabled_logic_warning(tmp_path: Path) -> None:
+    # NoWarn takes a compiler warning with or without its prefix. CS1591 is not a logic warning.
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "App.csproj").write_text(
+        "<Project><PropertyGroup><NoWarn>1718;CS0472;1591</NoWarn></PropertyGroup></Project>\n",
+        encoding="utf-8",
+    )
+    (target / ".editorconfig").write_text("[*.cs]\ndotnet_diagnostic.CS1717.severity = none\n", encoding="utf-8")
+    mentioned = " ".join(n.message for n in dotnet_suppressions.disabled_notes(target))
+    assert "CS1718" in mentioned
+    assert "CS0472" in mentioned
+    assert "CS1717" in mentioned
+    assert "CS1591" not in mentioned
+
+
+@pytest.mark.parametrize(("rule", "level"), [("CA2242", "warning"), ("RCS1215", "warning"), ("CS1718", "warning"), ("CS0168", None)])
+def test_a_logic_rule_keeps_the_compiler_level_and_a_plain_warning_is_dropped(rule: str, level: str | None) -> None:
+    result = {
+        "ruleId": rule,
+        "level": "warning",
+        "message": {"text": "m"},
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"}, "region": {"startLine": 1}}}],
+    }
+    log = json.dumps({"version": "2.1.0", "runs": [{"results": [result]}]})
+    findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src")
+    assert [f.level for f in findings] == ([level] if level else [])
+
+
+def test_rule_selection_file_turns_on_each_logic_rule() -> None:
+    image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
+    selection = (image / "forepass.globalconfig").read_text(encoding="utf-8")
+    turned_on = set(re.findall(r"^dotnet_diagnostic\.((?:CA|RCS)\d+)\.severity = warning$", selection, flags=re.MULTILINE))
+    logic = {rule for rule in categories.DOTNET_LOGIC_RULES if not rule.startswith("CS")}
+    assert logic <= turned_on
+    assert turned_on - logic == {"CA2000", "CA2213", "CA1001"}
 
 
 def test_disabled_reader_quiet_when_nothing_disabled(tmp_path: Path) -> None:
