@@ -168,7 +168,6 @@ DOTNET_LOGIC_RULES = frozenset(
         "RCS1157",
         "RCS1165",
         "RCS1166",
-        "RCS1200",
         "RCS1202",
         "RCS1210",
         "RCS1215",
@@ -177,6 +176,9 @@ DOTNET_LOGIC_RULES = frozenset(
         "RCS1256",
     }
 )
+
+# The ForePass Opengrep rules for row T19-01 share this prefix, so they are category 19.
+_FOREPASS_LOGIC_PREFIX = "forepass.logic."
 
 # The Opengrep rule packs whose rules are all about code security.
 _OPENGREP_SECURITY_PACKS = frozenset({"forepass", "elttam", "federicodotta"})
@@ -320,6 +322,8 @@ class CategoryMap:
 
     def _opengrep_category(self, rule_id: str) -> str | None:
         """Returns the category of an Opengrep rule from its rule pack, or from the rule in the Go pack."""
+        if rule_id.startswith(_FOREPASS_LOGIC_PREFIX):
+            return _LOGIC
         pack = self.opengrep_packs.get(rule_id)
         if pack is None and rule_id.startswith("forepass."):
             pack = "forepass"

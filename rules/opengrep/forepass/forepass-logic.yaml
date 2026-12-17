@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4e111295-d71f-4346-aad8-cdd31945b92d
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepLogicRules
+# PURPOSE: ForePass-authored Opengrep rules for taxonomy row T19-01, where a pinned tool misses a logic defect.
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassCategories]]
+
+# Each rule ID starts with "forepass.logic.", so its findings are in category 19.
+
+rules:
+  # Roslynator's RCS1200 does not fire on the .NET 10 SDK, so ForePass checks
+  # the pattern itself. A second OrderBy sorts the whole sequence again, so the
+  # first sort is lost. ThenBy keeps it as the primary key.
+  - id: forepass.logic.csharp.orderby-discards-sort
+    languages: [csharp]
+    severity: WARNING
+    message: >
+      A second OrderBy sorts the sequence again and discards the first sort. Use
+      ThenBy or ThenByDescending to add a secondary key.
+    pattern-either:
+      - pattern: $X.OrderBy(...).OrderBy(...)
+      - pattern: $X.OrderBy(...).OrderByDescending(...)
+      - pattern: $X.OrderByDescending(...).OrderBy(...)
+      - pattern: $X.OrderByDescending(...).OrderByDescending(...)

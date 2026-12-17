@@ -103,10 +103,12 @@ run on its own. The rules were listed from the analyzer packages in the image.
 | A bitwise operator where a logical one was meant | `RCS1130`, `RCS1233` |
 | A field marked `ThreadStatic` that does not act as one | `CA2019`, `CA2259` |
 | A null that the caller does not expect | `RCS1202`, `RCS1210` |
-| A sort that discards the sort before it | `RCS1200` |
 
 `containers/dotnet/forepass.globalconfig` turns on each CA and RCS rule by its
-ID. The three CS rules are compiler warnings, which are on by default. A target
+ID. Roslynator's `RCS1200`, a second `OrderBy` that discards the first sort,
+does not fire on the .NET 10 SDK, even on its own documented sample. The
+Opengrep rule `forepass.logic.csharp.orderby-discards-sort` checks that pattern
+instead. The three CS rules are compiler warnings, which are on by default. A target
 that turns one of these rules off gets a note, like any other disabled rule.
 
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,

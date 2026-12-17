@@ -31,7 +31,10 @@ skips with a hint, and the run continues.
 ForePass ships its rules in `rules/opengrep`:
 
 - `forepass/`: ForePass-authored rules, under GPL, covering the tier-1
-  languages and growing by measured noise.
+  languages and growing by measured noise. A rule whose ID starts with
+  `forepass.logic.` covers a logic defect that a pinned tool misses, and its
+  findings are in category 19. The first, `forepass.logic.csharp.orderby-discards-sort`,
+  finds a second `OrderBy` that discards the first sort.
 - `vendor/`: community rule packs under the MIT license, vendored with
   attribution. They cover generic patterns, Go, and Java.
 

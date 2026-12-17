@@ -131,3 +131,12 @@ def test_each_eslint_logic_rule_in_the_config_is_category_19() -> None:
 @pytest.mark.parametrize("rule", ["no-undef", "no-redeclare", "no-dupe-class-members"])
 def test_the_eslint_rules_that_misread_typescript_stay_off(rule: str) -> None:
     assert rule not in _eslint_config_rules()
+
+
+def test_a_forepass_logic_rule_is_category_19() -> None:
+    rules_dir = Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+    category_map = categories.CategoryMap(opengrep_packs=categories.load_opengrep_packs(rules_dir))
+    logic = [rule for rule in categories.load_opengrep_packs(rules_dir) if rule.startswith("forepass.logic.")]
+    assert "forepass.logic.csharp.orderby-discards-sort" in logic
+    assert {category_map.category_of("opengrep", rule) for rule in logic} == {"19"}
+    assert category_map.category_of("opengrep", "forepass.python.dangerous-eval") == "1"

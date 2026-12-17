@@ -50,12 +50,13 @@ dotnet_diagnostic.CA2260.severity = warning
 dotnet_diagnostic.CA2261.severity = warning
 dotnet_diagnostic.CA2264.severity = warning
 dotnet_diagnostic.CA2265.severity = warning
-# Roslynator rules.
+# Roslynator rules. RCS1200 is left out, because it does not fire on the .NET 10
+# SDK. The ForePass Opengrep rule forepass.logic.csharp.orderby-discards-sort
+# checks that pattern instead.
 dotnet_diagnostic.RCS1130.severity = warning
 dotnet_diagnostic.RCS1157.severity = warning
 dotnet_diagnostic.RCS1165.severity = warning
 dotnet_diagnostic.RCS1166.severity = warning
-dotnet_diagnostic.RCS1200.severity = warning
 dotnet_diagnostic.RCS1202.severity = warning
 dotnet_diagnostic.RCS1210.severity = warning
 dotnet_diagnostic.RCS1215.severity = warning
