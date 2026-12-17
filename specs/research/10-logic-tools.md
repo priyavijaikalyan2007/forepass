@@ -1,0 +1,217 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 99ffb5a8-8e89-47c0-a719-9f4eb1afdde4
+Created: 2026
+-->
+
+<!-- AGENT: Research for taxonomy row T19-01 in shell, SQL, Dockerfiles, and CI workflows. It adds to research step 3, 03-tool-survey.md, and closes the open questions of issues #428 and #429. -->
+
+# Logic rules for shell, SQL, Dockerfiles, and CI workflows
+
+- Status: Draft 1, for the user to decide
+- Date: 16 December 2026
+- Inputs: `03-tool-survey.md`, `04-verification-and-fuzz.md`, `02-languages.md`, and gap G12 in `08-coverage-and-gaps.md`
+- Issues: #420, #428, and #429
+
+## Summary
+
+Gap G12 holds for four kinds of tier 1 file: shell scripts, SQL, Dockerfiles,
+and CI workflows. This document finds a tool with logic rules for each one.
+
+1. Shell, Dockerfiles, and CI workflows need no new tool. Step 3 selected
+   ShellCheck, hadolint, and actionlint, and step 4 ran each one on the user's
+   repositories. Each has logic checks beside its other checks.
+2. SQL needs a tool that step 3 did not survey. Squawk, which step 3 selected,
+   checks migrations for safety, and it has no logic rule.
+3. Each tool needs an image. The choice of image is the user's decision.
+
+## Method
+
+On 16 December 2026, this step read each candidate's repository with `gh`: the
+license, the latest releases, the date of the last push, and the files that
+build and publish an image. It read each rule list from the source at the
+release that ForePass would pin. It counted the SQL in the sample application: 245 SQL files,
+of which 25 define a PL/pgSQL function.
+
+A rule list from the source is a research input. The Task that adds a tool
+lists the rules again from the pinned image, as #425, #426, and #427 did.
+
+## Shell scripts: ShellCheck (#428)
+
+| Field | Value |
+|---|---|
+| License, class | GPL-3.0, A |
+| Latest release | v0.12.0, 3 December 2026. It meets the seven-day rule |
+| Local image | `koalaman/shellcheck@sha256:61862eba…`, version 0.11.0, pulled for step 4 |
+| Noise in step 4 | 29 findings, 13 true. All 4 false findings were at the level "info". Each error and warning was true |
+
+A scan of ShellCheck's source at v0.12.0 found 283 checks with a level: 84
+errors, 123 warnings, 43 at "info", and 33 at "style". About 70 of the errors
+and warnings are logic defects, by this step's reading. Examples:
+
+| Code | Defect |
+|---|---|
+| SC2050, SC2078, SC2194 | A test that is constant, often a missing `$` |
+| SC2056, SC2252 | `||` where `&&` was meant, so the test is always true |
+| SC2066, SC2043 | A loop that runs only once |
+| SC2193, SC2195, SC2222 | A comparison or a `case` pattern that can never match |
+| SC2159 | `[ 0 ]`, which is true |
+| SC2165, SC2167 | A nested loop that overrides the index of its parent |
+| SC2106 | `exit` that leaves only a subshell |
+| SC2265, SC2266 | `&` or `|` where `&&` or `||` was meant |
+| SC2283, SC2284 | An assignment or a comparison written as a command |
+
+The other errors and warnings are about quoting, portability, and robustness.
+They belong to category 2, the shell rows, or to category 1 where quoting
+lets input run as a command.
+
+Image options:
+
+| Option | Source | Notes |
+|---|---|---|
+| S1 | The official image `koalaman/shellcheck:v0.12.0` on Docker Hub, pinned by digest | Published by the project's own workflow, `build.yml`. The image holds only the binary. It needs one pull |
+| S2 | A self-built image: the release binary `shellcheck-v0.12.0.linux.<arch>.tar.xz` from GitHub, on the Python base that the Bandit image pins | No new base image. The release has no checksum file, so ForePass records the sha256 of each archive itself |
+| S3 | The local image, version 0.11.0 | No pull. It is 16 months old, and it misses the checks added in v0.12.0 |
+
+## Dockerfiles: hadolint
+
+| Field | Value |
+|---|---|
+| License, class | GPL-3.0, A |
+| Latest release | v2.16.1, 7 December 2026. It meets the seven-day rule |
+| Local image | `hadolint/hadolint@sha256:27086352…`, version 2.14.0, pulled for step 4 |
+| Noise in step 4 | 4 findings, each a matter of style |
+
+hadolint has 73 rules of its own at v2.16.1, and it runs ShellCheck on each
+`RUN` line, so the shell logic checks apply there too. Its logic rules:
+
+| Rule | Defect |
+|---|---|
+| DL4003, DL4004 | More than one `CMD` or `ENTRYPOINT`. Only the last one applies |
+| DL3012 | More than one `HEALTHCHECK` |
+| DL4006 | A `RUN` with a pipe and no `pipefail`, so a failure before the pipe is lost |
+| DL3022, DL3023, DL3024 | `COPY --from` that names no earlier stage or its own stage, and a stage name used twice |
+| DL3021 | `COPY` of several files to a destination that is not a folder |
+| DL3044 | An `ENV` that refers to a variable that the same statement defines |
+| DL3043 | `ONBUILD` that triggers `FROM`, `ONBUILD`, or `MAINTAINER` |
+| DL3061 | An instruction before the first `FROM` |
+| DL3011 | A port outside 0 to 65535 |
+| DL3000, DL3045 | A relative `WORKDIR`, or a `COPY` to a relative path with no `WORKDIR` |
+
+The pinning rules, such as DL3008 for `apt-get` versions, belong to category 2,
+row T02-13.
+
+Image options:
+
+| Option | Source | Notes |
+|---|---|---|
+| H1 | The official image `hadolint/hadolint:v2.16.1` on Docker Hub, or the same on `ghcr.io/hadolint/hadolint`, pinned by digest | Published by the project's release workflow. It needs one pull |
+| H2 | A self-built image: the release binary `hadolint-linux-<arch>` from GitHub, checked against the release's `checksums.sha256`, on the Bandit base | No new base image |
+| H3 | The local image, version 2.14.0 | No pull. It misses two minor releases |
+
+## CI workflows: actionlint
+
+| Field | Value |
+|---|---|
+| License, class | MIT, A |
+| Latest release | v1.7.12, 30 March 2026 |
+| Local image | `rhysd/actionlint@sha256:b1934ee5…`, version 1.7.12, pulled for step 4 |
+| Noise in step 4 | No findings in 8 workflows |
+
+actionlint checks a workflow's meaning, not only its syntax. Its logic checks,
+from `docs/checks.md` at v1.7.12:
+
+| Check | Defect |
+|---|---|
+| Constant conditions at `if:` | An `if:` that is always false, such as `if: false`, or always true, such as a block string that holds `${{ … }}` and so is never empty |
+| Type checks in `${{ }}` and strict comparison types | A property that does not exist, or a comparison of two types that never match |
+| Contextual typing of `steps`, `matrix`, and `needs` | An output or a matrix key that is not defined |
+| Job dependencies | A `needs` cycle, or a job that is not defined |
+| Matrix values, job and step ID uniqueness | A duplicate value or ID |
+| Availability of contexts | A context used where it is not available |
+| Glob and cron syntax | A filter or a schedule that cannot match as written |
+| ShellCheck and pyflakes on `run:` | The shell and Python logic checks inside each step |
+
+Script injection, hard-coded credentials, and permissions are security
+checks. They belong to categories 1 and 2, beside zizmor.
+
+Image options:
+
+| Option | Source | Notes |
+|---|---|---|
+| A1 | The local image, `rhysd/actionlint` 1.7.12, the latest release | No pull. It holds ShellCheck from `koalaman/shellcheck-alpine:stable` and pyflakes from Alpine, both fixed when the image was built |
+| A2 | A self-built image: the release binary, plus the ShellCheck that ForePass pins for #428, on the Bandit base | One ShellCheck version for every runner. pyflakes would come from a pinned wheel |
+
+## SQL (#429)
+
+No tool that step 3 selected checks SQL for logic. The candidates:
+
+| Tool | License, class | Latest release | Maintenance | Logic rules | Decision |
+|---|---|---|---|---|---|
+| SQLFluff | MIT, A | 4.6.0, 3 December 2026. 4.6.1 is from today | Active | About 12, below | Candidate |
+| sqruff | Apache-2.0, A | v0.44.0, 30 October 2026 | Active | The same 12, ported from SQLFluff | Candidate |
+| plpgsql_check | MIT style, A | v2.12.1, 8 December 2026 | Active | Checks the body of each PL/pgSQL function: an unknown column or table, a type that does not match, dead code, an unused variable, and a missing `RETURN` | Candidate, as a second step |
+| Squawk | Apache-2.0, A | v2.75.0, 7 December 2026 | Active | None. It checks migration safety | Stays in category 17 |
+| Postgres Language Server | MIT, A | 0.28.2, 14 October 2026 | Active | Its lint rules come from Squawk. Its type checks need a live database | Exclude |
+| sqlcheck | Apache-2.0, A | v1.3, March 2022 | Inactive | Anti-patterns | Exclude |
+| sql-lint | MIT, A | v1.0.1, May 2025 | Slow | MySQL first | Exclude |
+| SQLGlot | MIT, A | Tag v30.40.0. It publishes no GitHub release | Active | None. It is a parser and a transpiler, not a linter | Exclude |
+
+The logic rules of SQLFluff and sqruff:
+
+| Rule | Defect |
+|---|---|
+| CV05 | `= NULL` or `<> NULL`, which is never true |
+| AM07 | A `UNION` of queries with different numbers of columns |
+| AM08 | An implicit cross join, often a missing join condition |
+| AM09 | `LIMIT` or `OFFSET` with no `ORDER BY`, so the rows are not stable |
+| RF01 | A reference to a table that is not in `FROM` |
+| RF07 | A column alias used inside its own `OVER` clause |
+| ST10 | A redundant constant expression, such as `WHERE 1 = 1 AND …` |
+| ST11 | A joined table that the query never uses |
+| AL04, AL08 | A table alias or a column alias used twice |
+| AM01 | `DISTINCT` together with `GROUP BY` |
+| ST03 | A common table expression that the query never uses |
+
+Both tools parse the PostgreSQL dialect. Neither checks the body of a
+PL/pgSQL function, which is a string to them. plpgsql_check does, but it runs
+inside PostgreSQL. ForePass would start a database in a container, apply the
+target's schema files in order, and call the check on each function. That runs
+the target's SQL in a throwaway database. It needs the migration order, which
+depends on the target's framework, and a PostgreSQL base image.
+
+Image options:
+
+| Option | Source | Notes |
+|---|---|---|
+| Q1 | SQLFluff 4.6.0, self-built from binary wheels on the Bandit base | No new base image. The same pattern as Bandit and Ruff |
+| Q2 | SQLFluff 4.6.0, the official image `sqlfluff/sqlfluff` on Docker Hub, pinned by digest | Published by the project's workflow, `publish-sqlfluff-docker-image-to-dockerhub.yaml`. It needs one pull |
+| Q3 | sqruff v0.44.0, the release binary checked against its `.sha256` file, on the Bandit base | Faster. Younger, so its PostgreSQL grammar may parse fewer files |
+| Q4 | sqruff v0.44.0, the official image `ghcr.io/quarylabs/sqruff`, pinned by digest | Published by the project's release workflow. It needs one pull |
+| Q5 | plpgsql_check, self-built on the official `postgres` image with the PGDG package | Covers the 25 function files. It needs a new base image and a step that applies the schema |
+
+Neither SQLFluff nor sqruff has run on the user's SQL. The first step of #429,
+after the choice, is a noise run on the 245 SQL files in the sample application, like step 4.
+
+## Questions for the user
+
+| # | Question | Proposed answer |
+|---|---|---|
+| Q1 | Which ShellCheck image? | S2, the self-built image from the v0.12.0 release binary. hadolint and actionlint then share one pinned ShellCheck |
+| Q2 | Does the ShellCheck runner bring its category 1 and 2 checks in the same step as its logic checks? | Yes. One runner reports each error and warning, and the category map sorts them |
+| Q3 | Which hadolint image? | H2, the self-built image from the v2.16.1 binary, checked against the release checksums |
+| Q4 | Which actionlint image? | A2, self-built with the shared ShellCheck. A1 is the fastest start, and it needs no pull |
+| Q5 | Which SQL tool and image? | Q1, SQLFluff self-built, after a noise run. Q5, plpgsql_check, as a later Task for the PL/pgSQL functions |
+
+## Sources
+
+- The GitHub repositories of each tool, read with `gh` on 16 December 2026
+- ShellCheck source at v0.12.0: `src/ShellCheck/Analytics.hs`, `Checks/Commands.hs`, `Checks/ShellSupport.hs`, and `Checks/ControlFlow.hs`
+- hadolint source at v2.16.1: `src/Hadolint/Rule/DL*.hs`
+- actionlint at v1.7.12: `docs/checks.md` and `Dockerfile`
+- SQLFluff at 4.6.0: `src/sqlfluff/rules/`
+- sqruff at v0.44.0: `docs/reference/rules.md` and `docs/reference/dialects.md`
+- Step 4 noise results: `specs/research/04-verification-and-fuzz.md`
