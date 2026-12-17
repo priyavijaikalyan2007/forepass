@@ -45,6 +45,15 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/compose:5.8.1"
 
+# dclint checks Compose files, for row T02-04 and an obsolete key. The official
+# image, pinned by its index digest, which covers amd64 and arm64. MIT, class A.
+# Version 3.1.0 was released on 24 July 2025.
+[tools.dclint]
+version = "3.1.0"
+digest = "sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
+license_class = "A"
+source = "zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
+
 # plpgsql_check checks the body of each PL/pgSQL function, for row T19-01.
 # ForePass builds it with containers/plpgsql_check/build.sh, which adds the
 # signed PGDG package to a PostgreSQL image on this machine, named by the

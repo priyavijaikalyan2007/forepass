@@ -67,6 +67,7 @@ _TOOL_LABELS = {
     "hadolint": "hadolint",
     "sqlfluff": "SQLFluff",
     "plpgsql_check": "plpgsql_check",
+    "dclint": "dclint",
     "forepass": "ForePass",
 }
 
@@ -80,6 +81,24 @@ _SUPPRESSION_FILES = {
     ".eslintignore": "eslint",
     ".secrets.baseline": "detect-secrets",
     ".sqlfluffignore": "sqlfluff",
+    # dclint reads its rule levels from these files through cosmiconfig.
+    **{
+        name: "dclint"
+        for name in (
+            ".dclintrc",
+            ".dclintrc.json",
+            ".dclintrc.yaml",
+            ".dclintrc.yml",
+            ".dclintrc.js",
+            ".dclintrc.cjs",
+            ".dclintrc.mjs",
+            ".dclintrc.ts",
+            "dclint.config.js",
+            "dclint.config.cjs",
+            "dclint.config.mjs",
+            "dclint.config.ts",
+        )
+    },
 }
 
 # A hadolint pragma that ignores rules on the next line, in a stage, or in the
@@ -118,6 +137,11 @@ _PLPGSQL_OPTIONS = re.compile(r"(?P<marker>@plpgsql_check_options)\s*:(?P<rest>.
 _PLPGSQL_PRAGMA = re.compile(
     r"\b(?P<marker>plpgsql_check_pragma)\s*\((?=[^)]*'\s*disable\s*:)(?P<rest>.*)", re.IGNORECASE
 )
+
+# A dclint comment that turns rules off for a line or a file, such as
+# `# dclint disable-line` or `# dclint disable service-keys-order`. dclint reads
+# the words after it as rule names, so it has no place for a reason.
+_DCLINT = re.compile(r"#\s*(?P<marker>dclint\s+disable(?:-line|-next-line|-file)?)\b(?P<rest>.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -232,7 +256,8 @@ def _file_finding(relative: str, tool: str) -> sarif.Finding:
     return sarif.Finding(
         rule_id=FILE_RULE_ID,
         message=(
-            f"A {_TOOL_LABELS[tool]} ignore file. ForePass does not apply it, so it hides no finding. "
+            f"A {_TOOL_LABELS[tool]} {'settings' if tool == 'dclint' else 'ignore'} file. ForePass does not apply"
+            " it, so it hides no finding. "
             "To keep a finding out of the failures, add it to forepass-risks.toml."
         ),
         uri=relative,
@@ -307,6 +332,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("hadolint", _HADOLINT, _second_comment_reason),
         ("sqlfluff", _SQLFLUFF_NOQA, _no_reason),
         ("sqlfluff", _SQLFLUFF_DIRECTIVE, _no_reason),
+        ("dclint", _DCLINT, _no_reason),
         ("plpgsql_check", _PLPGSQL_OPTIONS, _no_reason),
         ("plpgsql_check", _PLPGSQL_PRAGMA, _dash_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
@@ -334,8 +360,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "sqlfluff noqa"
             elif tool == "sqlfluff":
                 marker = re.sub(r"\s", "", marker)
-            elif tool == "plpgsql_check":
-                marker = marker.lower()
+            elif tool in ("plpgsql_check", "dclint"):
+                marker = re.sub(r"\s+", " ", marker.lower())
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 

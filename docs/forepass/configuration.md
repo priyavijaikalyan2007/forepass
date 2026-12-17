@@ -204,6 +204,7 @@ binary files.
 | ShellCheck | `# shellcheck disable=...`, with check codes such as `SC2086`, or `all`. It also works inside a `run:` step of a GitHub Actions workflow, which actionlint checks | The text after a second `#` |
 | hadolint | `# hadolint ignore=...`, `# hadolint stage ignore=...`, and `# hadolint global ignore=...`, with rule codes such as `DL3008` | The text after a second `#` |
 | SQLFluff | `-- noqa`, `-- noqa: AM09`, `-- noqa: disable=...`, and each `-- sqlfluff:` directive but `dialect`, such as `-- sqlfluff:exclude_rules:AM09` | None. SQLFluff does not apply a `noqa` with words after its rules |
+| dclint | `# dclint disable`, `# dclint disable-file`, and `# dclint disable-line`, with optional rule names | None. dclint reads each word after the comment as a rule name |
 | plpgsql_check | `@plpgsql_check_options:` in a function's comment, and a pragma that turns a check off, such as `plpgsql_check_pragma('disable:check')` | None for the comment options. For a pragma, the text after `--` on its line |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
@@ -244,6 +245,7 @@ plpgsql_check pragma, as the limits below describe:
 | actionlint | It has no comment of its own. For a ShellCheck directive in a `run:` step, ForePass mounts a copy of the workflow with each `disable=` removed |
 | hadolint | `--disable-ignore-pragma` |
 | SQLFluff | `--disable-noqa`, and each `-- sqlfluff:` directive but `dialect` is removed from the scanned copy |
+| dclint | It has no option, so ForePass scans a copy of the Compose files with each `# dclint disable` comment removed |
 | plpgsql_check | `use_incomment_options => false` turns off the comment options. A pragma still applies |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |

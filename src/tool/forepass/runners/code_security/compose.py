@@ -82,9 +82,9 @@ exit 0
 """
 
 
-def compose_projects(root: Path, scope: ScanScope) -> list[compose_report.Project]:
-    """Finds the Compose files in the scan scope and groups them into projects."""
-    by_folder: dict[str, list[str]] = {}
+def compose_files(root: Path, scope: ScanScope) -> list[str]:
+    """Finds the Compose files in the scan scope, as sorted target-relative paths."""
+    found: list[str] = []
     for directory, subdirectories, files in os.walk(root, followlinks=False):
         relative_dir = Path(directory).relative_to(root)
         subdirectories[:] = sorted(
@@ -96,7 +96,16 @@ def compose_projects(root: Path, scope: ScanScope) -> list[compose_report.Projec
             path = Path(directory) / name
             relative = (relative_dir / name).as_posix()
             if _COMPOSE_NAME.match(name) and not scope.excludes(relative) and path.is_file() and not path.is_symlink():
-                by_folder.setdefault(relative_dir.as_posix(), []).append(name)
+                found.append(relative)
+    return sorted(found)
+
+
+def compose_projects(root: Path, scope: ScanScope) -> list[compose_report.Project]:
+    """Finds the Compose files in the scan scope and groups them into projects."""
+    by_folder: dict[str, list[str]] = {}
+    for relative in compose_files(root, scope):
+        folder, _, name = relative.rpartition("/")
+        by_folder.setdefault(folder or ".", []).append(name)
     projects: list[compose_report.Project] = []
     for folder, names in sorted(by_folder.items()):
         if any(mark in folder or any(mark in name for name in names) for mark in ("\t", "\n", "\r")):

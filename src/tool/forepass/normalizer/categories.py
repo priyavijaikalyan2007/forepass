@@ -515,6 +515,11 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
+        if tool_name == "dclint":
+            # Row T02-04 for a moving image tag, row T06-09 for the obsolete version key.
+            if rule_id == "dclint.service-image-require-explicit-tag":
+                return _SUPPLY_CHAIN
+            return _MAINTAINABILITY if rule_id == "dclint.no-version-field" else None
         if tool_name == "compose":
             # Each Compose rule finds a project that Compose rejects or that fails at start.
             return _LOGIC
