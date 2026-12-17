@@ -56,6 +56,15 @@ SQLFLUFF_DIALECTS = frozenset(
         "vertica",
     }
 )
+# The placeholder styles of the pinned SQLFluff, from KNOWN_STYLES in
+# sqlfluff.core.templaters.placeholder of 4.6.0. Any other style stops SQLFluff.
+SQLFLUFF_PARAM_STYLES = frozenset(
+    {
+        "ampersand", "colon", "colon_nospaces", "colon_optional_quotes", "databricks", "dollar",
+        "dollar_surround", "flyway_var", "numeric_colon", "numeric_dollar", "percent", "pyformat",
+        "question_mark",
+    }
+)
 # The SQLFluff settings that hide findings.
 _SQLFLUFF_HIDING = ("rules", "exclude_rules", "ignore")
 
@@ -328,6 +337,30 @@ def sqlfluff_config(name: str, text: str) -> tuple[str, Review | None]:
     return "\n".join(lines) + "\n", Review("sqlfluff", kept=tuple(kept_core), hiding=hiding)
 
 
+def sqlfluff_templater(content: str) -> str:
+    """Returns the templater lines of a kept SQLFluff config, in the ini format, or an empty string.
+
+    SQLFluff takes the templater only from the folder where it runs, so the
+    runner moves the templater of the target root's settings to the top.
+    """
+    if not content.startswith("[tool.sqlfluff"):
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(content)
+        core = dict(parser.items("sqlfluff")) if parser.has_section("sqlfluff") else {}
+        section = "sqlfluff:templater:placeholder"
+        values = dict(parser.items(section)) if parser.has_section(section) else {}
+    else:
+        data = tomllib.loads(content)
+        sqlfluff = data.get("tool", {}).get("sqlfluff", {})
+        core = sqlfluff.get("core", {})
+        values = sqlfluff.get("templater", {}).get("placeholder", {})
+    if core.get("templater") != "placeholder" or not values:
+        return ""
+    lines = ["templater = placeholder", "", "[sqlfluff:templater:placeholder]"]
+    lines += [f"{key} = {value}" for key, value in values.items()]
+    return "\n".join(lines) + "\n"
+
+
 def _sqlfluff_split(core: dict, placeholder: object) -> tuple[dict, dict, tuple[str, ...]]:
     """Splits SQLFluff core settings into the kept ones, the placeholder settings, and the hiding keys."""
     kept: dict = {}
@@ -336,12 +369,19 @@ def _sqlfluff_split(core: dict, placeholder: object) -> tuple[dict, dict, tuple[
         kept["dialect"] = dialect.strip()
     values: dict = {}
     templater = core.get("templater")
-    if isinstance(templater, str) and templater.strip() == "placeholder" and isinstance(placeholder, dict):
+    style = placeholder.get("param_style") if isinstance(placeholder, dict) else None
+    if isinstance(templater, str) and templater.strip() == "placeholder" and style in SQLFLUFF_PARAM_STYLES:
+        # The style, and the value of each named parameter. A custom
+        # param_regex is dropped, since one that does not compile stops SQLFluff.
         kept["templater"] = "placeholder"
         values = {
             key: value
             for key, value in placeholder.items()
-            if isinstance(key, str) and isinstance(value, str) and re.fullmatch(r"[A-Za-z_][\w]*", key) and "\n" not in value
+            if isinstance(key, str)
+            and isinstance(value, str)
+            and key != "param_regex"
+            and re.fullmatch(r"[A-Za-z_]\w*", key)
+            and "\n" not in value
         }
     hiding = tuple(key for key in _SQLFLUFF_HIDING if core.get(key))
     return kept, values, hiding

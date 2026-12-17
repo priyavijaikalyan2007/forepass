@@ -30,9 +30,11 @@ dialect gets the setting `sql_dialect`, which is "postgres" by default. A
 `.sqlfluffignore` file is not copied, so it hides nothing.
 
 The setting `inline_suppressions` decides whether SQLFluff honors its `-- noqa`
-comments and the `-- sqlfluff:exclude_rules:` directives in a file. In the two
-stricter modes, the runner passes `--disable-noqa` and removes each such
-directive from the copy. Each line keeps its number.
+comments and the `-- sqlfluff:` directives in a file, such as
+`-- sqlfluff:exclude_rules:AM09`. In the two stricter modes, the runner passes
+`--disable-noqa` and removes each directive but the dialect from the copy,
+since a directive can also turn noqa back on or skip the whole file. Each line
+keeps its number.
 """
 
 import os
@@ -59,8 +61,11 @@ _IMAGE_MISSING_MARKERS = (
 
 _SQL_SUFFIX = ".sql"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
-# A directive in a SQL file that turns rules off. The runner removes it in a strict mode.
-_HIDING_DIRECTIVE = re.compile(r"--\s*sqlfluff\s*:\s*(?:exclude_rules|rules|ignore)\s*:.*$")
+# A directive in a SQL file that sets anything but the dialect, such as
+# `-- sqlfluff:exclude_rules:AM09`, `-- sqlfluff:disable_noqa:False`, or
+# `-- sqlfluff:large_file_skip_char_limit:1`. Each can hide findings, so the
+# runner removes it in a strict mode.
+_HIDING_DIRECTIVE = re.compile(r"--\s*sqlfluff\s*:\s*(?!dialect\s*:)[\w.]+\s*:.*$")
 
 
 def sql_files(root: Path, scope: ScanScope) -> list[str]:
@@ -86,19 +91,21 @@ def sql_files(root: Path, scope: ScanScope) -> list[str]:
 
 
 def strip_directives(text: str) -> str:
-    """Removes each SQLFluff directive that turns rules off, and keeps each line in place."""
+    """Removes each SQLFluff directive but the dialect, and keeps each line in place."""
     return "".join(_HIDING_DIRECTIVE.sub("--", line) for line in text.splitlines(keepends=True))
 
 
-def default_config(dialect: str) -> str:
-    """Returns the SQLFluff settings for a folder with none of its own.
+def default_config(dialect: str, templater: str = "") -> str:
+    """Returns the SQLFluff settings at the top of the scan, under each folder's own.
 
-    The raw templater reads the SQL as it is. A limit of 0 turns off the
-    default skip of files over 20,000 bytes, since ForePass caps each file.
-    RF07 is off in SQLFluff unless a setting turns it on.
+    The raw templater reads the SQL as it is, unless the target root keeps a
+    placeholder templater, which only the top settings can set. A limit of 0
+    turns off the default skip of files over 20,000 bytes, since ForePass caps
+    each file. RF07 is off in SQLFluff unless a setting turns it on.
     """
+    templater_lines = templater or "templater = raw\n"
     return (
-        f"[sqlfluff]\ndialect = {dialect}\ntemplater = raw\nlarge_file_skip_byte_limit = 0\n\n"
+        f"[sqlfluff]\ndialect = {dialect}\nlarge_file_skip_byte_limit = 0\n{templater_lines}\n"
         "[sqlfluff:rules:references.window_alias]\nforce_enable = True\n"
     )
 
@@ -148,13 +155,22 @@ class SqlfluffRunner:
             return self._skipped("The target has no SQL file, so SQLFluff did not run.")
 
         workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
+        strip = not base.honors_tool_comments(context)
+        rejected = False
         try:
-            copied, used = self._prepare(target, files, workdir, dialect, strip=not base.honors_tool_comments(context))
+            copied, used = self._prepare(target, files, workdir, dialect, strip=strip)
             if copied is None:
                 return self._skipped("SQLFluff could not copy the SQL files to a scratch folder, so it did not run.")
             if not copied:
                 return self._skipped("Each SQL file was too large, so SQLFluff did not run.")
             result = self._command_runner.run(self._build_argv(locked, context, copied), timeout=self._TIMEOUT_SECONDS)
+            if used and (result.exit_code != 0 or not sqlfluff_json.is_json_list(result.stdout)):
+                # A kept setting that SQLFluff rejects stops every file. Scan with the ForePass defaults alone.
+                shutil.rmtree(workdir, ignore_errors=True)
+                copied, _ = self._prepare(target, files, workdir, dialect, strip=strip, use_settings=False)
+                result = self._command_runner.run(self._build_argv(locked, context, copied or []), timeout=self._TIMEOUT_SECONDS)
+                used = []
+                rejected = True
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
@@ -188,11 +204,13 @@ class SqlfluffRunner:
             message += f" {len(files) - len(copied)} file(s) over 2 MB were not checked."
         if used:
             message += f" ForePass used the SQLFluff settings of {', '.join(used)} that hide no finding."
+        if rejected:
+            message += " SQLFluff rejected the target's SQLFluff settings, so it ran with the ForePass defaults."
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
     def _prepare(
-        self, target: Path, files: list[str], workdir: Path, dialect: str, *, strip: bool
+        self, target: Path, files: list[str], workdir: Path, dialect: str, *, strip: bool, use_settings: bool = True
     ) -> tuple[list[str] | None, list[str]]:
         """Copies the SQL files and the kept settings to the scratch folder.
 
@@ -204,7 +222,6 @@ class SqlfluffRunner:
         copied: list[str] = []
         try:
             source_dir.mkdir(parents=True, exist_ok=True)
-            (workdir / ".sqlfluff").write_text(default_config(dialect), encoding="utf-8")
             for relative in files:
                 origin = target / relative
                 if origin.stat().st_size > _MAX_FILE_BYTES:
@@ -216,7 +233,8 @@ class SqlfluffRunner:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(text.encode("utf-8", errors="surrogateescape"))
                 copied.append(relative)
-            used = _copy_settings(target, copied, source_dir)
+            used, templater = _copy_settings(target, copied, source_dir) if use_settings else ([], "")
+            (workdir / ".sqlfluff").write_text(default_config(dialect, templater), encoding="utf-8")
         except OSError:
             return None, []
         return copied, used
@@ -264,11 +282,14 @@ class SqlfluffRunner:
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
 
 
-def _copy_settings(target: Path, files: list[str], source_dir: Path) -> list[str]:
+def _copy_settings(target: Path, files: list[str], source_dir: Path) -> tuple[list[str], str]:
     """Writes the kept settings of each target settings file in a folder of a copied file, or above one.
 
-    Returns the target-relative paths of the files whose kept settings were used.
+    Returns the target-relative paths of the files whose kept settings were
+    used, and the templater lines of the target root's settings, which the
+    runner moves to the top. SQLFluff ignores a templater in a lower folder.
     """
+    templater = ""
     folders = {Path(relative).parent for relative in files}
     for folder in list(folders):
         folders.update(folder.parents)
@@ -287,7 +308,9 @@ def _copy_settings(target: Path, files: list[str], source_dir: Path) -> list[str
             destination.write_text(content, encoding="utf-8")
             if review.kept:
                 used.append((folder / name).as_posix())
-    return used
+            if folder == Path(".") and review.kept:
+                templater = tool_settings.sqlfluff_templater(content) or templater
+    return used, templater
 
 
 def _remove_if_empty(directory: Path) -> None:

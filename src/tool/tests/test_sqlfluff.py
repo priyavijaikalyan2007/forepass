@@ -178,6 +178,51 @@ def test_a_strict_mode_turns_off_noqa_and_removes_the_hiding_directives(tmp_path
     assert fake.copies["src/db/directive.sql"] == "--\n-- sqlfluff:dialect:postgres\nSELECT id FROM t LIMIT 1;\n"
 
 
+def test_each_directive_but_the_dialect_is_removed_in_a_strict_mode() -> None:
+    text = "-- sqlfluff:disable_noqa:False\n-- sqlfluff:large_file_skip_char_limit:1\n-- sqlfluff:dialect:tsql\nSELECT 1;\n"
+    assert sqlfluff.strip_directives(text) == "--\n--\n-- sqlfluff:dialect:tsql\nSELECT 1;\n"
+
+
+def test_the_root_placeholder_templater_moves_to_the_top(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / ".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = postgres\ntemplater = placeholder\n[sqlfluff:templater:placeholder]\n"
+        "param_style = colon\nparam_regex = (\nuser_id = 7\n",
+        encoding="utf-8",
+    )
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(target, tmp_path))
+    assert fake.copies[".sqlfluff"] == sqlfluff.default_config(
+        "postgres", "templater = placeholder\n\n[sqlfluff:templater:placeholder]\nparam_style = colon\nuser_id = 7\n"
+    )
+
+
+def test_an_unknown_param_style_keeps_the_raw_templater() -> None:
+    content, review = tool_settings.sqlfluff_config(
+        ".sqlfluff", "[sqlfluff]\ntemplater = placeholder\n[sqlfluff:templater:placeholder]\nparam_style = nosuch\n"
+    )
+    assert content == "[sqlfluff]\n"
+    assert review.kept == ()
+
+
+def test_settings_that_sqlfluff_rejects_fall_back_to_the_defaults(tmp_path: Path) -> None:
+    calls: list[dict[str, str]] = []
+
+    class _Rejecting(_FakeCommandRunner):
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            super().run(args, timeout=timeout)
+            calls.append(dict(self.copies))
+            if len(calls) == 1:
+                return process.CommandResult(exit_code=2, stdout="", stderr="config error")
+            return process.CommandResult(exit_code=0, stdout="[]", stderr="")
+
+    result = _runner(_Rejecting()).run(_context(_target(tmp_path), tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert "src/legacy/.sqlfluff" in calls[0]
+    assert "src/legacy/.sqlfluff" not in calls[1]
+    assert "rejected the target's SQLFluff settings, so it ran with the ForePass defaults" in result.message
+
+
 def test_a_placeholder_templater_is_kept_and_jinja_is_dropped() -> None:
     content, review = tool_settings.sqlfluff_config(
         "pyproject.toml",

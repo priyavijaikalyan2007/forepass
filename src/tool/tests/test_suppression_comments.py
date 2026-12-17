@@ -62,6 +62,8 @@ from forepass.runners import base, suppression_comments
         ("SELECT a FROM t LIMIT 1;  -- noqa", "sqlfluff", False),
         ("-- noqa: disable=AM09,CV05", "sqlfluff", False),
         ("-- sqlfluff:exclude_rules:AM09", "sqlfluff", False),
+        ("-- sqlfluff:disable_noqa:False", "sqlfluff", False),
+        ("-- sqlfluff:large_file_skip_char_limit:1", "sqlfluff", False),
         ("# hadolint ignore=DL3008,SC2086 # the base image pins the packages", "hadolint", True),
         ("# hadolint global ignore=DL3059", "hadolint", False),
         ("# hadolint stage ignore=DL3006", "hadolint", False),

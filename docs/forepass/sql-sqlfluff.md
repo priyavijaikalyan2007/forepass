@@ -89,8 +89,12 @@ SQLFluff reads its settings from `.sqlfluff`, `setup.cfg`, `tox.ini`,
 ForePass writes a copy of each such file beside the copied SQL, with only:
 
 - `dialect`.
-- The `placeholder` templater and its settings, which say how the target
-  writes parameters, such as `:name`.
+- The `placeholder` templater, with a `param_style` that SQLFluff knows, such
+  as `colon` for `:name`, and the value of each named parameter. SQLFluff takes
+  the templater only from the folder where it runs, so ForePass takes it only
+  from the target root's settings, as SQLFluff does when you run it there. A
+  custom `param_regex` is dropped, because one that does not compile stops
+  SQLFluff.
 
 It drops `rules`, `exclude_rules`, and `ignore`, because each one hides
 findings. Such a file is a note of rule `forepass.suppression-file`. It also
@@ -99,17 +103,20 @@ from the target. ForePass reads SQL as it is written. A file with Jinja in it
 then has parts that SQLFluff cannot parse.
 
 A `.sqlfluffignore` file is not copied, so it hides nothing. It is a note of
-the same rule.
+the same rule. If SQLFluff still rejects the kept settings, the runner scans
+again with the ForePass defaults alone, and its message says so.
 
 ## Suppression comments
 
 SQLFluff honors `-- noqa`, `-- noqa: AM09`, and `-- noqa: disable=AM09` on a
-line, and a directive such as `-- sqlfluff:exclude_rules:AM09` in a file.
-The setting `inline_suppressions` decides whether they apply. The default,
-`always`, honors them. The modes `forepass` and `never` run SQLFluff with
-`--disable-noqa`, and remove each directive that turns rules off from the
-copy. In every mode, each one is a finding of rule
-`forepass.suppression-comment`.
+line, and a directive in a file, such as `-- sqlfluff:exclude_rules:AM09`. A
+directive can set nearly any setting: `-- sqlfluff:disable_noqa:False` turns
+`noqa` back on, and `-- sqlfluff:large_file_skip_char_limit:1` skips the whole
+file. The setting `inline_suppressions` decides whether they apply. The
+default, `always`, honors them. The modes `forepass` and `never` run SQLFluff
+with `--disable-noqa`, and remove each directive but `dialect` from the copy.
+In every mode, each `noqa` comment and each directive but `dialect` is a
+finding of rule `forepass.suppression-comment`.
 
 SQLFluff has no place for a reason. A `noqa` comment with any words after its
 rule codes is one that SQLFluff does not apply. To give a reason, use the

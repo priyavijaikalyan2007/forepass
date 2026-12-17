@@ -199,7 +199,7 @@ binary files.
 | Ruff | `# noqa`, `# ruff: noqa`, `# flake8: noqa`, `# ruff: ignore[...]`, and `# ruff: disable[...]`, with optional rule codes such as `F632` | Any words after the rule codes |
 | ShellCheck | `# shellcheck disable=...`, with check codes such as `SC2086`, or `all`. It also works inside a `run:` step of a GitHub Actions workflow, which actionlint checks | The text after a second `#` |
 | hadolint | `# hadolint ignore=...`, `# hadolint stage ignore=...`, and `# hadolint global ignore=...`, with rule codes such as `DL3008` | The text after a second `#` |
-| SQLFluff | `-- noqa`, `-- noqa: AM09`, `-- noqa: disable=...`, and `-- sqlfluff:exclude_rules:...`, `rules`, or `ignore` | None. SQLFluff does not apply a `noqa` with words after its rules |
+| SQLFluff | `-- noqa`, `-- noqa: AM09`, `-- noqa: disable=...`, and each `-- sqlfluff:` directive but `dialect`, such as `-- sqlfluff:exclude_rules:AM09` | None. SQLFluff does not apply a `noqa` with words after its rules |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
 | TruffleHog | `trufflehog:ignore` | Any words after the marker |
@@ -238,7 +238,7 @@ applies to every tool:
 | ShellCheck | It has no option, so ForePass scans a copy of the scripts with each `disable=` removed |
 | actionlint | It has no comment of its own. For a ShellCheck directive in a `run:` step, ForePass mounts a copy of the workflow with each `disable=` removed |
 | hadolint | `--disable-ignore-pragma` |
-| SQLFluff | `--disable-noqa`, and each directive that turns rules off is removed from the scanned copy |
+| SQLFluff | `--disable-noqa`, and each `-- sqlfluff:` directive but `dialect` is removed from the scanned copy |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
 | TruffleHog | `--no-ignore-tag` |
@@ -280,7 +280,7 @@ target.
 | ShellCheck | `.shellcheckrc` or `shellcheckrc` in the folder of a script or above it | `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full` | `disable`, and `extended-analysis` set to any other value |
 | Ruff | `pyproject.toml`, `ruff.toml`, or `.ruff.toml` in each folder | `target-version`, or the lower bound of `requires-python` | `ignore`, `extend-ignore`, `per-file-ignores`, `extend-per-file-ignores`, `exclude`, and `extend-exclude`, at the top level or under `[lint]` |
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
-| SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with its settings | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code |
+| SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 Each setting that a file holds and that this table does not name is dropped
 too, such as an output format, which ForePass sets for itself. ForePass also

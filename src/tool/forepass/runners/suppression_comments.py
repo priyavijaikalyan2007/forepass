@@ -98,10 +98,13 @@ _HADOLINT = re.compile(r"#\s*(?P<marker>hadolint)\s+(?:(?:global|stage)\s+)?(?P<
 # A SQLFluff noqa comment, such as `-- noqa`, `-- noqa: AM09`, or
 # `-- noqa: disable=AM09`. SQLFluff applies one only when nothing but rule codes
 # follows, so it has no place for a reason. `-- noqa: enable=` hides nothing.
-_SQLFLUFF_NOQA = re.compile(r"--\s*(?P<marker>noqa)(?P<rest>(?:\s*:\s*(?:disable\s*=\s*)?[A-Za-z0-9_.,\s]*)?)$")
-# A SQLFluff directive in a file that turns rules off, such as
-# `-- sqlfluff:exclude_rules:AM09`. The directive for the dialect hides nothing.
-_SQLFLUFF_DIRECTIVE = re.compile(r"--\s*(?P<marker>sqlfluff\s*:\s*(?:exclude_rules|rules|ignore))\s*:(?P<rest>.*)")
+_SQLFLUFF_NOQA = re.compile(
+    r"--\s*(?P<marker>noqa)(?P<rest>(?:\s*:\s*(?:disable\s*=\s*)?[\w.]+(?:\s*,\s*[\w.]+)*)?)\s*$"
+)
+# A SQLFluff directive in a file that sets anything but the dialect, such as
+# `-- sqlfluff:exclude_rules:AM09` or `-- sqlfluff:disable_noqa:False`. Each can
+# hide findings. The directive for the dialect hides nothing.
+_SQLFLUFF_DIRECTIVE = re.compile(r"--\s*(?P<marker>sqlfluff\s*:\s*(?!dialect\s*:)[\w.]+)\s*:(?P<rest>.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
