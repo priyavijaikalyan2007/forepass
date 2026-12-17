@@ -343,3 +343,19 @@ def test_the_shipped_global_file_sets_nothing() -> None:
     shipped = Path(__file__).resolve().parents[3] / "config" / "global.toml"
     loaded = configuration.load(shipped.parent / "missing-target", global_path=shipped)
     assert loaded.config.raw == {}
+
+
+def test_output_folder_is_a_relative_path() -> None:
+    assert configuration.Configuration(raw={"output_folder": "./reports/forepass/"}).output_folder() == "reports/forepass"
+
+
+@pytest.mark.parametrize("value", ["/tmp/out", "../out", "out/*"])
+def test_output_folder_may_not_leave_the_target(value: str) -> None:
+    # A target's file must not make ForePass write outside the target. The option --out can.
+    with pytest.raises(ForePassError, match="output_folder"):
+        configuration.Configuration(raw={"output_folder": value}).output_folder()
+
+
+def test_unread_settings_names_each_set_setting_that_no_command_reads() -> None:
+    config = configuration.Configuration(raw={"budget": 1.0, "profiles": {}, "exclude_paths": []})
+    assert config.unread_settings() == ("budget", "profiles")

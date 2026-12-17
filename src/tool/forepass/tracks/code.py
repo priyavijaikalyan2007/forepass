@@ -117,7 +117,7 @@ def run_code_track(
         resolved_config, config_files = loaded.config, loaded.files
 
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
-    root = Path(output_root).resolve() if output_root else output_layout.default_output_root(target_path)
+    root = _output_root(target_path, output_root, resolved_config)
     now = (clock or _utc_now)()
     layout = output_layout.new_run(root, now)
     runner = command_runner or process.SubprocessRunner()
@@ -140,7 +140,11 @@ def run_code_track(
     registry.register(SuppressionCommentRunner())
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
-    scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
+    scope = _without_output(
+        scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner),
+        target_path,
+        root,
+    )
     context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
@@ -179,6 +183,7 @@ def run_code_track(
         lock=resolved_lock,
         inline_suppressions=mode,
         config_files=config_files,
+        unread_settings=resolved_config.unread_settings(),
         note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),
         scope=scope,
         out_of_scope=out_of_scope,
@@ -248,6 +253,31 @@ def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:
         if fingerprint is not None:
             entries.setdefault(fingerprint, (tool_name, result))
     return entries
+
+
+def _output_root(target_path: Path, option: str | None, config: Configuration) -> Path:
+    """Returns the output folder: the run option, then the setting `output_folder`, then the default."""
+    if option:
+        return Path(option).resolve()
+    configured = config.output_folder()
+    if configured is not None:
+        return (target_path / configured).resolve()
+    return output_layout.default_output_root(target_path)
+
+
+def _without_output(scope: scan_scope.ScanScope, target_path: Path, root: Path) -> scan_scope.ScanScope:
+    """Returns the scope with the output folder left out, when it is inside the target.
+
+    A run must never scan the reports of an earlier run. The default output
+    folder is a default exclusion, and any other folder inside the target joins
+    the scope's exclusions.
+    """
+    if not root.is_relative_to(target_path) or root == target_path:
+        return scope
+    relative = root.relative_to(target_path).as_posix()
+    if relative.split("/")[0] in exclusions.DEFAULT_EXCLUDE_DIRS or scope.excludes(relative):
+        return scope
+    return dataclasses.replace(scope, exclude_paths=(*scope.exclude_paths, relative))
 
 
 def _global_config_path(option: str | None) -> Path | None:

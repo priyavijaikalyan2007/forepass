@@ -312,3 +312,30 @@ def test_a_missing_global_file_stops_the_run(tmp_path: Path) -> None:
             global_config=str(tmp_path / "missing.toml"),
         )
     assert not (tmp_path / ".forepass").exists()
+
+
+def test_the_output_folder_setting_places_the_run_and_leaves_it_out_of_the_scan(tmp_path: Path) -> None:
+    (tmp_path / "forepass.toml").write_text('output_folder = "reports/forepass"\nbudget = 1.0\n', encoding="utf-8")
+    outcome = code.run_code_track(
+        target=str(tmp_path), command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    assert outcome.layout.run_dir.parent == (tmp_path / "reports" / "forepass").resolve()
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["scope"]["exclude_paths"] == ["reports/forepass"]
+    assert record["unread_settings"] == ["budget"]
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "## Settings with no effect" in summary
+    assert "`budget`" in summary
+
+
+def test_an_out_folder_inside_the_target_is_left_out_of_the_scan(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path), output_root=str(tmp_path / "scans"), command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["scope"]["exclude_paths"] == ["scans"]
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "## Settings with no effect" not in summary

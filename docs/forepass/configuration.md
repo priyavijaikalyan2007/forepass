@@ -103,6 +103,25 @@ This rule stops one global file from widening access to every target.
 | `inline_suppressions` | Limit (strictest) | Global or per-target | The run uses the strictest mode any layer sets |
 | `note_categories` | Limit (strictest) | Global or per-target | The run keeps only the categories that every layer names |
 
+No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
+`providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
+`min_tool_age_days`. They belong to commands that are not built yet. A run
+that finds one of them set names it in `summary.md`, under "Settings with no
+effect", and in `run.json`, so a value never changes nothing in silence.
+
+## The output folder
+
+A run writes its reports to `.forepass/history` inside the target by default.
+The setting `output_folder` names another folder, relative to the target root.
+It must stay inside the target, so a target's file can never make ForePass
+write elsewhere. The option `--out <PATH>` of `forepass code` names any folder,
+and it wins over the setting. A run leaves an output folder inside the target
+out of the scan, so a run never scans the reports of an earlier one.
+
+```toml
+output_folder = "reports/forepass"
+```
+
 A ceiling tightens by going down, so the lowest value wins. A floor tightens by
 going up, so the highest value wins. The budget defaults to 2.50 United States
 dollars. The minimum tool age defaults to seven days.

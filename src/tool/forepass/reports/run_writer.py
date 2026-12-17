@@ -140,12 +140,18 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     lines = ["## Scan scope", ""]
     if scope.exclude_paths:
         excluded = ", ".join(f"`{_cell(path)}`" for path in scope.exclude_paths)
-        lines.append(f"- The setting exclude_paths leaves out: {excluded}.")
+        lines.append(f"- The setting exclude_paths and an output folder inside the target leave out: {excluded}.")
     else:
-        lines.append("- The setting exclude_paths leaves out nothing.")
+        lines.append("- The setting exclude_paths and the output folder leave out nothing more.")
     lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
     lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
     lines.append("")
+    if inputs.unread_settings:
+        names = ", ".join(f"`{_cell(name)}`" for name in inputs.unread_settings)
+        lines += ["## Settings with no effect", ""]
+        pronoun = "it" if len(inputs.unread_settings) == 1 else "them"
+        lines.append(f"The configuration sets {names}. No command that ForePass runs reads {pronoun} yet, so the run ignored {pronoun}.")
+        lines.append("")
     return lines
 
 

@@ -18,7 +18,7 @@ names another folder.
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
-| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, the scan scope, and the status of each runner |
+| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, the scan scope, each setting with no effect yet, and the status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
@@ -80,6 +80,7 @@ runner reported can reach it.
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
 | `config_files` | Each configuration file that the run read, widest first. Each entry has a `layer`, `global`, `per-target`, or `per-folder`, and a `path`. A global path is absolute. The others are relative to the target root |
+| `unread_settings` | Each setting that a configuration file set and that no command reads yet, such as `budget`. Such a setting changed nothing |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run left out |
 | `scope.ignored_files` | `skipped` when the run left out the files that git ignores, `scanned` when the setting `scan_ignored_files` is true, and `unknown` when git could not run, so the run scanned them |

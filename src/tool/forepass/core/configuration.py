@@ -132,6 +132,23 @@ _SETTINGS: dict[str, SettingSpec] = {
     "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.INTERSECT),
 }
 
+# No command reads these settings yet. A run names each one that a file sets,
+# so a value with no effect is never silent. A setting leaves this list when
+# the first command reads it.
+_NOT_READ_YET: frozenset[str] = frozenset(
+    {
+        "baseline_store",
+        "paths",
+        "profiles",
+        "providers",
+        "install_consent",
+        "test_tenants",
+        "budget",
+        "request_rate",
+        "min_tool_age_days",
+    }
+)
+
 # A per-folder file may narrow only these neutral settings. Each names paths,
 # which the loader makes relative to the target root.
 _FOLDER_ALLOWED: frozenset[str] = frozenset({"suppressions", "exclude_paths"})
@@ -149,9 +166,17 @@ class Configuration:
     raw: Mapping[str, object]
 
     def output_folder(self) -> str | None:
-        """Returns the configured output folder, or None when unset."""
+        """Returns the configured output folder, relative to the target root, or None when unset.
+
+        Raises:
+            ForePassError: If the value is not a relative path inside the target.
+        """
         value = self.raw.get("output_folder")
-        return value if isinstance(value, str) else None
+        return None if value is None else _relative_prefix("output_folder", value)
+
+    def unread_settings(self) -> tuple[str, ...]:
+        """Returns each setting that a file sets and that no command reads yet."""
+        return tuple(sorted(key for key in self.raw if key in _NOT_READ_YET))
 
     def budget(self) -> float:
         """Returns the AI exploration budget, or the default when unset."""
