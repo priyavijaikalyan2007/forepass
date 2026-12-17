@@ -17,13 +17,16 @@ as a string, so they cannot see inside it. plpgsql_check finds:
 
 - A table or a column that does not exist, such as a misspelled column name.
 - A field that a trigger's `NEW` or `OLD` row does not have.
+- A value of the wrong type, such as text assigned to an integer variable.
 - A function that can reach its end without `RETURN`.
 - Code that can never run.
 - A variable or a parameter that the function never uses.
 - A text value in `EXECUTE` that is not quoted, which allows SQL injection.
 
-The first four are in category 19, "Logic correctness". An unused variable or
-parameter is in category 6, so it is a note. SQL injection is in category 1.
+An unknown name, a missing field, a wrong type, and a missing `RETURN` are in
+category 19, "Logic correctness". Code that can never run and an unused
+variable or parameter are dead code, in category 6, so they are notes. SQL
+injection is in category 1.
 
 plpgsql_check works inside PostgreSQL, so it needs your schema in a database.
 For each run, ForePass starts a new, empty database in a container, builds

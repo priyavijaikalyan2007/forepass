@@ -307,14 +307,16 @@ SQLFLUFF_RULE_PREFIX = "sqlfluff."
 # tool's message with each quoted name taken out.
 PLPGSQL_CHECK_RULE_PREFIX = "plpgsql_check."
 
-# The plpgsql_check rules of a variable or a parameter that the function
-# never uses or never reads. They are in category 6, so they are notes.
+# The plpgsql_check rules of dead code, row T06-04: a variable or a parameter
+# that the function never uses or never reads, and code that can never run.
+# They are in category 6, so they are notes.
 PLPGSQL_CHECK_MAINTAINABILITY_RULES = frozenset(
     {
         "unused-variable",
         "unused-parameter",
         "never-read-variable",
         "parameter-is-never-read",
+        "unreachable-code",
     }
 )
 

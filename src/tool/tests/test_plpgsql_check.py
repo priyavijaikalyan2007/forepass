@@ -344,6 +344,7 @@ def test_the_categories_of_the_rules() -> None:
     assert category_map.category_of("plpgsql_check", "plpgsql_check.undefined-column") == "19"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.unused-variable") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.parameter-is-never-read") == "6"
+    assert category_map.category_of("plpgsql_check", "plpgsql_check.unreachable-code") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.security-text-type-variable-is-not-sanitized") == "1"
 
 
