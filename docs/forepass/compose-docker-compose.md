@@ -35,7 +35,17 @@ with no host address listens on every address, `0.0.0.0` on every IPv4
 address, and `::` on every IPv6 address. Services in profiles that never
 run together, such as `debug` and `prod`, do not conflict.
 
-Each finding is in category 19, "Logic correctness". Compose stops at the
+ForePass also checks each service of the resolved project for a memory, CPU,
+and process limit, rule `compose.no-resource-limit`, for row T08-13. A limit
+counts whether it is `mem_limit`, `cpus`, and `pids_limit` on the service, or
+`deploy.resources.limits`, and whether the base file or an override file sets
+it. A service without one is a note in category 8, per decisions D33 and D39.
+It is a warning only when `compose_hardening = "required"` and
+`note_categories` leaves out 8. The finding points at the service in the base
+file. KICS has queries for limits too, but they read only a file with the
+obsolete `version` key, so ForePass runs this check in their place.
+
+Each other finding is in category 19, "Logic correctness". Compose stops at the
 first error of a project, so a project gives at most one error a run. Fix it
 and run again to see the next one.
 

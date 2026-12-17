@@ -12,16 +12,22 @@ Created: 2026
 # Compose files with KICS
 
 KICS checks the runtime posture of each service in a Docker Compose file. It
-runs its 21 Docker Compose queries, which follow the CIS Docker Benchmark.
-ForePass sorts them into three rows:
+has 21 Docker Compose queries, which follow the CIS Docker Benchmark. ForePass
+runs 18 of them and sorts them into two rows:
 
 | Row | Category | Queries |
 |---|---|---|
 | T02-17, a setting that weakens isolation or exposes a service | 2 | A privileged container, a shared host namespace (`pid`, `ipc`, `network_mode`, `userns_mode`), the Docker socket or a sensitive host folder in a volume, an added capability or no `cap_drop`, seccomp turned off, no `no-new-privileges`, no `security_opt`, a cgroup parent, shared mount propagation, a volume shared between services, a port bound to every host address, and a privileged port |
-| T08-13, no resource limit | 8 | No memory, CPU, or process limit |
 | T16-11, no health check, or an unusual retry count | 16 | No `healthcheck`, and an `on-failure` restart policy whose retry count is not 5, the CIS value |
 
 Each rule is named `kics.<query>`, such as `kics.privileged-containers-enabled`.
+
+The three resource limit queries are off. Memory and CPU read only a file
+whose `version` key is 3 or higher, and processes only a file whose `version`
+is below 3, as their KICS source shows. A current Compose file has no
+`version` key, so they never run on it. The
+[Docker Compose runner](compose-docker-compose.md) checks the limits of row
+T08-13 on the resolved project instead, with the override files applied.
 
 ## Levels
 
@@ -30,8 +36,9 @@ A query that finds an unsafe setting that is present, such as
 warning, and LOW or INFO a note. A query that finds a setting that is absent,
 such as a service with no `healthcheck` or no `cap_drop`, is a note, because it
 is advice for every service, not a defect of one. A test on an ordinary
-development file with two services gave six such notes and one warning, for a
-port bound to every host address.
+development file with two services gave six notes for absent settings, a note
+of severity INFO for a named volume, and one warning, for a port bound to every
+host address.
 
 The privileged port query is a note too. KICS reports a port below 1024 on the
 container side as well as the host side, unless the service drops
@@ -44,8 +51,23 @@ To keep the KICS severity for both, set this in `forepass.toml`:
 compose_hardening = "required"
 ```
 
-Findings in category 8 are notes unless `note_categories` leaves out 8, as
+The setting applies to the resource limit check of the Docker Compose runner
+too, when `note_categories` leaves out 8, as
 [the configuration](configuration.md) describes.
+
+## Limits
+
+KICS checks each file alone. An override file that sets a health check or
+`cap_drop` for a service does not count for the base file, so the base file
+gets a note that the setting is absent. Under `compose_hardening = "required"`
+such a note becomes a warning, so set the value in the base file.
+
+KICS checks a file only when it reads it as a Compose file. An override file
+with no `image` or `build` key is not one, nor is a file that is not valid
+YAML. The KICS line of the run names each such file, and each file that a
+`# kics-scan ignore` comment made KICS skip. The
+[Docker Compose runner](compose-docker-compose.md) still checks each of them as
+part of its project.
 
 ## What other runners check
 

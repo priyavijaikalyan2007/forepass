@@ -71,7 +71,7 @@ class _FakeCommandRunner:
     """Records each command, and the scratch copy, which the runner removes after the scan."""
 
     def __init__(self, stdout: str | None = None, stderr: str = "") -> None:
-        output = stdout if stdout is not None else "@@exit\t0\n" + json.dumps(_REPORT)
+        output = stdout if stdout is not None else "@@exit\t0\n@@parsed\t/scan/src/compose.yaml\n" + json.dumps(_REPORT)
         self._result = process.CommandResult(exit_code=0, stdout=output, stderr=stderr)
         self.calls: list[list[str]] = []
         self.copies: dict[str, str] = {}
@@ -117,6 +117,12 @@ def test_the_run_is_offline_non_root_and_without_secret_scanning(tmp_path: Path)
     script = argv[argv.index("-c") + 1]
     for flag in ("-t DockerCompose", "--disable-secrets", "--exclude-gitignore", "--ignore-on-exit results"):
         assert flag in script
+    assert argv[-1] == ",".join(kics.EXCLUDED_QUERIES)
+    assert {kics.QUERIES[query].slug for query in kics.EXCLUDED_QUERIES} == {
+        "cpus-not-limited",
+        "memory-not-limited",
+        "pids-limit-not-set",
+    }
     assert "# kics-scan ignore-line" in fake.copies["compose.yaml"]
     assert not (tmp_path / "out" / "run-1" / "scratch" / "kics").exists()
 
@@ -152,6 +158,28 @@ def test_required_hardening_keeps_the_kics_severity_of_advice() -> None:
         ("kics.memory-not-limited", "warning"),
     }
     assert Configuration(raw={"compose_hardening": "required"}).compose_hardening() == "required"
+
+
+def test_each_skipped_file_is_named_with_its_cause(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    (target / "ovr").mkdir(parents=True)
+    (target / "ovr" / "compose.override.yaml").write_text("services:\n  web:\n    environment: {}\n", encoding="utf-8")
+    (target / "ign").mkdir()
+    (target / "ign" / "compose.yaml").write_text("# header\n# kics-scan ignore\nservices: {}\n", encoding="utf-8")
+    stdout = '@@exit\t0\n@@parsed\t/scan/src/compose.yaml\n{"queries": []}'
+    result = _run(tmp_path, _FakeCommandRunner(stdout=stdout))
+    assert result.status is base.RunnerStatus.RAN
+    assert "KICS checked 1 Compose file(s)" in result.message
+    assert "A `# kics-scan ignore` comment made KICS skip 1 file(s): ign/compose.yaml." in result.message
+    assert "did not check 1 file(s)" in result.message and "ovr/compose.override.yaml" in result.message
+    strict = _run(tmp_path, _FakeCommandRunner(stdout=stdout), mode="never")
+    assert "kics-scan ignore" not in strict.message and "did not check 2 file(s)" in strict.message
+
+
+def test_a_target_whose_only_file_kics_skips_still_runs(tmp_path: Path) -> None:
+    result = _run(tmp_path, _FakeCommandRunner(stdout='@@exit\t0\n{"queries": []}'))
+    assert result.status is base.RunnerStatus.RAN
+    assert "KICS checked 0 Compose file(s)" in result.message and "compose.yaml" in result.message
 
 
 def test_a_kics_error_fails_the_run(tmp_path: Path) -> None:

@@ -186,7 +186,11 @@ class ComposeRunner:
             detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
             return self._failed(f"Docker Compose did not run: {detail}")
 
-        findings = compose_report.to_findings(projects, results, source_root=target)
+        # A service without a limit is a note, per D33 and D39, unless both settings ask for its level.
+        required = self._config.compose_hardening() == "required" and "8" not in self._config.note_categories()
+        findings = compose_report.to_findings(
+            projects, results, source_root=target, limits_level="warning" if required else "note"
+        )
         rejected = sum(1 for item in results.values() if item.exit_code not in (None, 0))
         files = len({uri for project in projects for uri in project.sources})
         message = (

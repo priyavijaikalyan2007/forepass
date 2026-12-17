@@ -555,8 +555,9 @@ class CategoryMap:
             # A style rule that the target turned on in its dclint settings.
             return _GUIDE_CONFORMANCE if rule_id.startswith("dclint.") else None
         if tool_name == "compose":
-            # Each Compose rule finds a project that Compose rejects or that fails at start.
-            return _LOGIC
+            # Each Compose rule finds a project that Compose rejects or that fails at start,
+            # except a service without a resource limit, row T08-13.
+            return _PERFORMANCE if rule_id == "compose.no-resource-limit" else _LOGIC
         if tool_name == "plpgsql_check":
             code = rule_id.removeprefix(PLPGSQL_CHECK_RULE_PREFIX)
             if code in PLPGSQL_CHECK_MAINTAINABILITY_RULES:

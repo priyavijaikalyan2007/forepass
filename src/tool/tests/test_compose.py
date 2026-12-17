@@ -184,6 +184,10 @@ def test_the_parser_reads_only_marked_lines() -> None:
     assert results == {1: compose_report.ProjectResult(1, 0, ("boom",), {"services": {}})}
 
 
+def _ports_only(findings: list) -> list:
+    return [finding for finding in findings if finding.rule_id == compose_report.DUPLICATE_PORT_RULE]
+
+
 def _model(services: dict) -> str:
     return json.dumps({"services": services})
 
@@ -211,7 +215,7 @@ def test_the_port_check_finds_two_services_on_one_host_port(first: dict, second:
     model = _model({"a": {"ports": _ports(first)}, "b": {"ports": _ports(second)}})
     results = compose_report.parse(f"@@json\t1\t{model}\n@@project\t1\t0\n")
     project = compose_report.Project(".", (), ())
-    findings = compose_report.to_findings([project], results, source_root=Path("/nonexistent"))
+    findings = _ports_only(compose_report.to_findings([project], results, source_root=Path("/nonexistent")))
     assert [finding.rule_id for finding in findings] == ([compose_report.DUPLICATE_PORT_RULE] if conflict else [])
 
 
@@ -225,10 +229,36 @@ def test_services_in_profiles_that_never_run_together_do_not_conflict() -> None:
         }
     )
     results = compose_report.parse(f"@@json\t1\t{model}\n@@project\t1\t0\n")
-    findings = compose_report.to_findings([compose_report.Project(".", (), ())], results, source_root=Path("/none"))
+    project = compose_report.Project(".", (), ())
+    findings = _ports_only(compose_report.to_findings([project], results, source_root=Path("/none")))
     assert [finding.message for finding in findings] == [
         "The services c and d both publish host port 9090/tcp, so the second one to start fails."
     ]
+
+
+def test_a_service_without_a_resource_limit_is_a_note_at_its_line(tmp_path: Path) -> None:
+    _write(tmp_path, {"compose.yaml": "services:\n  a:\n    image: x:1\n  b:\n    image: x:1\n  c:\n    image: x:1\n"})
+    model = _model(
+        {
+            "a": {"mem_limit": "268435456", "cpus": 0.5, "pids_limit": 100},
+            "b": {"deploy": {"resources": {"limits": {"memory": "134217728", "cpus": 0.25}}}, "pids_limit": -1},
+            "c": {"mem_limit": "67108864"},
+        }
+    )
+    results = compose_report.parse(f"@@json\t1\t{model}\n@@project\t1\t0\n")
+    project = compose_report.Project(".", (), ("compose.yaml",))
+    findings = compose_report.to_findings([project], results, source_root=tmp_path)
+    assert [(item.message.split(" limit")[0], item.start_line, item.level) for item in findings] == [
+        ("The service b has no process", 4, "note"),
+        ("The service c has no CPU or process", 6, "note"),
+    ]
+    assert categories.CategoryMap().category_of("compose", compose_report.RESOURCE_LIMIT_RULE) == "8"
+    required = compose_report.to_findings([project], results, source_root=tmp_path, limits_level="warning")
+    assert {item.level for item in required} == {"warning"}
+    _write(tmp_path, {"compose.override.yaml": "services:\n  c:\n    mem_limit: 64m\n"})
+    merged = compose_report.Project(".", (), ("compose.override.yaml", "compose.yaml"))
+    located = compose_report.to_findings([merged], results, source_root=tmp_path)
+    assert {(item.uri, item.start_line) for item in located} == {("compose.yaml", 4), ("compose.yaml", 6)}
 
 
 def test_an_unset_variable_is_a_warning_at_its_use(tmp_path: Path) -> None:

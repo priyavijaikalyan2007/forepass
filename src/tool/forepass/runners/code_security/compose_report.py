@@ -41,6 +41,9 @@ from forepass.core.masking import mask_secrets
 RULE_PREFIX = "compose."
 DUPLICATE_PORT_RULE = f"{RULE_PREFIX}duplicate-published-port"
 UNSET_VARIABLE_RULE = f"{RULE_PREFIX}unset-variable"
+RESOURCE_LIMIT_RULE = f"{RULE_PREFIX}no-resource-limit"
+# Each resource limit: its name in a message, its key on the service, and its key in deploy.resources.limits.
+_LIMIT_KEYS = (("memory", "mem_limit", "memory"), ("CPU", "cpus", "cpus"), ("process", "pids_limit", "pids"))
 
 _MAX_TEXT = 500
 _WARNING = re.compile(r'level=warning msg="(?P<msg>(?:[^"\\]|\\.)*)"')
@@ -142,6 +145,7 @@ def to_findings(
     results: dict[int, ProjectResult],
     *,
     source_root: Path,
+    limits_level: str = "note",
 ) -> list[sarif.Finding]:
     """Converts each project's result into findings.
 
@@ -149,6 +153,7 @@ def to_findings(
         projects: The projects, in the order the script ran them, from 1.
         results: The parsed results, by project number.
         source_root: The target root, to read each Compose file and locate a line.
+        limits_level: The level of a service without a resource limit, row T08-13.
     """
     findings: list[sarif.Finding] = []
     texts: dict[str, str] = {}
@@ -162,6 +167,7 @@ def to_findings(
             findings.append(_error_finding(result, sources))
         elif result.model is not None:
             findings += _port_findings(result.model, sources)
+            findings += _limit_findings(result.model, sources, limits_level)
     unique: dict[tuple, sarif.Finding] = {}
     for finding in findings:
         unique.setdefault((finding.rule_id, finding.uri, finding.start_line, finding.message), finding)
@@ -273,6 +279,64 @@ def hosts_overlap(first: str, second: str) -> bool:
     if address_a.version != address_b.version:
         return False
     return address_a.is_unspecified or address_b.is_unspecified
+
+
+def _limit_findings(model: dict, sources: list[tuple[str, str]], level: str) -> list[sarif.Finding]:
+    """Finds each service of the resolved project that has no memory, CPU, or process limit.
+
+    Compose puts `mem_limit`, `cpus`, and `pids_limit` on the service, and
+    `deploy.resources.limits` holds `memory`, `cpus`, and `pids`. The resolved
+    project has the override files applied, so a limit that one of them sets counts.
+    """
+    services = model.get("services")
+    if not isinstance(services, dict):
+        return []
+    findings = []
+    for name, service in sorted(services.items()):
+        if not isinstance(service, dict):
+            continue
+        deploy = service.get("deploy") if isinstance(service.get("deploy"), dict) else {}
+        resources = deploy.get("resources") if isinstance(deploy.get("resources"), dict) else {}
+        limits = resources.get("limits") if isinstance(resources.get("limits"), dict) else {}
+        missing = [
+            label
+            for label, own, nested in _LIMIT_KEYS
+            if not _limited(service.get(own)) and not _limited(limits.get(nested))
+        ]
+        if not missing:
+            continue
+        # The base file, read first, defines the service, so a missing limit points there.
+        uri, number = _locate_in_service(list(reversed(sources)), str(name), re.compile(r"(?!)"))
+        findings.append(
+            sarif.Finding(
+                rule_id=RESOURCE_LIMIT_RULE,
+                message=(
+                    f"The service {name} has no {_join(missing)} limit, so one container can take what the host"
+                    " has. Set `mem_limit`, `cpus`, and `pids_limit`, or `deploy.resources.limits`."
+                ),
+                uri=uri,
+                start_line=number,
+                level=level,
+            )
+        )
+    return findings
+
+
+def _limited(value: object) -> bool:
+    """Returns whether a limit value sets a limit. Zero and -1 mean no limit."""
+    if value is None or isinstance(value, bool):
+        return False
+    try:
+        return float(str(value)) > 0
+    except ValueError:
+        return bool(str(value).strip())
+
+
+def _join(words: list[str]) -> str:
+    """Joins words as a list in a sentence, such as "memory, CPU, or process"."""
+    if len(words) <= 2:
+        return " or ".join(words)
+    return ", ".join(words[:-1]) + f", or {words[-1]}"
 
 
 def _pairs(bindings: list) -> Iterator[tuple]:

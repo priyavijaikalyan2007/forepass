@@ -21,8 +21,9 @@ Benchmark. ForePass maps each query by its ID:
 - Row T02-17, category 2: a setting that weakens isolation or exposes a
   service, such as a privileged container, a host namespace, the Docker
   socket, a sensitive host folder, or a port bound to every address.
-- Row T08-13, category 8: no memory, CPU, or process limit, which D33 makes a
-  note.
+- Row T08-13, category 8: no memory, CPU, or process limit. These three
+  queries are off, because they read only a file with a `version` key. The
+  Docker Compose runner checks limits on the resolved project.
 - Row T16-11, category 16: no health check, or an `on-failure` restart policy
   whose retry count is not 5, the CIS value.
 
@@ -63,18 +64,33 @@ _KICS_WORKDIR = "/app/bin"
 # A KICS comment that hides results, such as `# kics-scan ignore-line`.
 _KICS_COMMENT = re.compile(r"#\s*kics-scan\b.*$")
 
+# The resource limit queries of KICS read only a file with a `version` key: 3
+# or higher for memory and CPU, and below 3 for processes. A current Compose file
+# has none, so the Docker Compose runner checks limits on the resolved project.
+EXCLUDED_QUERIES = (
+    "6b610c50-99fb-4ef0-a5f3-e312fd945bc3",
+    "bb9ac4f7-e13b-423d-a010-c74a1bfbe492",
+    "221e0658-cb2a-44e3-b08a-db96a341d6fa",
+)
+
 # The script that runs in the container. KICS writes its report to a file, so
-# the script prints the exit code and the report. `--ignore-on-exit results`
-# makes KICS exit with 0 when it finds results, so only an error is not 0.
+# the script prints the exit code, the name of each file that KICS parsed as
+# Compose, from its payload, and the report. Only the names leave the payload,
+# never its content. `--ignore-on-exit results` makes KICS exit with 0 when it
+# finds results, so only an error is not 0.
 _SCRIPT = r"""
 kics scan -p /scan/src -o /tmp/forepass --output-name results --report-formats json \
   -t DockerCompose --disable-secrets --exclude-gitignore --no-progress --silent \
+  --exclude-queries "$1" -d /tmp/forepass/payload.json \
   --ignore-on-exit results --log-level ERROR >/tmp/kics.log 2>&1
 rc=$?
 printf '@@exit\t%s\n' "$rc"
 if [ "$rc" -ne 0 ]; then tail -c 600 /tmp/kics.log; exit 0; fi
+grep -o '"file": *"/scan/src/[^"]*"' /tmp/forepass/payload.json | sed 's/.*"\(\/scan\/src\/[^"]*\)"/@@parsed\t\1/'
 cat /tmp/forepass/results.json
 """
+# A `# kics-scan ignore` command, which makes KICS skip the whole file.
+_IGNORE_FILE = re.compile(r"^\s*#\s*kics-scan\s+ignore\s*$")
 
 
 @dataclass(frozen=True)
@@ -125,19 +141,47 @@ def strip_comments(text: str) -> str:
     return "".join(_KICS_COMMENT.sub("#", line) for line in text.splitlines(keepends=True))
 
 
-def parse(stdout: str) -> tuple[int | None, dict | None, str]:
-    """Returns the exit code, the report, and the error text from the container output."""
+@dataclass(frozen=True)
+class Output:
+    """The container output: the exit code, the report, the parsed files, and the error text."""
+
+    code: int | None
+    report: dict | None
+    parsed: frozenset[str]
+    error: str = ""
+
+
+def parse(stdout: str) -> Output:
+    """Parses the container output."""
     marker, _, rest = stdout.partition("\n")
     if not marker.startswith("@@exit\t") or not marker.split("\t")[1].strip().lstrip("-").isdigit():
-        return None, None, stdout[-300:]
+        return Output(None, None, frozenset(), stdout[-300:])
     code = int(marker.split("\t")[1])
     if code != 0:
-        return code, None, rest[-300:]
+        return Output(code, None, frozenset(), rest[-300:])
+    parsed = set()
+    lines = rest.splitlines(keepends=True)
+    while lines and lines[0].startswith("@@parsed\t"):
+        uri = _uri(lines.pop(0).split("\t", 1)[1].strip())
+        if uri:
+            parsed.add(uri)
     try:
-        report = json.loads(rest)
+        report = json.loads("".join(lines))
     except json.JSONDecodeError:
-        return code, None, "the report was not JSON"
-    return code, report if isinstance(report, dict) else None, ""
+        return Output(code, None, frozenset(parsed), "the report was not JSON")
+    return Output(code, report if isinstance(report, dict) else None, frozenset(parsed))
+
+
+def ignored_by_comment(text: str) -> bool:
+    """Returns whether a file starts with a `# kics-scan ignore` command, among its first comment lines."""
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if not line.lstrip().startswith("#"):
+            return False
+        if _IGNORE_FILE.match(line):
+            return True
+    return False
 
 
 def to_findings(
@@ -197,6 +241,22 @@ def to_findings(
     return line_keys.with_line_keys(list(unique.values()), source_root)
 
 
+def _skipped_note(skipped: list[str], ignored: set[str]) -> str:
+    """Returns the part of the message that names the files that KICS did not check."""
+    by_comment = [relative for relative in skipped if relative in ignored]
+    other = [relative for relative in skipped if relative not in ignored]
+    note = ""
+    if by_comment:
+        names = ", ".join(by_comment[:5])
+        note += f" A `# kics-scan ignore` comment made KICS skip {len(by_comment)} file(s): {names}."
+    if other:
+        note += (
+            f" KICS did not check {len(other)} file(s), because it did not read them as Compose files, such as an"
+            f" override file with no image or build, or a file that is not valid YAML: {', '.join(other[:5])}."
+        )
+    return note
+
+
 def _uri(name: str) -> str:
     """Returns the target-relative path of a file that KICS reports, or an empty string."""
     path = posixpath.normpath(posixpath.join(_KICS_WORKDIR, name))
@@ -251,12 +311,17 @@ class KicsRunner:
         strip = not base.honors_tool_comments(context)
         try:
             copied = self._copy(target, files, workdir, strip=strip)
+            ignored = {
+                relative
+                for relative in copied
+                if ignored_by_comment((workdir / _SOURCE_DIR / relative).read_text(encoding="utf-8", errors="replace"))
+            }
             if not copied:
                 return self._skipped("Each Compose file was too large or unreadable, so KICS did not run.")
             argv = container.build_run_command(
                 runtime=self._config.container_runtime(),
                 image=locked.source or locked.digest,
-                command=["-c", _SCRIPT],
+                command=["-c", _SCRIPT, "sh", ",".join(EXCLUDED_QUERIES)],
                 mounts=[container.Mount(source=workdir, target=_MOUNT_TARGET)],
                 network=container.NETWORK_NONE,
                 env=dict(container.TMP_HOME_ENV),
@@ -273,14 +338,16 @@ class KicsRunner:
             # The copy holds target source, so a leftover is both clutter and a leak.
             shutil.rmtree(workdir, ignore_errors=True)
 
-        code, report, error = parse(result.stdout)
+        output = parse(result.stdout)
+        report = output.report
         if report is None:
             lowered = result.stderr.lower()
             if "no such image" in lowered or "unable to find image" in lowered:
                 return self._skipped(
                     f"The KICS image is not present. Pull it with: docker pull {locked.source or locked.digest}"
                 )
-            detail = masking.mask_secrets((error or result.stderr).strip()[-200:]) or f"exit code {result.exit_code}"
+            detail = masking.mask_secrets((output.error or result.stderr).strip()[-200:])
+            detail = detail or f"exit code {result.exit_code}"
             return self._failed(f"KICS did not run: {detail}")
 
         findings = to_findings(
@@ -289,11 +356,8 @@ class KicsRunner:
             note_categories=self._config.note_categories(),
             hardening=self._config.compose_hardening(),
         )
-        scanned = report.get("files_scanned")
-        count = scanned if isinstance(scanned, int) else len(copied)
-        message = f"KICS checked {count} Compose file(s) and reported {len(findings)} finding(s)."
-        if isinstance(scanned, int) and scanned < len(copied):
-            message += f" KICS did not recognize {len(copied) - scanned} of the {len(copied)} file(s) as Compose files."
+        message = f"KICS checked {len(output.parsed)} Compose file(s) and reported {len(findings)} finding(s)."
+        message += _skipped_note([relative for relative in copied if relative not in output.parsed], ignored)
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
