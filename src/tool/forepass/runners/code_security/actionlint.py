@@ -258,12 +258,17 @@ class ActionlintRunner:
         mounts: list[container.Mount] = []
         for relative in files:
             origin = target / project / relative
-            text = origin.read_text(encoding="utf-8", errors="surrogateescape")
-            if "disable=" not in text:
+            try:
+                text = origin.read_text(encoding="utf-8", errors="surrogateescape")
+                if "disable=" not in text:
+                    continue
+                copy = scratch / relative
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_text(strip_disables(text), encoding="utf-8", errors="surrogateescape")
+            except OSError:
+                # actionlint reads the original, so the directive applies. The
+                # suppression comment finder still reports it.
                 continue
-            copy = scratch / relative
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            copy.write_text(strip_disables(text), encoding="utf-8", errors="surrogateescape")
             mounts.append(container.Mount(source=copy, target=self._project_path(project, relative)))
         return mounts
 

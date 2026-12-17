@@ -62,7 +62,7 @@ says so.
 | A workflow that does not do what it reads as: a syntax error, a wrong expression type, an `if:` that is constant, a missing or cyclic `needs`, a repeated matrix value or step ID, a bad glob or cron line, an unknown action input, an unknown runner label | `actionlint.<kind>`, such as `actionlint.if-cond` | 19 |
 | Untrusted input, such as a pull request title, placed into a script, which allows script injection | `actionlint.untrusted-input` | 1 |
 | A password written into a workflow | `actionlint.credentials` | 1 |
-| A deprecated workflow command, such as `::set-output` | `actionlint.deprecated-commands` | 6 |
+| A deprecated workflow command, such as `::set-output` | `actionlint.deprecated-commands` | 6, row T06-09 |
 | A Python name imported or assigned and never used | `actionlint.pyflakes-unused` | 6 |
 | Any other pyflakes result, such as an undefined name | `actionlint.pyflakes` | 19 |
 | A ShellCheck result | `shellcheck.SC<code>`, such as `shellcheck.SC2066` | As for a shell script |

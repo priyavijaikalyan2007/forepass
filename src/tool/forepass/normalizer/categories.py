@@ -236,10 +236,10 @@ SHELLCHECK_LOGIC_RULES = frozenset(
 _SHELLCHECK_OTHER_ROWS = {"SC2034": _MAINTAINABILITY, "SC2314": _TEST_QUALITY, "SC2315": _TEST_QUALITY}
 
 # The actionlint rules outside category 19. An expression that puts untrusted
-# input into a script, and a password written into a workflow, are code
-# security. A deprecated workflow command and an unused Python name in a run:
-# step are maintainability. Each other actionlint rule finds a workflow that
-# does not do what it reads as, so it is in category 19, row T19-01.
+# input into a script is row T01-03, and a password written into a workflow is
+# row T01-07. A deprecated workflow command is row T06-09, and an unused Python
+# name in a run: step is dead code, row T06-04. Each other actionlint rule
+# finds a workflow that does not do what it reads as, so it is row T19-01.
 _ACTIONLINT_OTHER_ROWS = {
     "actionlint.untrusted-input": _CODE_SECURITY,
     "actionlint.credentials": _CODE_SECURITY,
