@@ -13,9 +13,15 @@
 
 """The ForePass configuration hierarchy.
 
-ForePass reads up to three layers: a global file at the tool location, a
-per-target file, and optional per-folder files. A later layer overrides an
-earlier one. The tightens-only rule is the safety control. Only the per-target
+ForePass reads up to three layers, per decision D26:
+
+- A global file. By default it is `config/global.toml` beside `tools.lock`,
+  and the run option `--global-config` names another file in its place.
+- The per-target file, `forepass.toml` at the target root.
+- The per-folder files, each a `forepass.toml` in a folder below the root. A
+  per-folder file acts only on its own folder, so its paths are relative to it.
+
+A later layer overrides an earlier one. The tightens-only rule is the safety control. Only the per-target
 file may grant a permission, such as a profile or a network setting. A global
 or per-folder file may only tighten, so one global file can never widen access
 to every target.
@@ -24,8 +30,9 @@ Every known setting is classified once in a single table. The table is the
 source of truth for the merge, so a new setting states its own rule.
 """
 
+import os
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -56,6 +63,10 @@ DEFAULT_INLINE_SUPPRESSIONS = "always"
 NOTE_CATEGORY_CHOICES = ("6", "8")
 
 
+# The name of the per-target file at the target root, and of each per-folder file.
+CONFIG_FILE_NAME = "forepass.toml"
+
+
 class Layer(Enum):
     """A configuration layer, from the widest default to the narrowest scope."""
 
@@ -76,7 +87,6 @@ class MergeStrategy(Enum):
     """How a setting's value from a later layer combines with an earlier one."""
 
     REPLACE = auto()
-    DICT_MERGE = auto()
     APPEND = auto()
     CEILING = auto()
     FLOOR = auto()
@@ -100,7 +110,6 @@ _SETTINGS: dict[str, SettingSpec] = {
     "baseline_store": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "container_runtime": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
-    "rule_settings": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.DICT_MERGE),
     "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "exclude_paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -123,8 +132,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.INTERSECT),
 }
 
-# A per-folder file may narrow only these neutral settings.
-_FOLDER_ALLOWED: frozenset[str] = frozenset({"rule_settings", "suppressions", "exclude_paths"})
+# A per-folder file may narrow only these neutral settings. Each names paths,
+# which the loader makes relative to the target root.
+_FOLDER_ALLOWED: frozenset[str] = frozenset({"suppressions", "exclude_paths"})
 
 
 @dataclass(frozen=True)
@@ -186,7 +196,7 @@ class Configuration:
         value = self.raw.get("exclude_paths")
         if value is None:
             return ()
-        return tuple(_exclude_prefix(item) for item in _as_list("exclude_paths", value))
+        return tuple(_relative_prefix("exclude_paths", item) for item in _as_list("exclude_paths", value))
 
     def scan_ignored_files(self) -> bool:
         """Returns whether the run scans the files that git ignores. The default is false.
@@ -261,32 +271,124 @@ def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[s
     return result
 
 
+@dataclass(frozen=True)
+class ConfigFile:
+    """One configuration file that a run read.
+
+    Attributes:
+        layer: The layer of the file.
+        path: The file. A per-target or per-folder path is relative to the
+            target root. A global path is absolute.
+    """
+
+    layer: Layer
+    path: Path
+
+
+@dataclass(frozen=True)
+class LoadedConfiguration:
+    """The merged configuration and the files it came from."""
+
+    config: Configuration
+    files: tuple[ConfigFile, ...]
+
+
 def load(
+    target_root: Path,
     *,
     global_path: Path | None = None,
-    target_path: Path,
-    folder_paths: Sequence[Path] = (),
-) -> Configuration:
-    """Reads and merges the configuration files into one Configuration.
+    skip_dirs: Collection[str] = (),
+) -> LoadedConfiguration:
+    """Reads and merges the global, per-target, and per-folder files of a target.
 
     Args:
-        global_path: The global file at the tool location, or None.
-        target_path: The per-target file. It is required.
-        folder_paths: The per-folder files, from the widest to the narrowest.
+        target_root: The target folder.
+        global_path: The global file, or None for no global file.
+        skip_dirs: The folder names whose per-folder files are not read, such
+            as `node_modules`.
 
     Returns:
-        The merged configuration.
+        The merged configuration and each file that it read, widest first.
 
     Raises:
-        ForePassError: If a file is malformed or a merge rule is broken.
+        ForePassError: If a file is missing, malformed, or breaks a merge rule.
+            The error names the file.
     """
+    root = target_root.resolve()
     layers: list[tuple[Layer, Mapping[str, object]]] = []
+    files: list[ConfigFile] = []
     if global_path is not None:
-        layers.append((Layer.GLOBAL, _read_toml(global_path)))
-    layers.append((Layer.TARGET, _read_toml(target_path)))
-    for folder_path in folder_paths:
-        layers.append((Layer.FOLDER, _read_toml(folder_path)))
-    return Configuration(raw=merge_layers(layers))
+        if not global_path.is_file():
+            raise ForePassError(f"The global configuration file '{global_path}' does not exist.")
+        layers.append((Layer.GLOBAL, _read_layer(Layer.GLOBAL, global_path)))
+        files.append(ConfigFile(Layer.GLOBAL, global_path.resolve()))
+    target_file = root / CONFIG_FILE_NAME
+    if target_file.is_file():
+        layers.append((Layer.TARGET, _read_layer(Layer.TARGET, target_file)))
+        files.append(ConfigFile(Layer.TARGET, Path(CONFIG_FILE_NAME)))
+    for folder in _folders_with_a_file(root, skip_dirs):
+        path = root / folder / CONFIG_FILE_NAME
+        mapping = _read_layer(Layer.FOLDER, path)
+        try:
+            layers.append((Layer.FOLDER, _scoped_to_folder(mapping, folder.as_posix())))
+        except ForePassError as error:
+            raise ForePassError(f"{error} The file is '{path}'.") from error
+        files.append(ConfigFile(Layer.FOLDER, folder / CONFIG_FILE_NAME))
+    return LoadedConfiguration(config=Configuration(raw=merge_layers(layers)), files=tuple(files))
+
+
+def _folders_with_a_file(root: Path, skip_dirs: Collection[str]) -> list[Path]:
+    """Returns each folder below the root that holds a per-folder file, widest first.
+
+    The walk follows no link, and it skips each folder named in skip_dirs.
+    """
+    folders: list[Path] = []
+    for directory, subdirectories, names in os.walk(root, followlinks=False):
+        subdirectories[:] = sorted(name for name in subdirectories if name not in skip_dirs)
+        relative = Path(directory).relative_to(root)
+        path = Path(directory) / CONFIG_FILE_NAME
+        if relative != Path(".") and CONFIG_FILE_NAME in names and path.is_file() and not path.is_symlink():
+            folders.append(relative)
+    return sorted(folders, key=lambda folder: (len(folder.parts), folder.as_posix()))
+
+
+def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, object]:
+    """Returns a per-folder mapping with each path made relative to the target root.
+
+    A per-folder file acts only on its own folder. Each excluded path and each
+    suppression path is relative to that folder. A suppression with no paths
+    applies to the whole folder.
+    """
+    scoped: dict[str, object] = dict(mapping)
+    if "exclude_paths" in mapping:
+        scoped["exclude_paths"] = [
+            f"{folder}/{_relative_prefix('exclude_paths', item)}" for item in _as_list("exclude_paths", mapping["exclude_paths"])
+        ]
+    if "suppressions" in mapping:
+        entries = []
+        for entry in _as_list("suppressions", mapping["suppressions"]):
+            if not isinstance(entry, dict):
+                raise ForePassError("The setting 'suppressions' expects a list of tables.")
+            paths = entry.get("paths")
+            # An empty list would match every path, so it means the whole folder too.
+            if not paths:
+                entries.append({**entry, "paths": [folder]})
+            else:
+                prefixes = [f"{folder}/{_relative_prefix('suppressions', item)}" for item in _as_list("suppressions", paths)]
+                entries.append({**entry, "paths": prefixes})
+        scoped["suppressions"] = entries
+    return scoped
+
+
+def _read_layer(layer: Layer, path: Path) -> Mapping[str, object]:
+    """Reads one file and checks its keys against the rules of its layer, naming the file on an error."""
+    mapping = _read_toml(path)
+    try:
+        for key in mapping:
+            _check_layer_rules(layer, key, _spec_for(key))
+    except ForePassError as error:
+        raise ForePassError(f"{error} The file is '{path}'.") from error
+    return mapping
 
 
 def _spec_for(key: str) -> SettingSpec:
@@ -317,8 +419,6 @@ def _apply(result: dict[str, object], key: str, value: object, strategy: MergeSt
     """Combines one value into the result according to its merge strategy."""
     if strategy is MergeStrategy.REPLACE:
         result[key] = value
-    elif strategy is MergeStrategy.DICT_MERGE:
-        result[key] = {**_as_dict(key, result.get(key, {})), **_as_dict(key, value)}
     elif strategy is MergeStrategy.APPEND:
         result[key] = [*_as_list(key, result.get(key, [])), *_as_list(key, value)]
     elif strategy is MergeStrategy.CEILING:
@@ -384,13 +484,6 @@ def _tighten(existing: object, incoming: float, take_min: bool) -> float:
     return min(existing, incoming) if take_min else max(existing, incoming)
 
 
-def _as_dict(key: str, value: object) -> dict:
-    """Returns the value as a dict, or raises a literate error."""
-    if not isinstance(value, dict):
-        raise ForePassError(f"The setting '{key}' expects a table of values.")
-    return value
-
-
 def _as_list(key: str, value: object) -> list:
     """Returns the value as a list, or raises a literate error."""
     if not isinstance(value, list):
@@ -398,10 +491,10 @@ def _as_list(key: str, value: object) -> list:
     return value
 
 
-def _exclude_prefix(item: object) -> str:
-    """Returns one exclude_paths entry as a target-relative prefix, or raises a literate error."""
+def _relative_prefix(key: str, item: object) -> str:
+    """Returns one path entry of a setting as a relative prefix, or raises a literate error."""
     if not isinstance(item, str):
-        raise ForePassError('The setting \'exclude_paths\' expects a list of paths, such as "generated/".')
+        raise ForePassError(f'The setting \'{key}\' expects a list of paths, such as "generated/".')
     prefix = item.strip()
     while prefix.startswith("./"):
         prefix = prefix[2:]
@@ -409,10 +502,10 @@ def _exclude_prefix(item: object) -> str:
     parts = prefix.split("/")
     if prefix.startswith("/") or "\\" in prefix or any(part in ("", ".", "..") for part in parts):
         raise ForePassError(
-            f'The exclude_paths entry \'{item}\' is not a path inside the target. Use a relative path, such as "generated/".'
+            f'The {key} entry \'{item}\' is not a path inside the target. Use a relative path, such as "generated/".'
         )
     if any(mark in prefix for mark in "*?["):
-        raise ForePassError(f'The exclude_paths entry \'{item}\' is a glob. Use a path prefix, such as "generated/".')
+        raise ForePassError(f'The {key} entry \'{item}\' is a glob. Use a path prefix, such as "generated/".')
     return prefix
 
 

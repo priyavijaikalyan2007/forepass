@@ -28,14 +28,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import output_layout, process, risk_register, tool_lock
-from forepass.core.configuration import Configuration, load as load_config, stricter_inline_mode
+from forepass.core import configuration, output_layout, process, risk_register, tool_lock
+from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
-from forepass.runners import base, scan_scope
+from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
@@ -75,6 +75,7 @@ def run_code_track(
     command_runner: process.CommandRunner | None = None,
     lock: tool_lock.ToolLock | None = None,
     config: Configuration | None = None,
+    global_config: str | None = None,
     clock: Callable[[], dt.datetime] | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> CodeRunOutcome:
@@ -90,25 +91,35 @@ def run_code_track(
             asks for, or None. It can make the configured mode stricter only.
         command_runner: The subprocess boundary, injected for tests.
         lock: The pinned tools, or None to load tools.lock.
-        config: The configuration, or None for the defaults.
+        config: The configuration, or None to read the target's files.
+        global_config: The global configuration file, or None for the file
+            `config/global.toml` beside tools.lock, when it exists.
         clock: A clock for the run identifier, injected for tests.
 
     Returns:
         The outcome, with the layout, the results, the report, and the exit code.
 
     Raises:
-        ForePassError: If the target is not a folder, or tools.lock is missing.
+        ForePassError: If the target is not a folder, tools.lock is missing, or a
+            configuration file is missing, malformed, or breaks a layer rule.
     """
     target_path = Path(target).resolve()
     if not target_path.is_dir():
         raise ForePassError(f"The code track needs a folder. '{target}' is not a directory.")
 
+    resolved_lock = lock or tool_lock.load(_find_tools_lock())
+    if config is not None:
+        resolved_config, config_files = config, ()
+    else:
+        loaded = configuration.load(
+            target_path, global_path=_global_config_path(global_config), skip_dirs=exclusions.DEFAULT_EXCLUDE_DIRS
+        )
+        resolved_config, config_files = loaded.config, loaded.files
+
+    # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = Path(output_root).resolve() if output_root else output_layout.default_output_root(target_path)
     now = (clock or _utc_now)()
     layout = output_layout.new_run(root, now)
-
-    resolved_lock = lock or tool_lock.load(_find_tools_lock())
-    resolved_config = config or _load_config(target_path)
     runner = command_runner or process.SubprocessRunner()
 
     registry = base.RunnerRegistry()
@@ -167,6 +178,7 @@ def run_code_track(
         target_path=target_path,
         lock=resolved_lock,
         inline_suppressions=mode,
+        config_files=config_files,
         note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),
         scope=scope,
         out_of_scope=out_of_scope,
@@ -238,17 +250,20 @@ def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:
     return entries
 
 
-def _load_config(target_path: Path) -> Configuration:
-    """Loads the per-target configuration file when the target has one.
+def _global_config_path(option: str | None) -> Path | None:
+    """Returns the global configuration file of a run, or None when there is none.
 
-    ForePass reads `forepass.toml` from the target root as the per-target layer.
-    The global and per-folder layers join in a later slice. A target without the
-    file uses the defaults.
+    The run option names the file, and it then must exist. Without the option,
+    the file is `config/global.toml` beside tools.lock, when it exists. The file
+    that ForePass ships there holds only comments, so it changes nothing.
     """
-    config_file = target_path / "forepass.toml"
-    if config_file.is_file():
-        return load_config(target_path=config_file)
-    return Configuration(raw={})
+    if option is not None:
+        return Path(option).expanduser().resolve()
+    try:
+        shipped = _find_tools_lock().parent / "config" / "global.toml"
+    except ForePassError:
+        return None
+    return shipped if shipped.is_file() else None
 
 
 def _no_progress(_name: str) -> None:

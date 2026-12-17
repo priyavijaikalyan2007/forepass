@@ -39,16 +39,6 @@ def test_neutral_scalar_later_layer_overrides_earlier() -> None:
     assert merged["output_folder"] == "target-out"
 
 
-def test_rule_settings_merge_by_key() -> None:
-    merged = _merge(
-        (Layer.TARGET, {"rule_settings": {"a": 1, "b": 2}}),
-        (Layer.FOLDER, {"rule_settings": {"b": 3}}),
-    )
-    assert merged["rule_settings"] == {"a": 1, "b": 3}
-
-
-# ---- Permission settings: only the per-target layer may set them ----
-
 def test_target_may_grant_a_permission() -> None:
     merged = _merge((Layer.TARGET, {"profiles": {"production": ["read-write"]}}))
     assert merged["profiles"] == {"production": ["read-write"]}
@@ -178,26 +168,98 @@ def test_network_boolean_true_is_a_grant() -> None:
 
 # ---- Loading from files ----
 
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def test_load_merges_global_target_and_folder_files(tmp_path: Path) -> None:
     # Arrange
-    global_file = tmp_path / "global.toml"
-    global_file.write_text("budget = 1.0\n", encoding="utf-8")
-    target_file = tmp_path / "target.toml"
-    target_file.write_text('output_folder = "out"\nbudget = 5.0\n', encoding="utf-8")
-    folder_file = tmp_path / "folder.toml"
-    folder_file.write_text('exclude_paths = ["generated/"]\n', encoding="utf-8")
+    global_file = _write(tmp_path / "tool" / "global.toml", "budget = 1.0\n")
+    _write(tmp_path / "target" / "forepass.toml", 'output_folder = "out"\nbudget = 5.0\n')
+    _write(tmp_path / "target" / "apps" / "web" / "forepass.toml", 'exclude_paths = ["generated/"]\n')
 
     # Act
-    config = configuration.load(
-        global_path=global_file,
-        target_path=target_file,
-        folder_paths=[folder_file],
-    )
+    loaded = configuration.load(tmp_path / "target", global_path=global_file)
 
     # Assert
-    assert config.budget() == 1.0
-    assert config.output_folder() == "out"
-    assert config.raw["exclude_paths"] == ["generated/"]
+    assert loaded.config.budget() == 1.0
+    assert loaded.config.output_folder() == "out"
+    assert loaded.config.exclude_paths() == ("apps/web/generated",)
+    assert [(item.layer, item.path.as_posix()) for item in loaded.files] == [
+        (Layer.GLOBAL, global_file.resolve().as_posix()),
+        (Layer.TARGET, "forepass.toml"),
+        (Layer.FOLDER, "apps/web/forepass.toml"),
+    ]
+
+
+def test_the_target_file_replaces_a_neutral_global_value(tmp_path: Path) -> None:
+    # The global file is a suggestion. The target's own value wins, per decision D26.
+    global_file = _write(tmp_path / "global.toml", "scan_ignored_files = true\n")
+    _write(tmp_path / "target" / "forepass.toml", "scan_ignored_files = false\n")
+    loaded = configuration.load(tmp_path / "target", global_path=global_file)
+    assert loaded.config.scan_ignored_files() is False
+
+
+def test_load_without_any_file_gives_the_defaults(tmp_path: Path) -> None:
+    loaded = configuration.load(tmp_path)
+    assert loaded.config.raw == {}
+    assert loaded.files == ()
+
+
+def test_a_missing_global_file_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ForePassError, match="does not exist"):
+        configuration.load(tmp_path, global_path=tmp_path / "missing.toml")
+
+
+def test_a_folder_suppression_applies_only_to_its_folder(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "apps" / "web" / "forepass.toml",
+        '[[suppressions]]\nrule = "a"\n\n[[suppressions]]\nrule = "b"\npaths = ["src/"]\n\n'
+        '[[suppressions]]\nrule = "c"\npaths = []\n',
+    )
+    loaded = configuration.load(tmp_path)
+    assert [(entry["rule"], entry["paths"]) for entry in loaded.config.suppressions()] == [
+        ("a", ["apps/web"]),
+        ("b", ["apps/web/src"]),
+        ("c", ["apps/web"]),
+    ]
+
+
+@pytest.mark.parametrize("entry", ['"../other/"', '"/etc/"', '"*.py"'])
+def test_a_folder_path_may_not_leave_its_folder(tmp_path: Path, entry: str) -> None:
+    _write(tmp_path / "apps" / "forepass.toml", f"exclude_paths = [{entry}]\n")
+    with pytest.raises(ForePassError, match="apps/forepass.toml"):
+        configuration.load(tmp_path)
+
+
+def test_a_folder_file_that_grants_a_permission_names_the_file(tmp_path: Path) -> None:
+    _write(tmp_path / "apps" / "forepass.toml", 'profiles = ["web"]\n')
+    with pytest.raises(ForePassError, match="per-folder.*apps/forepass.toml"):
+        configuration.load(tmp_path)
+
+
+def test_load_skips_the_named_folders_and_links(tmp_path: Path) -> None:
+    _write(tmp_path / "node_modules" / "pkg" / "forepass.toml", 'profiles = ["web"]\n')
+    _write(tmp_path / "elsewhere" / "forepass.toml", 'exclude_paths = ["a/"]\n')
+    (tmp_path / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    loaded = configuration.load(tmp_path, skip_dirs=("node_modules",))
+    assert [item.path.as_posix() for item in loaded.files] == ["elsewhere/forepass.toml"]
+
+
+def test_the_folder_files_load_widest_first(tmp_path: Path) -> None:
+    _write(tmp_path / "b" / "forepass.toml", 'exclude_paths = ["x/"]\n')
+    _write(tmp_path / "a" / "deep" / "forepass.toml", 'exclude_paths = ["y/"]\n')
+    _write(tmp_path / "c" / "forepass.toml", 'exclude_paths = ["z/"]\n')
+    loaded = configuration.load(tmp_path)
+    assert loaded.config.exclude_paths() == ("b/x", "c/z", "a/deep/y")
+
+
+def test_rule_settings_are_not_a_setting() -> None:
+    # No rule reads them yet, so the loader refuses them, not ignores them.
+    with pytest.raises(ForePassError, match="Unknown configuration setting 'rule_settings'"):
+        configuration.merge_layers([(Layer.TARGET, {"rule_settings": {}})])
 
 
 def test_inline_suppressions_default_to_always() -> None:
@@ -274,3 +336,10 @@ def test_a_target_cannot_quiet_a_category_that_the_global_file_made_fail() -> No
 def test_a_folder_may_not_set_the_note_categories() -> None:
     with pytest.raises(ForePassError):
         configuration.merge_layers([(Layer.FOLDER, {"note_categories": []})])
+
+
+def test_the_shipped_global_file_sets_nothing() -> None:
+    # The shipped file is a suggestion. Each setting in it is a comment.
+    shipped = Path(__file__).resolve().parents[3] / "config" / "global.toml"
+    loaded = configuration.load(shipped.parent / "missing-target", global_path=shipped)
+    assert loaded.config.raw == {}

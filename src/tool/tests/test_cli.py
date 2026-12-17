@@ -12,6 +12,8 @@
 
 """Tests for the ForePass command-line entry point."""
 
+from pathlib import Path
+
 import pytest
 
 from forepass import __version__, cli
@@ -68,6 +70,16 @@ def test_unknown_command_returns_two() -> None:
 def test_code_accepts_the_inline_suppression_option() -> None:
     args = cli.build_parser().parse_args(["code", ".", "--allow-inline-suppressions", "forepass"])
     assert args.allow_inline_suppressions == "forepass"
+
+
+def test_code_accepts_the_global_config_option() -> None:
+    args = cli.build_parser().parse_args(["code", ".", "--global-config", "team.toml"])
+    assert args.global_config == "team.toml"
+
+
+def test_code_reports_a_missing_global_config_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["code", str(tmp_path), "--global-config", str(tmp_path / "missing.toml")]) == 1
+    assert "does not exist" in capsys.readouterr().err
 
 
 def test_code_refuses_an_unknown_inline_suppression_mode(capsys: pytest.CaptureFixture[str]) -> None:

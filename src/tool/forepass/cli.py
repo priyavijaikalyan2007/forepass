@@ -97,6 +97,14 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Always exit with status zero, even when there is a finding",
             )
             subparser.add_argument(
+                "--global-config",
+                metavar="PATH",
+                help=(
+                    "The global configuration file. It replaces config/global.toml beside tools.lock. "
+                    "The target's forepass.toml files still apply"
+                ),
+            )
+            subparser.add_argument(
                 "--allow-inline-suppressions",
                 choices=("always", "forepass", "never"),
                 help=(
@@ -129,6 +137,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             baseline=args.baseline,
             force_success=args.force_success,
             inline_suppressions=args.allow_inline_suppressions,
+            global_config=args.global_config,
             progress=_print_progress,
         )
     except ForePassError as error:

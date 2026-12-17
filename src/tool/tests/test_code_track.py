@@ -281,3 +281,34 @@ def test_a_maintainability_error_fails_the_run_when_the_setting_makes_it_fail(tm
     assert outcome.exit_code == 1
     record = json.loads(outcome.layout.run_dir.joinpath("run.json").read_text(encoding="utf-8"))
     assert record["note_categories"] == ["8"]
+
+
+def test_the_run_reads_the_global_target_and_folder_files(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    (target / "apps").mkdir(parents=True)
+    (target / "forepass.toml").write_text("note_categories = [6, 8]\n", encoding="utf-8")
+    (target / "apps" / "forepass.toml").write_text('exclude_paths = ["gen/"]\n', encoding="utf-8")
+    global_file = tmp_path / "global.toml"
+    global_file.write_text("note_categories = [8]\n", encoding="utf-8")
+    outcome = code.run_code_track(
+        target=str(target), command_runner=_FakeCommandRunner(""), lock=_LOCK, global_config=str(global_file),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["config_files"] == [
+        {"layer": "global", "path": global_file.resolve().as_posix()},
+        {"layer": "per-target", "path": "forepass.toml"},
+        {"layer": "per-folder", "path": "apps/forepass.toml"},
+    ]
+    # The global file made category 6 fail, and the target cannot quiet it again.
+    assert record["note_categories"] == ["8"]
+    assert record["scope"]["exclude_paths"] == ["apps/gen"]
+
+
+def test_a_missing_global_file_stops_the_run(tmp_path: Path) -> None:
+    with pytest.raises(ForePassError, match="does not exist"):
+        code.run_code_track(
+            target=str(tmp_path), command_runner=_FakeCommandRunner(""), lock=_LOCK,
+            global_config=str(tmp_path / "missing.toml"),
+        )
+    assert not (tmp_path / ".forepass").exists()

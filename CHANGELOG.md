@@ -15,12 +15,16 @@ Created: 2026
 
 ### Changed
 
+- The setting `rule_settings` is no longer accepted. No rule read it, so a value in it had no effect. It returns with the first rule that reads it.
+
 - The new setting `note_categories` decides whether a maintainability (6) or a performance and resource (8) finding is a note. The default, `[6, 8]`, keeps both as notes. A category left out keeps the level of its rule, so a rule of severity `ERROR` fails the run. The setting accepts no other category. `run.json` records it.
 
 - The fingerprints of Bandit, ESLint, Opengrep, .NET, gitleaks, and TruffleHog findings changed once, so that a moved finding keeps its fingerprint. A TruffleHog finding now holds a hash of the secret, because the redacted value that it held is empty for many detectors, such as GitHub. The first run after this change, compared with an earlier run, shows those findings as fixed and new. An accepted-risk entry for one of those findings matches no finding until you replace its fingerprint with the new value from `findings.sarif`.
 - An Opengrep finding in the maintainability category (6) or the performance and resource category (8) is now a note, so it never fails a run. The Go pack marks most of its rules as `ERROR`, including the deprecated calls. Findings in the other categories keep the level of their rule. The .NET dispose rules, `CA2000`, `CA2213`, and `CA1001`, are in category 8, so they are now notes, not warnings.
 
 ### Fixed
+
+- ForePass now reads the global and per-folder configuration files, as the documentation described. The global file is `config/global.toml` beside `tools.lock`, and the new option `--global-config <PATH>` reads another file in its place. Each `forepass.toml` in a folder below the target root acts only on its own folder. `run.json` lists each file that a run read. A run read only the per-target file before.
 
 - The setting `exclude_paths` now reaches every runner. It takes path prefixes relative to the target root, such as `"generated/"`, and refuses an absolute path, a path with `..`, and a glob.
 - A run now skips the files that the target's `.gitignore` files exclude. A file that git tracks is still scanned. The new setting `scan_ignored_files = true` scans the ignored files too. git runs in the pinned gitleaks image, offline, on a read-only mount. `summary.md` and `run.json` record the scope.

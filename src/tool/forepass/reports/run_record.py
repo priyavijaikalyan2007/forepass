@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass import __version__
+from forepass.core.configuration import ConfigFile
 from forepass.core.tool_lock import ToolLock
 from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
@@ -50,6 +51,7 @@ class RunInputs:
         target_path: The folder that the run examined.
         lock: The pinned tools that the run used.
         inline_suppressions: The inline suppression mode of the run.
+        config_files: The configuration files that the run read, widest first.
         note_categories: The categories whose findings were notes, per decision D33.
         scope: The paths the run left out, beyond the default exclusions.
         out_of_scope: How many findings the tools reported in those paths.
@@ -59,6 +61,7 @@ class RunInputs:
     target_path: Path
     lock: ToolLock
     inline_suppressions: str = "always"
+    config_files: tuple[ConfigFile, ...] = ()
     note_categories: tuple[str, ...] = ("6", "8")
     scope: ScanScope = field(default_factory=ScanScope)
     out_of_scope: int = 0
@@ -82,6 +85,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "started_at": _iso_utc(inputs.started_at),
         "forepass_version": __version__,
         "inline_suppressions": inputs.inline_suppressions,
+        "config_files": [{"layer": item.layer.value, "path": item.path.as_posix()} for item in inputs.config_files],
         "note_categories": list(inputs.note_categories),
         "scope": scope_record(inputs),
         "target": target_identity(inputs.target_path),

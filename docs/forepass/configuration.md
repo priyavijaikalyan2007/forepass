@@ -14,12 +14,58 @@ Created: 2026
 ForePass reads configuration from three layers. A later layer overrides an
 earlier one.
 
-1. A global file at the tool location. It sets defaults for a machine or a
-   continuous integration runner.
-2. A per-target file. It states the facts of one target.
-3. Optional per-folder files. They override settings for a path inside a target.
+1. A global file. It suggests defaults for a machine or a continuous
+   integration runner. It is optional.
+2. The per-target file, `forepass.toml` at the root of the target.
+3. Optional per-folder files, each a `forepass.toml` in a folder below the
+   target root. Each one acts only on its own folder.
 
 Each file is TOML. ForePass never guesses a value that a file can state.
+`run.json` lists each file that a run read, in the key `config_files`.
+
+## Where each file lives
+
+The global file is `config/global.toml` in the ForePass folder, beside
+`tools.lock`. The file that ships there holds only comments, so it changes
+nothing until you set a value in it. The option `--global-config <PATH>` of
+`forepass code` names another global file in its place, such as one for a
+team. ForePass then reads that file and not `config/global.toml`. A path that
+does not exist stops the run.
+
+The per-target and per-folder files live in the target. For a target at
+`~/Work/project/apps`, the per-target file is `~/Work/project/apps/forepass.toml`,
+and `~/Work/project/apps/web/forepass.toml` is a per-folder file. ForePass looks
+for per-folder files in every folder of the target, except the default
+excluded folders, such as `node_modules`, and folders reached through a link.
+
+## Which layer wins
+
+The target's files describe the target, so they win over the global file. The
+global file can still hold a limit that the target cannot loosen.
+
+- A neutral setting, such as `scan_ignored_files`, takes the value of the last
+  layer that sets it. The per-target file replaces a global value.
+- A list, such as `exclude_paths`, joins the values of every layer.
+- A permission comes from the per-target file only.
+- A limit, such as `budget` or `inline_suppressions`, takes the strictest value
+  that any layer sets. A global file can lower the budget, and the target
+  cannot raise it again.
+
+## Per-folder files
+
+A per-folder file may set only `exclude_paths` and `suppressions`. Each path in
+it is relative to its own folder, so it can never reach outside that folder.
+
+```toml
+# apps/web/forepass.toml
+exclude_paths = ["generated/"]      # leaves out apps/web/generated
+
+[[suppressions]]
+rule = "example-noisy-rule"         # with no paths, it covers all of apps/web
+```
+
+A path with `..`, an absolute path, or a glob is refused, and the error names
+the file.
 
 ## The tightens-only rule
 
@@ -31,8 +77,8 @@ setting stricter. It may not grant a permission.
   consent, and the test tenants.
 - A global or per-folder file that sets a permission is refused. The error
   names the layer and the setting.
-- A per-folder file may narrow only the rule settings, the suppressions, and
-  the excluded paths. It may not set any other key.
+- A per-folder file may narrow only the suppressions and the excluded paths.
+  It may not set any other key.
 
 This rule stops one global file from widening access to every target.
 
@@ -43,7 +89,6 @@ This rule stops one global file from widening access to every target.
 | `output_folder` | Neutral | Any layer | A later layer replaces the value |
 | `baseline_store` | Neutral | Any layer | A later layer replaces the value |
 | `paths` | Neutral | Global or per-target | A later layer replaces the value |
-| `rule_settings` | Neutral | Any layer | The tables merge by key |
 | `suppressions` | Neutral | Any layer | The lists join, so a folder adds but never removes |
 | `exclude_paths` | Neutral | Any layer | The lists join |
 | `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
@@ -257,7 +302,8 @@ budget = 1.0
 ```
 
 A per-folder file adds an exclusion and a suppression. It narrows the scope for
-that folder only.
+that folder only, so in `apps/web/forepass.toml` these paths mean
+`apps/web/generated` and `apps/web/legacy`.
 
 ```toml
 exclude_paths = ["generated/"]

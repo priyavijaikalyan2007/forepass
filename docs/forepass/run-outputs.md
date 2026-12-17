@@ -79,6 +79,7 @@ runner reported can reach it.
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
+| `config_files` | Each configuration file that the run read, widest first. Each entry has a `layer`, `global`, `per-target`, or `per-folder`, and a `path`. A global path is absolute. The others are relative to the target root |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run left out |
 | `scope.ignored_files` | `skipped` when the run left out the files that git ignores, `scanned` when the setting `scan_ignored_files` is true, and `unknown` when git could not run, so the run scanned them |

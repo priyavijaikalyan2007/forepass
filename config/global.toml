@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: a3e3367f-f4c2-4359-8cec-fa0dfc203dad
+# Created: 2026
+
+# The global ForePass configuration. Each run reads this file first.
+#
+# The settings here are suggestions. A target's own forepass.toml replaces a
+# neutral setting, and only the target's file may grant a permission. A limit
+# here, such as a stricter inline_suppressions mode, holds for every target.
+# The option --global-config <PATH> reads another file in place of this one.
+#
+# Each line below is a comment, so this file changes nothing as shipped. Remove
+# the leading "# " of a setting to apply it. docs/forepass/configuration.md
+# describes each setting.
+
+# The container runtime: "docker", the default, or "podman".
+# container_runtime = "docker"
+
+# Which suppression comments in a target to honor: "always", the default,
+# "forepass", or "never". A stricter mode here holds for every target.
+# inline_suppressions = "forepass"
+
+# The categories whose findings are notes, so they never fail a run. The
+# default is [6, 8]: maintainability and performance. Remove one to keep the
+# tool's level for its findings.
+# note_categories = [6, 8]
+
+# Whether a run scans the files that git ignores. The default is false.
+# scan_ignored_files = false
