@@ -37,6 +37,7 @@ def to_findings(
     honor_in_source: bool = True,
     source_root: Path | None = None,
     category_of: Callable[[str], str | None] | None = None,
+    note_categories: frozenset[str] = NOTE_CATEGORIES,
 ) -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
 
@@ -52,6 +53,8 @@ def to_findings(
             line, so the fingerprint survives a line move. None keeps no key.
         category_of: Returns the category of a rule. A rule in a note category
             is reported as a note. None keeps each level as the rule sets it.
+        note_categories: The categories reported as notes, from the setting
+            `note_categories`. The default is maintainability and performance.
 
     Returns:
         The findings parsed from the SARIF. Malformed output yields no findings.
@@ -66,13 +69,15 @@ def to_findings(
                     continue
                 finding = _finding_from_result(result, mount_prefix, levels)
                 if finding is not None:
-                    findings.append(_capped(finding, category_of))
+                    findings.append(_capped(finding, category_of, note_categories))
     return line_keys.with_line_keys(findings, source_root)
 
 
-def _capped(finding: sarif.Finding, category_of: Callable[[str], str | None] | None) -> sarif.Finding:
+def _capped(
+    finding: sarif.Finding, category_of: Callable[[str], str | None] | None, note_categories: frozenset[str]
+) -> sarif.Finding:
     """Returns the finding as a note when its rule is in a note category."""
-    if category_of is None or category_of(finding.rule_id) not in NOTE_CATEGORIES:
+    if category_of is None or category_of(finding.rule_id) not in note_categories:
         return finding
     return dataclasses.replace(finding, level="note")
 

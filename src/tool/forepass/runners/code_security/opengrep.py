@@ -94,6 +94,7 @@ class OpengrepRunner:
             honor_in_source=base.honors_tool_comments(context),
             source_root=context.target_path.resolve(),
             category_of=lambda rule_id: category_map.category_of(self._TOOL_ID, rule_id),
+            note_categories=self._config.note_categories(),
         )
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):

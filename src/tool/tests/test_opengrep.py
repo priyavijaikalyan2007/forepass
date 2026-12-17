@@ -231,6 +231,14 @@ def test_a_rule_in_a_note_category_is_a_note() -> None:
     assert [finding.level for finding in findings] == ["note", "note", "error"]
 
 
+def test_a_category_off_the_note_list_keeps_the_rule_level() -> None:
+    categories = {"deprecated-ioutil-readfile": "6", "rows-not-closed": "8", "parseint-downcast": "11"}
+    findings = opengrep_sarif.to_findings(
+        _GO_ERROR_SARIF, mount_prefix="/scan", category_of=categories.get, note_categories=frozenset({"8"})
+    )
+    assert [finding.level for finding in findings] == ["error", "note", "error"]
+
+
 def test_without_a_category_map_each_level_stays_as_the_rule_sets_it() -> None:
     findings = opengrep_sarif.to_findings(_GO_ERROR_SARIF, mount_prefix="/scan")
     assert [finding.level for finding in findings] == ["error", "error", "error"]

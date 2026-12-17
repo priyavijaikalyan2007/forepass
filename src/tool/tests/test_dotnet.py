@@ -27,6 +27,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
 from forepass.runners.code_security import dotnet, dotnet_sarif, dotnet_suppressions
@@ -251,6 +253,20 @@ def test_converter_lowers_the_dispose_rules_to_a_note() -> None:
         ("CA2213", "note"),
         ("CA1001", "note"),
     }
+
+
+@pytest.mark.parametrize(("rule", "category"), [("CA2000", "8"), ("RCS1021", "6"), ("CA1822", "8")])
+def test_a_category_off_the_note_list_keeps_the_compiler_level(rule: str, category: str) -> None:
+    result = {
+        "ruleId": rule,
+        "level": "warning",
+        "message": {"text": "m"},
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"}, "region": {"startLine": 1}}}],
+    }
+    log = json.dumps({"version": "2.1.0", "runs": [{"results": [result]}]})
+    others = frozenset({"6", "8"}) - {category}
+    findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src", note_categories=others)
+    assert [(f.rule_id, f.level) for f in findings] == [(rule, "warning")]
 
 
 def test_rule_selection_file_turns_on_the_dispose_rules() -> None:

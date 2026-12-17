@@ -15,6 +15,8 @@ Created: 2026
 
 ### Changed
 
+- The new setting `note_categories` decides whether a maintainability (6) or a performance and resource (8) finding is a note. The default, `[6, 8]`, keeps both as notes. A category left out keeps the level of its rule, so a rule of severity `ERROR` fails the run. The setting accepts no other category. `run.json` records it.
+
 - The fingerprints of Bandit, ESLint, Opengrep, .NET, gitleaks, and TruffleHog findings changed once, so that a moved finding keeps its fingerprint. A TruffleHog finding now holds a hash of the secret, because the redacted value that it held is empty for many detectors, such as GitHub. The first run after this change, compared with an earlier run, shows those findings as fixed and new. An accepted-risk entry for one of those findings matches no finding until you replace its fingerprint with the new value from `findings.sarif`.
 - An Opengrep finding in the maintainability category (6) or the performance and resource category (8) is now a note, so it never fails a run. The Go pack marks most of its rules as `ERROR`, including the deprecated calls. Findings in the other categories keep the level of their rule. The .NET dispose rules, `CA2000`, `CA2213`, and `CA1001`, are in category 8, so they are now notes, not warnings.
 

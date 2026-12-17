@@ -167,6 +167,7 @@ def run_code_track(
         target_path=target_path,
         lock=resolved_lock,
         inline_suppressions=mode,
+        note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),
         scope=scope,
         out_of_scope=out_of_scope,
     )

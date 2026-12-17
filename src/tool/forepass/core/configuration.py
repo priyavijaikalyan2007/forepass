@@ -48,6 +48,13 @@ _SUPPORTED_CONTAINER_RUNTIMES = ("docker", "podman")
 INLINE_SUPPRESSION_MODES = ("always", "forepass", "never")
 DEFAULT_INLINE_SUPPRESSIONS = "always"
 
+# The categories whose findings are notes by default, so they never fail a run,
+# per decision D33: maintainability and performance. The setting
+# `note_categories` may name fewer of them, so those findings keep the tool's
+# level. It may never name another category, so no layer can quiet a security
+# finding.
+NOTE_CATEGORY_CHOICES = ("6", "8")
+
 
 class Layer(Enum):
     """A configuration layer, from the widest default to the narrowest scope."""
@@ -74,6 +81,7 @@ class MergeStrategy(Enum):
     CEILING = auto()
     FLOOR = auto()
     STRICTEST = auto()
+    INTERSECT = auto()
 
 
 @dataclass(frozen=True)
@@ -110,6 +118,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     # The inline suppression mode tightens toward "never", so a later layer can
     # never loosen the mode that an earlier layer set.
     "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.STRICTEST),
+    # The note categories tighten by shrinking, so a later layer can make a
+    # category fail and can never quiet it again.
+    "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.INTERSECT),
 }
 
 # A per-folder file may narrow only these neutral settings.
@@ -146,6 +157,17 @@ class Configuration:
         """Returns the inline suppression mode, or "always" when unset."""
         value = self.raw.get("inline_suppressions")
         return value if value in INLINE_SUPPRESSION_MODES else DEFAULT_INLINE_SUPPRESSIONS
+
+    def note_categories(self) -> frozenset[str]:
+        """Returns the categories whose findings are notes, per decision D33.
+
+        Raises:
+            ForePassError: If the value names a category other than 6 or 8.
+        """
+        value = self.raw.get("note_categories")
+        if value is None:
+            return frozenset(NOTE_CATEGORY_CHOICES)
+        return frozenset(_as_note_categories("note_categories", value))
 
     def suppressions(self) -> list:
         """Returns the suppression list, or an empty list when unset."""
@@ -306,6 +328,11 @@ def _apply(result: dict[str, object], key: str, value: object, strategy: MergeSt
     elif strategy is MergeStrategy.STRICTEST:
         existing = result.get(key)
         result[key] = stricter_inline_mode(existing if isinstance(existing, str) else None, _as_mode(key, value))
+    elif strategy is MergeStrategy.INTERSECT:
+        incoming = _as_note_categories(key, value)
+        existing = result.get(key)
+        kept = incoming if existing is None else [item for item in incoming if item in _as_list(key, existing)]
+        result[key] = kept
 
 
 def stricter_inline_mode(configured: str | None, requested: str | None) -> str:
@@ -326,6 +353,20 @@ def stricter_inline_mode(configured: str | None, requested: str | None) -> str:
         return current
     candidate = requested if requested in order else current
     return max(current, candidate, key=order.index)
+
+
+def _as_note_categories(key: str, value: object) -> list[str]:
+    """Returns the value as a list of note categories, or raises a literate error."""
+    categories: list[str] = []
+    for item in _as_list(key, value):
+        name = str(item).strip() if isinstance(item, (int, str)) and not isinstance(item, bool) else None
+        if name not in NOTE_CATEGORY_CHOICES:
+            raise ForePassError(
+                f"The setting '{key}' accepts only the categories 6 and 8, per decision D33. It got '{item}'."
+            )
+        if name not in categories:
+            categories.append(name)
+    return categories
 
 
 def _as_mode(key: str, value: object) -> str:

@@ -245,3 +245,32 @@ def test_a_folder_may_not_set_the_inline_suppression_mode() -> None:
 )
 def test_a_run_option_only_tightens_the_configured_mode(configured: str, requested: str | None, effective: str) -> None:
     assert configuration.stricter_inline_mode(configured, requested) == effective
+
+
+def test_note_categories_default_to_maintainability_and_performance() -> None:
+    assert configuration.Configuration(raw={}).note_categories() == frozenset({"6", "8"})
+
+
+@pytest.mark.parametrize("value", [[], [6], ["8"], [6, 8]])
+def test_note_categories_accept_a_subset_of_the_default(value: list) -> None:
+    merged = configuration.merge_layers([(Layer.TARGET, {"note_categories": value})])
+    assert configuration.Configuration(raw=merged).note_categories() == frozenset(str(item) for item in value)
+
+
+@pytest.mark.parametrize("value", [[1], ["11"], [True], ["maintainability"], "6"])
+def test_note_categories_refuse_any_other_category(value: object) -> None:
+    # A note never fails a run, so a security category may never be quieted.
+    with pytest.raises(ForePassError):
+        configuration.merge_layers([(Layer.TARGET, {"note_categories": value})])
+
+
+def test_a_target_cannot_quiet_a_category_that_the_global_file_made_fail() -> None:
+    merged = configuration.merge_layers(
+        [(Layer.GLOBAL, {"note_categories": [8]}), (Layer.TARGET, {"note_categories": [6, 8]})]
+    )
+    assert configuration.Configuration(raw=merged).note_categories() == frozenset({"8"})
+
+
+def test_a_folder_may_not_set_the_note_categories() -> None:
+    with pytest.raises(ForePassError):
+        configuration.merge_layers([(Layer.FOLDER, {"note_categories": []})])

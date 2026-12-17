@@ -62,9 +62,11 @@ or `.gitignore`, as the [configuration page](configuration.md) describes.
 A finding takes the severity of its rule. A rule of severity `ERROR` gives an
 `error`, which fails the run when the finding is new. A rule in the
 maintainability category (6) or the performance and resource category (8) is
-reported as a `note`, whatever its severity, so it never fails a run. The Go
-pack marks most rules as `ERROR`, including the deprecated calls. The .NET
-runner applies the same policy.
+reported as a `note` by default, whatever its severity, so it never fails a
+run. The Go pack marks most rules as `ERROR`, including the deprecated calls.
+The .NET runner applies the same policy. The setting `note_categories` can
+keep the rule's severity for either category, as
+[Configuration](configuration.md) explains.
 
 ## Suppression comments
 

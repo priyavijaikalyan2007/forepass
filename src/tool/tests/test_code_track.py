@@ -268,3 +268,16 @@ def test_a_new_maintainability_error_does_not_fail_the_run(tmp_path: Path, rule_
         clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
     )
     assert outcome.exit_code == exit_code
+
+
+def test_a_maintainability_error_fails_the_run_when_the_setting_makes_it_fail(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path),
+        command_runner=_FakeCommandRunner(_opengrep_output("deprecated-ioutil-readfile")),
+        lock=_OPENGREP_LOCK,
+        config=configuration.Configuration(raw={"note_categories": ["8"]}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    assert outcome.exit_code == 1
+    record = json.loads(outcome.layout.run_dir.joinpath("run.json").read_text(encoding="utf-8"))
+    assert record["note_categories"] == ["8"]

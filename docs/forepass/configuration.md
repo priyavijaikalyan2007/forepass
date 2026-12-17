@@ -56,10 +56,35 @@ This rule stops one global file from widening access to every target.
 | `request_rate` | Limit (ceiling) | Any layer | The run uses the lowest value any layer sets |
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
 | `inline_suppressions` | Limit (strictest) | Global or per-target | The run uses the strictest mode any layer sets |
+| `note_categories` | Limit (strictest) | Global or per-target | The run keeps only the categories that every layer names |
 
 A ceiling tightens by going down, so the lowest value wins. A floor tightens by
 going up, so the highest value wins. The budget defaults to 2.50 United States
 dollars. The minimum tool age defaults to seven days.
+
+## Levels of maintainability and performance findings
+
+A finding in the maintainability category (6) or the performance and resource
+category (8) is a note by default, so it never fails a run. A rule pack can
+mark such a rule as an error, such as a deprecated call in the Go pack. The
+setting `note_categories` names the categories whose findings are notes:
+
+```toml
+# Performance findings keep the level of their rule. Maintainability findings stay notes.
+note_categories = [6]
+```
+
+A category left out of the list keeps the level that the tool or its rule
+sets. A rule of severity `ERROR` then fails the run when its finding is new. A
+rule of severity `WARNING` stays a warning, which does not fail a run.
+
+- The default is `[6, 8]`. An empty list, `[]`, keeps the tool's level for both.
+- The list accepts only 6 and 8. Any other category is refused, so no setting
+  can quiet a security finding.
+- The setting applies to the Opengrep and .NET runners, which report findings
+  in these categories.
+- A later layer can take a category off the list, and never add one back.
+- `run.json` records the list of each run.
 
 ## Suppression comments in the target
 

@@ -20,10 +20,10 @@ belong in a security pre-pass.
 
 It keeps the built-in security analyzer rules (the CA prefix) and the Security
 Code Scan rules (the SCS prefix). It keeps the Roslynator rules (the RCS prefix),
-the built-in performance rules (the CA18xx range), and the dispose rules, but
-lowers them to the note level, because they are maintainability, performance,
-and resource use, not security, so they never trip the new-high exit code. It
-drops the plain compiler
+the built-in performance rules (the CA18xx range), and the dispose rules. It
+lowers them to the note level by default, because they are maintainability,
+performance, and resource use, per decision D33. The setting `note_categories`
+can keep the compiler's level for them instead. It drops the plain compiler
 diagnostics (the CS prefix) and any other prefix, which would otherwise flood a
 security report.
 
@@ -41,7 +41,8 @@ _SARIF_LEVELS = {"error", "warning", "note"}
 
 # The security rule prefixes the runner injects. A rule in a note category, such
 # as Roslynator (the RCS prefix) or a performance rule (the CA18xx range), is
-# checked first and is a note. A rule outside both is dropped.
+# checked first. It is a note unless the setting `note_categories` leaves its
+# category out. A rule outside both is dropped.
 _SECURITY_PREFIXES = ("CA", "SCS")
 _CATEGORY_MAP = categories.CategoryMap()
 
@@ -54,6 +55,7 @@ def to_findings_from_dir(
     mount_prefix: str = "/work/src",
     honor_in_source: bool = True,
     source_root: Path | None = None,
+    note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
 ) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
@@ -69,6 +71,8 @@ def to_findings_from_dir(
         honor_in_source: Whether to drop a result that the source suppressed.
         source_root: The target root, read to key each finding on its source
             line, so the fingerprint survives a line move. None keeps no key.
+        note_categories: The categories reported as notes, from the setting
+            `note_categories`.
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -82,7 +86,9 @@ def to_findings_from_dir(
             text = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        for finding in to_findings(text, mount_prefix=mount_prefix, honor_in_source=honor_in_source):
+        for finding in to_findings(
+            text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories
+        ):
             key = (finding.rule_id, finding.uri, finding.start_line)
             if key not in seen:
                 seen.add(key)
@@ -90,7 +96,13 @@ def to_findings_from_dir(
     return line_keys.with_line_keys(findings, source_root)
 
 
-def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: bool = True) -> list[sarif.Finding]:
+def to_findings(
+    text: str,
+    *,
+    mount_prefix: str = "/work/src",
+    honor_in_source: bool = True,
+    note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
+) -> list[sarif.Finding]:
     """Converts one compiler SARIF document into findings.
 
     The compiler applies `#pragma warning disable` and `SuppressMessage` itself,
@@ -101,6 +113,7 @@ def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: 
         text: The SARIF log as text.
         mount_prefix: The container path to strip from each file path.
         honor_in_source: Whether to drop a result that the source suppressed.
+        note_categories: The categories reported as notes.
 
     Returns:
         The kept findings. Malformed input yields no findings.
@@ -112,7 +125,7 @@ def to_findings(text: str, *, mount_prefix: str = "/work/src", honor_in_source: 
             if isinstance(result, dict):
                 if honor_in_source and sarif.suppressed_in_source(result):
                     continue
-                finding = _finding_from_result(result, mount_prefix, levels)
+                finding = _finding_from_result(result, mount_prefix, levels, note_categories)
                 if finding is not None:
                     findings.append(finding)
     return findings
@@ -131,13 +144,15 @@ def _runs(text: str) -> list:
     return runs if isinstance(runs, list) else []
 
 
-def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]) -> sarif.Finding | None:
+def _finding_from_result(
+    result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str]
+) -> sarif.Finding | None:
     """Builds a finding from one result, or None when it is dropped or has no file."""
     rule_id = result.get("ruleId")
     if not isinstance(rule_id, str) or not rule_id:
         return None
 
-    level = _level_for(rule_id, sarif.result_level(result, levels))
+    level = _level_for(rule_id, sarif.result_level(result, levels), note_categories)
     if level is None:
         return None  # a rule prefix we do not report
 
@@ -158,11 +173,13 @@ def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]
     )
 
 
-def _level_for(rule_id: str, raw_level: object) -> str | None:
+def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str]) -> str | None:
     """Returns the report level for a rule, or None when the rule is dropped."""
-    if _CATEGORY_MAP.category_of("dotnet", rule_id) in categories.NOTE_CATEGORIES:
+    category = _CATEGORY_MAP.category_of("dotnet", rule_id)
+    if category in note_categories:
         return "note"
-    if rule_id.startswith(_SECURITY_PREFIXES):
+    # A category that the setting took off the note list keeps the tool's level.
+    if category in categories.NOTE_CATEGORIES or rule_id.startswith(_SECURITY_PREFIXES):
         return raw_level if raw_level in _SARIF_LEVELS else "warning"
     return None
 

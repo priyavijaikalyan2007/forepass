@@ -26,6 +26,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from forepass.core.configuration import NOTE_CATEGORY_CHOICES
+
 CATEGORY_NAMES: dict[str, str] = {
     "1": "code security",
     "2": "supply chain and system security",
@@ -58,11 +60,13 @@ _INPUT_HANDLING = "11"
 _GUIDE_CONFORMANCE = "12"
 _LOGIC = "19"
 
-# A finding in one of these categories is reported as a note, so it never fails
-# a run, per decision D33. A rule pack can mark a maintainability or a
-# performance rule as an error, such as a deprecated call. The Opengrep and the
-# .NET converters apply this.
-NOTE_CATEGORIES = frozenset({_MAINTAINABILITY, _PERFORMANCE})
+# A finding in one of these categories is reported as a note by default, so it
+# never fails a run, per decision D33. A rule pack can mark a maintainability or
+# a performance rule as an error, such as a deprecated call. The setting
+# `note_categories` can keep the tool's level for either one. The Opengrep and
+# the .NET converters apply this.
+# The configuration owns the list, so the setting checks against the same one.
+NOTE_CATEGORIES = frozenset(NOTE_CATEGORY_CHOICES)
 
 # Each of these tools checks code security only, so each rule is category 1.
 # The secrets tools serve row T01-07.

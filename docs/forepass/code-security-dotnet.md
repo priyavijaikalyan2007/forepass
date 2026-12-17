@@ -77,6 +77,11 @@ documentation.
   performance and resource category, so they are reported at the note level,
   and they never fail a run.
 
+The setting `note_categories` can keep the compiler's level for the
+maintainability category (6), which holds Roslynator, or the performance and
+resource category (8), which holds the performance and dispose rules. See
+[Configuration](configuration.md).
+
 Design, style, and naming rules stay off, so they add no noise.
 
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,
