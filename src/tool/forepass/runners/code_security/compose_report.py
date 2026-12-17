@@ -28,6 +28,7 @@ that publish the same host port, which Compose does not check and which fails
 when the second service starts.
 """
 
+import ipaddress
 import json
 import re
 from collections.abc import Iterator, Sequence
@@ -63,8 +64,10 @@ _ERROR_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"mapping key .* already defined"), "duplicate-key"),
     (re.compile(r"container name .* is already in use"), "duplicate-container-name"),
     (re.compile(r"additional propert(?:y|ies) .* not allowed|false schema"), "unknown-key"),
+    # A YAML error, such as "yaml: line 4: did not find expected ','". The space
+    # before "yaml:" keeps a file name, such as "compose.yaml:", from matching.
+    (re.compile(r"(?:^|\s)yaml:"), "yaml-syntax"),
     (re.compile(r"must be |is invalid|does not match|invalid type|expected"), "invalid-value"),
-    (re.compile(r"failed to parse|yaml:"), "yaml-syntax"),
     (re.compile(r"circular|cycle"), "dependency-cycle"),
 )
 _DEFAULT_ERROR_RULE = "invalid-project"
@@ -206,7 +209,8 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
     """Finds two services that can run together and publish the same host port.
 
     Two bindings conflict when they share the protocol and the published port,
-    and their host addresses overlap. No host address means every address.
+    and their host addresses overlap. No host address means every address,
+    `0.0.0.0` every IPv4 address, and `::` every IPv6 address.
     Services in profiles that never run together do not conflict.
     """
     services = model.get("services")
@@ -233,7 +237,7 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
             continue
         if profiles_a and profiles_b and not profiles_a & profiles_b:
             continue
-        if host_a and host_b and host_a != host_b:
+        if not hosts_overlap(host_a, host_b):
             continue
         reported.add((name_b, published))
         uri, number = _locate_in_service(sources, name_b, re.compile(rf"(?<![\d.]){re.escape(published)}(?!\d)"))
@@ -250,6 +254,25 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
             )
         )
     return findings
+
+
+def hosts_overlap(first: str, second: str) -> bool:
+    """Returns whether two host addresses of published ports can take the same port.
+
+    An empty address means every address. `0.0.0.0` means every IPv4 address,
+    and `::` every IPv6 address. A value that is not an address, such as a
+    variable that Compose left as it is, overlaps only the same value.
+    """
+    first, second = first.strip("[]"), second.strip("[]")
+    if not first or not second or first == second:
+        return True
+    try:
+        address_a, address_b = ipaddress.ip_address(first), ipaddress.ip_address(second)
+    except ValueError:
+        return False
+    if address_a.version != address_b.version:
+        return False
+    return address_a.is_unspecified or address_b.is_unspecified
 
 
 def _pairs(bindings: list) -> Iterator[tuple]:

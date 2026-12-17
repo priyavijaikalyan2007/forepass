@@ -22,7 +22,7 @@ from pathlib import Path
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.normalizer import categories
-from forepass.runners import base, scan_scope, suppression_comments
+from forepass.runners import base, scan_scope, suppression_comments, tool_settings
 from forepass.runners.code_security import dclint
 
 _DIGEST = "sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
@@ -72,7 +72,9 @@ def _run(tmp_path: Path, fake: _FakeCommandRunner, mode: str = "always") -> base
     target.mkdir(exist_ok=True)
     (target / "compose.yaml").write_text(_COMPOSE, encoding="utf-8")
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
-    context = base.RunnerContext(target_path=target, layout=layout, inline_suppressions=mode, scope=scan_scope.ScanScope())
+    context = base.RunnerContext(
+        target_path=target, layout=layout, inline_suppressions=mode, scope=scan_scope.ScanScope()
+    )
     return dclint.DclintRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=fake).run(context)
 
 
@@ -89,6 +91,7 @@ def test_the_run_is_offline_on_a_copy_with_the_forepass_config_only(tmp_path: Pa
     assert result.status is base.RunnerStatus.RAN
     (argv,) = fake.calls
     assert argv[argv.index("--network") + 1] == "none"
+    assert argv[argv.index("--user") + 1].split(":")[0] != "0"
     assert argv[argv.index("-c") + 1] == "/forepass-inputs/dclint.json"
     assert "src/compose.yaml" in argv
     config = json.loads((tmp_path / "out" / "run-1" / "scan-inputs" / "dclint.json").read_text(encoding="utf-8"))
@@ -118,10 +121,102 @@ def test_output_that_is_not_json_fails(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.FAILED
 
 
-def test_a_dclint_comment_and_config_file_are_suppressions() -> None:
+def test_a_dclint_comment_is_a_suppression() -> None:
     hits = list(suppression_comments.scan_lines(["    image: a:latest # dclint disable-line", "# dclint disable-file"]))
     assert [(hit.tool, hit.marker, hit.has_reason) for hit in hits] == [
         ("dclint", "dclint disable-line", False),
         ("dclint", "dclint disable-file", False),
     ]
-    assert suppression_comments._SUPPRESSION_FILES[".dclintrc"] == "dclint"
+
+
+# The target's dclint settings, per decision D36.
+
+
+def test_settings_that_add_checks_are_kept_and_settings_that_hide_are_dropped() -> None:
+    text = json.dumps(
+        {
+            "exclude": ["old"],
+            "rules": {
+                "service-keys-order": 1,
+                "require-quotes-in-ports": [2, {"quoteType": "double"}],
+                "no-version-field": 2,
+                "service-image-require-explicit-tag": [1, {"prohibitedTags": ["main"]}],
+                "no-duplicate-exported-ports": 2,
+                "made-up-rule": 2,
+            },
+        }
+    )
+    config, review = tool_settings.dclint_config(".dclintrc", text)
+    rules = config["rules"]
+    assert rules["service-keys-order"] == 1
+    assert rules["require-quotes-in-ports"] == [2, {"quoteType": "double"}]
+    assert rules["no-version-field"] == 2
+    assert rules["service-image-require-explicit-tag"] == [
+        2,
+        {"prohibitedTags": [*tool_settings.DCLINT_DEFAULT_PROHIBITED_TAGS, "main"]},
+    ]
+    assert rules["no-duplicate-exported-ports"] == 0
+    assert "made-up-rule" not in rules
+    assert set(review.hiding) == {
+        "exclude",
+        "rules.service-image-require-explicit-tag",
+        "rules.service-image-require-explicit-tag.prohibitedTags",
+    }
+    assert "rules.service-keys-order" in review.kept
+
+
+def test_an_option_that_dclint_would_reject_is_dropped() -> None:
+    text = "rules:\n  top-level-properties-order: [1, {customOrder: [services, nonsense]}]\n"
+    config, _ = tool_settings.dclint_config(".dclintrc.yaml", text)
+    assert config["rules"]["top-level-properties-order"] == 1
+
+
+def test_a_settings_file_in_javascript_is_never_run(tmp_path: Path) -> None:
+    (tmp_path / "dclint.config.js").write_text("module.exports = {rules: {}}", encoding="utf-8")
+    config, note = dclint.forepass_config(tmp_path)
+    assert config == {"rules": dclint.DCLINT_RULES}
+    assert "did not use dclint.config.js" in note
+    (finding,) = suppression_comments._settings_finding(tmp_path / "dclint.config.js", "dclint.config.js")
+    assert "never runs code from a target" in finding.message
+
+
+def test_package_json_counts_only_with_a_dclint_key(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text('{"name": "x"}', encoding="utf-8")
+    (tmp_path / ".dclintrc").write_text('{"rules": {"services-alphabetical-order": 1}}', encoding="utf-8")
+    config, note = dclint.forepass_config(tmp_path)
+    assert config["rules"]["services-alphabetical-order"] == 1
+    assert note == "ForePass used these settings of .dclintrc: rules.services-alphabetical-order."
+    assert suppression_comments._settings_finding(tmp_path / "package.json", "package.json") == []
+
+
+def test_a_settings_file_below_the_root_is_a_note(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / ".dclintrc").write_text("{}", encoding="utf-8")
+    (finding,) = suppression_comments._settings_finding(tmp_path / "sub" / ".dclintrc", "sub/.dclintrc")
+    assert "below the target root" in finding.message
+
+
+def test_the_run_passes_the_target_settings_and_reports_their_findings(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / ".dclintrc").write_text('{"rules": {"services-alphabetical-order": 1}}', encoding="utf-8")
+    output = json.dumps(
+        [{"filePath": "src/compose.yaml", "messages": [_message("services-alphabetical-order", 5, "warning")]}]
+    )
+    result = _run(tmp_path, _FakeCommandRunner(stdout=output))
+    config = json.loads((tmp_path / "out" / "run-1" / "scan-inputs" / "dclint.json").read_text(encoding="utf-8"))
+    assert config["rules"]["services-alphabetical-order"] == 1
+    (finding,) = result.sarif["runs"][0]["results"]
+    assert finding["ruleId"] == "dclint.services-alphabetical-order"
+    assert categories.CategoryMap().category_of("dclint", finding["ruleId"]) == "12"
+    assert "ForePass used these settings of .dclintrc" in result.message
+
+
+def test_a_file_that_dclint_could_not_check_is_named(tmp_path: Path) -> None:
+    output = json.dumps(
+        [{"filePath": "src/compose.yaml", "messages": [{"rule": "invalid-schema", "type": "error", "line": 1}]}]
+    )
+    result = _run(tmp_path, _FakeCommandRunner(stdout=output))
+    assert result.sarif["runs"][0]["results"] == []
+    assert "dclint checked 0 Compose file(s)" in result.message
+    assert "could not check 1 file(s)" in result.message and "compose.yaml" in result.message

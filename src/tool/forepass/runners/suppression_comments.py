@@ -81,24 +81,6 @@ _SUPPRESSION_FILES = {
     ".eslintignore": "eslint",
     ".secrets.baseline": "detect-secrets",
     ".sqlfluffignore": "sqlfluff",
-    # dclint reads its rule levels from these files through cosmiconfig.
-    **{
-        name: "dclint"
-        for name in (
-            ".dclintrc",
-            ".dclintrc.json",
-            ".dclintrc.yaml",
-            ".dclintrc.yml",
-            ".dclintrc.js",
-            ".dclintrc.cjs",
-            ".dclintrc.mjs",
-            ".dclintrc.ts",
-            "dclint.config.js",
-            "dclint.config.cjs",
-            "dclint.config.mjs",
-            "dclint.config.ts",
-        )
-    },
 }
 
 # A hadolint pragma that ignores rules on the next line, in a stage, or in the
@@ -111,6 +93,8 @@ _SETTINGS_NAMES = frozenset(
     + tool_settings.RUFF_NAMES
     + tool_settings.GITLEAKS_NAMES
     + tool_settings.SQLFLUFF_NAMES
+    + tool_settings.DCLINT_NAMES
+    + ("package.json",)
 )
 
 _HADOLINT = re.compile(r"#\s*(?P<marker>hadolint)\s+(?:(?:global|stage)\s+)?(?P<rest>ignore\s*=.*)")
@@ -256,8 +240,7 @@ def _file_finding(relative: str, tool: str) -> sarif.Finding:
     return sarif.Finding(
         rule_id=FILE_RULE_ID,
         message=(
-            f"A {_TOOL_LABELS[tool]} {'settings' if tool == 'dclint' else 'ignore'} file. ForePass does not apply"
-            " it, so it hides no finding. "
+            f"A {_TOOL_LABELS[tool]} ignore file. ForePass does not apply it, so it hides no finding. "
             "To keep a finding out of the failures, add it to forepass-risks.toml."
         ),
         uri=relative,
@@ -290,9 +273,19 @@ def _review_finding(path: Path, relative: str, result: tool_settings.Review) -> 
     """Returns the finding for one tool's review of a settings file, or None when it hides nothing."""
     label = _TOOL_LABELS[result.tool]
     article = "An" if label[0].lower() in "aeiou" else "A"
-    if path.name in tool_settings.ROOT_ONLY_NAMES and "/" in relative:
-        # hadolint and gitleaks read this file only at the target root, so ForePass does too.
+    below_root = (
+        tool_settings.dclint_place(relative) is None
+        if result.tool == "dclint"
+        else path.name in tool_settings.ROOT_ONLY_NAMES and "/" in relative
+    )
+    if below_root:
+        # hadolint, gitleaks, and dclint read this file only at the target root, so ForePass does too.
         message = f"{article} {label} settings file below the target root. ForePass reads it only at the root, so it applies none of this file."
+    elif result.tool == "dclint" and path.name.endswith(tool_settings.DCLINT_SCRIPT_SUFFIXES):
+        message = (
+            f"{article} {label} settings file in JavaScript or TypeScript. ForePass never runs code from a target,"
+            " so it applies none of this file. Use a .dclintrc file in JSON or YAML."
+        )
     elif not (result.hiding or result.unreadable):
         return None
     elif result.unreadable:

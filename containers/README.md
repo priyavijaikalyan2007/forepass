@@ -62,6 +62,7 @@ a registry under the same name.
 | ruff | `ruff/` | `forepass/ruff:0.17.6` |
 | shellcheck | `shellcheck/` | `forepass/shellcheck:0.12.0` |
 | actionlint | `actionlint/` | `forepass/actionlint:1.7.12` |
+| compose | `compose/` | `forepass/compose:5.8.1` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

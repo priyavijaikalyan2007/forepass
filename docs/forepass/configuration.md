@@ -292,6 +292,7 @@ target.
 | ShellCheck | `.shellcheckrc` or `shellcheckrc` in the folder of a script or above it | `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full` | `disable`, and `extended-analysis` set to any other value |
 | Ruff | `pyproject.toml`, `ruff.toml`, or `.ruff.toml` in each folder | `target-version`, or the lower bound of `requires-python` | `ignore`, `extend-ignore`, `per-file-ignores`, `extend-per-file-ignores`, `exclude`, and `extend-exclude`, at the top level or under `[lint]` |
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
+| dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule turned on, with the options that dclint 3.1.0 accepts for it, a higher level, and more `prohibitedTags`, which ForePass adds to the default tags | A rule turned off or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. The three rules that another runner checks stay off |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 Each setting that a file holds and that this table does not name is dropped
@@ -305,9 +306,11 @@ missing label, DL3049, and an extra label, DL3050, at the level "info". So
 `label-schema` and `strict-labels` show those only when `override.error` lists
 them. A label in the wrong format, DL3058, is a warning, so it shows.
 
-hadolint and gitleaks read their settings file only at the folder where they
-run, the target root. A `.hadolint.yaml` or `.gitleaks.toml` below the root is
-a note that says ForePass applies none of it.
+hadolint, gitleaks, and dclint read their settings file only at the folder
+where they run, the target root. Such a file below the root is a note that says
+ForePass applies none of it. A dclint settings file in JavaScript or
+TypeScript, such as `dclint.config.js`, is a note too, because applying it
+means running the target's code.
 
 Three tools have a settings file that ForePass cannot apply this way:
 

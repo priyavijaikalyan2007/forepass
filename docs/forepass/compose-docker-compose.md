@@ -31,7 +31,8 @@ ForePass then checks the resolved project for two services that publish the
 same host port, rule `compose.duplicate-published-port`. Compose accepts
 such a file, but the second service fails to start. Two bindings conflict when
 they share the port and the protocol and their host addresses overlap. A port
-with no host address listens on every address. Services in profiles that never
+with no host address listens on every address, `0.0.0.0` on every IPv4
+address, and `::` on every IPv6 address. Services in profiles that never
 run together, such as `debug` and `prod`, do not conflict.
 
 Each finding is in category 19, "Logic correctness". Compose stops at the

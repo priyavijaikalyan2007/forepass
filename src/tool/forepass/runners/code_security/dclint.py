@@ -25,12 +25,16 @@ another runner checks better, so ForePass turns them off:
 
 `no-build-and-image` is off, because Compose allows both keys, and
 `require-quotes-in-ports` is off, because Compose reads `22:22` as a port. So
-dclint runs two rules:
+by default dclint runs two rules:
 
 - `service-image-require-explicit-tag`: an image with no tag, or a moving tag
   such as `latest`. Category 2, the same as hadolint's DL3007.
 - `no-version-field`: the top-level `version` key, which Compose ignores.
   Category 6, so it is a note.
+
+A target's dclint settings file at the root, in JSON or YAML, can turn on more
+rules and give their options, per decision D36. ForePass drops the settings
+that hide a finding, and never runs a settings file in JavaScript.
 
 dclint honors `# dclint disable` comments, and it has no option to ignore them.
 In the modes `forepass` and `never`, the runner scans a copy without them.
@@ -45,7 +49,7 @@ from forepass.core import container, line_keys, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
-from forepass.runners import base, scan_inputs
+from forepass.runners import base, scan_inputs, tool_settings
 from forepass.runners.code_security.compose import compose_files
 
 RULE_PREFIX = "dclint."
@@ -54,24 +58,10 @@ _MOUNT_TARGET = "/scan"
 _SOURCE_DIR = "src"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 
-# Each dclint 3.1.0 rule, and the level ForePass runs it at: 0 off, 1 warning, 2 error.
-DCLINT_RULES = {
-    "no-build-and-image": 0,
-    "no-duplicate-container-names": 0,
-    "no-duplicate-exported-ports": 0,
-    "no-quotes-in-volumes": 0,
-    "no-unbound-port-interfaces": 0,
-    "no-version-field": 1,
-    "require-project-name-field": 0,
-    "require-quotes-in-ports": 0,
-    "service-container-name-regex": 0,
-    "service-dependencies-alphabetical-order": 0,
-    "service-image-require-explicit-tag": 2,
-    "service-keys-order": 0,
-    "service-ports-alphabetical-order": 0,
-    "services-alphabetical-order": 0,
-    "top-level-properties-order": 0,
-}
+# Each dclint rule and the level that ForePass runs it at, unless a target's settings add checks.
+DCLINT_RULES = tool_settings.DCLINT_RULES
+# The rules that dclint reports when it could not check a file at all.
+_NOT_CHECKED_RULES = frozenset({"invalid-yaml", "invalid-schema", "unknown-error"})
 
 # A dclint comment that turns rules off, such as `# dclint disable-line`.
 _DISABLE_COMMENT = re.compile(r"#\s*dclint\s+disable(?:-line|-next-line|-file)?\b.*$")
@@ -82,22 +72,48 @@ def strip_comments(text: str) -> str:
     return "".join(_DISABLE_COMMENT.sub("#", line) for line in text.splitlines(keepends=True))
 
 
-def to_findings(stdout: str, *, source_root: Path | None, note_categories: frozenset[str]) -> list[sarif.Finding]:
-    """Converts dclint JSON output into findings. Malformed output yields no findings."""
+def _records(stdout: str) -> list[dict]:
+    """Returns the per-file records of dclint JSON output, or an empty list."""
     try:
         records = json.loads(stdout.strip() or "[]")
     except json.JSONDecodeError:
         return []
     if not isinstance(records, list):
         return []
+    return [record for record in records if isinstance(record, dict) and isinstance(record.get("filePath"), str)]
+
+
+def _uri(record: dict) -> str:
+    """Returns the target-relative path of a dclint record."""
+    return str(record["filePath"]).removeprefix("./").removeprefix(f"{_SOURCE_DIR}/")
+
+
+def unchecked_files(stdout: str) -> list[str]:
+    """Returns the files that dclint could not check, because their YAML or its schema rejected them."""
+    return sorted(
+        {
+            _uri(record)
+            for record in _records(stdout)
+            for item in record.get("messages") or []
+            if isinstance(item, dict) and item.get("rule") in _NOT_CHECKED_RULES
+        }
+    )
+
+
+def to_findings(
+    stdout: str,
+    *,
+    source_root: Path | None,
+    note_categories: frozenset[str],
+    enabled: frozenset[str] = frozenset(name for name, level in DCLINT_RULES.items() if level),
+) -> list[sarif.Finding]:
+    """Converts dclint JSON output into findings, for the enabled rules. Malformed output yields no findings."""
     category_map = categories.CategoryMap()
     findings = []
-    for record in records:
-        if not isinstance(record, dict) or not isinstance(record.get("filePath"), str):
-            continue
-        uri = record["filePath"].removeprefix("./").removeprefix(f"{_SOURCE_DIR}/")
+    for record in _records(stdout):
+        uri = _uri(record)
         for item in record.get("messages") or []:
-            if not isinstance(item, dict) or DCLINT_RULES.get(str(item.get("rule"))) in (None, 0):
+            if not isinstance(item, dict) or str(item.get("rule")) not in enabled:
                 continue
             rule_id = f"{RULE_PREFIX}{item['rule']}"
             level = "error" if item.get("type") == "error" else "warning"
@@ -114,6 +130,31 @@ def to_findings(stdout: str, *, source_root: Path | None, note_categories: froze
                 )
             )
     return line_keys.with_line_keys(findings, source_root)
+
+
+def forepass_config(target: Path) -> tuple[dict, str]:
+    """Returns the dclint config that ForePass passes, and a note for the message.
+
+    dclint reads the first settings place that exists at the root, as
+    cosmiconfig searches them. A `package.json` counts only with a `dclint` key.
+    """
+    default = {"rules": dict(DCLINT_RULES)}
+    for place in tool_settings.DCLINT_PLACES:
+        path = target / place
+        if not path.is_file():
+            continue
+        text = tool_settings.read_text(path)
+        if text is None:
+            return default, f"ForePass could not read {place}, so none of its settings were used."
+        if place == "package.json" and not tool_settings.is_dclint_settings(place, text):
+            continue
+        config, review = tool_settings.dclint_config(place, text)
+        if review.unreadable:
+            return default, f"ForePass did not use {place}, so none of its settings were used."
+        if not review.kept:
+            return default, ""
+        return config, f"ForePass used these settings of {place}: {', '.join(review.kept)}."
+    return default, ""
 
 
 def is_json_list(stdout: str) -> bool:
@@ -168,7 +209,8 @@ class DclintRunner:
             copied = self._copy(target, files, workdir, strip=strip)
             if not copied:
                 return self._skipped("Each Compose file was too large or unreadable, so dclint did not run.")
-            inputs = scan_inputs.write(context.layout, _CONFIG_INPUT, json.dumps({"rules": DCLINT_RULES}))
+            config, settings_note = forepass_config(target)
+            inputs = scan_inputs.write(context.layout, _CONFIG_INPUT, json.dumps(config, sort_keys=True))
             argv = container.build_run_command(
                 runtime=self._config.container_runtime(),
                 image=locked.source or locked.digest,
@@ -184,7 +226,7 @@ class DclintRunner:
                 mounts=[container.Mount(source=workdir, target=_MOUNT_TARGET), inputs],
                 network=container.NETWORK_NONE,
                 workdir=_MOUNT_TARGET,
-                env={"HOME": "/tmp"},
+                env=dict(container.TMP_HOME_ENV),
             )
             result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
         except process.CommandNotFoundError as error:
@@ -206,8 +248,21 @@ class DclintRunner:
             detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
             return self._failed(f"dclint did not run: {detail}")
 
-        findings = to_findings(result.stdout, source_root=target, note_categories=self._config.note_categories())
-        message = f"dclint checked {len(copied)} Compose file(s) and reported {len(findings)} finding(s)."
+        enabled = frozenset(name for name, value in config["rules"].items() if value)
+        findings = to_findings(
+            result.stdout, source_root=target, note_categories=self._config.note_categories(), enabled=enabled
+        )
+        skipped = unchecked_files(result.stdout)
+        message = (
+            f"dclint checked {len(copied) - len(skipped)} Compose file(s) and reported {len(findings)} finding(s)."
+        )
+        if skipped:
+            message += (
+                f" It could not check {len(skipped)} file(s), because the file is not valid YAML or its schema"
+                f" rejects it: {', '.join(skipped[:5])}."
+            )
+        if settings_note:
+            message += f" {settings_note}"
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 

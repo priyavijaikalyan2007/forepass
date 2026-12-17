@@ -11,8 +11,8 @@ Created: 2026
 
 # Compose files with dclint
 
-dclint is a linter for Docker Compose files. ForePass runs two of its rules,
-the two that no other ForePass runner covers:
+dclint is a linter for Docker Compose files. By default, ForePass runs two of
+its rules, the two that no other ForePass runner covers:
 
 | Rule | What it finds | Category |
 |---|---|---|
@@ -43,21 +43,52 @@ has had no release since.
 docker pull zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77
 ```
 
-The run is offline, on a scratch copy of the Compose files, as a user that is
-not root.
+The run is offline, on a scratch copy of the Compose files, as the host user,
+not root. dclint reads only the settings that ForePass writes for the run.
 
 ## Settings and comments
 
-dclint reads its rule levels from a file such as `.dclintrc` or
-`dclint.config.js`. Such a file only turns rules on or off, and a JavaScript
-one would run your code, so ForePass passes its own settings and dclint reads
-none of yours. Each such file is a note of rule `forepass.suppression-file`.
+dclint reads its settings from the first of these files at the target root:
+`package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`,
+`.dclintrc.yaml`, `.dclintrc.yml`, the same names under `.config/` without the
+leading dot, or a file in JavaScript or TypeScript, such as
+`dclint.config.js`. ForePass reads the JSON and YAML forms as data, per
+[the settings file rules](configuration.md):
+
+- A rule that you turn on runs, with the options that dclint 3.1.0 accepts for
+  it, such as `quoteType` for `require-quotes-in-ports`. Its findings are in
+  category 12, "Guide conformance".
+- A higher level for a rule that ForePass runs is applied.
+- More `prohibitedTags` for `service-image-require-explicit-tag` are added to
+  the default tags, which are `latest`, `stable`, `edge`, `test`, `nightly`,
+  `dev`, `beta`, `canary`, and `lts`.
+- A rule turned off or lowered, a tag list without a default tag, `exclude`,
+  and `quiet` hide findings, so ForePass drops them.
+- `no-duplicate-exported-ports`, `no-duplicate-container-names`, and
+  `no-unbound-port-interfaces` stay off, because another runner reports each
+  of those defects.
+
+A settings file that has a setting that hides findings is a note of rule
+`forepass.suppression-file`, which names what ForePass applied and what it
+dropped. ForePass never runs a settings file in JavaScript or TypeScript, so
+such a file is a note too.
 
 dclint honors `# dclint disable`, `# dclint disable-file`, and
 `# dclint disable-line` comments. It has no option to ignore them, so in the
 modes `forepass` and `never` ForePass scans a copy without them. In every mode,
 each one is a finding of rule `forepass.suppression-comment`. dclint reads the
 words after the comment as rule names, so it has no place for a reason.
+
+## Files that dclint cannot check
+
+dclint checks a file only when it is valid YAML and its Compose schema of July
+2025 accepts it. It reports any other file under the rules `invalid-yaml`,
+`invalid-schema`, or `unknown-error`, and runs no rule on it. The
+[Docker Compose runner](compose-docker-compose.md) reports the defect that
+stops such a file, so ForePass does not report it twice. The dclint line of the
+run names each file that dclint could not check. A test with Compose 5.8.1
+keys of 2026, such as `models`, `provider`, and `use_api_socket`, found no key
+that the schema rejects.
 
 ## Run it
 

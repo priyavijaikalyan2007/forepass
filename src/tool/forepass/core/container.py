@@ -33,6 +33,11 @@ _SUPPORTED_RUNTIMES = ("docker", "podman")
 # The network value that turns off all network access.
 NETWORK_NONE = "none"
 
+# The writable scratch folder in each container, a tmpfs that the run discards.
+# A tool that needs a home folder, such as Docker Compose, gets this one.
+CONTAINER_TMP = "/tmp"
+TMP_HOME_ENV = {"HOME": CONTAINER_TMP}
+
 # The separator between an image name and its content digest.
 _DIGEST_SEPARATOR = "@sha256:"
 
@@ -107,7 +112,7 @@ def build_run_command(
         "--security-opt",
         "no-new-privileges",
         "--tmpfs",
-        "/tmp",
+        CONTAINER_TMP,
     ]
 
     if network is not None:

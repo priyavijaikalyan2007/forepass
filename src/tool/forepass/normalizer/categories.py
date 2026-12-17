@@ -519,7 +519,10 @@ class CategoryMap:
             # Row T02-04 for a moving image tag, row T06-09 for the obsolete version key.
             if rule_id == "dclint.service-image-require-explicit-tag":
                 return _SUPPLY_CHAIN
-            return _MAINTAINABILITY if rule_id == "dclint.no-version-field" else None
+            if rule_id == "dclint.no-version-field":
+                return _MAINTAINABILITY
+            # A style rule that the target turned on in its dclint settings.
+            return _GUIDE_CONFORMANCE if rule_id.startswith("dclint.") else None
         if tool_name == "compose":
             # Each Compose rule finds a project that Compose rejects or that fails at start.
             return _LOGIC

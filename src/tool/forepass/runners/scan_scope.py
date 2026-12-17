@@ -66,7 +66,7 @@ _MOUNT_TARGET = "/scan"
 
 # The environment of git in the container. HOME is the container's own /tmp
 # tmpfs, not a folder on the host.
-_GIT_ENV = {"HOME": "/tmp"}
+_GIT_ENV = dict(container.TMP_HOME_ENV)
 _TIMEOUT_SECONDS = 600.0
 
 # A path that holds one of these characters cannot be a container volume

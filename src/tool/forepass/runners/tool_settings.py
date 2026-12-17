@@ -46,6 +46,72 @@ SHELLCHECK_NAMES = (".shellcheckrc", "shellcheckrc")
 RUFF_NAMES = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 GITLEAKS_NAMES = (".gitleaks.toml",)
 SQLFLUFF_NAMES = (".sqlfluff", "setup.cfg", "tox.ini", "pep8.ini", "pyproject.toml")
+# The places where dclint looks for its settings, in the order that cosmiconfig 9
+# searches them for cosmiconfigSync("dclint"). dclint reads only the first one
+# that exists, in the folder it runs in. ForePass reads the JSON and YAML forms.
+# It never runs a target's JavaScript or TypeScript, so it reads none of those.
+DCLINT_PLACES = (
+    "package.json",
+    ".dclintrc",
+    ".dclintrc.json",
+    ".dclintrc.yaml",
+    ".dclintrc.yml",
+    ".dclintrc.js",
+    ".dclintrc.ts",
+    ".dclintrc.cjs",
+    ".config/dclintrc",
+    ".config/dclintrc.json",
+    ".config/dclintrc.yaml",
+    ".config/dclintrc.yml",
+    ".config/dclintrc.js",
+    ".config/dclintrc.ts",
+    ".config/dclintrc.cjs",
+    "dclint.config.js",
+    "dclint.config.ts",
+    "dclint.config.cjs",
+)
+DCLINT_SCRIPT_SUFFIXES = (".js", ".ts", ".cjs", ".mjs")
+# The file names of the dclint settings places.
+DCLINT_NAMES = tuple(dict.fromkeys(place.rpartition("/")[2] for place in DCLINT_PLACES if place != "package.json"))
+# Each dclint 3.1.0 rule, and the level that ForePass runs it at: 0 off, 1 warning,
+# 2 error. ForePass runs the two rules that no other runner covers. The rest are
+# style rules, or rules that another runner checks better.
+DCLINT_RULES = {
+    "no-build-and-image": 0,
+    "no-duplicate-container-names": 0,
+    "no-duplicate-exported-ports": 0,
+    "no-quotes-in-volumes": 0,
+    "no-unbound-port-interfaces": 0,
+    "no-version-field": 1,
+    "require-project-name-field": 0,
+    "require-quotes-in-ports": 0,
+    "service-container-name-regex": 0,
+    "service-dependencies-alphabetical-order": 0,
+    "service-image-require-explicit-tag": 2,
+    "service-keys-order": 0,
+    "service-ports-alphabetical-order": 0,
+    "services-alphabetical-order": 0,
+    "top-level-properties-order": 0,
+}
+# The dclint rules that check what another ForePass runner checks better. ForePass
+# keeps them off whatever a target's settings say, so a defect is reported once.
+DCLINT_OWNED_ELSEWHERE = frozenset(
+    {"no-duplicate-exported-ports", "no-duplicate-container-names", "no-unbound-port-interfaces"}
+)
+# The options of each dclint 3.1.0 rule that takes options, with a check of each value.
+DCLINT_SERVICE_KEY_GROUPS = frozenset(
+    {
+        "Core Definitions", "Service Dependencies", "Data Management and Configuration",
+        "Environment Configuration", "Networking", "Runtime Behavior", "Operational Metadata",
+        "Security and Execution Context", "Other",
+    }
+)
+DCLINT_TOP_LEVEL_KEYS = frozenset(
+    {"x-properties", "version", "name", "include", "services", "networks", "volumes", "secrets", "configs"}
+)
+# The tags that dclint's explicit-tag rule prohibits by default, from
+# src/rules/service-image-require-explicit-tag-rule.ts of v3.1.0.
+DCLINT_DEFAULT_PROHIBITED_TAGS = ("latest", "stable", "edge", "test", "nightly", "dev", "beta", "canary", "lts")
 
 # The dialects of the pinned SQLFluff, listed by `sqlfluff dialects` in 4.6.0.
 SQLFLUFF_DIALECTS = frozenset(
@@ -140,6 +206,10 @@ def review(name: str, parent: str, text: str) -> list[Review]:
         sqlfluff = sqlfluff_config(name, text)[1]
         if sqlfluff is not None:
             reviews.append(sqlfluff)
+    if name == "package.json" or name in DCLINT_NAMES:
+        place = f"{parent}/{name}" if parent == ".config" else name
+        if is_dclint_settings(place, text):
+            reviews.append(dclint_config(place, text)[1])
     return reviews
 
 
@@ -488,6 +558,129 @@ def _ruff_hiding(settings: object) -> tuple[str, ...]:
     if isinstance(lint, dict):
         found += [f"lint.{key}" for key in _RUFF_HIDING if lint.get(key)]
     return tuple(found)
+
+
+def dclint_place(relative: str) -> str | None:
+    """Returns the dclint settings place of a target-relative path, or None when dclint never reads it."""
+    return relative if relative in DCLINT_PLACES else None
+
+
+def is_dclint_settings(relative: str, text: str | None = None) -> bool:
+    """Returns whether a path, at any depth, has the name of a dclint settings place.
+
+    A `package.json` counts only when it has a `dclint` key.
+    """
+    name = relative.rpartition("/")[2]
+    if name == "package.json":
+        if text is None:
+            return False
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            return False
+        return isinstance(data, dict) and "dclint" in data
+    if name in DCLINT_NAMES and name.startswith("dclintrc"):
+        return relative.rpartition("/")[0].rpartition("/")[2] == ".config"
+    return name in DCLINT_NAMES
+
+
+def dclint_config(place: str, text: str) -> tuple[dict, Review]:
+    """Returns the dclint config that ForePass passes, from a target's dclint settings.
+
+    Kept: a rule that ForePass runs off and the target turns on, with the
+    options that dclint 3.1.0 accepts for it, a higher level for a rule that
+    ForePass runs, and more tags for the explicit-tag rule, which ForePass adds
+    to the default tags. Dropped as hiding: a rule turned off or lowered, a
+    shorter tag list, `exclude`, and `quiet`. The three rules that another
+    runner checks stay off, so a defect is reported once.
+
+    Args:
+        place: The settings place, such as `.dclintrc` or `package.json`.
+        text: The file contents.
+    """
+    forepass_rules = DCLINT_RULES
+    if place.endswith(DCLINT_SCRIPT_SUFFIXES):
+        return {}, Review("dclint", unreadable=True)
+    if place == "package.json":
+        try:
+            package = json.loads(text)
+        except json.JSONDecodeError:
+            return {}, Review("dclint", unreadable=True)
+        data = package.get("dclint") if isinstance(package, dict) else None
+        if data is None:
+            return {}, Review("dclint")
+    else:
+        data = _yaml_mapping(text)
+    if not isinstance(data, dict):
+        return {}, Review("dclint", unreadable=True)
+    rules = dict(forepass_rules)
+    options: dict[str, dict] = {}
+    kept: list[str] = []
+    hiding = [key for key in ("exclude", "quiet") if data.get(key)]
+    target_rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
+    for name, value in sorted(target_rules.items()):
+        if not isinstance(name, str) or name not in forepass_rules or name in DCLINT_OWNED_ELSEWHERE:
+            continue
+        level, given = _dclint_level(value)
+        if level is None:
+            continue
+        if level < forepass_rules[name]:
+            hiding.append(f"rules.{name}")
+        elif level > forepass_rules[name]:
+            rules[name] = level
+            kept.append(f"rules.{name}")
+        checked, shortened = _dclint_options(name, given)
+        if shortened:
+            hiding.append(f"rules.{name}.prohibitedTags")
+        if checked and rules[name]:
+            options[name] = checked
+            kept.append(f"rules.{name} options")
+    config_rules: dict = {
+        name: [level, options[name]] if name in options and level else level for name, level in rules.items()
+    }
+    return {"rules": config_rules}, Review("dclint", kept=tuple(kept), hiding=tuple(hiding))
+
+
+def _dclint_level(value: object) -> tuple[int | None, object]:
+    """Returns the level and the options of a dclint rule setting, such as 2 or [2, {...}]."""
+    if isinstance(value, int) and not isinstance(value, bool) and value in (0, 1, 2):
+        return value, None
+    if isinstance(value, list) and len(value) == 2 and value[0] in (0, 1, 2) and not isinstance(value[0], bool):
+        return value[0], value[1]
+    return None, None
+
+
+def _dclint_options(name: str, given: object) -> tuple[dict, bool]:
+    """Returns the options of a dclint rule that dclint 3.1.0 accepts, and whether a tag list was shortened."""
+    if not isinstance(given, dict):
+        given = {}
+    if name == "service-image-require-explicit-tag":
+        tags = [tag for tag in _strings(given.get("prohibitedTags")) if tag and len(tag) <= 128]
+        added = [tag for tag in tags if tag not in DCLINT_DEFAULT_PROHIBITED_TAGS]
+        shortened = "prohibitedTags" in given and not set(DCLINT_DEFAULT_PROHIBITED_TAGS) <= set(tags)
+        merged = [*DCLINT_DEFAULT_PROHIBITED_TAGS, *dict.fromkeys(added)]
+        return ({"prohibitedTags": merged} if added else {}), shortened
+    if name == "require-quotes-in-ports" and given.get("quoteType") in ("single", "double"):
+        return {"quoteType": given["quoteType"]}, False
+    if name == "no-build-and-image" and isinstance(given.get("checkPullPolicy"), bool):
+        return {"checkPullPolicy": given["checkPullPolicy"]}, False
+    if name == "top-level-properties-order":
+        order = _strings(given.get("customOrder"))
+        if order and all(key in DCLINT_TOP_LEVEL_KEYS for key in order):
+            return {"customOrder": order}, False
+    if name == "service-keys-order":
+        checked: dict = {}
+        order = _strings(given.get("groupOrder"))
+        if order and all(group in DCLINT_SERVICE_KEY_GROUPS for group in order):
+            checked["groupOrder"] = order
+        groups = given.get("groups")
+        if isinstance(groups, dict) and groups and all(
+            key in DCLINT_SERVICE_KEY_GROUPS and isinstance(keys, list) and all(isinstance(k, str) for k in keys)
+            for key, keys in groups.items()
+        ):
+            checked["groups"] = groups
+        return checked, False
+    return {}, False
 
 
 def _yaml_mapping(text: str) -> dict | None:

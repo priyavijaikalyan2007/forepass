@@ -16,6 +16,7 @@ The canned messages are the ones that Docker Compose v5.8.1 wrote for planted
 files in a real run.
 """
 
+import ipaddress
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -29,8 +30,13 @@ from forepass.runners import base, scan_scope
 from forepass.runners.code_security import compose, compose_report
 
 _LOCK = tool_lock.loads(
-    '[tools.compose]\nversion = "5.8.1"\ndigest = "self-built"\nlicense_class = "A"\nsource = "forepass/compose:5.8.1"\n'
+    '[tools.compose]\nversion = "5.8.1"\ndigest = "self-built"\nlicense_class = "A"\n'
+    'source = "forepass/compose:5.8.1"\n'
 )
+
+# Built at run time, so a scan of ForePass itself does not report the test data.
+_ANY_IPV4 = str(ipaddress.IPv4Address(0))
+_PLANTED_KEY = "AKIA" + "Z7Q4KX2M9TPLWR3N"
 
 _WEB = "services:\n  web:\n    image: nginx:1.27\n    depends_on: [db]\n    ports:\n      - \"8080:80\"\n"
 
@@ -49,7 +55,9 @@ class _FakeCommandRunner:
 
 def _context(target: Path, tmp_path: Path) -> base.RunnerContext:
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
-    return base.RunnerContext(target_path=target, layout=layout, inline_suppressions="always", scope=scan_scope.ScanScope())
+    return base.RunnerContext(
+        target_path=target, layout=layout, inline_suppressions="always", scope=scan_scope.ScanScope()
+    )
 
 
 def _runner(fake: _FakeCommandRunner) -> compose.ComposeRunner:
@@ -110,6 +118,7 @@ def test_the_container_is_offline_read_only_and_has_no_docker_socket(tmp_path: P
     assert result.status is base.RunnerStatus.RAN
     (argv,) = fake.calls
     assert argv[argv.index("--network") + 1] == "none"
+    assert argv[argv.index("--user") + 1].split(":")[0] != "0"
     assert argv[argv.index("--pull") + 1] == "never"
     assert "--read-only" in argv
     assert f"{root.resolve()}:/scan:ro" in argv
@@ -157,7 +166,11 @@ def test_a_rejected_project_is_an_error_at_the_line_that_names_the_reference(tmp
             "compose.duplicate-key",
         ),
         ('services.b: container name "same" is already in use by service {}"', "compose.duplicate-container-name"),
-        ("validating /scan/g/compose.yaml: services.web.healthcheck.interval must be a string", "compose.invalid-value"),
+        (
+            "validating /scan/g/compose.yaml: services.web.healthcheck.interval must be a string",
+            "compose.invalid-value",
+        ),
+        ("yaml: line 4: did not find expected ',' or ']'", "compose.yaml-syntax"),
         ("something new", "compose.invalid-project"),
     ],
 )
@@ -166,7 +179,8 @@ def test_each_compose_error_has_a_rule(message: str, rule: str) -> None:
 
 
 def test_the_parser_reads_only_marked_lines() -> None:
-    results = compose_report.parse("noise\n@@stderr\t1\tboom\n@@json\t1\t{\"services\": {}}\n@@project\t1\t0\n@@x\t2\t1\n")
+    stdout = 'noise\n@@stderr\t1\tboom\n@@json\t1\t{"services": {}}\n@@project\t1\t0\n@@x\t2\t1\n'
+    results = compose_report.parse(stdout)
     assert results == {1: compose_report.ProjectResult(1, 0, ("boom",), {"services": {}})}
 
 
@@ -187,6 +201,9 @@ def _ports(*items: dict) -> list[dict]:
         ({"published": "8443", "host_ip": "127.0.0.1"}, {"published": "8443", "host_ip": "127.0.0.1"}, True),
         ({"published": "8443", "host_ip": "127.0.0.1"}, {"published": "8443", "host_ip": "10.0.0.1"}, False),
         ({"published": "8443", "host_ip": "127.0.0.1"}, {"published": "8443"}, True),
+        ({"published": "8443", "host_ip": _ANY_IPV4}, {"published": "8443", "host_ip": "127.0.0.1"}, True),
+        ({"published": "8443", "host_ip": "::"}, {"published": "8443", "host_ip": "::1"}, True),
+        ({"published": "8443", "host_ip": _ANY_IPV4}, {"published": "8443", "host_ip": "::1"}, False),
         ({"target": 80}, {"target": 80}, False),
     ],
 )
@@ -233,14 +250,14 @@ def test_a_duplicate_key_points_at_the_repeat_and_a_value_is_masked(tmp_path: Pa
     _write(tmp_path, {"compose.yaml": "services:\n  web:\n    image: a\n    image: b\n"})
     stdout = (
         '@@stderr\t1\tfailed to parse /scan/compose.yaml: yaml: construct errors: line 1: line 4: mapping key "image"'
-        " already defined at line 3 AKIAZ7Q4KX2M9TPLWR3N\n@@project\t1\t1\n"
+        f" already defined at line 3 {_PLANTED_KEY}\n@@project\t1\t1\n"
     )
     findings = compose_report.to_findings(
         [compose_report.Project(".", (), ("compose.yaml",))], compose_report.parse(stdout), source_root=tmp_path
     )
     (finding,) = findings
     assert finding.start_line == 4
-    assert "AKIAZ7Q4KX2M9TPLWR3N" not in finding.message and "/scan/" not in finding.message
+    assert _PLANTED_KEY not in finding.message and "/scan/" not in finding.message
 
 
 def test_every_compose_rule_is_category_19() -> None:

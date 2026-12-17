@@ -167,7 +167,7 @@ class ComposeRunner:
             command=["-c", _SCRIPT, "sh", scan_inputs.container_path(_PROJECTS_INPUT)],
             mounts=[container.Mount(source=target, target=_MOUNT_TARGET), inputs],
             network=container.NETWORK_NONE,
-            env={"HOME": "/tmp"},
+            env=dict(container.TMP_HOME_ENV),
             entrypoint="sh",
         )
         try:
