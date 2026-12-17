@@ -8,8 +8,9 @@
 # The global ForePass configuration. Each run reads this file first.
 #
 # The settings here are suggestions. A target's own forepass.toml replaces each
-# of them, and only the target's file may grant a permission. The one exception
-# is min_tool_age_days: a higher value here holds for every target.
+# of them, and only the target's file may grant a permission. The exceptions are
+# min_tool_age_days and request_rate: a higher age or a lower rate here holds
+# for every target.
 # The option --global-config <PATH> reads another file in place of this one.
 #
 # Each line below is a comment, so this file changes nothing as shipped. Remove

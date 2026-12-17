@@ -11,6 +11,12 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-17
+
+### Fixed
+
+- The comment at the top of `config/global.toml` now says that a global `request_rate` holds for every target, as `min_tool_age_days` does. It named only `min_tool_age_days` before.
+
 ## 2026-12-16
 
 ### Changed

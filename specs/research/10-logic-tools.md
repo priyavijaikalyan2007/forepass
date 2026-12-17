@@ -26,7 +26,8 @@ and CI workflows. This document finds a tool with logic rules for each one.
    repositories. Each has logic checks beside its other checks.
 2. SQL needs a tool that step 3 did not survey. Squawk, which step 3 selected,
    checks migrations for safety, and it has no logic rule.
-3. Each tool needs an image. The choice of image is the user's decision.
+3. Each tool needs an image. The user chose each one, as the section
+   "Decisions" records.
 
 ## Method
 
@@ -196,15 +197,18 @@ Image options:
 Neither SQLFluff nor sqruff has run on the user's SQL. The first step of #429,
 after the choice, is a noise run on the 245 SQL files in the sample application, like step 4.
 
-## Questions for the user
+## Decisions
 
-| # | Question | Proposed answer |
+The user decided each question on 17 December 2026.
+
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Which ShellCheck image? | S2, the self-built image from the v0.12.0 release binary. hadolint and actionlint then share one pinned ShellCheck |
+| Q1 | Which ShellCheck image? | S2, the self-built image from the v0.12.0 release binary. The actionlint image uses the same ShellCheck. hadolint builds ShellCheck in as a library, so it keeps its own |
 | Q2 | Does the ShellCheck runner bring its category 1 and 2 checks in the same step as its logic checks? | Yes. One runner reports each error and warning, and the category map sorts them |
-| Q3 | Which hadolint image? | H2, the self-built image from the v2.16.1 binary, checked against the release checksums |
-| Q4 | Which actionlint image? | A2, self-built with the shared ShellCheck. A1 is the fastest start, and it needs no pull |
-| Q5 | Which SQL tool and image? | Q1, SQLFluff self-built, after a noise run. Q5, plpgsql_check, as a later Task for the PL/pgSQL functions |
+| Q3 | Which hadolint image? | H1, the official image `hadolint/hadolint:v2.16.1`, pinned by digest |
+| Q4 | Which actionlint image? | A2, self-built with the shared ShellCheck and pyflakes from a pinned wheel |
+| Q5 | Which SQL tool and image? | Q2, the official SQLFluff 4.6.0 image, pinned by digest, after a noise run. SQLFluff and sqruff share one rule set. sqruff is younger, so its PostgreSQL grammar may parse fewer files |
+| Q6 | When does plpgsql_check come in? | As its own Task under #429. #429 stays open until it ships |
 
 ## Sources
 
