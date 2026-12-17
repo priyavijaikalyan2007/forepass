@@ -239,6 +239,32 @@ off in SQLFluff by default and needs `force_enable`. With the byte limit off,
 the runner checked all 245 files and gave the same 29 AM09 results and one
 AM01 note.
 
+### PL/pgSQL: plpgsql_check (#432)
+
+PGDG publishes `postgresql-<16|17|18>-plpgsql-check` 2.12.1 for Debian 12 and
+13, the bases of the official `postgres` images. The user's database runs on
+`pgvector/pgvector:pg17`, which is built on that image, with Debian 12 and
+PostgreSQL 17.11. So one Dockerfile adds the signed package to any such image.
+
+The first run, on 17 December 2026, used the user's schema script in the sample application
+through `sql_schema_command`. It checked 24 functions in 40 seconds. The script
+stopped at a migration that needs seed data, so the schema was partial, and
+the runner said so. An order file of the baseline and the 91 later migrations
+reached 33 functions. Two results were real defects:
+
+- `user_has_tenant_access` sets `search_path` to an empty value, then names
+  `users` and `tenant_memberships` without a schema, so it fails each time
+  it runs.
+- `audit_logs_prevent_mutation` is a trigger function that no trigger uses,
+  since a later migration dropped its table.
+
+Two kinds of result were false, and each is a known limit of plpgsql_check.
+A function that creates a temporary table cannot have it checked, which gave
+9 results in one function. A trigger function on two tables chose its branch
+by `TG_TABLE_NAME`, and the check against one table reported the other
+table's branch. The runner now checks a trigger function against each table,
+and makes each such result a note that says why.
+
 ## Decisions
 
 The user decided each question on 17 December 2026.
@@ -251,6 +277,8 @@ The user decided each question on 17 December 2026.
 | Q4 | Which actionlint image? | A2, self-built with the shared ShellCheck and pyflakes from a pinned wheel |
 | Q5 | Which SQL tool and image? | Q2, the official SQLFluff 4.6.0 image, pinned by digest, after a noise run. SQLFluff and sqruff share one rule set. sqruff is younger, so its PostgreSQL grammar may parse fewer files |
 | Q6 | When does plpgsql_check come in? | As its own Task under #429. #429 stays open until it ships |
+| Q7 | Which PostgreSQL image does plpgsql_check run on? | The user names it in the setting `postgres_image`, so it matches the user's own database, such as `pgvector/pgvector:pg17`. `containers/plpgsql_check/build.sh` adds the PGDG package to it, pinned by its digest. Decided on 17 December 2026 |
+| Q8 | How does the runner know the order of the schema files? | The user sets `sql_schema_order`, a file that lists them, or `sql_schema_command`, a command that builds the schema in the container. With neither, the runner skips. The documentation shows how to generate the list. Decided on 17 December 2026 |
 
 ## Sources
 

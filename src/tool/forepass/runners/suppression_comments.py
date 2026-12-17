@@ -66,6 +66,7 @@ _TOOL_LABELS = {
     "actionlint": "actionlint",
     "hadolint": "hadolint",
     "sqlfluff": "SQLFluff",
+    "plpgsql_check": "plpgsql_check",
     "forepass": "ForePass",
 }
 
@@ -105,6 +106,18 @@ _SQLFLUFF_NOQA = re.compile(
 # `-- sqlfluff:exclude_rules:AM09` or `-- sqlfluff:disable_noqa:False`. Each can
 # hide findings. The directive for the dialect hides nothing.
 _SQLFLUFF_DIRECTIVE = re.compile(r"--\s*(?P<marker>sqlfluff\s*:\s*(?!dialect\s*:)[\w.]+)\s*:(?P<rest>.*)")
+
+# plpgsql_check reads options from a comment in a function body, such as
+# `-- @plpgsql_check_options: disable_check` or `other_warnings = false`. The
+# option can stop the check of the function, so each one is a suppression
+# comment, with no place for a reason. The stricter modes turn the options off.
+_PLPGSQL_OPTIONS = re.compile(r"(?P<marker>@plpgsql_check_options)\s*:(?P<rest>.*)", re.IGNORECASE)
+# A plpgsql_check pragma that turns a check off, such as
+# `PERFORM plpgsql_check_pragma('disable:check');`. A pragma that declares a
+# type or a table hides nothing. A reason is a SQL comment after the statement.
+_PLPGSQL_PRAGMA = re.compile(
+    r"\b(?P<marker>plpgsql_check_pragma)\s*\((?=[^)]*'\s*disable\s*:)(?P<rest>.*)", re.IGNORECASE
+)
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -294,6 +307,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("hadolint", _HADOLINT, _second_comment_reason),
         ("sqlfluff", _SQLFLUFF_NOQA, _no_reason),
         ("sqlfluff", _SQLFLUFF_DIRECTIVE, _no_reason),
+        ("plpgsql_check", _PLPGSQL_OPTIONS, _no_reason),
+        ("plpgsql_check", _PLPGSQL_PRAGMA, _dash_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
         ("eslint", _ESLINT_RULE_OFF, _dash_reason),
@@ -319,6 +334,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "sqlfluff noqa"
             elif tool == "sqlfluff":
                 marker = re.sub(r"\s", "", marker)
+            elif tool == "plpgsql_check":
+                marker = marker.lower()
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 

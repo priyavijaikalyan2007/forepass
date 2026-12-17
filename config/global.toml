@@ -35,3 +35,13 @@
 # The SQL dialect that SQLFluff parses, for a folder whose own SQLFluff
 # settings name none. The default is "postgres".
 # sql_dialect = "postgres"
+
+# The PostgreSQL image that plpgsql_check runs on. Name the image of your own
+# database, and build it with containers/plpgsql_check/build.sh <image>.
+# ForePass never pulls it. The default is "postgres:17".
+# postgres_image = "pgvector/pgvector:pg17"
+
+# How plpgsql_check builds the schema: a file in the target that lists the
+# schema files in order, or a shell command that builds it. Set one.
+# sql_schema_order = "db/schema-order.txt"
+# sql_schema_command = "bash scripts/apply-schema.sh"

@@ -33,8 +33,8 @@ each command runs as its track is built. A command that is not built yet prints
 a message and exits with status 2. The `code` command runs today. It runs the
 secrets runners, the code-security runners, the logic rules for C#,
 JavaScript, TypeScript, and Python, ShellCheck for shell scripts,
-actionlint for GitHub Actions workflows, hadolint for Dockerfiles, and SQLFluff
-for SQL. The `diff` command compares two
+actionlint for GitHub Actions workflows, hadolint for Dockerfiles, SQLFluff
+for SQL, and plpgsql_check for PL/pgSQL functions. The `diff` command compares two
 finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
@@ -63,6 +63,8 @@ finished runs. This page and the pages below grow as each tool is integrated.
   analyzer, for logic defects and script injection, from a self-built image.
 - [SQL with SQLFluff](sql-sqlfluff.md): the SQL analyzer, for queries that do
   not do what they read as, from the official image.
+- [PL/pgSQL functions with plpgsql_check](sql-plpgsql-check.md): the checker
+  of each function body, in a throwaway database built from your schema.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

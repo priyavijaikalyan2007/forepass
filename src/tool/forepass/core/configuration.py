@@ -32,6 +32,7 @@ source of truth for the merge, so a new setting states its own rule.
 """
 
 import os
+import re
 import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -63,6 +64,13 @@ DEFAULT_INLINE_SUPPRESSIONS = "always"
 # finding.
 NOTE_CATEGORY_CHOICES = ("6", "8")
 
+
+# The default PostgreSQL image for plpgsql_check. The user names the image of
+# their own database, so that the check runs on the same version and extensions.
+DEFAULT_POSTGRES_IMAGE = "postgres:17"
+
+# An image reference: a name with an optional tag and an optional digest.
+_IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
 
 # The longest pattern that the setting `exclude_patterns` accepts.
 _MAX_PATTERN_LENGTH = 1024
@@ -117,6 +125,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "exclude_patterns": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "sql_dialect": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "postgres_image": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "sql_schema_order": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "sql_schema_command": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -274,6 +285,44 @@ class Configuration:
         if not isinstance(value, str) or not value.strip():
             raise ForePassError("The setting 'sql_dialect' expects the name of a SQLFluff dialect, such as \"postgres\".")
         return value.strip().lower()
+
+    def postgres_image(self) -> str:
+        """Returns the PostgreSQL image that the plpgsql_check image builds on. The default is "postgres:17".
+
+        Raises:
+            ForePassError: If the value is not an image reference.
+        """
+        value = self.raw.get("postgres_image", DEFAULT_POSTGRES_IMAGE)
+        if not isinstance(value, str) or not _IMAGE_REFERENCE.fullmatch(value.strip()):
+            raise ForePassError(
+                "The setting 'postgres_image' expects the name of a PostgreSQL image on this machine,"
+                ' such as "postgres:17" or "pgvector/pgvector:pg17".'
+            )
+        return value.strip()
+
+    def sql_schema_order(self) -> str | None:
+        """Returns the file that lists the schema files in the order to apply them, or None when unset.
+
+        Raises:
+            ForePassError: If the value is not a relative path inside the target.
+        """
+        value = self.raw.get("sql_schema_order")
+        return None if value is None else _relative_prefix("sql_schema_order", value)
+
+    def sql_schema_command(self) -> str | None:
+        """Returns the shell command that builds the schema in the throwaway database, or None when unset.
+
+        Raises:
+            ForePassError: If the value is not a non-empty string.
+        """
+        value = self.raw.get("sql_schema_command")
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip() or "\0" in value:
+            raise ForePassError(
+                "The setting 'sql_schema_command' expects a shell command, such as \"bash scripts/apply-schema.sh\"."
+            )
+        return value.strip()
 
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.

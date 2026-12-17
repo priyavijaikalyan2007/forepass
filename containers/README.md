@@ -29,6 +29,16 @@ compiles a stub project through the same injection path a scan uses. This proves
 the analyzers load on the pinned SDK, and it fails the build if one cannot, so a
 gap is caught at build time rather than during a scan.
 
+The plpgsql_check image is different too. It builds onto a PostgreSQL image
+that you choose, so the check runs on the same version and extensions as your
+database. The build script takes that image's name, never pulls it, and builds
+from its digest. apt installs the signed PGDG package of plpgsql_check during
+the build, so the build needs the network once:
+
+```bash
+./containers/plpgsql_check/build.sh pgvector/pgvector:pg17
+```
+
 ## Build an image
 
 ```bash

@@ -302,6 +302,26 @@ SQLFLUFF_LOGIC_RULES = frozenset(
 SQLFLUFF_MAINTAINABILITY_RULES = frozenset({"AM01", "ST03"})
 SQLFLUFF_RULE_PREFIX = "sqlfluff."
 
+# The prefix of each plpgsql_check rule identifier, such as
+# "plpgsql_check.column-does-not-exist". The rest of the identifier is the
+# tool's message with each quoted name taken out.
+PLPGSQL_CHECK_RULE_PREFIX = "plpgsql_check."
+
+# The plpgsql_check rules of a variable or a parameter that the function
+# never uses or never reads. They are in category 6, so they are notes.
+PLPGSQL_CHECK_MAINTAINABILITY_RULES = frozenset(
+    {
+        "unused-variable",
+        "unused-parameter",
+        "never-read-variable",
+        "parameter-is-never-read",
+    }
+)
+
+# The prefix of each plpgsql_check security rule, such as a text variable in
+# EXECUTE that is not quoted, which allows SQL injection. Category 1.
+PLPGSQL_CHECK_SECURITY_PREFIX = "security-"
+
 # The prefix of each hadolint rule identifier, such as "hadolint.DL4003".
 HADOLINT_RULE_PREFIX = "hadolint."
 
@@ -493,6 +513,11 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
+        if tool_name == "plpgsql_check":
+            code = rule_id.removeprefix(PLPGSQL_CHECK_RULE_PREFIX)
+            if code in PLPGSQL_CHECK_MAINTAINABILITY_RULES:
+                return _MAINTAINABILITY
+            return _CODE_SECURITY if code.startswith(PLPGSQL_CHECK_SECURITY_PREFIX) else _LOGIC
         if tool_name == "hadolint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
             code = rule_id.removeprefix(HADOLINT_RULE_PREFIX)
             if code in HADOLINT_LOGIC_RULES:
