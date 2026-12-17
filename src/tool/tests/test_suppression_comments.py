@@ -57,6 +57,10 @@ from forepass.runners import base, suppression_comments
         ("# shellcheck shell=bash disable=SC2086,SC2034", "shellcheck", False),
         ("echo $x  # shellcheck disable=all", "shellcheck", False),
         ("# shellcheck disable=SC2159 # the zero is a feature flag", "shellcheck", True),
+        ("# hadolint ignore=DL3008", "hadolint", False),
+        ("# hadolint ignore=DL3008,SC2086 # the base image pins the packages", "hadolint", True),
+        ("# hadolint global ignore=DL3059", "hadolint", False),
+        ("# hadolint stage ignore=DL3006", "hadolint", False),
         ("eval(x)  # forepass:ignore forepass.python.dangerous-eval", "forepass", False),
         ("eval(x)  # forepass:ignore forepass.python.dangerous-eval -- input is a constant", "forepass", True),
     ],
@@ -76,6 +80,7 @@ def test_a_line_without_a_marker_gives_no_hit() -> None:
         "noqa_count = 1",
         "# shellcheck source=lib.sh",
         "# shellcheck shell=bash enable=require-variable-braces",
+        "# hadolint shell=bash",
     ]
     assert suppression_comments.scan_lines(lines) == []
 
@@ -179,7 +184,8 @@ def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path)
     ("name", "label"),
     [(".gitleaksignore", "gitleaks"), (".semgrepignore", "Opengrep"), (".bandit", "Bandit"),
      (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets"), ("ruff.toml", "Ruff"),
-     (".ruff.toml", "Ruff"), (".shellcheckrc", "ShellCheck")],
+     (".ruff.toml", "Ruff"), (".shellcheckrc", "ShellCheck"),
+     (".hadolint.yaml", "hadolint"), (".hadolint.yml", "hadolint")],
 )
 def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, label: str) -> None:
     target = tmp_path / "target"

@@ -155,6 +155,12 @@ Image options:
 | A1 | The local image, `rhysd/actionlint` 1.7.12, the latest release | No pull. It holds ShellCheck from `koalaman/shellcheck-alpine:stable` and pyflakes from Alpine, both fixed when the image was built |
 | A2 | A self-built image: the release binary, plus the ShellCheck that ForePass pins for #428, on the Bandit base | One ShellCheck version for every runner. pyflakes would come from a pinned wheel |
 
+The build of #430 checked the README rule table of hadolint against its
+source at v2.16.1. Both list the same 73 rules at the same levels. A target's
+`.hadolint.yaml` can add checks, trusted registries and required labels, as
+well as ignore rules. ForePass applies none of it, because the image holds no
+YAML reader for the runner. `docs/forepass/docker-hadolint.md` says so.
+
 The build of #431 found two facts that this step did not record. actionlint
 reads `.github/actionlint.yaml` only when it finds a `.git` folder, and the
 config can hold ignore patterns beside the runner labels. The runner passes a

@@ -33,8 +33,7 @@ COPY forepass.globalconfig /forepass/forepass.globalconfig
 # and StreamReader, because the dispose analysis exempts MemoryStream.
 RUN set -eux; \
     mkdir -p /work/out /forepass/fallback /tmp/stub; \
-    cd /tmp/stub; \
-    dotnet new classlib -o . -n ForePassStub; \
+    dotnet new classlib -o /tmp/stub -n ForePassStub; \
     printf '%s\n' \
         'namespace ForePassStub;' \
         'public class Holder' \
@@ -55,9 +54,9 @@ RUN set -eux; \
         '        var reader = new System.IO.StreamReader(path);' \
         '        return reader.ReadLine() ?? string.Empty;' \
         '    }' \
-        '}' > Leak.cs; \
+        '}' > /tmp/stub/Leak.cs; \
     if ! HOME=/tmp NUGET_PACKAGES=/forepass/fallback \
-        dotnet build ForePassStub.csproj -c Release \
+        dotnet build /tmp/stub/ForePassStub.csproj -c Release \
         -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props \
         > /tmp/stub-build.log 2>&1; then \
         cat /tmp/stub-build.log; echo 'The analyzer stub build failed.' >&2; exit 1; \

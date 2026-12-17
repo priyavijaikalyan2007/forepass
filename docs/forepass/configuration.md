@@ -197,6 +197,7 @@ binary files.
 | Bandit | `# nosec`, with optional test identifiers such as `B602` | Any words after the test identifiers |
 | Ruff | `# noqa`, `# ruff: noqa`, `# flake8: noqa`, `# ruff: ignore[...]`, and `# ruff: disable[...]`, with optional rule codes such as `F632` | Any words after the rule codes |
 | ShellCheck | `# shellcheck disable=...`, with check codes such as `SC2086`, or `all`. It also works inside a `run:` step of a GitHub Actions workflow, which actionlint checks | The text after a second `#` |
+| hadolint | `# hadolint ignore=...`, `# hadolint stage ignore=...`, and `# hadolint global ignore=...`, with rule codes such as `DL3008` | The text after a second `#` |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
 | TruffleHog | `trufflehog:ignore` | Any words after the marker |
@@ -205,7 +206,7 @@ binary files.
 | .NET | `#pragma warning disable` | A trailing `//` comment |
 | .NET | `[SuppressMessage(...)]` | A `Justification` that is not empty |
 
-ESLint, ShellCheck, and .NET define a place for a reason. The other tools have
+ESLint, ShellCheck, hadolint, and .NET define a place for a reason. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.
 
 ### The ForePass comment
@@ -234,6 +235,7 @@ applies to every tool:
 | Ruff | `--ignore-noqa`, which covers each Ruff comment form |
 | ShellCheck | It has no option, so ForePass scans a copy of the scripts with each `disable=` removed |
 | actionlint | It has no comment of its own. For a ShellCheck directive in a `run:` step, ForePass mounts a copy of the workflow with each `disable=` removed |
+| hadolint | `--disable-ignore-pragma` |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
 | TruffleHog | `--no-ignore-tag` |
@@ -249,7 +251,8 @@ below, so it cannot cover a block.
 Some tools read an ignore or settings file from the target: `.gitleaksignore`
 for gitleaks, `.semgrepignore` for Opengrep, `.bandit` for Bandit,
 `.eslintignore` for ESLint, `.secrets.baseline` for detect-secrets, and
-`ruff.toml` or `.ruff.toml` for Ruff, and `.shellcheckrc` for ShellCheck. Such a
+`ruff.toml` or `.ruff.toml` for Ruff, `.shellcheckrc` for ShellCheck, and
+`.hadolint.yaml` or `.hadolint.yml` for hadolint. Such a
 file can hide a finding with no trace in the code. ForePass applies none of
 them, in every mode. Each such file is a note of rule
 `forepass.suppression-file`, in category 12, so you can move its entries. To

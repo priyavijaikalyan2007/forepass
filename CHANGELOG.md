@@ -17,11 +17,13 @@ Created: 2026
 
 - A ShellCheck runner checks shell scripts, from a self-built image of ShellCheck 0.12.0. It checks each file named `.sh`, `.bash`, or `.bats`, and each file with a shebang for a shell that ShellCheck supports. It reports each error and warning. 197 checks that find a logic defect, such as a test that is always true, are in category 19. An unused variable is in category 6, so it is a note by default. A Bats `!` that never fails its test is in category 10. The others, such as a syntax error or an unsafe `rm`, are in category 2. Build the image with `containers/shellcheck/build.sh`. See `docs/forepass/shell-shellcheck.md`.
 - An actionlint runner checks the GitHub Actions workflows in each `.github/workflows` folder, from a self-built image of actionlint 1.7.12. It also runs ShellCheck on each shell `run:` step and pyflakes on each Python `run:` step. A workflow that does not do what it reads as, such as an `if:` that is always true, is in category 19. Untrusted input in a script and a written password are in category 1. Build the image with `containers/actionlint/build.sh`. See `docs/forepass/ci-actionlint.md`.
+- A hadolint runner checks each Dockerfile and Containerfile, from the official image of hadolint 2.16.1, pinned by digest. A Dockerfile that does not do what it reads as, such as a second `CMD`, is in category 19. An unpinned install, a moving tag, or a root user is in category 2. `MAINTAINER` is a note in category 6. A target's `.hadolint.yaml` does not apply, and it is a suppression file note. See `docs/forepass/docker-hadolint.md`.
 - ForePass uses the runner labels and variables of a target's `.github/actionlint.yaml`, and not its ignore patterns. A config with an ignore pattern is a suppression file note.
 - A `# shellcheck disable=` directive is now a suppression comment finding, and a `.shellcheckrc` is a suppression file note. The modes `forepass` and `never` scan a copy of the scripts without the directives, because ShellCheck cannot ignore them.
 
 ### Fixed
 
+- The Opengrep image no longer installs `curl` with `apt-get` at an unpinned version. It downloads the binary with Python, on the pinned Python base. The .NET image build no longer uses `cd`. hadolint found both.
 - The comment at the top of `config/global.toml` now says that a global `request_rate` holds for every target, as `min_tool_age_days` does. It named only `min_tool_age_days` before.
 
 ## 2026-12-16

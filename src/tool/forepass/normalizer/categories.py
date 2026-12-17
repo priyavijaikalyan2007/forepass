@@ -247,6 +247,39 @@ _ACTIONLINT_OTHER_ROWS = {
     "actionlint.pyflakes-unused": _MAINTAINABILITY,
 }
 
+# The hadolint rules that find a Dockerfile that does not do what it reads as,
+# for row T19-01. Each rule and its level was read from the source of the
+# pinned release, v2.16.1. MAINTAINER, DL4000, is a deprecated instruction, row
+# T06-09. Each other hadolint rule is in category 2: rows T02-04, T02-05,
+# T02-06, and T02-13 for a moving tag, a root user, a secret, and an unpinned
+# install, and row T02-16 for the rest, such as a parse error, DL1000.
+HADOLINT_LOGIC_RULES = frozenset(
+    {
+        # An instruction that hadolint finds out of place: before FROM, a
+        # relative WORKDIR, or a relative COPY with no WORKDIR.
+        "DL3000", "DL3045", "DL3061",
+        # A second CMD, ENTRYPOINT, or HEALTHCHECK, which replaces the first.
+        "DL3012", "DL4003", "DL4004",
+        # A stage name used twice, or a reserved word, and COPY --from a stage
+        # that does not exist or is the current one.
+        "DL3022", "DL3023", "DL3024", "DL3063",
+        # COPY of several files to a destination that is not a folder, an ENV
+        # that reads a variable that it defines, and ONBUILD of FROM or ONBUILD.
+        "DL3021", "DL3043", "DL3044",
+        # A port outside 0 to 65535.
+        "DL3011",
+        # An install without -y, which waits for input and fails the build.
+        "DL3014", "DL3030", "DL3034", "DL3038",
+        # A RUN with a pipe and no pipefail, so a failure before the pipe is lost.
+        "DL4006",
+    }
+)
+
+_HADOLINT_OTHER_ROWS = {"hadolint.DL4000": _MAINTAINABILITY}
+
+# The prefix of each hadolint rule identifier, such as "hadolint.DL4003".
+HADOLINT_RULE_PREFIX = "hadolint."
+
 # The prefix of each ShellCheck rule identifier, such as "shellcheck.SC2050".
 SHELLCHECK_RULE_PREFIX = "shellcheck."
 
@@ -430,8 +463,13 @@ class CategoryMap:
             return _LOGIC
         if tool_name == "actionlint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
             return _ACTIONLINT_OTHER_ROWS.get(rule_id, _LOGIC)
-        if tool_name in ("shellcheck", "actionlint"):
-            # actionlint runs ShellCheck on each run: step, and keeps its codes.
+        if tool_name == "hadolint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
+            code = rule_id.removeprefix(HADOLINT_RULE_PREFIX)
+            if code in HADOLINT_LOGIC_RULES:
+                return _LOGIC
+            return _HADOLINT_OTHER_ROWS.get(rule_id, _SUPPLY_CHAIN)
+        if tool_name in ("shellcheck", "actionlint", "hadolint"):
+            # actionlint and hadolint run ShellCheck on scripts, and keep its codes.
             code = rule_id.removeprefix(SHELLCHECK_RULE_PREFIX)
             if code in SHELLCHECK_LOGIC_RULES:
                 return _LOGIC

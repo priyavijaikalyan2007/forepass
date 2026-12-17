@@ -64,6 +64,7 @@ _TOOL_LABELS = {
     "ruff": "Ruff",
     "shellcheck": "ShellCheck",
     "actionlint": "actionlint",
+    "hadolint": "hadolint",
     "forepass": "ForePass",
 }
 
@@ -79,6 +80,8 @@ _SUPPRESSION_FILES = {
     "ruff.toml": "ruff",
     ".ruff.toml": "ruff",
     ".shellcheckrc": "shellcheck",
+    ".hadolint.yaml": "hadolint",
+    ".hadolint.yml": "hadolint",
 }
 
 # actionlint reads its config from the .github folder of a project. The config
@@ -87,6 +90,10 @@ _SUPPRESSION_FILES = {
 # ignore pattern is reported.
 _ACTIONLINT_CONFIGS = ("actionlint.yaml", "actionlint.yml")
 _ACTIONLINT_IGNORE = re.compile(r"^\s*ignore\s*:", re.MULTILINE)
+
+# A hadolint pragma that ignores rules on the next line, in a stage, or in the
+# whole file, such as `# hadolint ignore=DL3008`.
+_HADOLINT = re.compile(r"#\s*(?P<marker>hadolint)\s+(?:(?:global|stage)\s+)?(?P<rest>ignore\s*=.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -239,7 +246,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
     for tool, pattern, reason_of in (
         ("bandit", _BANDIT, _bandit_reason),
         ("ruff", _RUFF, _ruff_reason),
-        ("shellcheck", _SHELLCHECK, _shellcheck_reason),
+        ("shellcheck", _SHELLCHECK, _second_comment_reason),
+        ("hadolint", _HADOLINT, _second_comment_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
         ("eslint", _ESLINT_RULE_OFF, _dash_reason),
@@ -259,6 +267,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = marker.lower()
             elif tool == "shellcheck":
                 marker = "shellcheck disable"
+            elif tool == "hadolint":
+                marker = "hadolint ignore"
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 
@@ -295,8 +305,8 @@ def _ruff_reason(rest: str) -> bool:
     return _has_words(" ".join(word for word in words if not _RUFF_RULE_CODE.match(word)))
 
 
-def _shellcheck_reason(rest: str) -> bool:
-    """A reason is a comment after a second "#", the only text ShellCheck allows after a directive."""
+def _second_comment_reason(rest: str) -> bool:
+    """A reason is a comment after a second "#", the only text ShellCheck and hadolint allow after a directive."""
     _, separator, reason = rest.partition("#")
     return bool(separator) and _has_words(reason)
 
