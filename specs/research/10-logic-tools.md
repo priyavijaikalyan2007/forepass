@@ -267,6 +267,40 @@ by `TG_TABLE_NAME`, and the check against one table reported the other
 table's branch. The runner now checks a trigger function against each table,
 and makes each such result a note that says why.
 
+## Compose files
+
+The tier table in `02-languages.md` lists `compose.yaml` and
+`docker-compose.yml` in the Dockerfiles row. hadolint does not read them. Of
+the user's repositories, only `rapid` holds one, a vendored copy in
+`local/tools/bats-core`, so the evidence below comes from planted files.
+
+`docker compose config`, from Docker Compose v5.5.0 on this machine, found
+each of these, with exit code 1:
+
+- A `depends_on` entry that names no service.
+- A misspelled key, such as `enviroment`, which Compose would otherwise reject at start.
+- A key given twice in one mapping.
+- A network that no top-level `networks` entry declares.
+- Two services with the same `container_name`.
+- A value of the wrong type, such as `interval: 10` in a health check.
+- A variable with no value and no default, such as `${TAG}`, as a warning.
+
+It stops at the first error of a file, so one run reports one error a file.
+A missing `env_file`, which is often ignored by git, also fails the run.
+`--no-env-resolution` turns that off. It does not find two services that
+publish the same host port, which fails when the second one starts.
+
+| # | Option | Notes |
+|---|---|---|
+| C1 | Docker Compose v5.8.1, `docker compose config --quiet --no-env-resolution`, self-built from the release binary, checked against its `.sha256` file | Apache-2.0, class A. Released on 27 November 2026. It is the reference parser, so it finds what Compose itself rejects |
+| C2 | dclint 3.1.0, the official image `zavoloklom/dclint`, pinned by digest | MIT, class A. Released on 24 July 2025. The last change other than CI was in 2025. One logic rule that C1 lacks, `no-duplicate-exported-ports`. `no-build-and-image` is a style choice, since Compose allows both. The rest are order and quoting rules |
+| C3 | A ForePass check of the normalized model that C1 prints with `--format json`: two services that publish the same host port and interface | No new tool. It covers the one logic gap of C1 |
+| K1 | KICS v2.2.3, the official image `checkmarx/kics`, pinned by digest, its 21 Docker Compose queries | Apache-2.0, class A. Released on 4 December 2026. Security posture, such as a privileged container or a mounted Docker socket, not logic. No taxonomy row holds such checks yet |
+
+Markdown is in tier 1 for the documentation rows, such as T10-07. A
+Markdown file holds no program logic, so row T19-01 does not apply to it. The
+user decided this on 17 December 2026.
+
 ## Decisions
 
 The user decided each question on 17 December 2026.
