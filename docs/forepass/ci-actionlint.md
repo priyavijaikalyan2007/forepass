@@ -42,7 +42,7 @@ pinned sha256:
 - ShellCheck 0.12.0, the same archive as the ShellCheck image. So shell
   scripts and `run:` steps are checked by the same ShellCheck version.
 
-It installs pyflakes 4.1.0 and PyYAML 6.0.4 as binary wheels pinned by hash.
+It installs pyflakes 4.1.0 as a binary wheel pinned by hash.
 Each tool is MIT or GPL-3.0, so each is class A. If the image is not built, the
 runner skips with a hint, and the run continues.
 
@@ -97,9 +97,10 @@ the workflow. A config with an ignore pattern is a note of rule
 `forepass.suppression-file`, in category 12. To keep a finding out of the
 failures, add it to the [accepted-risk register](accepted-risks.md).
 
-ForePass reads the config with PyYAML inside the image, so the ForePass
-package itself needs no YAML library. A config that does not parse gives no
-labels or variables, and the runner's message in `summary.md` says so.
+ForePass reads the config itself, as data, with PyYAML. A config that does not
+parse gives no labels or variables, and the runner's message in `summary.md`
+says so. [Configuration](configuration.md) lists the settings that ForePass
+applies for each tool.
 
 ## Suppression comments
 

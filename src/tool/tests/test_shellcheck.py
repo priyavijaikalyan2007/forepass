@@ -179,9 +179,24 @@ def test_run_keeps_shellcheck_offline_and_away_from_the_target_settings(tmp_path
     _runner(fake).run(_context(_target(tmp_path), tmp_path))
     argv = fake.argv
     tool_args = argv[argv.index("forepass/shellcheck:0.12.0") + 1:]
-    assert tool_args == ["--norc", "--format=json1", "--severity=warning", "--files-from=/work/files.txt"]
+    assert tool_args == ["--format=json1", "--severity=warning", "--files-from=/work/files.txt"]
     assert argv[argv.index("--network") + 1] == "none"
     assert fake.listing == ["/work/src/deploy", "/work/src/suppressed.sh", "/work/src/scripts/logic.sh"]
+
+
+def test_each_rc_file_reaches_shellcheck_with_only_the_kept_settings(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / ".shellcheckrc").write_text("shell=bash\ndisable=SC2086\nenable=quote-safe-variables\n", encoding="utf-8")
+    (target / "scripts" / "shellcheckrc").write_text("disable=SC2050\n", encoding="utf-8")
+    (target / "unrelated").mkdir()
+    (target / "unrelated" / ".shellcheckrc").write_text("shell=dash\n", encoding="utf-8")
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(target, tmp_path))
+    assert fake.copies[".shellcheckrc"] == "shell=bash\nenable=quote-safe-variables\n"
+    # The nearer rc file still stops the search, as in ShellCheck, but hides nothing.
+    assert fake.copies["scripts/shellcheckrc"] == ""
+    assert "unrelated/.shellcheckrc" not in fake.copies
+    assert "used the settings of .shellcheckrc that hide no finding" in result.message
 
 
 def test_the_default_mode_keeps_the_disable_comments(tmp_path: Path) -> None:

@@ -53,7 +53,7 @@ RUN chmod 0755 /opt/actionlint /opt/shellcheck && /opt/actionlint -version && /o
 
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
-# Install pyflakes and PyYAML as binary wheels pinned by hash, so no build
+# Install pyflakes as a binary wheel pinned by hash, so no build
 # script runs, per the supply-chain rules.
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt \

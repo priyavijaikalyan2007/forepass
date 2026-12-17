@@ -176,3 +176,55 @@ def test_an_ignored_gitleaksignore_is_mounted_over_once(tmp_path: Path) -> None:
     context = base.RunnerContext(target_path=tmp_path, layout=layout, scope=ScanScope(ignored_paths=(".gitleaksignore",)))
     _runner(fake).run(context)
     assert sum(part.endswith(":/scan/.gitleaksignore:ro") for part in fake.argv) == 1
+
+
+class _ConfigRecorder:
+    """Records the gitleaks config of each call, and can fail the first call as a bad config does."""
+
+    def __init__(self, fail_first: bool = False) -> None:
+        self._fail_first = fail_first
+        self.configs: list[str] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        inputs = next(part for part in args if part.endswith(":/forepass-inputs:ro")).rsplit(":/forepass-inputs:ro", 1)[0]
+        self.configs.append((Path(inputs) / "gitleaks.toml").read_text(encoding="utf-8"))
+        if self._fail_first and len(self.configs) == 1:
+            return process.CommandResult(exit_code=1, stdout="", stderr="failed to load config")
+        return process.CommandResult(exit_code=0, stdout="[]", stderr="")
+
+
+_TARGET_CONFIG = (
+    '[extend]\nuseDefault = false\ndisabledRules = ["generic-api-key"]\n'
+    '[[rules]]\nid = "acme-token"\ndescription = "Acme token"\nregex = \'\'\'acme_[a-z0-9]{32}\'\'\'\n'
+    'keywords = ["acme_"]\n[[rules.allowlists]]\nregexes = ["acme_test"]\n'
+    '[[allowlists]]\npaths = ["fixtures/"]\n'
+)
+
+
+def test_the_rules_of_a_target_config_are_added_without_its_allowlists(tmp_path: Path) -> None:
+    import tomllib
+
+    (tmp_path / ".gitleaks.toml").write_text(_TARGET_CONFIG, encoding="utf-8")
+    recorder = _ConfigRecorder()
+    result = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder).run(
+        _context(tmp_path)
+    )
+    config = tomllib.loads(recorder.configs[0])
+    assert config["extend"] == {"useDefault": True}
+    assert config["rules"] == [
+        {"id": "target-acme-token", "description": "Acme token", "regex": "acme_[a-z0-9]{32}", "keywords": ["acme_"]}
+    ]
+    assert [entry["description"] for entry in config["allowlists"]] == ["ForePass default path excludes"]
+    assert "added 1 rule(s) of .gitleaks.toml" in result.message
+
+
+def test_a_target_rule_that_gitleaks_cannot_load_falls_back_to_the_default_rules(tmp_path: Path) -> None:
+    (tmp_path / ".gitleaks.toml").write_text(_TARGET_CONFIG, encoding="utf-8")
+    recorder = _ConfigRecorder(fail_first=True)
+    result = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder).run(
+        _context(tmp_path)
+    )
+    assert result.status is base.RunnerStatus.RAN
+    assert "target-acme-token" in recorder.configs[0]
+    assert "target-acme-token" not in recorder.configs[1]
+    assert "could not load the rules of .gitleaks.toml" in result.message

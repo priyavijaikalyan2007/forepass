@@ -49,11 +49,21 @@ Ruff code can look like a Bandit test. A Pyflakes rule is an error, so a new
 finding of one fails a run. Pyflakes is Ruff's own default set. Each other rule
 is a warning.
 
-The option `--isolated` stops Ruff reading a `ruff.toml`, a `.ruff.toml`, or
-a `pyproject.toml` from the target, so a target cannot turn a rule off. Each
-`ruff.toml` and `.ruff.toml` is a category 12 note, as
-[Configuration](configuration.md) describes. ForePass decides the scan scope,
-so Ruff does not read `.gitignore` itself.
+Ruff reads a `pyproject.toml`, a `ruff.toml`, or a `.ruff.toml` in each
+folder, and the nearest one applies to each file. ForePass mounts a file of its
+own over each one, which keeps only the Python version that the folder
+declares: its `target-version`, or the lower bound of its `requires-python`. So
+Ruff checks each folder for that version. Syntax that the version does not
+have, such as a `match` statement in a project that allows Python 3.9, is a
+finding of rule `ruff.unsupported-syntax`, in row T19-02. It is an error,
+because the code does not run on a version the project says it supports.
+
+ForePass's file drops each setting that hides findings, such as `ignore` or
+`per-file-ignores`, so a target cannot turn a rule off. A file that holds one
+is a category 12 note, as [Configuration](configuration.md) describes. A file
+that does not parse gets an empty file of ForePass's own, so Ruff still runs.
+The rules that ForePass selects on the command line apply in every folder.
+ForePass decides the scan scope, so Ruff does not read `.gitignore` itself.
 
 A file that Ruff cannot parse is not checked. The runner's message in
 `summary.md` counts such files.

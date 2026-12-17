@@ -66,9 +66,14 @@ class _FakeCommandRunner:
         self._result = result or process.CommandResult(exit_code=0, stdout="[]", stderr="")
         self._raises = raises
         self.argv: list[str] = []
+        self.overlays: dict[str, str] = {}
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         self.argv = list(args)
+        for part in args:
+            source, _, rest = part.partition(":")
+            if "/scratch/ruff/" in source and rest.endswith(":ro"):
+                self.overlays[rest.removesuffix(":ro")] = Path(source).read_text(encoding="utf-8")
         if self._raises is not None:
             raise self._raises
         return self._result
@@ -113,19 +118,56 @@ def test_run_converts_output_to_sarif(tmp_path: Path) -> None:
     assert "could not parse 1 file(s)" in result.message
 
 
-def test_run_isolates_ruff_from_the_target_settings(tmp_path: Path) -> None:
+def test_run_keeps_ruff_offline_with_the_forepass_rule_set(tmp_path: Path) -> None:
     fake = _FakeCommandRunner()
     _runner(fake).run(_context(tmp_path))
     argv = fake.argv
     image = argv.index("forepass/ruff:0.17.6")
     tool_args = argv[image + 1:]
-    assert tool_args[:5] == ["check", "--isolated", "--no-cache", "--exit-zero", "--no-respect-gitignore"]
+    assert tool_args[:4] == ["check", "--no-cache", "--exit-zero", "--no-respect-gitignore"]
     assert tool_args[tool_args.index("--select") + 1] == ",".join(ruff.LOGIC_RULES)
     assert tool_args[tool_args.index("--extend-exclude") + 1] == ",".join(exclusions.DEFAULT_EXCLUDE_DIRS)
     assert tool_args[-1] == "/scan"
     assert "--network" in argv and argv[argv.index("--network") + 1] == "none"
     assert any(part.endswith(":/scan:ro") for part in argv)
     assert "--ignore-noqa" not in tool_args
+
+
+def test_each_ruff_config_is_replaced_by_one_that_keeps_only_the_python_version(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nrequires-python = ">=3.10"\n[tool.ruff.lint]\nignore = ["F632"]\n', encoding="utf-8"
+    )
+    (tmp_path / "svc").mkdir()
+    (tmp_path / "svc" / "ruff.toml").write_text('target-version = "py312"\nexclude = ["gen"]\n', encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "pyproject.toml").write_text("not = toml = at all\n", encoding="utf-8")
+    (tmp_path / "node_modules" / "x").mkdir(parents=True)
+    (tmp_path / "node_modules" / "x" / "ruff.toml").write_text("ignore = ['F']\n", encoding="utf-8")
+    fake = _FakeCommandRunner()
+    context = _context(tmp_path)
+    result = _runner(fake).run(context)
+    assert fake.overlays == {
+        "/scan/pyproject.toml": '[tool.ruff]\ntarget-version = "py310"\n',
+        "/scan/svc/ruff.toml": 'target-version = "py312"\n',
+        "/scan/docs/pyproject.toml": "",
+    }
+    assert "checked 2 folder(s) for the Python version that each declares" in result.message
+    assert not (context.layout.run_dir / "scratch").exists()
+
+
+def test_syntax_that_the_declared_version_does_not_have_is_a_finding() -> None:
+    stdout = json.dumps(
+        [
+            {"code": "invalid-syntax", "filename": "/scan/a.py", "location": {"row": 2, "column": 5},
+             "message": "Cannot use `match` statement on Python 3.9 (syntax was added in Python 3.10)"},
+            {"code": "invalid-syntax", "filename": "/scan/b.py", "location": {"row": 1, "column": 1},
+             "message": "Expected an expression"},
+        ]
+    )
+    (finding,) = ruff_json.to_findings(stdout)
+    assert (finding.rule_id, finding.uri, finding.start_line, finding.level) == ("ruff.unsupported-syntax", "a.py", 2, "error")
+    assert finding.message.startswith("Cannot use `match` statement on Python 3.9")
+    assert ruff_json.unparsed_files(stdout) == 1
 
 
 @pytest.mark.parametrize("mode", ["forepass", "never"])

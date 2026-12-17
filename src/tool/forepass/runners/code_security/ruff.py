@@ -9,7 +9,7 @@
 # PURPOSE: Runs the self-built Ruff image for the Python logic rules and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassRuffConverter]]
 # FLOW: code track -> RuffRunner.run -> container -> CommandRunner -> converter -> SARIF
-# SECURITY: Scans offline in a hardened container. The option --isolated stops Ruff reading any settings file from the target.
+# SECURITY: Scans offline in a hardened container. A ForePass file lies over each Ruff config file in the target and keeps only its Python version.
 
 """The Ruff runner for the Python logic rules.
 
@@ -20,17 +20,29 @@ image whose Dockerfile is in `containers/ruff`. When that image is not built,
 the runner reports a skip with a hint to build it, so the run continues.
 
 The runner selects only the rules in LOGIC_RULES, each a stable rule listed
-from the pinned image. The option `--isolated` stops Ruff reading a
-`ruff.toml`, a `.ruff.toml`, or a `pyproject.toml` from the target, so a
-target cannot turn a rule off. ForePass decides the scan scope, so Ruff does not
-read `.gitignore` files itself.
+from the pinned image. ForePass decides the scan scope, so Ruff does not read
+`.gitignore` files itself.
+
+Ruff reads a `ruff.toml`, a `.ruff.toml`, or a `pyproject.toml` in each folder,
+and the nearest one applies to each file. Per decision D36, the runner mounts a
+copy of ForePass's own over each such file, which keeps only the Python version
+that the folder declares: its `target-version`, or the lower bound of its
+`requires-python`. So Ruff checks each folder for that version, and reports
+syntax that the version does not have, as rule `ruff.unsupported-syntax`. The
+copy drops each setting that hides findings, such as `ignore`.
 """
+
+import os
+import shutil
+from pathlib import Path
+
 
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base, exclusions
+from forepass.runners import base, exclusions, tool_settings
 from forepass.runners.code_security import ruff_json
+from forepass.runners.scan_scope import ScanScope
 
 # Markers in a runtime's error output that mean the image was not built or found.
 _IMAGE_MISSING_MARKERS = (
@@ -122,13 +134,19 @@ class RuffRunner:
         except ForePassError as error:
             return self._skipped(f"Ruff is not pinned in tools.lock: {error}")
 
-        argv = self._build_argv(locked, context)
+        target = context.target_path.resolve()
+        workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         try:
+            overlays, versions = _config_overlays(target, context.scope, workdir)
+            argv = self._build_argv(locked, context, overlays)
             result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+            _remove_if_empty(workdir.parent)
 
         # The option --exit-zero makes a finding exit zero, so any other exit is a failure.
         if result.exit_code != 0:
@@ -144,15 +162,27 @@ class RuffRunner:
         unparsed = ruff_json.unparsed_files(result.stdout)
         if unparsed:
             message += f" Ruff could not parse {unparsed} file(s), so it did not check them."
+        if versions:
+            message += f" Ruff checked {versions} folder(s) for the Python version that each declares."
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
-    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
-        """Builds the hardened, offline container command for the scan."""
+    def _build_argv(
+        self, locked: tool_lock.LockedTool, context: base.RunnerContext, overlays: list[tuple[Path, str]]
+    ) -> list[str]:
+        """Builds the hardened, offline container command for the scan.
+
+        Each overlay is a ForePass copy of a Ruff config file, mounted over the
+        target's own. The options on the command line, such as --select,
+        override each config file.
+        """
         mount = container.Mount(source=context.target_path.resolve(), target=self._MOUNT_TARGET, read_only=True)
+        config_mounts = [
+            container.Mount(source=source, target=f"{self._MOUNT_TARGET}/{relative}", read_only=True)
+            for source, relative in overlays
+        ]
         command = [
             "check",
-            "--isolated",
             "--no-cache",
             "--exit-zero",
             "--no-respect-gitignore",
@@ -171,7 +201,7 @@ class RuffRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=command,
-            mounts=[mount, *base.scope_masks(context, self._MOUNT_TARGET)],
+            mounts=[mount, *base.scope_masks(context, self._MOUNT_TARGET), *config_mounts],
             network=container.NETWORK_NONE,
         )
 
@@ -182,6 +212,67 @@ class RuffRunner:
     def _failed(self, message: str) -> base.RunnerResult:
         """Returns a failed result with no SARIF."""
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+def _config_overlays(target: Path, scope: ScanScope, workdir: Path) -> tuple[list[tuple[Path, str]], int]:
+    """Writes a ForePass copy of each Ruff config file in the scan scope.
+
+    Each copy keeps only the target version. A file that does not parse gets an
+    empty copy, so Ruff still runs. A link is left alone, since a mount cannot
+    safely lie over it.
+
+    Returns:
+        Each copy with the target-relative path that it lies over, and how many
+        copies set a target version.
+    """
+    overlays: list[tuple[Path, str]] = []
+    versions = 0
+    for index, relative in enumerate(_config_files(target, scope)):
+        path = target / relative
+        text = tool_settings.read_text(path)
+        sibling = None
+        if path.name != "pyproject.toml":
+            sibling = tool_settings.read_text(path.parent / "pyproject.toml")
+        content, review = tool_settings.ruff_settings(path.name, text or "", sibling)
+        if text is None:
+            content = ""
+        if "target-version" in review.kept:
+            versions += 1
+        copy = workdir / f"{index}-{path.name}"
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(content, encoding="utf-8")
+        overlays.append((copy, relative))
+    return overlays, versions
+
+
+def _config_files(target: Path, scope: ScanScope) -> list[str]:
+    """Finds the Ruff config files in the scan scope, as target-relative paths."""
+    found: list[str] = []
+    excluded_dirs = set(exclusions.DEFAULT_EXCLUDE_DIRS)
+    for directory, subdirectories, files in os.walk(target, followlinks=False):
+        relative_dir = Path(directory).relative_to(target)
+        subdirectories[:] = sorted(
+            name
+            for name in subdirectories
+            if name not in excluded_dirs and not scope.excludes((relative_dir / name).as_posix())
+        )
+        for name in sorted(files):
+            relative = (relative_dir / name).as_posix()
+            path = Path(directory) / name
+            if name not in tool_settings.RUFF_NAMES or scope.excludes(relative):
+                continue
+            if path.is_symlink() or not path.is_file():
+                continue
+            found.append(relative)
+    return found
+
+
+def _remove_if_empty(directory: Path) -> None:
+    """Removes a folder when it is empty, so the run history holds no empty scratch."""
+    try:
+        directory.rmdir()
+    except OSError:
+        pass
 
 
 def _image_is_missing(stderr: str) -> bool:

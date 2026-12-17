@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+import yaml
 
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.normalizer import categories
@@ -171,6 +172,33 @@ def test_run_converts_output_and_keeps_hadolint_offline_with_its_own_config(tmp_
     assert tool_args[:7] == ["/bin/hadolint", "--no-fail", "--no-color", "--format", "json", "--config", "/forepass-inputs/hadolint-config.yaml"]
     assert tool_args[7:] == ["Dockerfile", "svc/Containerfile", "svc/Dockerfile.dev", "svc/app.dockerfile"]
     assert fake.config == "{}\n"
+
+
+def test_the_settings_of_a_target_config_that_add_checks_are_kept(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / ".hadolint.yaml").write_text(
+        "trustedRegistries: [docker.io]\nlabel-schema:\n  owner: email\nstrict-labels: true\n"
+        "override:\n  error: [DL3059]\n  info: [DL3008]\nignored: [DL3006]\nfailure-threshold: none\n",
+        encoding="utf-8",
+    )
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(target, tmp_path))
+    assert yaml.safe_load(fake.config) == {
+        "trustedRegistries": ["docker.io"],
+        "label-schema": {"owner": "email"},
+        "strict-labels": True,
+        "override": {"error": ["DL3059"]},
+    }
+    assert "used these settings of .hadolint.yaml: trustedRegistries, label-schema, strict-labels, override.error" in result.message
+
+
+def test_a_target_config_that_does_not_parse_gives_an_empty_config(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / ".hadolint.yaml").write_text("- a list\n", encoding="utf-8")
+    fake = _FakeCommandRunner()
+    result = _runner(fake).run(_context(target, tmp_path))
+    assert fake.config == "{}\n"
+    assert "could not read .hadolint.yaml" in result.message
 
 
 def test_the_default_mode_keeps_the_ignore_pragmas(tmp_path: Path) -> None:

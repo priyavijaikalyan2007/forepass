@@ -183,9 +183,7 @@ def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path)
 @pytest.mark.parametrize(
     ("name", "label"),
     [(".gitleaksignore", "gitleaks"), (".semgrepignore", "Opengrep"), (".bandit", "Bandit"),
-     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets"), ("ruff.toml", "Ruff"),
-     (".ruff.toml", "Ruff"), (".shellcheckrc", "ShellCheck"),
-     (".hadolint.yaml", "hadolint"), (".hadolint.yml", "hadolint")],
+     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets")],
 )
 def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, label: str) -> None:
     target = tmp_path / "target"
@@ -220,4 +218,52 @@ def test_an_actionlint_config_is_a_note_only_when_it_holds_an_ignore(
     assert len(items) == (1 if reported else 0)
     if reported:
         assert items[0]["ruleId"] == suppression_comments.FILE_RULE_ID
-        assert "uses only its runner labels and variables" in items[0]["message"]["text"]
+        assert "does not apply `paths.ignore`, which would hide findings" in items[0]["message"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        (".hadolint.yaml", "trustedRegistries: [docker.io]\nignored: [DL3008]\n",
+         "A hadolint settings file. ForePass applies `trustedRegistries` from it, and does not apply `ignored`"),
+        (".hadolint.yml", "override:\n  error: [DL3009]\n  style: [DL3008]\n",
+         "applies `override.error` from it, and does not apply `override.style`"),
+        (".shellcheckrc", "shell=bash\ndisable=SC2086\n",
+         "A ShellCheck settings file. ForePass applies `shell` from it, and does not apply `disable`"),
+        ("shellcheckrc", "extended-analysis=false\n", "ForePass does not apply `extended-analysis`"),
+        ("ruff.toml", 'target-version = "py311"\n[lint]\nignore = ["PLR0124"]\n',
+         "A Ruff settings file. ForePass applies `target-version` from it, and does not apply `lint.ignore`"),
+        (".ruff.toml", 'extend-exclude = ["gen"]\n', "ForePass does not apply `extend-exclude`"),
+        ("pyproject.toml", '[tool.ruff]\nper-file-ignores = {"a.py" = ["F"]}\n', "does not apply `per-file-ignores`"),
+        (".gitleaks.toml", '[[rules]]\nid = "acme"\nregex = "acme_[0-9]{8}"\n[[allowlists]]\npaths = ["x"]\n',
+         "A gitleaks settings file. ForePass applies `rules` from it, and does not apply `allowlists`"),
+        (".hadolint.yaml", "- a list, not a mapping\n", "A hadolint settings file that ForePass could not read"),
+    ],
+)
+def test_a_settings_file_that_hides_findings_is_a_note(tmp_path: Path, name: str, text: str, message: str) -> None:
+    target = tmp_path / "target"
+    (target / "sub").mkdir(parents=True)
+    (target / "sub" / name).write_text(text, encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    (item,) = result.sarif["runs"][0]["results"]
+    assert item["ruleId"] == suppression_comments.FILE_RULE_ID
+    assert item["level"] == "note"
+    assert message in item["message"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (".hadolint.yaml", "trustedRegistries: [docker.io]\nlabel-schema:\n  owner: text\n"),
+        (".shellcheckrc", "shell=bash\nenable=quote-safe-variables\n"),
+        ("ruff.toml", 'target-version = "py311"\nline-length = 100\n'),
+        ("pyproject.toml", '[project]\nname = "x"\nrequires-python = ">=3.11"\n'),
+        (".gitleaks.toml", '[[rules]]\nid = "acme"\nregex = "acme_[0-9]{8}"\n'),
+    ],
+)
+def test_a_settings_file_that_hides_nothing_is_not_reported(tmp_path: Path, name: str, text: str) -> None:
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / name).write_text(text, encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    assert result.sarif["runs"][0]["results"] == []

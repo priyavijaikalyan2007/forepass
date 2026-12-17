@@ -31,7 +31,7 @@ common=(
   --cap-drop=ALL
   --security-opt no-new-privileges
   --read-only
-  --tmpfs /tmp:exec,size=2g,mode=1777
+  --tmpfs "/tmp:exec,size=2g,mode=1777"
   --network none
   -e HOME=/tmp
 )

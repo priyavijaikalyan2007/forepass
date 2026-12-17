@@ -8,7 +8,7 @@
 # COMPONENT: ForePassActionlintRunner
 # PURPOSE: Runs the self-built actionlint image on the target's GitHub Actions workflows and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassActionlintConverter]] [[ForePassShellCheckRunner]]
-# FLOW: code track -> ActionlintRunner.run -> config filter -> container -> converter -> SARIF
+# FLOW: code track -> ActionlintRunner.run -> tool_settings -> container -> converter -> SARIF
 # SECURITY: Scans offline in a hardened container, over the target mounted read-only. The ignore
 #           patterns of a target's actionlint config never apply.
 
@@ -23,9 +23,9 @@ on each Python `run:` step.
 A target can keep an actionlint config, `.github/actionlint.yaml`. It holds two
 facts about the target, the labels of its self-hosted runners and its
 configuration variables, and it can hold ignore patterns. The runner keeps the
-two facts and drops the ignore patterns, per decision D35. It reads the config
-with PyYAML inside the image, so ForePass needs no YAML library, and it passes
-the facts to actionlint as a config file of its own.
+two facts and drops the ignore patterns, per decisions D35 and D36. It reads
+the config with `tool_settings.actionlint_config` and passes the facts to
+actionlint as a config file of its own.
 
 A ShellCheck directive inside a `run:` step works as in a shell script. In
 the two stricter inline modes, the runner mounts a copy of each such workflow
@@ -42,7 +42,7 @@ from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
-from forepass.runners import base, exclusions, scan_inputs
+from forepass.runners import base, exclusions, scan_inputs, tool_settings
 from forepass.runners.code_security import actionlint_json
 from forepass.runners.code_security.shellcheck import strip_disables
 from forepass.runners.scan_scope import ScanScope
@@ -62,28 +62,6 @@ _CONFIG_NAMES = ("actionlint.yaml", "actionlint.yml")
 # The actionlint exit codes: 0 when it found nothing, 1 when it found something.
 # 2 means bad options, and 3 a fatal error.
 _SUCCESS_EXITS = frozenset({0, 1})
-
-# Reads a target's actionlint config and prints only its two facts, as JSON. It
-# runs inside the image, which holds PyYAML. A config that does not parse gives
-# no facts, and the runner says so.
-_FILTER_SCRIPT = """
-import json, sys, yaml
-try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        data = yaml.safe_load(handle) or {}
-except Exception as error:
-    print(json.dumps({"error": type(error).__name__}))
-    sys.exit(0)
-config = {}
-if isinstance(data, dict):
-    runner = data.get("self-hosted-runner")
-    if isinstance(runner, dict) and isinstance(runner.get("labels"), list):
-        config["self-hosted-runner"] = {"labels": [str(label) for label in runner["labels"]]}
-    if isinstance(data.get("config-variables"), list):
-        config["config-variables"] = [str(name) for name in data["config-variables"]]
-print(json.dumps({"config": config, "ignores": isinstance(data, dict) and bool(data.get("paths"))}))
-"""
-
 
 def workflow_files(root: Path, scope: ScanScope) -> dict[str, list[str]]:
     """Finds the workflow files in the scan scope, grouped by their project folder.
@@ -126,7 +104,6 @@ class ActionlintRunner:
 
     _TOOL_ID = "actionlint"
     _MOUNT_TARGET = "/scan"
-    _CONFIG_MOUNT = "/forepass-config.yaml"
     _INFO_URI = "https://github.com/rhysd/actionlint"
     _BUILD_HINT = "Build it with containers/actionlint/build.sh."
     _TIMEOUT_SECONDS = 1800.0
@@ -189,7 +166,7 @@ class ActionlintRunner:
         findings: list[sarif.Finding] = []
         notes: list[str] = []
         for index, (project, files) in enumerate(sorted(projects.items())):
-            config_text, note = self._config_facts(image, target, project)
+            config_text, note = self._config_facts(target, project)
             if note:
                 notes.append(note)
             filename = f"actionlint-config-{index}.json"
@@ -217,7 +194,7 @@ class ActionlintRunner:
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
-    def _config_facts(self, image: str, target: Path, project: str) -> tuple[str, str]:
+    def _config_facts(self, target: Path, project: str) -> tuple[str, str]:
         """Returns the config that ForePass passes to actionlint, and a note for the message.
 
         The config keeps only the runner labels and the configuration variables
@@ -225,29 +202,17 @@ class ActionlintRunner:
         """
         github = target / project / ".github"
         source = next((github / name for name in _CONFIG_NAMES if (github / name).is_file()), None)
-        if source is None or source.is_symlink():
+        if source is None:
             return "{}", ""
-        mount = container.Mount(source=source, target=self._CONFIG_MOUNT, read_only=True)
-        argv = container.build_run_command(
-            runtime=self._config.container_runtime(),
-            image=image,
-            command=["-c", _FILTER_SCRIPT, self._CONFIG_MOUNT],
-            mounts=[mount],
-            network=container.NETWORK_NONE,
-            entrypoint="python3",
-        )
-        result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
         relative = source.relative_to(target).as_posix()
-        try:
-            parsed = json.loads(result.stdout.strip())
-        except json.JSONDecodeError:
-            parsed = {"error": "no output"}
-        if not isinstance(parsed, dict) or "config" not in parsed:
+        text = tool_settings.read_text(source)
+        config, review = tool_settings.actionlint_config(text) if text is not None else ({}, None)
+        if review is None or review.unreadable:
             return "{}", f"ForePass could not read {relative}, so its runner labels and variables were not used."
         note = f"ForePass used the runner labels and variables of {relative}."
-        if parsed.get("ignores"):
+        if review.hiding:
             note += " Its ignore patterns hide no finding."
-        return json.dumps(parsed["config"]), note
+        return json.dumps(config), note
 
     def _overlays(
         self, context: base.RunnerContext, target: Path, project: str, files: list[str], scratch: Path

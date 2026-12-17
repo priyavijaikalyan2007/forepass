@@ -36,6 +36,13 @@ _ERROR_PREFIXES = ("F",)
 # A rule code, such as F632 or PLR0124. Ruff marks a parse failure with a name.
 _RULE_CODE = re.compile(r"^[A-Z]+[0-9]+$")
 
+# A syntax error that Ruff reports because the syntax is newer, or older, than
+# the Python version that the target declares, such as "Cannot use `match`
+# statement on Python 3.9 (syntax was added in Python 3.10)". The file parses,
+# so it is a finding, not a parse failure.
+_VERSION_SYNTAX = re.compile(r"on Python 3\.\d+ \(syntax was (?:added|removed) in Python 3\.\d+\)")
+UNSUPPORTED_SYNTAX_RULE = f"{RULE_PREFIX}unsupported-syntax"
+
 
 def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path | None = None) -> list[sarif.Finding]:
     """Converts Ruff JSON output into findings.
@@ -60,7 +67,13 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
 
 def unparsed_files(stdout: str) -> int:
     """Returns how many files Ruff could not parse, from the records without a code."""
-    return len({record.get("filename") for record in _records(stdout) if not _is_rule_code(record.get("code"))})
+    return len(
+        {
+            record.get("filename")
+            for record in _records(stdout)
+            if not _is_rule_code(record.get("code")) and not _is_version_syntax(record)
+        }
+    )
 
 
 def _records(stdout: str) -> list[dict]:
@@ -76,9 +89,19 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
     """Builds a finding from one Ruff record, or None when it has no rule code or no file."""
     code = record.get("code")
     file_path = record.get("filename")
-    if not _is_rule_code(code) or not isinstance(file_path, str) or not file_path:
+    if not isinstance(file_path, str) or not file_path:
         return None
     message = record.get("message")
+    if _is_version_syntax(record):
+        return sarif.Finding(
+            rule_id=UNSUPPORTED_SYNTAX_RULE,
+            message=f"{message} The target declares this Python version.",
+            uri=_strip_prefix(file_path, mount_prefix),
+            start_line=_line_number(record),
+            level="error",
+        )
+    if not _is_rule_code(code):
+        return None
     return sarif.Finding(
         rule_id=f"{RULE_PREFIX}{code}",
         message=message if isinstance(message, str) and message else code,
@@ -86,6 +109,12 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
         start_line=_line_number(record),
         level="error" if code.startswith(_ERROR_PREFIXES) else "warning",
     )
+
+
+def _is_version_syntax(record: dict) -> bool:
+    """Returns whether a record is syntax that the declared Python version does not have."""
+    message = record.get("message")
+    return record.get("code") == "invalid-syntax" and isinstance(message, str) and _VERSION_SYNTAX.search(message) is not None
 
 
 def _is_rule_code(code: object) -> bool:

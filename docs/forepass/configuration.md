@@ -248,23 +248,47 @@ below, so it cannot cover a block.
 
 ### Ignore files of each tool
 
-Some tools read an ignore or settings file from the target: `.gitleaksignore`
-for gitleaks, `.semgrepignore` for Opengrep, `.bandit` for Bandit,
-`.eslintignore` for ESLint, `.secrets.baseline` for detect-secrets, and
-`ruff.toml` or `.ruff.toml` for Ruff, `.shellcheckrc` for ShellCheck, and
-`.hadolint.yaml` or `.hadolint.yml` for hadolint. Such a
-file can hide a finding with no trace in the code. ForePass applies none of
-them, in every mode. Each such file is a note of rule
-`forepass.suppression-file`, in category 12, so you can move its entries. To
-keep a finding out of the failures, add it to the
-[accepted-risk register](accepted-risks.md). To leave a path out, use
-`exclude_paths` or `.gitignore`.
+Some tools read an ignore file from the target: `.gitleaksignore` for
+gitleaks, `.semgrepignore` for Opengrep, `.bandit` for Bandit, `.eslintignore`
+for ESLint, and `.secrets.baseline` for detect-secrets. Such a file only hides
+findings, with no trace in the code. ForePass applies none of them, in every
+mode. Each such file is a note of rule `forepass.suppression-file`, in
+category 12, so you can move its entries. To keep a finding out of the
+failures, add it to the [accepted-risk register](accepted-risks.md). To leave a
+path out, use `exclude_paths` or `.gitignore`.
 
-The actionlint config, `.github/actionlint.yaml`, is a special case. ForePass
-uses its runner labels and its configuration variables, because they are
-facts about the target, and drops its ignore patterns. A config with an ignore
-pattern is a note of the same rule. See
-[GitHub Actions workflows with actionlint](ci-actionlint.md).
+### Settings files of each tool
+
+A tool's settings file can hold three kinds of setting. Some describe your
+code, such as its Python version. Some add checks, such as the registries an
+image may come from. And some hide findings, such as a list of ignored rules.
+ForePass applies the first two kinds and drops the third, in every mode. A
+settings file that holds a setting that hides findings is a note of rule
+`forepass.suppression-file`, which names what ForePass applied and what it
+dropped. A file that does not parse is a note too, and ForePass applies none
+of it. ForePass reads YAML and TOML as data only, and never runs code from the
+target.
+
+| Tool | File | ForePass applies | ForePass drops |
+|---|---|---|---|
+| hadolint | `.hadolint.yaml` or `.hadolint.yml` at the target root | `trustedRegistries`, `label-schema`, `strict-labels`, and `override.error` | `ignored`, `override.warning`, `override.info`, `override.style`, `failure-threshold`, and `no-fail` |
+| actionlint | `.github/actionlint.yaml` or `.github/actionlint.yml` in each project | `self-hosted-runner.labels` and `config-variables` | The `ignore` patterns under `paths` |
+| ShellCheck | `.shellcheckrc` or `shellcheckrc` in the folder of a script or above it | `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full` | `disable`, and `extended-analysis` set to any other value |
+| Ruff | `pyproject.toml`, `ruff.toml`, or `.ruff.toml` in each folder | `target-version`, or the lower bound of `requires-python` | `ignore`, `extend-ignore`, `per-file-ignores`, `extend-per-file-ignores`, `exclude`, and `extend-exclude`, at the top level or under `[lint]` |
+| gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
+
+Each setting that a file holds and that this table does not name is dropped
+too, such as an output format, which ForePass sets for itself.
+
+Three tools have a settings file that ForePass cannot apply this way:
+
+- ESLint reads `eslint.config.js`, which is JavaScript. Reading it means
+  running the target's code, so ForePass uses its own config alone.
+- Bandit reads its YAML settings only when a run names the file, and
+  `.bandit` holds only scope and skipped tests. ForePass passes its own.
+- .NET reads `.editorconfig`, `.globalconfig`, and the `NoWarn` list of a
+  project as part of the build, so they apply. Each rule that one of them
+  turns off is a note, as [.NET analyzers](code-security-dotnet.md) describes.
 
 ## The scan scope
 

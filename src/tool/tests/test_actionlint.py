@@ -57,19 +57,16 @@ def _category(rule_id: str) -> str | None:
 
 
 class _FakeCommandRunner:
-    """Answers the config filter and the actionlint runs, and records the copies a strict mode mounts."""
+    """Answers the actionlint runs, and records the configs and the copies a strict mode mounts."""
 
-    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "", filter_stdout: str = "") -> None:
+    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "") -> None:
         self._result = process.CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
-        self._filter = process.CommandResult(exit_code=0, stdout=filter_stdout, stderr="")
         self.calls: list[list[str]] = []
         self.overlays: dict[str, str] = {}
         self.configs: list[str] = []
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         self.calls.append(list(args))
-        if "--entrypoint" in args:
-            return self._filter
         for part in args:
             source, _, rest = part.partition(":")
             if rest.endswith(":ro") and source.endswith((".yml", ".yaml")) and "/scratch/" in source:
@@ -184,14 +181,15 @@ def test_run_scans_each_project_offline_with_a_forepass_config(tmp_path: Path) -
 
 def test_a_target_config_gives_only_its_labels_and_variables(tmp_path: Path) -> None:
     target = _target(tmp_path)
-    (target / ".github" / "actionlint.yaml").write_text("self-hosted-runner:\n  labels: [gpu]\n", encoding="utf-8")
-    facts = {"config": {"self-hosted-runner": {"labels": ["gpu"]}}, "ignores": True}
-    fake = _FakeCommandRunner(filter_stdout=json.dumps(facts))
+    (target / ".github" / "actionlint.yaml").write_text(
+        "self-hosted-runner:\n  labels: [gpu, 7]\nconfig-variables: [ENV]\npaths:\n  x:\n    ignore: ['.*']\n",
+        encoding="utf-8",
+    )
+    fake = _FakeCommandRunner()
     result = _runner(fake).run(_context(target, tmp_path))
-    filter_call = fake.calls[0]
-    assert filter_call[filter_call.index("--entrypoint") + 1] == "python3"
-    assert filter_call[filter_call.index("--network") + 1] == "none"
-    assert json.loads(fake.configs[0]) == {"self-hosted-runner": {"labels": ["gpu"]}}
+    assert len(fake.calls) == 2
+    assert json.loads(fake.configs[0]) == {"self-hosted-runner": {"labels": ["gpu"]}, "config-variables": ["ENV"]}
+    assert fake.configs[1] == "{}"
     assert "used the runner labels and variables of .github/actionlint.yaml" in result.message
     assert "ignore patterns hide no finding" in result.message
 
@@ -199,28 +197,10 @@ def test_a_target_config_gives_only_its_labels_and_variables(tmp_path: Path) -> 
 def test_a_config_that_does_not_parse_gives_an_empty_config_and_a_note(tmp_path: Path) -> None:
     target = _target(tmp_path)
     (target / ".github" / "actionlint.yml").write_text(": : :\n", encoding="utf-8")
-    fake = _FakeCommandRunner(filter_stdout='{"error": "ScannerError"}')
+    fake = _FakeCommandRunner()
     result = _runner(fake).run(_context(target, tmp_path))
     assert fake.configs[0] == "{}"
     assert "could not read .github/actionlint.yml" in result.message
-
-
-def test_the_filter_script_keeps_the_facts_and_flags_ignores(tmp_path: Path) -> None:
-    yaml = pytest.importorskip("yaml")
-    assert yaml is not None
-    config = tmp_path / "actionlint.yaml"
-    config.write_text(
-        "self-hosted-runner:\n  labels: [gpu]\nconfig-variables: [ENV]\npaths:\n  x:\n    ignore: ['.*']\n",
-        encoding="utf-8",
-    )
-    import subprocess
-    import sys
-
-    out = subprocess.run([sys.executable, "-c", actionlint._FILTER_SCRIPT, str(config)], capture_output=True, text=True, check=True)
-    assert json.loads(out.stdout) == {
-        "config": {"self-hosted-runner": {"labels": ["gpu"]}, "config-variables": ["ENV"]},
-        "ignores": True,
-    }
 
 
 def test_the_default_mode_mounts_no_copy(tmp_path: Path) -> None:

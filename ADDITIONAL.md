@@ -39,6 +39,8 @@ A scanned tool version must be at least seven days old, as the brief's supply-ch
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
 Run each test tool, such as BATS, in a container. Do not install a test tool on the host.
 When the Docker engine stops responding, an agent may restart it, with `orb restart docker` or by restarting OrbStack.
+Pin each runtime Python dependency of ForePass to an exact version, at least seven days old, in `pyproject.toml`. PyYAML 6.0.4 was the first, on 17 December 2026.
+Honor the settings in a target's own tool settings file that describe the target or add checks. Drop the settings that hide a finding, and report the file. Decision D36 records this.
 
 ## Work tracking
 

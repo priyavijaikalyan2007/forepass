@@ -10,7 +10,8 @@
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassHadolintConverter]]
 # FLOW: code track -> HadolintRunner.run -> container -> converter -> SARIF
 # SECURITY: Scans offline in a hardened container, over the target mounted read-only. A config
-#           of ForePass's own replaces any .hadolint.yaml in the target.
+#           of ForePass's own replaces any .hadolint.yaml in the target, and keeps only the
+#           settings of that file that add checks.
 
 """The hadolint runner for Dockerfiles.
 
@@ -20,20 +21,25 @@ for the Dockerfile rows of category 2, such as an install with no pinned
 version. hadolint also runs ShellCheck on each RUN instruction.
 
 ForePass runs the official image, pinned by digest. The runner finds each
-Dockerfile in the scan scope by its name. It passes a config of its own, an
-empty one, so hadolint reads no `.hadolint.yaml` from the target. Such a file
-can ignore rules or lower their levels. In the two stricter inline modes, the
-option `--disable-ignore-pragma` turns off each `# hadolint ignore=` comment.
+Dockerfile in the scan scope by its name. It passes a config of its own, so
+hadolint reads no `.hadolint.yaml` from the target. Per decision D36, that
+config keeps the settings of the target's `.hadolint.yaml` at its root that add
+checks: the trusted registries, the label schema, strict labels, and the rules
+raised to an error. It drops the settings that can hide a finding, such as
+`ignored`. In the two stricter inline modes, the option
+`--disable-ignore-pragma` turns off each `# hadolint ignore=` comment.
 """
 
 import os
 from pathlib import Path
 
+import yaml
+
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
-from forepass.runners import base, exclusions, scan_inputs
+from forepass.runners import base, exclusions, scan_inputs, tool_settings
 from forepass.runners.code_security import hadolint_json
 from forepass.runners.scan_scope import ScanScope
 
@@ -129,7 +135,8 @@ class HadolintRunner:
         if not files:
             return self._skipped("The target has no Dockerfile, so hadolint did not run.")
 
-        argv = self._build_argv(locked, context, files)
+        config_text, note = _forepass_config(target)
+        argv = self._build_argv(locked, context, files, config_text)
         try:
             result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
         except process.CommandNotFoundError as error:
@@ -157,13 +164,17 @@ class HadolintRunner:
         unparsed = hadolint_json.unparsed_files(result.stdout)
         if unparsed:
             message += f" hadolint could not parse {unparsed} Dockerfile(s), so it did not check them."
+        if note:
+            message += f" {note}"
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
-    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext, files: list[str]) -> list[str]:
+    def _build_argv(
+        self, locked: tool_lock.LockedTool, context: base.RunnerContext, files: list[str], config_text: str
+    ) -> list[str]:
         """Builds the hardened, offline container command for the scan."""
         mount = container.Mount(source=context.target_path.resolve(), target=self._MOUNT_TARGET, read_only=True)
-        inputs = scan_inputs.write(context.layout, _CONFIG_FILE, "{}\n")
+        inputs = scan_inputs.write(context.layout, _CONFIG_FILE, config_text)
         command = [
             "/bin/hadolint",
             "--no-fail",
@@ -192,6 +203,25 @@ class HadolintRunner:
     def _failed(self, message: str) -> base.RunnerResult:
         """Returns a failed result with no SARIF."""
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+def _forepass_config(target: Path) -> tuple[str, str]:
+    """Returns the hadolint config that ForePass passes, and a note for the message.
+
+    hadolint reads a `.hadolint.yaml` or `.hadolint.yml` from the folder it runs
+    in, the target root. The config keeps only its settings that add checks.
+    """
+    source = next((target / name for name in tool_settings.HADOLINT_NAMES if (target / name).is_file()), None)
+    if source is None:
+        return "{}\n", ""
+    text = tool_settings.read_text(source)
+    config, review = tool_settings.hadolint_config(text) if text is not None else ({}, None)
+    if review is None or review.unreadable:
+        return "{}\n", f"ForePass could not read {source.name}, so none of its settings were used."
+    if not config:
+        return "{}\n", ""
+    used = ", ".join(review.kept)
+    return yaml.safe_dump(config, sort_keys=True), f"ForePass used these settings of {source.name}: {used}."
 
 
 def _image_is_missing(stderr: str) -> bool:

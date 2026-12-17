@@ -84,10 +84,14 @@ A finding's rule takes the prefix `shellcheck.`, such as
 `shellcheck.SC2050`. A ShellCheck error is an error, so a new finding of one
 fails a run. A ShellCheck warning is a warning.
 
-The option `--norc` stops ShellCheck reading a `.shellcheckrc` or an
-`.editorconfig` from the target, so a target cannot turn a check off. Each
-`.shellcheckrc` is a category 12 note, as [Configuration](configuration.md)
-describes.
+ShellCheck reads a `.shellcheckrc` or `shellcheckrc` from the folder of each
+script and from each folder above it, and the nearest one applies. ForePass
+copies each such file of the target beside the scripts that it checks, with
+only the settings that describe the scripts or add checks: `shell`,
+`source-path`, `external-sources`, `enable`, and `extended-analysis=full`. It
+drops `disable`, in every mode, so a target cannot turn a check off. An rc
+file with `disable` is a category 12 note, as [Configuration](configuration.md)
+describes. The runner's message in `summary.md` names the rc files it used.
 
 ShellCheck stops at a syntax error that it cannot recover from, so it checks
 the rest of that script only in part. The syntax error is a finding, and the

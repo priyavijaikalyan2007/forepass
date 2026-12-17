@@ -21,11 +21,16 @@ authors = [
     { name = "Outcrop Inc" },
 ]
 
+# The runtime dependencies. Each is pinned to an exact version that is at least
+# seven days old. PyYAML (MIT) reads the YAML settings files of a target, such
+# as `.hadolint.yaml` and `.github/actionlint.yaml`, with `yaml.safe_load` only.
+dependencies = ["pyyaml==6.0.4"]
+
 [project.scripts]
 forepass = "forepass.cli:cli"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis", "build", "pyyaml==6.0.4"]
+dev = ["pytest", "pytest-cov", "pytest-mock", "hypothesis", "build"]
 
 [tool.setuptools.packages.find]
 where = ["src/tool"]

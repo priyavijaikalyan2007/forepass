@@ -61,3 +61,18 @@ rule `forepass.suppression-comment`. ForePass never applies a `.gitleaksignore`
 file from the target, and reports it as a note of rule
 `forepass.suppression-file`. The [configuration page](configuration.md)
 describes the modes.
+
+## The gitleaks config of a target
+
+A target can keep a config in `.gitleaks.toml` at its root, with rules of its
+own for its own kinds of secret. ForePass passes a config of its own, which
+keeps the gitleaks default rules and adds each rule of the target's config. An
+added rule's name takes the prefix `target-`, such as `target-acme-token`, so
+it never replaces a default rule, and its findings take the rule
+`secret.target-acme-token`. ForePass drops each allowlist, the list of
+disabled rules, and `useDefault = false`, because each one hides findings. A
+config that holds one of them is a note of rule `forepass.suppression-file`.
+
+If gitleaks cannot load an added rule, such as a pattern that its regular
+expression engine rejects, it would stop. So the runner scans again with the
+default rules alone, and its message in `summary.md` says so.

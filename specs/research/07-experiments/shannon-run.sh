@@ -38,7 +38,7 @@ if [ "$(docker inspect -f '{{.State.Running}}' shannon-temporal 2>/dev/null)" !=
     --cap-drop=ALL --security-opt no-new-privileges \
     -v shannon-temporal-data:/home/temporal "$temporal_image" \
     server start-dev --db-filename /home/temporal/temporal.db --ip 0.0.0.0 >/dev/null
-  until docker exec shannon-temporal temporal operator cluster health --address localhost:7233 2>/dev/null | grep -q SERVING; do sleep 2; done
+  until grep -q SERVING < <(docker exec shannon-temporal temporal operator cluster health --address localhost:7233 2>/dev/null); do sleep 2; done
 fi
 
 out=/srv/forepass/shannon-runs/$label

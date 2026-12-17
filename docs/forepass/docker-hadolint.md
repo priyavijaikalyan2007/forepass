@@ -82,20 +82,29 @@ note by default. Each other rule is in category 2:
 | T02-05, a container that runs as root | DL3002, DL3004 |
 | T02-06, a secret in `ARG` or `ENV` | DL3064 |
 | T02-13, an install or a download with no pinned version | DL3008, DL3013, DL3016, DL3018, DL3028, DL3033, DL3037, DL3041, DL3062, DL3068, DL3069 |
-| T02-16, each other rule, such as a parse error, `CMD` in shell form, `apt` in place of `apt-get`, or a cache left in the image | The rest |
+| T02-16, each other rule, such as a parse error, `CMD` in shell form, `apt` in place of `apt-get`, a cache left in the image, an untrusted registry, or a label | The rest |
 
 ## The hadolint config of a target
 
-A target can keep a config in `.hadolint.yaml` or `.hadolint.yml`. It can
-ignore rules, lower their levels, and name trusted registries and required
-labels. ForePass passes a config of its own, an empty one, so hadolint reads
-no config from the target. A target's config is a note of rule
-`forepass.suppression-file`, in category 12. To keep a finding out of the
-failures, add it to the [accepted-risk register](accepted-risks.md).
+A target can keep a config in `.hadolint.yaml` or `.hadolint.yml` at its root.
+It can add checks, and it can ignore rules or lower their levels. ForePass
+passes a config of its own, so hadolint reads no config from the target. That
+config keeps the settings of the target's config that add checks:
 
-So a target's trusted registries and required labels do not apply. These
-settings add checks, DL3026 and the label rules. ForePass does not read them
-yet, because the hadolint image holds no YAML reader that the runner can use.
+- `trustedRegistries`, the registries that a `FROM` image may come from. An
+  image from another registry is a finding of rule `hadolint.DL3026`.
+- `label-schema` and `strict-labels`, the labels that each image must have, and
+  their formats. A missing or malformed label is a finding of a label rule,
+  DL3048 to DL3058.
+- `override.error`, the rules raised to an error.
+
+ForePass drops `ignored`, the other levels of `override`, which can lower a
+level, `failure-threshold`, and `no-fail`, because each one can hide a
+finding. A config that holds one of them is a note of rule
+`forepass.suppression-file`, in category 12, which names what ForePass applied
+and what it dropped. To keep a finding out of the failures, add it to the
+[accepted-risk register](accepted-risks.md). The runner's message in
+`summary.md` names the settings that it used.
 
 ## Suppression comments
 

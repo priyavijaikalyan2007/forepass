@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import sarif
-from forepass.runners import base, exclusions
+from forepass.runners import base, exclusions, tool_settings
 from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
@@ -68,7 +68,7 @@ _TOOL_LABELS = {
     "forepass": "ForePass",
 }
 
-# The ignore and settings files of each tool that can hide a finding. ForePass
+# The ignore files of each tool. Each one only hides findings, so ForePass
 # applies none of them, per decision D35, and reports each one, so a user can
 # move its entries to the accepted-risk register.
 _SUPPRESSION_FILES = {
@@ -77,22 +77,19 @@ _SUPPRESSION_FILES = {
     ".bandit": "bandit",
     ".eslintignore": "eslint",
     ".secrets.baseline": "detect-secrets",
-    "ruff.toml": "ruff",
-    ".ruff.toml": "ruff",
-    ".shellcheckrc": "shellcheck",
-    ".hadolint.yaml": "hadolint",
-    ".hadolint.yml": "hadolint",
 }
-
-# actionlint reads its config from the .github folder of a project. The config
-# holds facts that ForePass uses, the runner labels and the variables, and it
-# can hold ignore patterns, which ForePass does not apply. A config with an
-# ignore pattern is reported.
-_ACTIONLINT_CONFIGS = ("actionlint.yaml", "actionlint.yml")
-_ACTIONLINT_IGNORE = re.compile(r"^\s*ignore\s*:", re.MULTILINE)
 
 # A hadolint pragma that ignores rules on the next line, in a stage, or in the
 # whole file, such as `# hadolint ignore=DL3008`.
+# The names of the tool settings files that ForePass reviews, per decision D36.
+_SETTINGS_NAMES = frozenset(
+    tool_settings.HADOLINT_NAMES
+    + tool_settings.ACTIONLINT_NAMES
+    + tool_settings.SHELLCHECK_NAMES
+    + tool_settings.RUFF_NAMES
+    + tool_settings.GITLEAKS_NAMES
+)
+
 _HADOLINT = re.compile(r"#\s*(?P<marker>hadolint)\s+(?:(?:global|stage)\s+)?(?P<rest>ignore\s*=.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
@@ -189,12 +186,12 @@ class SuppressionCommentRunner:
             relative = path.relative_to(root).as_posix()
             if path.name in _SUPPRESSION_FILES:
                 findings.append(_file_finding(relative, _SUPPRESSION_FILES[path.name]))
+            settings = _settings_finding(path, relative)
+            if settings is not None:
+                findings.append(settings)
             lines = _read_lines(path)
             if lines is None:
                 continue
-            if path.name in _ACTIONLINT_CONFIGS and path.parent.name == ".github":
-                if _ACTIONLINT_IGNORE.search("\n".join(lines)):
-                    findings.append(_actionlint_config_finding(relative))
             findings.extend(_findings_for(relative, lines))
         log = sarif.build_log(_TOOL_ID, findings)
         return base.RunnerResult(
@@ -220,20 +217,43 @@ def _file_finding(relative: str, tool: str) -> sarif.Finding:
     )
 
 
-def _actionlint_config_finding(relative: str) -> sarif.Finding:
-    """Returns the finding for an actionlint config that holds an ignore pattern."""
+def _settings_finding(path: Path, relative: str) -> sarif.Finding | None:
+    """Returns the finding for a tool settings file that holds a setting that hides findings, or None.
+
+    ForePass honors the settings that describe the target or add checks, per
+    decision D36, so a file that holds only those is not reported.
+    """
+    if path.name not in _SETTINGS_NAMES:
+        return None
+    text = tool_settings.read_text(path)
+    if text is None:
+        return None
+    result = tool_settings.review(path.name, path.parent.name, text)
+    if result is None or not (result.hiding or result.unreadable):
+        return None
+    label = _TOOL_LABELS[result.tool]
+    article = "An" if label[0].lower() in "aeiou" else "A"
+    if result.unreadable:
+        message = f"{article} {label} settings file that ForePass could not read, so ForePass applies none of it."
+    else:
+        used = f"ForePass applies {_join(result.kept)} from it, and " if result.kept else "ForePass "
+        message = f"{article} {label} settings file. {used}does not apply {_join(result.hiding)}, which would hide findings."
     return sarif.Finding(
         rule_id=FILE_RULE_ID,
-        message=(
-            "An actionlint config with ignore patterns. ForePass uses only its runner labels and variables, "
-            "so its ignore patterns hide no finding. "
-            "To keep a finding out of the failures, add it to forepass-risks.toml."
-        ),
+        message=f"{message} To keep a finding out of the failures, add it to forepass-risks.toml.",
         uri=relative,
         start_line=None,
         level="note",
-        fingerprint_key="file:actionlint",
+        fingerprint_key=f"file:{result.tool}",
     )
+
+
+def _join(keys: Sequence[str]) -> str:
+    """Joins setting names as a list in a sentence, such as "`a`, `b`, and `c`"."""
+    quoted = [f"`{key}`" for key in keys]
+    if len(quoted) <= 2:
+        return " and ".join(quoted)
+    return ", ".join(quoted[:-1]) + f", and {quoted[-1]}"
 
 
 def _line_hits(line: str, number: int) -> Iterator[CommentHit]:

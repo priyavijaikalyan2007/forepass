@@ -197,7 +197,8 @@ def update_component(block: str, changes: dict) -> str:
         if len(matches) > 1:
             raise ValueError(f"Duplicate component field: {key}")
         if matches:
-            block = re.sub(pattern, lambda _: replacement + ("\r" if newline == "\r\n" else ""), block, flags=re.M)
+            line = replacement + ("\r" if newline == "\r\n" else "")
+            block = re.sub(pattern, lambda _, line=line: line, block, flags=re.M)
         else:
             block = block.rstrip("\r\n") + newline + replacement + newline + newline
     return block

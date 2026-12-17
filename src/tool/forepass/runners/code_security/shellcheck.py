@@ -9,8 +9,9 @@
 # PURPOSE: Runs the self-built ShellCheck image on the target's shell scripts and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassShellCheckConverter]]
 # FLOW: code track -> ShellCheckRunner.run -> scratch copy -> container -> converter -> SARIF
-# SECURITY: Scans offline in a hardened container. The option --norc stops ShellCheck reading
-#           a .shellcheckrc or an .editorconfig from the target. The scratch copy is removed.
+# SECURITY: Scans offline in a hardened container, over a scratch copy of the scripts. A target's
+#           .shellcheckrc reaches ShellCheck only as a copy that keeps the settings that do not
+#           hide findings. The scratch copy is removed.
 
 """The ShellCheck runner for shell scripts.
 
@@ -29,6 +30,13 @@ ShellCheck has no option to ignore its own `# shellcheck disable=` comments. So
 the runner copies the scripts to a scratch folder in the run, and in the two
 stricter inline modes it removes each `disable=` from the copies. Each line
 keeps its number. The scratch copy is removed after the scan.
+
+ShellCheck reads a `.shellcheckrc` or `shellcheckrc` from the folder of each
+script and from each folder above it. Per decision D36, the runner copies each
+such file of the target beside the copied scripts, with only the settings that
+describe the scripts or add checks: `shell`, `source-path`, `external-sources`,
+`enable`, and `extended-analysis=full`. It drops `disable`, which hides
+findings in every mode.
 """
 
 import os
@@ -40,7 +48,7 @@ from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
-from forepass.runners import base, exclusions
+from forepass.runners import base, exclusions, tool_settings
 from forepass.runners.code_security import shellcheck_json
 from forepass.runners.scan_scope import ScanScope
 
@@ -209,7 +217,8 @@ class ShellCheckRunner:
             not_checked = _with_oversized(_with_unsupported("", unsupported), len(scripts) - len(copied))
             if not copied:
                 return self._skipped(f"Each shell script was too large, so ShellCheck did not run.{not_checked}")
-            return self._scan(locked, context, workdir, copied, not_checked)
+            rc_note = _copy_rc_files(target, copied, workdir / self._SOURCE_DIR)
+            return self._scan(locked, context, workdir, copied, not_checked + rc_note)
         finally:
             # The copy holds target source, so a leftover is both clutter and a leak.
             shutil.rmtree(workdir, ignore_errors=True)
@@ -291,8 +300,9 @@ class ShellCheckRunner:
     def _build_argv(self, locked: tool_lock.LockedTool, workdir: Path) -> list[str]:
         """Builds the hardened, offline container command for the scan."""
         mount = container.Mount(source=workdir, target=self._MOUNT_TARGET, read_only=True)
+        # ShellCheck reads only the rc files that the runner copied beside the
+        # scripts. The folders above the mount and the image's home hold none.
         command = [
-            "--norc",
             "--format=json1",
             "--severity=warning",
             f"--files-from={self._MOUNT_TARGET}/{self._LIST_FILE}",
@@ -312,6 +322,36 @@ class ShellCheckRunner:
     def _failed(self, message: str) -> base.RunnerResult:
         """Returns a failed result with no SARIF."""
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+def _copy_rc_files(target: Path, scripts: list[str], source_dir: Path) -> str:
+    """Copies each target rc file in a folder of a copied script, or above one, with only the kept settings.
+
+    Returns a sentence for the runner message that names the rc files used, or
+    an empty string. An rc file that cannot be read or written is left out, so
+    ShellCheck runs with its defaults for those scripts.
+    """
+    folders = {Path(relative).parent for relative in scripts}
+    for folder in list(folders):
+        folders.update(folder.parents)
+    used: list[str] = []
+    for folder in sorted(folders):
+        for name in tool_settings.SHELLCHECK_NAMES:
+            text = tool_settings.read_text(target / folder / name)
+            if text is None:
+                continue
+            content, review = tool_settings.shellcheck_rc(text)
+            try:
+                destination = source_dir / folder / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(content, encoding="utf-8")
+            except OSError:
+                continue
+            if review.kept:
+                used.append((folder / name).as_posix())
+    if not used:
+        return ""
+    return f" ForePass used the settings of {', '.join(used)} that hide no finding."
 
 
 def _with_unsupported(message: str, unsupported: int) -> str:
