@@ -22,8 +22,9 @@ Benchmark. ForePass maps each query by its ID:
   service, such as a privileged container, a host namespace, the Docker
   socket, a sensitive host folder, or a port bound to every address.
 - Row T08-13, category 8: no memory, CPU, or process limit. These three
-  queries are off, because they read only a file with a `version` key. The
-  Docker Compose runner checks limits on the resolved project.
+  queries read only a file with a `version` key, so the Docker Compose runner
+  also checks limits on the resolved project. The merged view counts a limit
+  finding of both at one line once.
 - Row T16-11, category 16: no health check, or an `on-failure` restart policy
   whose retry count is not 5, the CIS value.
 
@@ -52,6 +53,7 @@ from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base
+from forepass.runners.code_security import compose_report
 from forepass.runners.code_security.compose import compose_files
 
 RULE_PREFIX = "kics."
@@ -64,15 +66,6 @@ _KICS_WORKDIR = "/app/bin"
 # A KICS comment that hides results, such as `# kics-scan ignore-line`.
 _KICS_COMMENT = re.compile(r"#\s*kics-scan\b.*$")
 
-# The resource limit queries of KICS read only a file with a `version` key: 3
-# or higher for memory and CPU, and below 3 for processes. A current Compose file
-# has none, so the Docker Compose runner checks limits on the resolved project.
-EXCLUDED_QUERIES = (
-    "6b610c50-99fb-4ef0-a5f3-e312fd945bc3",
-    "bb9ac4f7-e13b-423d-a010-c74a1bfbe492",
-    "221e0658-cb2a-44e3-b08a-db96a341d6fa",
-)
-
 # The script that runs in the container. KICS writes its report to a file, so
 # the script prints the exit code, the name of each file that KICS parsed as
 # Compose, from its payload, and the report. Only the names leave the payload,
@@ -81,7 +74,7 @@ EXCLUDED_QUERIES = (
 _SCRIPT = r"""
 kics scan -p /scan/src -o /tmp/forepass --output-name results --report-formats json \
   -t DockerCompose --disable-secrets --exclude-gitignore --no-progress --silent \
-  --exclude-queries "$1" -d /tmp/forepass/payload.json \
+  -d /tmp/forepass/payload.json \
   --ignore-on-exit results --log-level ERROR >/tmp/kics.log 2>&1
 rc=$?
 printf '@@exit\t%s\n' "$rc"
@@ -133,6 +126,14 @@ QUERIES: dict[str, Query] = {
 # service drops NET_BIND_SERVICE. A container that listens on port 80 inside, as
 # the nginx image does, is ordinary, and the result does not say which side.
 ADVICE_QUERIES = frozenset({"bc2908f3-f73c-40a9-8793-c1b7d5544f79"})
+# The queries that another runner checks too, and the key where each tool reports
+# them: a port issue at `ports:`, and a missing limit at the service.
+_ANCHOR_KEYS: dict[str, str | None] = {
+    "451d79dc-0588-476a-ad03-3c7f0320abb3": "ports",
+    "6b610c50-99fb-4ef0-a5f3-e312fd945bc3": None,
+    "bb9ac4f7-e13b-423d-a010-c74a1bfbe492": None,
+    "221e0658-cb2a-44e3-b08a-db96a341d6fa": None,
+}
 _LEVELS = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note", "TRACE": "note"}
 
 
@@ -202,6 +203,7 @@ def to_findings(
     """
     category_map = categories.CategoryMap()
     findings = []
+    texts: dict[str, str] = {}
     for query in report.get("queries") or []:
         if not isinstance(query, dict):
             continue
@@ -226,6 +228,11 @@ def to_findings(
             key = str(item.get("search_key") or "")
             where = f" At `{key}`." if re.fullmatch(r"[\w.\-\[\]=: ]{1,200}", key) else ""
             line = item.get("line")
+            query_id = str(query.get("query_id"))
+            parts = key.split(".")
+            if query_id in _ANCHOR_KEYS and len(parts) > 1 and parts[0] == "services":
+                anchored = compose_report.anchored_line(source_root, uri, parts[1], _ANCHOR_KEYS[query_id], texts)
+                line = anchored or line
             findings.append(
                 sarif.Finding(
                     rule_id=rule_id,
@@ -321,7 +328,7 @@ class KicsRunner:
             argv = container.build_run_command(
                 runtime=self._config.container_runtime(),
                 image=locked.source or locked.digest,
-                command=["-c", _SCRIPT, "sh", ",".join(EXCLUDED_QUERIES)],
+                command=["-c", _SCRIPT],
                 mounts=[container.Mount(source=workdir, target=_MOUNT_TARGET)],
                 network=container.NETWORK_NONE,
                 env=dict(container.TMP_HOME_ENV),

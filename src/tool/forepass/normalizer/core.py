@@ -247,8 +247,12 @@ def _merged_state(members: Sequence[NormalizedFinding]) -> FindingState:
 
 
 def _normalized_rule(rule_id: str) -> str:
-    """Returns a rule identifier with case and punctuation removed, for matching."""
-    return _NON_ALPHANUMERIC.sub("", rule_id.lower())
+    """Returns a rule identifier with case and punctuation removed, for matching.
+
+    The rules of different tools that report one issue share a key, per
+    `categories.SAME_ISSUE_RULES`.
+    """
+    return _NON_ALPHANUMERIC.sub("", category_map.same_issue_key(rule_id).lower())
 
 
 def _start_line_of(finding: NormalizedFinding) -> int | None:

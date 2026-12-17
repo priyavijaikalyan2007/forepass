@@ -312,3 +312,23 @@ def test_an_entry_is_not_new_when_the_baseline_accepted_its_finding() -> None:
         [_result([finding])], baseline=earlier, risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16")
     )
     assert report.newly_accepted == []
+
+
+def test_the_rules_of_different_tools_for_one_issue_merge_at_one_line() -> None:
+    def at(rule_id: str, line: int) -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message="m", uri="compose.yaml", start_line=line, level="error")
+
+    report = normalizer.normalize(
+        [
+            _result([at("compose.duplicate-published-port", 7), at("compose.no-resource-limit", 5)], tool="compose"),
+            _result([at("dclint.no-duplicate-exported-ports", 7)], tool="dclint"),
+            _result([at("kics.memory-not-limited", 5), at("kics.cpus-not-limited", 5)], tool="kics"),
+            _result([at("kics.healthcheck-not-set", 5)], tool="kics"),
+        ]
+    )
+    merged = {(item.start_line, item.tools, item.rule_ids) for item in report.merged()}
+    assert merged == {
+        (7, ("compose", "dclint"), ("compose.duplicate-published-port", "dclint.no-duplicate-exported-ports")),
+        (5, ("compose", "kics"), ("compose.no-resource-limit", "kics.cpus-not-limited", "kics.memory-not-limited")),
+        (5, ("kics",), ("kics.healthcheck-not-set",)),
+    }

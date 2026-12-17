@@ -11,26 +11,49 @@ Created: 2026
 
 # Compose files with dclint
 
-dclint is a linter for Docker Compose files. By default, ForePass runs two of
-its rules, the two that no other ForePass runner covers:
+dclint is a linter for Docker Compose files. By default, ForePass runs each of
+its rules that finds a defect, at dclint's own level:
 
 | Rule | What it finds | Category |
 |---|---|---|
 | `dclint.service-image-require-explicit-tag` | An image with no tag, or a moving tag such as `latest`, so each pull can get a different image. An error | 2, as hadolint's DL3007 for a Dockerfile |
+| `dclint.no-duplicate-exported-ports` | Two services that publish one host port. An error | 19 |
+| `dclint.no-duplicate-container-names` | Two services with one `container_name`. An error | 19 |
+| `dclint.no-unbound-port-interfaces` | A port with no host address, so it listens on every address. A warning | 2, row T02-17 |
 | `dclint.no-version-field` | The top-level `version` key, which Compose ignores. A note | 6 |
+
+The [Docker Compose runner](compose-docker-compose.md) and
+[KICS](compose-kics.md) check three of these too. The section below says how a
+run counts such a finding once.
 
 ForePass turns off the other rules of dclint 3.1.0:
 
-- Three rules check what another runner checks better. The
-  [Docker Compose runner](compose-docker-compose.md) finds two services that
-  publish one host port, with override files and port ranges, and it rejects
-  two services with one container name. The KICS Compose queries find a port
-  bound to every host address.
 - `no-build-and-image` is off, because Compose allows both keys: it builds the
   image and tags it with the name.
 - `require-quotes-in-ports` is off, because Compose reads an unquoted
   `22:22` as a port, as a test with Compose 5.8.1 showed.
 - The rest are style rules, such as the order of keys and services.
+
+## When two tools report one issue
+
+ForePass runs each tool's check even when another tool checks the same issue,
+so if one tool stops reporting an issue, another still does. The merged view of
+a run, in `summary.md`, the HTML report, and the agent brief, counts such a
+finding once and names each tool that agreed, such as "compose, dclint". The
+SARIF keeps each tool's finding. ForePass places each one at the same line for
+this:
+
+| Issue | Rules | Line |
+|---|---|---|
+| Two services on one host port | `compose.duplicate-published-port`, `dclint.no-duplicate-exported-ports` | The `ports:` key of the later service |
+| Two services with one container name | `compose.duplicate-container-name`, `dclint.no-duplicate-container-names` | The last `container_name:` with the name |
+| A port bound to every host address | `dclint.no-unbound-port-interfaces`, `kics.container-traffic-not-bound-to-host-interface` | The `ports:` key of the service |
+| No resource limit | `compose.no-resource-limit`, `kics.memory-not-limited`, `kics.cpus-not-limited`, `kics.pids-limit-not-set` | The service |
+
+Each tool also finds cases that the other misses. Compose reads the project
+with its override files, so it finds a port that the base file and an override
+file both publish. dclint and KICS read each file alone, so they still report
+an issue in a project that Compose rejected at an earlier error.
 
 ## The image
 
@@ -64,9 +87,6 @@ leading dot, or a file in JavaScript or TypeScript, such as
   `dev`, `beta`, `canary`, and `lts`.
 - A rule turned off or lowered, a tag list without a default tag, `exclude`,
   and `quiet` hide findings, so ForePass drops them.
-- `no-duplicate-exported-ports`, `no-duplicate-container-names`, and
-  `no-unbound-port-interfaces` stay off, because another runner reports each
-  of those defects.
 
 A settings file that has a setting that hides findings is a note of rule
 `forepass.suppression-file`, which names what ForePass applied and what it

@@ -78,11 +78,29 @@ def _run(tmp_path: Path, fake: _FakeCommandRunner, mode: str = "always") -> base
     return dclint.DclintRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=fake).run(context)
 
 
-def test_only_the_two_rules_that_no_other_runner_covers_are_on() -> None:
+def test_each_rule_that_finds_a_defect_is_on_even_when_another_runner_checks_it() -> None:
     assert {rule for rule, level in dclint.DCLINT_RULES.items() if level} == {
         "no-version-field",
         "service-image-require-explicit-tag",
+        "no-duplicate-exported-ports",
+        "no-duplicate-container-names",
+        "no-unbound-port-interfaces",
     }
+    category_map = categories.CategoryMap()
+    assert category_map.category_of("dclint", "dclint.no-duplicate-exported-ports") == "19"
+    assert category_map.category_of("dclint", "dclint.no-unbound-port-interfaces") == "2"
+
+
+def test_a_port_issue_is_anchored_at_the_ports_key(tmp_path: Path) -> None:
+    (tmp_path / "compose.yaml").write_text(
+        'services:\n  a:\n    image: x:1\n    ports: ["8080:80"]\n  b:\n    image: x:1\n    ports: ["8080:81"]\n',
+        encoding="utf-8",
+    )
+    message = 'Service "b" is exporting port "8080" which is already used by service "a".'
+    item = {**_message("no-duplicate-exported-ports", 6), "message": message}
+    output = json.dumps([{"filePath": "src/compose.yaml", "messages": [item]}])
+    (finding,) = dclint.to_findings(output, source_root=tmp_path, note_categories=frozenset())
+    assert finding.start_line == 7
 
 
 def test_the_run_is_offline_on_a_copy_with_the_forepass_config_only(tmp_path: Path) -> None:
@@ -155,7 +173,7 @@ def test_settings_that_add_checks_are_kept_and_settings_that_hide_are_dropped() 
         2,
         {"prohibitedTags": [*tool_settings.DCLINT_DEFAULT_PROHIBITED_TAGS, "main"]},
     ]
-    assert rules["no-duplicate-exported-ports"] == 0
+    assert rules["no-duplicate-exported-ports"] == 2
     assert "made-up-rule" not in rules
     assert set(review.hiding) == {
         "exclude",

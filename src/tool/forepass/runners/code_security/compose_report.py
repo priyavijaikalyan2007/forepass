@@ -50,6 +50,8 @@ _WARNING = re.compile(r'level=warning msg="(?P<msg>(?:[^"\\]|\\.)*)"')
 _UNSET = re.compile(r'The \\?"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\\?" variable is not set')
 _LINE = re.compile(r"\bline (\d+)\b")
 _REPEATED_KEY_LINE = re.compile(r"\bline (\d+): mapping key")
+_CONTAINER_NAME_CONFLICT = re.compile(r'container name "(?P<value>[^"]+)" is already in use')
+_PORTS_KEY = re.compile(r"^\s*ports\s*:")
 _UNDEFINED_REFERENCE = re.compile(
     r'service "(?P<service>[^"]+)" (?:depends on undefined service|refers to undefined \w+) "?(?P<name>[^":\s]+)"?'
 )
@@ -236,7 +238,11 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
             bindings.append((str(name), published, protocol, host, profiles))
     findings = []
     reported: set[tuple[str, str]] = set()
+    # The second service is the later one in the base file, where dclint reports the same issue.
+    order = service_spans(sources[-1][1]) if sources else {}
     for first, second in _pairs(bindings):
+        if order.get(first[0], (0,))[0] > order.get(second[0], (0,))[0]:
+            first, second = second, first
         name_a, published, protocol, host_a, profiles_a = first
         name_b, _, _, host_b, profiles_b = second
         if name_a == name_b or (name_b, published) in reported:
@@ -246,7 +252,7 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
         if not hosts_overlap(host_a, host_b):
             continue
         reported.add((name_b, published))
-        uri, number = _locate_in_service(sources, name_b, re.compile(rf"(?<![\d.]){re.escape(published)}(?!\d)"))
+        uri, number = _locate_port(sources, name_b, published)
         findings.append(
             sarif.Finding(
                 rule_id=DUPLICATE_PORT_RULE,
@@ -349,6 +355,12 @@ def _pairs(bindings: list) -> Iterator[tuple]:
 
 def _locate_error(message: str, sources: list[tuple[str, str]]) -> tuple[str, int | None]:
     """Returns the file and the line of an error: the file it names, and its line or key."""
+    conflict = _CONTAINER_NAME_CONFLICT.search(message)
+    if conflict is not None:
+        # The last `container_name:` with the value, where dclint reports the same issue.
+        found = _locate_last_container_name(sources, conflict.group("value"))
+        if found is not None:
+            return found
     reference = _UNDEFINED_REFERENCE.search(message)
     if reference is not None:
         name = re.escape(reference.group("name"))
@@ -394,29 +406,122 @@ def _key_line(text: str, keys: list[str]) -> int | None:
     return best
 
 
+_SERVICES_KEY = re.compile(r"^services\s*:\s*(#.*)?$")
+_KEY = re.compile(r"^(?P<indent>\s*)[\"']?(?P<name>[^\"'#:\s][^\"'#:]*?)[\"']?\s*:(?:\s|$)")
+
+
+def service_spans(text: str) -> dict[str, tuple[int, int, int]]:
+    """Returns each service of a Compose file: its line, the line after its block, and its indent.
+
+    Lines count from 1. Only the direct children of the top-level `services:` key
+    count, so a key of the same name deeper in a service is not taken for it.
+    """
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if _SERVICES_KEY.match(line)), None)
+    if start is None:
+        return {}
+    spans: dict[str, tuple[int, int, int]] = {}
+    child_indent: int | None = None
+    current: str | None = None
+    for index in range(start + 1, len(lines) + 1):
+        line = lines[index] if index < len(lines) else ""
+        body = line.strip()
+        if index < len(lines) and (not body or body.startswith("#")):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if index == len(lines) or indent == 0:
+            if current is not None:
+                spans[current] = (spans[current][0], index + 1, spans[current][2])
+            break
+        if child_indent is None:
+            child_indent = indent
+        match = _KEY.match(line)
+        if indent == child_indent and match is not None:
+            if current is not None:
+                spans[current] = (spans[current][0], index + 1, spans[current][2])
+            current = match.group("name")
+            spans.setdefault(current, (index + 1, len(lines) + 1, indent))
+    return spans
+
+
+def service_key_line(text: str, service: str, key: str | None = None) -> int | None:
+    """Returns the line of a service, or of a key in its block, such as `ports`, in one Compose file."""
+    span = service_spans(text).get(service)
+    if span is None:
+        return None
+    first, end, indent = span
+    if key is None:
+        return first
+    lines = text.splitlines()
+    pattern = re.compile(rf"^\s*[\"']?{re.escape(key)}[\"']?\s*:")
+    for number in range(first + 1, min(end, len(lines) + 1)):
+        line = lines[number - 1]
+        if len(line) - len(line.lstrip()) > indent and pattern.match(line):
+            return number
+    return None
+
+
+def anchored_line(
+    root: Path | None, uri: str, service: str, key: str | None, cache: dict[str, str]
+) -> int | None:
+    """Returns the line where each Compose tool reports an issue of a service, so their findings merge.
+
+    A port issue is at the service's `ports:` key, a container name at its
+    `container_name:` key, and a missing limit at the service. A tool's own line
+    can differ, such as dclint's line for `ports: [...]` written on one line.
+    """
+    if root is None or not service:
+        return None
+    return service_key_line(_text(root, uri, cache), service, key)
+
+
 def _locate_in_service(
     sources: list[tuple[str, str]], service: str, wanted: re.Pattern[str]
 ) -> tuple[str, int | None]:
     """Returns the line in a service's block that matches a pattern, or the service's line."""
     fallback: tuple[str, int | None] | None = None
     for uri, text in sources:
+        span = service_spans(text).get(service)
+        if span is None:
+            continue
+        first, end, _ = span
+        fallback = fallback or (uri, first)
         lines = text.splitlines()
-        header = re.compile(rf"^(\s*)[\"']?{re.escape(service)}[\"']?\s*:\s*(#.*)?$")
-        for number, line in enumerate(lines):
-            match = header.match(line)
-            if match is None:
-                continue
-            indent = len(match.group(1))
-            fallback = fallback or (uri, number + 1)
-            for inner in range(number + 1, len(lines)):
-                body = lines[inner]
-                if body.strip() and len(body) - len(body.lstrip()) <= indent:
-                    break
-                if wanted.search(body):
-                    return uri, inner + 1
+        for number in range(first + 1, min(end, len(lines) + 1)):
+            if wanted.search(lines[number - 1]):
+                return uri, number
     if fallback is not None:
         return fallback
     return (sources[0][0], None) if sources else ("", None)
+
+
+def _locate_port(sources: list[tuple[str, str]], service: str, published: str) -> tuple[str, int | None]:
+    """Returns the `ports:` key of a service in the file that names a published port.
+
+    dclint reports a port issue at that key, so the two findings merge. When no
+    file names the port, such as a port from a range, the first `ports:` key counts.
+    """
+    number_pattern = re.compile(rf"(?<![\d.]){re.escape(published)}(?!\d)")
+    for uri, text in sources:
+        span = service_spans(text).get(service)
+        if span is None:
+            continue
+        lines = text.splitlines()
+        if any(number_pattern.search(lines[number - 1]) for number in range(span[0], min(span[1], len(lines) + 1))):
+            line = service_key_line(text, service, "ports")
+            if line is not None:
+                return uri, line
+    return _locate_in_service(sources, service, _PORTS_KEY)
+
+
+def _locate_last_container_name(sources: list[tuple[str, str]], value: str) -> tuple[str, int | None] | None:
+    """Returns the last `container_name:` line with a value, in the base file first, as dclint reports it."""
+    pattern = re.compile(rf"^\s*container_name\s*:\s*[\"']?{re.escape(value)}[\"']?\s*(#.*)?$")
+    for uri, text in reversed(sources):
+        numbers = [number for number, line in enumerate(text.splitlines(), start=1) if pattern.match(line)]
+        if numbers:
+            return uri, numbers[-1]
+    return None
 
 
 def _locate_pattern(sources: list[tuple[str, str]], pattern: re.Pattern[str]) -> tuple[str, int | None]:

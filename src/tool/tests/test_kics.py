@@ -117,12 +117,7 @@ def test_the_run_is_offline_non_root_and_without_secret_scanning(tmp_path: Path)
     script = argv[argv.index("-c") + 1]
     for flag in ("-t DockerCompose", "--disable-secrets", "--exclude-gitignore", "--ignore-on-exit results"):
         assert flag in script
-    assert argv[-1] == ",".join(kics.EXCLUDED_QUERIES)
-    assert {kics.QUERIES[query].slug for query in kics.EXCLUDED_QUERIES} == {
-        "cpus-not-limited",
-        "memory-not-limited",
-        "pids-limit-not-set",
-    }
+    assert "--exclude-queries" not in script
     assert "# kics-scan ignore-line" in fake.copies["compose.yaml"]
     assert not (tmp_path / "out" / "run-1" / "scratch" / "kics").exists()
 

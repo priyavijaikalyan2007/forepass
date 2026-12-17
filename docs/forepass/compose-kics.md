@@ -12,22 +12,24 @@ Created: 2026
 # Compose files with KICS
 
 KICS checks the runtime posture of each service in a Docker Compose file. It
-has 21 Docker Compose queries, which follow the CIS Docker Benchmark. ForePass
-runs 18 of them and sorts them into two rows:
+runs its 21 Docker Compose queries, which follow the CIS Docker Benchmark.
+ForePass sorts them into three rows:
 
 | Row | Category | Queries |
 |---|---|---|
 | T02-17, a setting that weakens isolation or exposes a service | 2 | A privileged container, a shared host namespace (`pid`, `ipc`, `network_mode`, `userns_mode`), the Docker socket or a sensitive host folder in a volume, an added capability or no `cap_drop`, seccomp turned off, no `no-new-privileges`, no `security_opt`, a cgroup parent, shared mount propagation, a volume shared between services, a port bound to every host address, and a privileged port |
+| T08-13, no resource limit | 8 | No memory, CPU, or process limit |
 | T16-11, no health check, or an unusual retry count | 16 | No `healthcheck`, and an `on-failure` restart policy whose retry count is not 5, the CIS value |
 
 Each rule is named `kics.<query>`, such as `kics.privileged-containers-enabled`.
 
-The three resource limit queries are off. Memory and CPU read only a file
-whose `version` key is 3 or higher, and processes only a file whose `version`
-is below 3, as their KICS source shows. A current Compose file has no
-`version` key, so they never run on it. The
-[Docker Compose runner](compose-docker-compose.md) checks the limits of row
-T08-13 on the resolved project instead, with the override files applied.
+The three resource limit queries read only some files. Memory and CPU read
+only a file whose `version` key is 3 or higher, and processes only a file
+whose `version` is below 3, as their KICS source shows. A current Compose file
+has no `version` key, so they do not run on it. The
+[Docker Compose runner](compose-docker-compose.md) also checks the limits of
+row T08-13, on the resolved project with the override files applied, so every
+file gets the check.
 
 ## Levels
 
@@ -72,9 +74,11 @@ part of its project.
 ## What other runners check
 
 The [Docker Compose runner](compose-docker-compose.md) rejects what Compose
-rejects, and finds two services on one host port. [dclint](compose-dclint.md)
-finds a moving image tag. KICS is the only runner that reports a port bound to
-every host address, so dclint's rule for it is off.
+rejects, finds two services on one host port, and finds a service without a
+resource limit. [dclint](compose-dclint.md) finds a moving image tag, and a
+port bound to every host address. When KICS and another runner report one
+issue, the run counts it once, as
+[the dclint page](compose-dclint.md#when-two-tools-report-one-issue) describes.
 
 ## The image
 

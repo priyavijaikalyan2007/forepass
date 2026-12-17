@@ -90,14 +90,15 @@ DCLINT_SCRIPT_SUFFIXES = (".js", ".ts", ".cjs", ".mjs")
 # The file names of the dclint settings places.
 DCLINT_NAMES = tuple(dict.fromkeys(place.rpartition("/")[2] for place in DCLINT_PLACES if place != "package.json"))
 # Each dclint 3.1.0 rule, and the level that ForePass runs it at: 0 off, 1 warning,
-# 2 error. ForePass runs the two rules that no other runner covers. The rest are
-# style rules, or rules that another runner checks better.
+# 2 error. ForePass runs each rule that finds a defect, at dclint's own level. Three
+# of them check what another runner also checks, and the merged view of a run
+# counts such a finding once. The rest are style rules, which a target can turn on.
 DCLINT_RULES = {
     "no-build-and-image": 0,
-    "no-duplicate-container-names": 0,
-    "no-duplicate-exported-ports": 0,
+    "no-duplicate-container-names": 2,
+    "no-duplicate-exported-ports": 2,
     "no-quotes-in-volumes": 0,
-    "no-unbound-port-interfaces": 0,
+    "no-unbound-port-interfaces": 1,
     "no-version-field": 1,
     "require-project-name-field": 0,
     "require-quotes-in-ports": 0,
@@ -109,11 +110,6 @@ DCLINT_RULES = {
     "services-alphabetical-order": 0,
     "top-level-properties-order": 0,
 }
-# The dclint rules that check what another ForePass runner checks better. ForePass
-# keeps them off whatever a target's settings say, so a defect is reported once.
-DCLINT_OWNED_ELSEWHERE = frozenset(
-    {"no-duplicate-exported-ports", "no-duplicate-container-names", "no-unbound-port-interfaces"}
-)
 # The options of each dclint 3.1.0 rule that takes options, with a check of each value.
 DCLINT_SERVICE_KEY_GROUPS = frozenset(
     {
@@ -624,8 +620,7 @@ def dclint_config(place: str, text: str) -> tuple[dict, Review]:
     options that dclint 3.1.0 accepts for it, a higher level for a rule that
     ForePass runs, and more tags for the explicit-tag rule, which ForePass adds
     to the default tags. Dropped as hiding: a rule turned off or lowered, a
-    shorter tag list, `exclude`, and `quiet`. The three rules that another
-    runner checks stay off, so a defect is reported once.
+    shorter tag list, `exclude`, and `quiet`.
 
     Args:
         place: The settings place, such as `.dclintrc` or `package.json`.
@@ -652,7 +647,7 @@ def dclint_config(place: str, text: str) -> tuple[dict, Review]:
     hiding = [key for key in ("exclude", "quiet") if data.get(key)]
     target_rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
     for name, value in sorted(target_rules.items()):
-        if not isinstance(name, str) or name not in forepass_rules or name in DCLINT_OWNED_ELSEWHERE:
+        if not isinstance(name, str) or name not in forepass_rules:
             continue
         level, given = _dclint_level(value)
         if level is None:

@@ -43,7 +43,12 @@ it. A service without one is a note in category 8, per decisions D33 and D39.
 It is a warning only when `compose_hardening = "required"` and
 `note_categories` leaves out 8. The finding points at the service in the base
 file. KICS has queries for limits too, but they read only a file with the
-obsolete `version` key, so ForePass runs this check in their place.
+obsolete `version` key. When both report a service, the run counts it once.
+
+dclint also finds two services on one host port and two services with one
+container name, each in one file. When dclint and this runner report the same
+issue, the run counts it once and names both tools, as
+[the dclint page](compose-dclint.md#when-two-tools-report-one-issue) describes.
 
 Each other finding is in category 19, "Logic correctness". Compose stops at the
 first error of a project, so a project gives at most one error a run. Fix it

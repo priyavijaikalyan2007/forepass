@@ -315,7 +315,7 @@ The user decided each question on 17 December 2026.
 | Q6 | When does plpgsql_check come in? | As its own Task under #429. #429 stays open until it ships |
 | Q7 | Which PostgreSQL image does plpgsql_check run on? | The user names it in the setting `postgres_image`, so it matches the user's own database, such as `pgvector/pgvector:pg17`. `containers/plpgsql_check/build.sh` adds the PGDG package to it, pinned by its digest. Decided on 17 December 2026 |
 | Q8 | How does the runner know the order of the schema files? | The user sets `sql_schema_order`, a file that lists them, or `sql_schema_command`, a command that builds the schema in the container. With neither, the runner skips. The documentation shows how to generate the list. Decided on 17 December 2026 |
-| Q9 | Which Compose checkers run? | All four: C1, C3, C2, and K1. Where two check the same thing, one runs it. C1 rejects two services with one container name, C3 finds two services on one host port, and K1 finds a port bound to every address, so dclint's rules for these are off. The other dclint rules are style, except the moving-tag rule and the `version` key. Decided on 17 December 2026 |
+| Q9 | Which Compose checkers run? | All four: C1, C3, C2, and K1. Where tools of different origin check the same issue, each runs its check, so another tool still reports the issue if one stops. The merged view of a run counts it once, per decision D40. Only a fork of a tool, which does the same thing, is left out. The dclint style rules stay off. Decided on 17 December 2026 |
 
 ## Sources
 

@@ -14,23 +14,25 @@
 
 """The dclint runner for Docker Compose files.
 
-dclint is a linter for Compose files. Most of its rules are style, such as the
-order of keys, and ForePass does not run them. Three of its rules check what
-another runner checks better, so ForePass turns them off:
-
-- `no-duplicate-exported-ports`: the Docker Compose runner checks the
-  resolved project, with override files, profiles, and port ranges.
-- `no-duplicate-container-names`: `docker compose config` rejects it.
-- `no-unbound-port-interfaces`: the KICS Compose queries check it.
-
-`no-build-and-image` is off, because Compose allows both keys, and
-`require-quotes-in-ports` is off, because Compose reads `22:22` as a port. So
-by default dclint runs two rules:
+dclint is a linter for Compose files. ForePass runs each of its rules that
+finds a defect, at dclint's own level:
 
 - `service-image-require-explicit-tag`: an image with no tag, or a moving tag
   such as `latest`. Category 2, the same as hadolint's DL3007.
+- `no-duplicate-exported-ports` and `no-duplicate-container-names`: category
+  19. The Docker Compose runner checks both too.
+- `no-unbound-port-interfaces`: a port bound to every host address, row
+  T02-17. The KICS runner checks it too.
 - `no-version-field`: the top-level `version` key, which Compose ignores.
   Category 6, so it is a note.
+
+When two tools report one issue at one line, the merged view of a run counts it
+once and names both tools, per `categories.SAME_ISSUE_RULES`. If one tool stops
+reporting it, the other still does.
+
+`no-build-and-image` is off, because Compose allows both keys, and
+`require-quotes-in-ports` is off, because Compose reads `22:22` as a port. The
+other rules are style, such as the order of keys, and are off.
 
 A target's dclint settings file at the root, in JSON or YAML, can turn on more
 rules and give their options, per decision D36. ForePass drops the settings
@@ -50,6 +52,7 @@ from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base, scan_inputs, tool_settings
+from forepass.runners.code_security import compose_report
 from forepass.runners.code_security.compose import compose_files
 
 RULE_PREFIX = "dclint."
@@ -62,6 +65,13 @@ _MAX_FILE_BYTES = 2 * 1024 * 1024
 DCLINT_RULES = tool_settings.DCLINT_RULES
 # The rules that dclint reports when it could not check a file at all.
 _NOT_CHECKED_RULES = frozenset({"invalid-yaml", "invalid-schema", "unknown-error"})
+# The rules that another runner checks too, and the key where each tool reports them.
+_ANCHOR_KEYS = {
+    "no-duplicate-exported-ports": "ports",
+    "no-unbound-port-interfaces": "ports",
+    "no-duplicate-container-names": "container_name",
+}
+_SERVICE_IN_MESSAGE = re.compile(r'^Service "(?P<service>[^"]+)"')
 
 # A dclint comment that turns rules off, such as `# dclint disable-line`.
 _DISABLE_COMMENT = re.compile(r"#\s*dclint\s+disable(?:-line|-next-line|-file)?\b.*$")
@@ -110,6 +120,7 @@ def to_findings(
     """Converts dclint JSON output into findings, for the enabled rules. Malformed output yields no findings."""
     category_map = categories.CategoryMap()
     findings = []
+    texts: dict[str, str] = {}
     for record in _records(stdout):
         uri = _uri(record)
         for item in record.get("messages") or []:
@@ -120,6 +131,10 @@ def to_findings(
             if category_map.category_of("dclint", rule_id) in note_categories:
                 level = "note"
             line = item.get("line")
+            service = _SERVICE_IN_MESSAGE.match(str(item.get("message") or ""))
+            if item.get("rule") in _ANCHOR_KEYS and service is not None:
+                key = _ANCHOR_KEYS[str(item["rule"])]
+                line = compose_report.anchored_line(source_root, uri, service.group("service"), key, texts) or line
             findings.append(
                 sarif.Finding(
                     rule_id=rule_id,

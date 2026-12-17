@@ -306,6 +306,29 @@ SQLFLUFF_RULE_PREFIX = "sqlfluff."
 # The prefix of each plpgsql_check rule identifier, such as
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
+# Rules of different tools that report the same issue. Each tool runs its own
+# check, so if one tool stops reporting an issue, another still does. The merged
+# view of a run counts a finding once when these rules report it at one file and
+# one line, and names each tool that agreed. Only a fork of a tool is left out.
+SAME_ISSUE_RULES = {
+    "compose.duplicate-published-port": "compose-duplicate-published-port",
+    "dclint.no-duplicate-exported-ports": "compose-duplicate-published-port",
+    "compose.duplicate-container-name": "compose-duplicate-container-name",
+    "dclint.no-duplicate-container-names": "compose-duplicate-container-name",
+    "kics.container-traffic-not-bound-to-host-interface": "compose-port-on-every-address",
+    "dclint.no-unbound-port-interfaces": "compose-port-on-every-address",
+    "compose.no-resource-limit": "compose-no-resource-limit",
+    "kics.memory-not-limited": "compose-no-resource-limit",
+    "kics.cpus-not-limited": "compose-no-resource-limit",
+    "kics.pids-limit-not-set": "compose-no-resource-limit",
+}
+
+
+def same_issue_key(rule_id: str) -> str:
+    """Returns the key that groups the rules of different tools that report one issue."""
+    return SAME_ISSUE_RULES.get(rule_id, rule_id)
+
+
 # The category of each KICS Docker Compose rule. The KICS runner maps each query
 # ID to its rule. Isolation and exposure go to row T02-17, resource limits to
 # row T08-13, and the health check and restart policy to row T16-11.
@@ -552,6 +575,10 @@ class CategoryMap:
                 return _SUPPLY_CHAIN
             if rule_id == "dclint.no-version-field":
                 return _MAINTAINABILITY
+            if rule_id in ("dclint.no-duplicate-exported-ports", "dclint.no-duplicate-container-names"):
+                return _LOGIC
+            if rule_id == "dclint.no-unbound-port-interfaces":
+                return _SUPPLY_CHAIN
             # A style rule that the target turned on in its dclint settings.
             return _GUIDE_CONFORMANCE if rule_id.startswith("dclint.") else None
         if tool_name == "compose":
