@@ -222,6 +222,23 @@ Image options:
 Neither SQLFluff nor sqruff has run on the user's SQL. The first step of #429,
 after the choice, is a noise run on the 245 SQL files in the sample application, like step 4.
 
+The noise run of #429, on 17 December 2026, used SQLFluff 4.6.0 with the
+`postgres` dialect and the raw templater. With every rule on, it checked 218
+files, because SQLFluff skips a file over 20,000 bytes by default, and gave
+8,548 results. LT02, indentation, gave 4,357 of them, and the layout, case, and
+alias style rules most of the rest. Of the 12 logic rules above, three fired.
+AM09 gave 29 results, and each one read was a real defect, such as
+`COALESCE(created_by, (SELECT id FROM users LIMIT 1))`, which records an
+arbitrary user. AM01 gave one, a redundant `DISTINCT`. RF01 gave one, a false
+result on a correlated subquery in an `ON` clause, and AL08 flagged
+`INSERT ... SELECT a.id, b.id`, where the column names do not matter. ST08,
+not in the list, flagged `count(DISTINCT (a, b))`, also false. So the runner
+keeps AL04, AM07, AM08, AM09, CV05, RF07, ST10, and ST11 in category 19, AM01
+and ST03 as notes in category 6, and leaves out RF01, AL08, and ST08. RF07 is
+off in SQLFluff by default and needs `force_enable`. With the byte limit off,
+the runner checked all 245 files and gave the same 29 AM09 results and one
+AM01 note.
+
 ## Decisions
 
 The user decided each question on 17 December 2026.

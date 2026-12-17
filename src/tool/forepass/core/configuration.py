@@ -112,6 +112,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "exclude_paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "sql_dialect": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -231,6 +232,17 @@ class Configuration:
         if not isinstance(value, bool):
             raise ForePassError("The setting 'scan_ignored_files' expects true or false.")
         return value
+
+    def sql_dialect(self) -> str:
+        """Returns the SQL dialect for a folder whose SQLFluff settings name none. The default is "postgres".
+
+        Raises:
+            ForePassError: If the value is not a string.
+        """
+        value = self.raw.get("sql_dialect", "postgres")
+        if not isinstance(value, str) or not value.strip():
+            raise ForePassError("The setting 'sql_dialect' expects the name of a SQLFluff dialect, such as \"postgres\".")
+        return value.strip().lower()
 
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.

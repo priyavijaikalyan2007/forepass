@@ -277,6 +277,31 @@ HADOLINT_LOGIC_RULES = frozenset(
 
 _HADOLINT_OTHER_ROWS = {"hadolint.DL4000": _MAINTAINABILITY}
 
+# The SQLFluff rules that find a query that does not do what it reads as, for
+# row T19-01. Each was listed from `sqlfluff rules` in the pinned image, 4.6.0,
+# and kept after the noise run on the SQL of the sample application.
+SQLFLUFF_LOGIC_RULES = frozenset(
+    {
+        # A table alias used twice in one clause, and a set query whose parts
+        # give different numbers of columns.
+        "AL04", "AM07",
+        # A join with no condition, and LIMIT or OFFSET with no ORDER BY, so the
+        # rows that come back are not stable.
+        "AM08", "AM09",
+        # `= NULL` or `<> NULL`, which is never true.
+        "CV05",
+        # A column alias used inside its own OVER clause.
+        "RF07",
+        # A redundant constant expression, such as `1 = 1`, and a joined table
+        # that the query never uses.
+        "ST10", "ST11",
+    }
+)
+# Redundant SQL, for rows T06-05 and T06-04: DISTINCT with GROUP BY, and a
+# common table expression that the query never uses. Each is a note.
+SQLFLUFF_MAINTAINABILITY_RULES = frozenset({"AM01", "ST03"})
+SQLFLUFF_RULE_PREFIX = "sqlfluff."
+
 # The prefix of each hadolint rule identifier, such as "hadolint.DL4003".
 HADOLINT_RULE_PREFIX = "hadolint."
 
@@ -463,6 +488,11 @@ class CategoryMap:
             return _LOGIC
         if tool_name == "actionlint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
             return _ACTIONLINT_OTHER_ROWS.get(rule_id, _LOGIC)
+        if tool_name == "sqlfluff":
+            code = rule_id.removeprefix(SQLFLUFF_RULE_PREFIX)
+            if code in SQLFLUFF_MAINTAINABILITY_RULES:
+                return _MAINTAINABILITY
+            return _LOGIC
         if tool_name == "hadolint" and not rule_id.startswith(SHELLCHECK_RULE_PREFIX):
             code = rule_id.removeprefix(HADOLINT_RULE_PREFIX)
             if code in HADOLINT_LOGIC_RULES:

@@ -26,6 +26,15 @@ digest = "sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6
 license_class = "A"
 source = "hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
 
+# SQLFluff checks SQL, for row T19-01. The official image, pinned by its index
+# digest, which covers amd64 and arm64. MIT, class A. Version 4.6.0 was
+# released on 3 December 2026. 4.6.1, from 17 December, is too new.
+[tools.sqlfluff]
+version = "4.6.0"
+digest = "sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa"
+license_class = "A"
+source = "sqlfluff/sqlfluff@sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa"
+
 [tools.gitleaks]
 version = "8.30.1"
 digest = "sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"

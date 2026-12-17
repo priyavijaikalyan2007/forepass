@@ -58,6 +58,10 @@ from forepass.runners import base, suppression_comments
         ("echo $x  # shellcheck disable=all", "shellcheck", False),
         ("# shellcheck disable=SC2159 # the zero is a feature flag", "shellcheck", True),
         ("# hadolint ignore=DL3008", "hadolint", False),
+        ("SELECT a FROM t LIMIT 1;  -- noqa: AM09", "sqlfluff", False),
+        ("SELECT a FROM t LIMIT 1;  -- noqa", "sqlfluff", False),
+        ("-- noqa: disable=AM09,CV05", "sqlfluff", False),
+        ("-- sqlfluff:exclude_rules:AM09", "sqlfluff", False),
         ("# hadolint ignore=DL3008,SC2086 # the base image pins the packages", "hadolint", True),
         ("# hadolint global ignore=DL3059", "hadolint", False),
         ("# hadolint stage ignore=DL3006", "hadolint", False),
@@ -81,6 +85,9 @@ def test_a_line_without_a_marker_gives_no_hit() -> None:
         "# shellcheck source=lib.sh",
         "# shellcheck shell=bash enable=require-variable-braces",
         "# hadolint shell=bash",
+        "-- noqa: enable=AM09",
+        "SELECT a FROM t;  -- noqa: AM09 -- a reason makes SQLFluff ignore it",
+        "-- sqlfluff:dialect:postgres",
     ]
     assert suppression_comments.scan_lines(lines) == []
 
@@ -183,7 +190,7 @@ def test_a_forepass_comment_finding_names_the_rule_it_suppresses(tmp_path: Path)
 @pytest.mark.parametrize(
     ("name", "label"),
     [(".gitleaksignore", "gitleaks"), (".semgrepignore", "Opengrep"), (".bandit", "Bandit"),
-     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets")],
+     (".eslintignore", "ESLint"), (".secrets.baseline", "detect-secrets"), (".sqlfluffignore", "SQLFluff")],
 )
 def test_each_tool_ignore_file_is_a_category_12_note(tmp_path: Path, name: str, label: str) -> None:
     target = tmp_path / "target"
@@ -238,6 +245,9 @@ def test_an_actionlint_config_is_a_note_only_when_it_holds_an_ignore(
         (".gitleaks.toml", '[[rules]]\nid = "acme"\nregex = "acme_[0-9]{8}"\n[[allowlists]]\npaths = ["x"]\n',
          "A gitleaks settings file. ForePass applies `rules` from it, and does not apply `allowlists`"),
         (".hadolint.yaml", "- a list, not a mapping\n", "A hadolint settings file that ForePass could not read"),
+        (".sqlfluff", "[sqlfluff]\ndialect = postgres\nexclude_rules = AM09\n",
+         "A SQLFluff settings file. ForePass applies `dialect` from it, and does not apply `exclude_rules`"),
+        ("setup.cfg", "[sqlfluff]\nrules = CV05\n", "A SQLFluff settings file. ForePass does not apply `rules`"),
     ],
 )
 def test_a_settings_file_that_hides_findings_is_a_note(tmp_path: Path, name: str, text: str, message: str) -> None:
@@ -271,6 +281,8 @@ def test_a_root_only_settings_file_below_the_root_is_a_note_that_it_does_not_app
         ("ruff.toml", 'target-version = "py311"\nline-length = 100\n'),
         ("pyproject.toml", '[project]\nname = "x"\nrequires-python = ">=3.11"\n'),
         (".gitleaks.toml", '[[rules]]\nid = "acme"\nregex = "acme_[0-9]{8}"\n'),
+        (".sqlfluff", "[sqlfluff]\ndialect = postgres\ntemplater = jinja\n"),
+        ("setup.cfg", "[flake8]\nignore = E1\n"),
     ],
 )
 def test_a_settings_file_that_hides_nothing_is_not_reported(tmp_path: Path, name: str, text: str) -> None:

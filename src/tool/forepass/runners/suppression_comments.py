@@ -65,6 +65,7 @@ _TOOL_LABELS = {
     "shellcheck": "ShellCheck",
     "actionlint": "actionlint",
     "hadolint": "hadolint",
+    "sqlfluff": "SQLFluff",
     "forepass": "ForePass",
 }
 
@@ -77,6 +78,7 @@ _SUPPRESSION_FILES = {
     ".bandit": "bandit",
     ".eslintignore": "eslint",
     ".secrets.baseline": "detect-secrets",
+    ".sqlfluffignore": "sqlfluff",
 }
 
 # A hadolint pragma that ignores rules on the next line, in a stage, or in the
@@ -88,9 +90,18 @@ _SETTINGS_NAMES = frozenset(
     + tool_settings.SHELLCHECK_NAMES
     + tool_settings.RUFF_NAMES
     + tool_settings.GITLEAKS_NAMES
+    + tool_settings.SQLFLUFF_NAMES
 )
 
 _HADOLINT = re.compile(r"#\s*(?P<marker>hadolint)\s+(?:(?:global|stage)\s+)?(?P<rest>ignore\s*=.*)")
+
+# A SQLFluff noqa comment, such as `-- noqa`, `-- noqa: AM09`, or
+# `-- noqa: disable=AM09`. SQLFluff applies one only when nothing but rule codes
+# follows, so it has no place for a reason. `-- noqa: enable=` hides nothing.
+_SQLFLUFF_NOQA = re.compile(r"--\s*(?P<marker>noqa)(?P<rest>(?:\s*:\s*(?:disable\s*=\s*)?[A-Za-z0-9_.,\s]*)?)$")
+# A SQLFluff directive in a file that turns rules off, such as
+# `-- sqlfluff:exclude_rules:AM09`. The directive for the dialect hides nothing.
+_SQLFLUFF_DIRECTIVE = re.compile(r"--\s*(?P<marker>sqlfluff\s*:\s*(?:exclude_rules|rules|ignore))\s*:(?P<rest>.*)")
 
 _BANDIT = re.compile(r"#\s*(?P<marker>nosec)\b(?P<rest>.*)")
 # Ruff honors a noqa comment, a file-level noqa, and its own ignore and range
@@ -186,9 +197,7 @@ class SuppressionCommentRunner:
             relative = path.relative_to(root).as_posix()
             if path.name in _SUPPRESSION_FILES:
                 findings.append(_file_finding(relative, _SUPPRESSION_FILES[path.name]))
-            settings = _settings_finding(path, relative)
-            if settings is not None:
-                findings.append(settings)
+            findings.extend(_settings_finding(path, relative))
             lines = _read_lines(path)
             if lines is None:
                 continue
@@ -217,20 +226,27 @@ def _file_finding(relative: str, tool: str) -> sarif.Finding:
     )
 
 
-def _settings_finding(path: Path, relative: str) -> sarif.Finding | None:
+def _settings_finding(path: Path, relative: str) -> list[sarif.Finding]:
     """Returns the finding for a tool settings file that holds a setting that hides findings, or None.
 
     ForePass honors the settings that describe the target or add checks, per
     decision D36, so a file that holds only those is not reported.
     """
     if path.name not in _SETTINGS_NAMES:
-        return None
+        return []
     text = tool_settings.read_text(path)
     if text is None:
-        return None
-    result = tool_settings.review(path.name, path.parent.name, text)
-    if result is None:
-        return None
+        return []
+    findings = [
+        finding
+        for result in tool_settings.review(path.name, path.parent.name, text)
+        if (finding := _review_finding(path, relative, result)) is not None
+    ]
+    return findings
+
+
+def _review_finding(path: Path, relative: str, result: tool_settings.Review) -> sarif.Finding | None:
+    """Returns the finding for one tool's review of a settings file, or None when it hides nothing."""
     label = _TOOL_LABELS[result.tool]
     article = "An" if label[0].lower() in "aeiou" else "A"
     if path.name in tool_settings.ROOT_ONLY_NAMES and "/" in relative:
@@ -273,6 +289,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("ruff", _RUFF, _ruff_reason),
         ("shellcheck", _SHELLCHECK, _second_comment_reason),
         ("hadolint", _HADOLINT, _second_comment_reason),
+        ("sqlfluff", _SQLFLUFF_NOQA, _no_reason),
+        ("sqlfluff", _SQLFLUFF_DIRECTIVE, _no_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
         ("eslint", _ESLINT, _dash_reason),
         ("eslint", _ESLINT_RULE_OFF, _dash_reason),
@@ -294,6 +312,10 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "shellcheck disable"
             elif tool == "hadolint":
                 marker = "hadolint ignore"
+            elif pattern is _SQLFLUFF_NOQA:
+                marker = "sqlfluff noqa"
+            elif tool == "sqlfluff":
+                marker = re.sub(r"\s", "", marker)
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))
 
 
@@ -328,6 +350,11 @@ def _ruff_reason(rest: str) -> bool:
     """A reason is any word after the Ruff rule codes."""
     words = [word for word in re.split(r"[\s,:\[\]]+", rest.replace("--", " ")) if word]
     return _has_words(" ".join(word for word in words if not _RUFF_RULE_CODE.match(word)))
+
+
+def _no_reason(rest: str) -> bool:
+    """The tool has no place for a reason, so a comment never gives one."""
+    return False
 
 
 def _second_comment_reason(rest: str) -> bool:

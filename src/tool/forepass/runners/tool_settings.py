@@ -27,6 +27,7 @@ no settings and never stops the tool. A file larger than MAX_SETTINGS_BYTES is
 not read.
 """
 
+import configparser
 import dataclasses
 import json
 import re
@@ -44,6 +45,19 @@ ACTIONLINT_NAMES = ("actionlint.yaml", "actionlint.yml")
 SHELLCHECK_NAMES = (".shellcheckrc", "shellcheckrc")
 RUFF_NAMES = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 GITLEAKS_NAMES = (".gitleaks.toml",)
+SQLFLUFF_NAMES = (".sqlfluff", "setup.cfg", "tox.ini", "pep8.ini", "pyproject.toml")
+
+# The dialects of the pinned SQLFluff, listed by `sqlfluff dialects` in 4.6.0.
+SQLFLUFF_DIALECTS = frozenset(
+    {
+        "ansi", "athena", "bigquery", "clickhouse", "databricks", "db2", "doris", "duckdb", "exasol",
+        "flink", "greenplum", "hive", "impala", "mariadb", "materialize", "mysql", "oracle", "postgres",
+        "redshift", "snowflake", "soql", "sparksql", "sqlite", "starrocks", "teradata", "trino", "tsql",
+        "vertica",
+    }
+)
+# The SQLFluff settings that hide findings.
+_SQLFLUFF_HIDING = ("rules", "exclude_rules", "ignore")
 
 # The label types that the pinned hadolint accepts, from readEitherLabelType in
 # src/Hadolint/Rule.hs of v2.16.1. Any other type makes hadolint reject the
@@ -89,26 +103,35 @@ def read_text(path: Path) -> str | None:
         return None
 
 
-def review(name: str, parent: str, text: str) -> Review | None:
-    """Reviews a settings file by its name, or returns None when ForePass does not read such a file.
+def review(name: str, parent: str, text: str) -> list[Review]:
+    """Reviews a settings file by its name, one review for each tool that reads it.
 
     Args:
         name: The file name.
         parent: The name of the folder that holds it. An actionlint config is
             read only in a `.github` folder.
         text: The file contents.
+
+    Returns:
+        A review for each tool that reads such a file, or an empty list. A
+        `pyproject.toml` can hold settings for both Ruff and SQLFluff.
     """
+    reviews: list[Review] = []
     if name in HADOLINT_NAMES:
-        return hadolint_config(text)[1]
+        reviews.append(hadolint_config(text)[1])
     if name in ACTIONLINT_NAMES and parent == ".github":
-        return actionlint_config(text)[1]
+        reviews.append(actionlint_config(text)[1])
     if name in SHELLCHECK_NAMES:
-        return shellcheck_rc(text)[1]
+        reviews.append(shellcheck_rc(text)[1])
     if name in RUFF_NAMES:
-        return ruff_settings(name, text)[1]
+        reviews.append(ruff_settings(name, text)[1])
     if name in GITLEAKS_NAMES:
-        return gitleaks_rules(text)[1]
-    return None
+        reviews.append(gitleaks_rules(text)[1])
+    if name in SQLFLUFF_NAMES:
+        sqlfluff = sqlfluff_config(name, text)[1]
+        if sqlfluff is not None:
+            reviews.append(sqlfluff)
+    return reviews
 
 
 def hadolint_config(text: str) -> tuple[dict, Review]:
@@ -246,6 +269,82 @@ def ruff_settings(name: str, text: str, sibling_pyproject: str | None = None) ->
         version = _requires_python(_toml(sibling_pyproject) or {})
     content = f'target-version = "{version}"\n' if version else ""
     return content, Review("ruff", kept=("target-version",) if version else (), hiding=_ruff_hiding(data))
+
+
+def sqlfluff_config(name: str, text: str) -> tuple[str, Review | None]:
+    """Returns the SQLFluff config file that ForePass writes in place of a target's own.
+
+    Kept: the `dialect`, and the `placeholder` templater with its settings,
+    which say how the target writes its SQL. The `jinja` and `python`
+    templaters are dropped, because they run template code from the target.
+    Dropped as hiding: `rules`, `exclude_rules`, and `ignore`.
+
+    Args:
+        name: The file name: .sqlfluff, setup.cfg, tox.ini, pep8.ini, or pyproject.toml.
+        text: The file contents.
+
+    Returns:
+        The file to write, in the same format, and a review. The review is None
+        when the file holds no SQLFluff section, such as a setup.cfg for
+        another tool, so SQLFluff reads nothing from it.
+    """
+    if name == "pyproject.toml":
+        data = _toml(text)
+        if data is None:
+            return "", None
+        tool = data.get("tool")
+        section = tool.get("sqlfluff") if isinstance(tool, dict) else None
+        if not isinstance(section, dict):
+            return "", None
+        core = section.get("core") if isinstance(section.get("core"), dict) else {}
+        templater = section.get("templater")
+        placeholder = templater.get("placeholder") if isinstance(templater, dict) else None
+        kept_core, placeholder_values, hiding = _sqlfluff_split(core, placeholder)
+        lines = ["[tool.sqlfluff.core]"] + [f"{key} = {json.dumps(value)}" for key, value in kept_core.items()]
+        if placeholder_values:
+            lines.append("[tool.sqlfluff.templater.placeholder]")
+            lines += [f"{json.dumps(key)} = {json.dumps(value)}" for key, value in placeholder_values.items()]
+        return "\n".join(lines) + "\n", Review("sqlfluff", kept=tuple(kept_core), hiding=hiding)
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        if name == ".sqlfluff":
+            return "", Review("sqlfluff", unreadable=True)
+        return "", None
+    if not parser.has_section("sqlfluff"):
+        if name == ".sqlfluff":
+            return "", Review("sqlfluff")
+        return "", None
+    core = dict(parser.items("sqlfluff"))
+    placeholder = (
+        dict(parser.items("sqlfluff:templater:placeholder")) if parser.has_section("sqlfluff:templater:placeholder") else None
+    )
+    kept_core, placeholder_values, hiding = _sqlfluff_split(core, placeholder)
+    lines = ["[sqlfluff]"] + [f"{key} = {value}" for key, value in kept_core.items()]
+    if placeholder_values:
+        lines.append("[sqlfluff:templater:placeholder]")
+        lines += [f"{key} = {value}" for key, value in placeholder_values.items()]
+    return "\n".join(lines) + "\n", Review("sqlfluff", kept=tuple(kept_core), hiding=hiding)
+
+
+def _sqlfluff_split(core: dict, placeholder: object) -> tuple[dict, dict, tuple[str, ...]]:
+    """Splits SQLFluff core settings into the kept ones, the placeholder settings, and the hiding keys."""
+    kept: dict = {}
+    dialect = core.get("dialect")
+    if isinstance(dialect, str) and dialect.strip() in SQLFLUFF_DIALECTS:
+        kept["dialect"] = dialect.strip()
+    values: dict = {}
+    templater = core.get("templater")
+    if isinstance(templater, str) and templater.strip() == "placeholder" and isinstance(placeholder, dict):
+        kept["templater"] = "placeholder"
+        values = {
+            key: value
+            for key, value in placeholder.items()
+            if isinstance(key, str) and isinstance(value, str) and re.fullmatch(r"[A-Za-z_][\w]*", key) and "\n" not in value
+        }
+    hiding = tuple(key for key in _SQLFLUFF_HIDING if core.get(key))
+    return kept, values, hiding
 
 
 def gitleaks_rules(text: str) -> tuple[list[dict], Review]:
