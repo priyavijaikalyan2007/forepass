@@ -30,6 +30,7 @@ from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
 from forepass.reports import agent_brief, diff_report, html_report, run_record
 from forepass.runners import base
+from forepass.runners.scan_scope import ScanScope
 
 _LEVELS = ("error", "warning", "note")
 
@@ -134,6 +135,16 @@ def _summary_markdown(
     return "\n".join(lines)
 
 
+def _pattern_lines(scope: ScanScope) -> list[str]:
+    """Builds the scan scope lines for the `.forepassignore` files and the setting exclude_patterns."""
+    if not (scope.ignore_files or scope.exclude_patterns):
+        return ["- No .forepassignore file or setting exclude_patterns leaves out a path."]
+    sources = [f"`{_cell(path)}`" for path in scope.ignore_files]
+    if scope.exclude_patterns:
+        sources.append(f"the setting exclude_patterns ({len(scope.exclude_patterns)} pattern(s))")
+    return [f"- ForePass patterns from {', '.join(sources)}. {scope.pattern_message}"]
+
+
 def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     """Builds the scan scope section: the configured exclusions and the ignored files."""
     scope = inputs.scope
@@ -143,6 +154,7 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
         lines.append(f"- The setting exclude_paths and an output folder inside the target leave out: {excluded}.")
     else:
         lines.append("- The setting exclude_paths and the output folder leave out nothing more.")
+    lines += _pattern_lines(scope)
     lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
     lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
     lines.append("")

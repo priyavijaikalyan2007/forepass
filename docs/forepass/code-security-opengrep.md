@@ -57,8 +57,9 @@ such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 Opengrep has its own ignore list, which skips test folders and scans build
 output, and it reads a target's `.semgrepignore` file. ForePass turns both off
 and passes its own default exclusions, so Opengrep scans the same files as the
-other tools, test folders included. To leave a path out, use `exclude_paths`
-or `.gitignore`, as the [configuration page](configuration.md) describes.
+other tools, test folders included. To leave a path out, use a
+`.forepassignore` file, `exclude_paths`, or `.gitignore`, as the
+[configuration page](configuration.md) describes.
 
 ## Levels
 

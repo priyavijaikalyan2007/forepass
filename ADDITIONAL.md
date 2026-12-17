@@ -70,6 +70,8 @@ Write each page for a reader outside this repository. The pages will be publishe
 Files from the instruction library keep MIT, such as `AGENTS.md`, `CLAUDE.md`, `configure.sh`, and `instructions/`.
 Each file that this project creates or completes uses GPL-3.0-or-later.
 A root document or script from the template moves to GPL-3.0-or-later in the change that completes it.
+The root `.forepassignore` leaves the instruction library out of the ForePass self-scan.
+Add a line to it for each new library file outside the paths it lists.
 Use the root LICENSE as the authoritative license file for copyright headers.
 Preserve required third-party notices and copied instruction-library attribution.
 Contributions are limited to maintainers. The project accepts issues, and no pull requests.

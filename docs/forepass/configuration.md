@@ -97,6 +97,7 @@ This rule stops one global file from widening access to every target.
 | `paths` | Neutral | Global or per-target | A later layer replaces the value |
 | `suppressions` | Neutral | Any layer | The lists join, so a folder adds but never removes |
 | `exclude_paths` | Neutral | Any layer | The lists join |
+| `exclude_patterns` | Neutral | Global or per-target | The lists join |
 | `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
 | `sql_dialect` | Neutral | Any layer | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
@@ -259,7 +260,8 @@ findings, with no trace in the code. ForePass applies none of them, in every
 mode. Each such file is a note of rule `forepass.suppression-file`, in
 category 12, so you can move its entries. To keep a finding out of the
 failures, add it to the [accepted-risk register](accepted-risks.md). To leave a
-path out, use `exclude_paths` or `.gitignore`.
+path out, use a `.forepassignore` file, `exclude_patterns`, `exclude_paths`, or
+`.gitignore`, as [the scan scope](#the-scan-scope) describes.
 
 ### Settings files of each tool
 
@@ -310,7 +312,60 @@ Three tools have a settings file that ForePass cannot apply this way:
 ## The scan scope
 
 A run skips the default exclusions, such as `node_modules/`, `.git/`, and
-build output. Two settings change what else it skips.
+build output. A `.forepassignore` file and three settings change what else it
+skips.
+
+### The .forepassignore file
+
+A `.forepassignore` file lists the paths that ForePass leaves out. It takes the
+syntax of `.gitignore`, and it works the same way:
+
+- Put a file at the target root, or in any folder. A pattern in a folder's
+  file is relative to that folder.
+- A pattern that starts with `/` matches from that folder only. A pattern
+  that ends with `/` matches a folder only.
+- `*`, `?`, `[a-z]`, and `**` match as they do in `.gitignore`.
+- A pattern that starts with `!` includes a path again that an earlier pattern
+  leaves out.
+- A line that starts with `#` is a comment.
+
+Unlike `.gitignore`, a `.forepassignore` pattern also leaves out a file that
+git tracks. For example, this file leaves out a copied library and generated
+code, but keeps one generated file:
+
+```gitignore
+# A shared library that its own repository checks.
+/instructions/
+# Generated code.
+*.generated.ts
+!src/api/client.generated.ts
+```
+
+The setting `exclude_patterns` takes the same patterns, relative to the target
+root. Use it when you cannot add a file to the target, such as in a global
+configuration file:
+
+```toml
+exclude_patterns = ["*.generated.ts", "/third_party/"]
+```
+
+A per-folder `forepass.toml` cannot set `exclude_patterns`. Put a
+`.forepassignore` file in that folder instead.
+
+A tool's own ignore file, such as `.semgrepignore`, hides findings with no
+trace, so ForePass applies none of them. A `.forepassignore` file is different:
+it is your statement to ForePass, and every report shows its effect.
+`summary.md` and `run.json` name each `.forepassignore` file, count the
+patterns of `exclude_patterns`, and count the paths that the patterns leave
+out. A pull request that adds a pattern shows the change in review.
+
+git matches the patterns, so the syntax is exactly that of `.gitignore`.
+ForePass runs git in the same offline container as the check of the ignored
+files below. When git cannot run, the run scans the paths that the patterns
+name, and `summary.md` says why. The setting `scan_ignored_files` does not
+turn the patterns off.
+
+### Path prefixes and ignored files
 
 `exclude_paths` lists path prefixes, relative to the target root. Each entry is
 a folder or a file, such as `"generated/"` or `"src/legacy.py"`. An entry

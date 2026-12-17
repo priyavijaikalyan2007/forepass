@@ -104,9 +104,12 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
 
 
 def scope_record(inputs: RunInputs) -> dict:
-    """Returns what the run left out: the configured exclusions and the ignored files."""
+    """Returns what the run left out: the configured exclusions, the ForePass patterns, and the ignored files."""
     return {
         "exclude_paths": list(inputs.scope.exclude_paths),
+        "exclude_patterns": list(inputs.scope.exclude_patterns),
+        "forepass_ignore_files": list(inputs.scope.ignore_files),
+        "pattern_paths": len(inputs.scope.pattern_paths),
         "ignored_files": inputs.scope.ignored_state,
         "ignored_paths": len(inputs.scope.ignored_paths),
         "findings_out_of_scope": inputs.out_of_scope,

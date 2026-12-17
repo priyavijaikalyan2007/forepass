@@ -64,6 +64,9 @@ DEFAULT_INLINE_SUPPRESSIONS = "always"
 NOTE_CATEGORY_CHOICES = ("6", "8")
 
 
+# The longest pattern that the setting `exclude_patterns` accepts.
+_MAX_PATTERN_LENGTH = 1024
+
 # The name of the per-target file at the target root, and of each per-folder file.
 CONFIG_FILE_NAME = "forepass.toml"
 
@@ -111,6 +114,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "exclude_paths": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "exclude_patterns": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "sql_dialect": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
@@ -221,6 +225,33 @@ class Configuration:
         if value is None:
             return ()
         return tuple(_relative_prefix("exclude_paths", item) for item in _as_list("exclude_paths", value))
+
+    def exclude_patterns(self) -> tuple[str, ...]:
+        """Returns the excluded path patterns, in the syntax of a `.gitignore` file.
+
+        Each pattern is relative to the target root, as in the root
+        `.forepassignore` file. A pattern that starts with "!" includes a path
+        again that an earlier pattern excludes.
+
+        Raises:
+            ForePassError: If an entry is not a one-line string of at most 1024 characters.
+        """
+        value = self.raw.get("exclude_patterns")
+        if value is None:
+            return ()
+        patterns = []
+        for item in _as_list("exclude_patterns", value):
+            if not isinstance(item, str) or not item.strip() or len(item) > _MAX_PATTERN_LENGTH:
+                raise ForePassError(
+                    "The setting 'exclude_patterns' expects a list of patterns in the syntax of .gitignore,"
+                    ' such as "*.generated.ts", each at most 1024 characters.'
+                )
+            if any(mark in item for mark in ("\n", "\r", "\0")):
+                raise ForePassError(
+                    f"The exclude_patterns entry {item!r} holds a line break or a null character. Give one pattern per entry."
+                )
+            patterns.append(item.strip())
+        return tuple(patterns)
 
     def scan_ignored_files(self) -> bool:
         """Returns whether the run scans the files that git ignores. The default is false.
@@ -553,7 +584,8 @@ def _relative_prefix(key: str, item: object) -> str:
             f'The {key} entry \'{item}\' is not a path inside the target. Use a relative path, such as "generated/".'
         )
     if any(mark in prefix for mark in "*?["):
-        raise ForePassError(f'The {key} entry \'{item}\' is a glob. Use a path prefix, such as "generated/".')
+        hint = " For a pattern, use exclude_patterns or a .forepassignore file." if key == "exclude_paths" else ""
+        raise ForePassError(f'The {key} entry \'{item}\' is a glob. Use a path prefix, such as "generated/".{hint}')
     return prefix
 
 

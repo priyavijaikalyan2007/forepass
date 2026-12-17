@@ -13,11 +13,17 @@
 
 """The scan scope of a run.
 
-A run leaves out two kinds of path beyond the default exclusions:
+A run leaves out three kinds of path beyond the default exclusions:
 
 - The prefixes in the setting `exclude_paths`, relative to the target root.
+- The paths that match a pattern of a `.forepassignore` file, or of the
+  setting `exclude_patterns`. The patterns take the syntax of `.gitignore`.
 - The files that the target's `.gitignore` files exclude, unless the setting
   `scan_ignored_files` is true, per decision D34.
+
+A `.forepassignore` file is the target's statement to ForePass, not a tool's
+ignore file, so ForePass applies it, and the reports name each file and count
+the paths it leaves out. Unlike `.gitignore`, it applies to tracked files too.
 
 ForePass applies the scope twice. Each container runner mounts an empty folder
 over each excluded folder, and an empty file over each excluded file, so the
@@ -34,17 +40,22 @@ folder outside the target, so ForePass mounts that folder read-only at the
 path that the worktree's `.git` file names.
 """
 
+import os
 import posixpath
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from forepass.core import container, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
+from forepass.runners import exclusions
 
 # The pinned image that carries git. It is already a pinned code-track tool.
 GIT_TOOL_ID = "gitleaks"
+
+# The name of the ForePass ignore file, in any folder of the target.
+FOREPASS_IGNORE_FILE = ".forepassignore"
 
 # The states of the ignored-file check, as the reports name them.
 IGNORED_SKIPPED = "skipped"
@@ -52,6 +63,10 @@ IGNORED_SCANNED = "scanned"
 IGNORED_UNKNOWN = "unknown"
 
 _MOUNT_TARGET = "/scan"
+
+# The environment of git in the container. HOME is the container's own /tmp
+# tmpfs, not a folder on the host.
+_GIT_ENV = {"HOME": "/tmp"}
 _TIMEOUT_SECONDS = 600.0
 
 # A path that holds one of these characters cannot be a container volume
@@ -83,6 +98,38 @@ _IGNORED_SCRIPT = (
     "ls-files -z --others --ignored --exclude-standard --directory"
 )
 
+# The marker between the matched paths and the scannable files in the output
+# of the pattern script. No path holds a colon and a space this way.
+_ALL_MARKER = ":: forepass: all files"
+
+# Lists the tracked and untracked paths that the ForePass patterns match,
+# NUL-separated. The patterns come from each .forepassignore file and from the
+# "--exclude=" arguments that follow the script. git reads no .gitignore file
+# for the match, so the list holds only what the ForePass patterns name. In a
+# repository, git lists each matched tracked file, so the script then lists
+# every file the scan can see, after a marker, and ForePass folds a folder
+# whose files all match into one path. The first argument is "standard" when
+# the run skips the files that git ignores. Outside a repository, an empty git
+# folder in /tmp lists the files, and git folds each matched folder itself.
+_PATTERN_SCRIPT = (
+    "set -ef; "
+    'G="git -c safe.directory=* -c core.fsmonitor=false"; '
+    f"E=--exclude-per-directory={FOREPASS_IGNORE_FILE}; "
+    'S="$1"; shift; '
+    "if [ -e /scan/.git ] && $G -C /scan rev-parse --is-inside-work-tree >/dev/null 2>&1; then "
+    '$G -C /scan ls-files -z --cached --others --ignored --directory "$E" "$@"; '
+    f"printf '%s\\0' '{_ALL_MARKER}'; "
+    'if [ "$S" = standard ]; then exec $G -C /scan ls-files -z --cached --others --exclude-standard; fi; '
+    "exec $G -C /scan ls-files -z --cached --others; "
+    "fi; "
+    "$G init -q --bare /tmp/forepass-empty; "
+    "exec $G --git-dir=/tmp/forepass-empty --work-tree=/scan "
+    'ls-files -z --others --ignored --directory "$E" "$@"'
+)
+
+# The most .forepassignore files that one run reads.
+_MAX_IGNORE_FILES = 1000
+
 
 @dataclass(frozen=True)
 class ScanScope:
@@ -94,16 +141,32 @@ class ScanScope:
         ignored_state: Whether the run skipped the ignored files, scanned them
             by the setting, or could not tell which files are ignored.
         message: A short explanation of the ignored-file check for the reports.
+        exclude_patterns: The patterns of the setting `exclude_patterns`.
+        ignore_files: The `.forepassignore` files of the target, relative to its root.
+        pattern_paths: The files and folders that those patterns match.
+        pattern_message: A short explanation of the pattern check for the reports.
     """
 
     exclude_paths: tuple[str, ...] = ()
     ignored_paths: tuple[str, ...] = ()
     ignored_state: str = IGNORED_SCANNED
     message: str = ""
+    exclude_patterns: tuple[str, ...] = ()
+    ignore_files: tuple[str, ...] = ()
+    pattern_paths: tuple[str, ...] = ()
+    pattern_message: str = ""
 
     def excludes(self, uri: str) -> bool:
         """Returns whether a target-relative path is out of the scope."""
-        return any(_under(uri, prefix) for prefix in (*self.exclude_paths, *self.ignored_paths))
+        return any(_under(uri, prefix) for prefix in self._all_prefixes())
+
+    def has_exclusions(self) -> bool:
+        """Returns whether the scope leaves out any path beyond the default exclusions."""
+        return bool(self.exclude_paths or self.ignored_paths or self.pattern_paths)
+
+    def _all_prefixes(self) -> tuple[str, ...]:
+        """Returns every excluded path prefix, from each source."""
+        return (*self.exclude_paths, *self.ignored_paths, *self.pattern_paths)
 
     def mask_mounts(
         self, target_root: Path, mount_target: str, empty_dir: Path, empty_file: Path
@@ -123,7 +186,7 @@ class ScanScope:
         """
         root = target_root.resolve()
         masked: list[tuple[str, Path]] = []
-        for prefix in sorted({*self.exclude_paths, *self.ignored_paths}):
+        for prefix in sorted(set(self._all_prefixes())):
             if len(masked) >= _MAX_MASKS:
                 break
             if any(_under(prefix, outer) for outer, _ in masked) or any(mark in prefix for mark in _UNMOUNTABLE):
@@ -139,7 +202,7 @@ class ScanScope:
 
     def filter_sarif(self, log: dict | None) -> tuple[dict | None, int]:
         """Returns the SARIF log without the results out of the scope, and how many it dropped."""
-        if not isinstance(log, dict) or not (self.exclude_paths or self.ignored_paths):
+        if not isinstance(log, dict) or not self.has_exclusions():
             return log, 0
         dropped = 0
         runs = []
@@ -164,8 +227,21 @@ def resolve(
     """Builds the scan scope of a run from the configuration and the target.
 
     Raises:
-        ForePassError: If a configured exclusion is not a path in the target.
+        ForePassError: If a configured exclusion is not a path in the target,
+            or a configured pattern is not one line.
     """
+    scope = _ignored_scope(target, config=config, lock=lock, command_runner=command_runner)
+    return _with_patterns(scope, target, config=config, lock=lock, command_runner=command_runner)
+
+
+def _ignored_scope(
+    target: Path,
+    *,
+    config: Configuration,
+    lock: tool_lock.ToolLock,
+    command_runner: process.CommandRunner,
+) -> ScanScope:
+    """Builds the scope of the configured prefixes and of the files that git ignores."""
     exclude_paths = config.exclude_paths()
     if config.scan_ignored_files():
         return ScanScope(
@@ -183,7 +259,7 @@ def resolve(
         command=["-c", _IGNORED_SCRIPT],
         mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *_linked_git_mounts(target)],
         network=container.NETWORK_NONE,
-        env={"HOME": "/tmp"},
+        env=_GIT_ENV,
         entrypoint="sh",
     )
     try:
@@ -201,6 +277,121 @@ def resolve(
         ignored_state=IGNORED_SKIPPED,
         message=f"The run skipped {len(ignored)} path(s) that {source} as ignored.",
     )
+
+
+def _with_patterns(
+    scope: ScanScope,
+    target: Path,
+    *,
+    config: Configuration,
+    lock: tool_lock.ToolLock,
+    command_runner: process.CommandRunner,
+) -> ScanScope:
+    """Adds the paths that the ForePass patterns match to a scope.
+
+    The patterns come from each `.forepassignore` file and from the setting
+    `exclude_patterns`. git matches them, so the syntax is exactly that of
+    `.gitignore`. The setting `scan_ignored_files` does not turn them off.
+    """
+    patterns = config.exclude_patterns()
+    ignore_files = find_ignore_files(target)
+    if not patterns and not ignore_files:
+        return scope
+    scope = replace(scope, exclude_patterns=patterns, ignore_files=ignore_files)
+    try:
+        locked = lock.get(GIT_TOOL_ID)
+    except ForePassError:
+        reason = "gitleaks is not pinned in tools.lock, and its image carries git."
+        return replace(scope, pattern_message=_unapplied(reason))
+    argv = container.build_run_command(
+        runtime=config.container_runtime(),
+        image=locked.source or locked.digest,
+        command=[
+            "-c",
+            _PATTERN_SCRIPT,
+            "sh",
+            "all" if config.scan_ignored_files() else "standard",
+            *(f"--exclude={pattern}" for pattern in patterns),
+        ],
+        mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *_linked_git_mounts(target)],
+        network=container.NETWORK_NONE,
+        env=_GIT_ENV,
+        entrypoint="sh",
+    )
+    try:
+        result = command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
+    except (process.CommandNotFoundError, process.CommandTimeoutError) as error:
+        return replace(scope, pattern_message=_unapplied(f"git could not run: {error}"))
+    if result.exit_code != 0:
+        detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+        return replace(scope, pattern_message=_unapplied(f"git could not match the patterns: {detail}"))
+    entries = result.stdout.split("\0")
+    if _ALL_MARKER in entries:
+        split = entries.index(_ALL_MARKER)
+        matched = fold_folders(set(_relative_paths(entries[:split])), set(_relative_paths(entries[split + 1:])))
+    else:
+        matched = tuple(sorted(set(_relative_paths(entries))))
+    return replace(scope, pattern_paths=matched, pattern_message=f"The patterns left out {len(matched)} path(s).")
+
+
+def fold_folders(matched: set[str], files: set[str]) -> tuple[str, ...]:
+    """Replaces the matched files of each folder whose scannable files all match with the folder.
+
+    Args:
+        matched: The matched paths. A folder ends a path only when git folded it.
+        files: Every file that the scan can see, relative to the target root.
+
+    Returns:
+        The outermost folders whose files all match, and each other matched
+        path, sorted. A folder with no scannable file is never folded in.
+    """
+    def is_matched(path: str) -> bool:
+        parts = path.split("/")
+        return any("/".join(parts[:end]) in matched for end in range(1, len(parts) + 1))
+
+    totals: dict[str, int] = {}
+    hits: dict[str, int] = {}
+    for path in files:
+        hit = is_matched(path)
+        parts = path.split("/")
+        for end in range(1, len(parts)):
+            folder = "/".join(parts[:end])
+            totals[folder] = totals.get(folder, 0) + 1
+            hits[folder] = hits.get(folder, 0) + hit
+    full = sorted(folder for folder, total in totals.items() if hits[folder] == total)
+    outer: list[str] = []
+    for folder in full:
+        if not any(_under(folder, kept) for kept in outer):
+            outer.append(folder)
+    rest = (path for path in matched if not any(_under(path, folder) for folder in outer))
+    return tuple(sorted({*outer, *rest}))
+
+
+def find_ignore_files(target: Path) -> tuple[str, ...]:
+    """Returns each `.forepassignore` file in the target, relative to its root.
+
+    The search skips the default exclusions and does not follow a link, the
+    same as git, which reads no ignore file through a link.
+    """
+    root = target.resolve()
+    found: list[str] = []
+    for current, dirs, files in os.walk(root):
+        dirs[:] = sorted(
+            name
+            for name in dirs
+            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not (Path(current) / name).is_symlink()
+        )
+        path = Path(current) / FOREPASS_IGNORE_FILE
+        if FOREPASS_IGNORE_FILE in files and path.is_file() and not path.is_symlink():
+            found.append(path.relative_to(root).as_posix())
+            if len(found) >= _MAX_IGNORE_FILES:
+                break
+    return tuple(found)
+
+
+def _unapplied(reason: str) -> str:
+    """Returns the report message for ForePass patterns that the run could not apply."""
+    return f"The run scanned the paths that the ForePass patterns name, because {reason[0].lower()}{reason[1:]}"
 
 
 def uri_of(result: dict) -> str:

@@ -103,7 +103,7 @@ def scope_masks(context: RunnerContext, mount_target: str) -> list[container.Mou
         of an empty file over each excluded file.
     """
     scope = context.scope
-    if not (scope.exclude_paths or scope.ignored_paths):
+    if not scope.has_exclusions():
         return []
     empty_dir = scan_inputs.empty_dir(context.layout)
     empty_file = scan_inputs.empty_file(context.layout)

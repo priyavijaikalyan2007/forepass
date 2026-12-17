@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: e67e20f3-ccdf-4ccd-a0c3-81d1c4fe5f76
+# Created: 2026
+
+# The paths that a ForePass scan of this repository leaves out. The syntax is
+# that of .gitignore. ForePass names this file in each report.
+#
+# The shared instruction library is a separate project under the MIT license.
+# Its files carry "Repository: instructions" in their header. It is checked in
+# its own repository, so the scan of ForePass leaves it out.
+/instructions/
+/.instructions/
+/scripts/
+/configure.sh
+/AGENTS.md
+/CLAUDE.md
+/CODEX.md
+/GEMINI.md

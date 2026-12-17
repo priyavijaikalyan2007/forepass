@@ -346,3 +346,102 @@ def test_a_finding_in_a_newly_excluded_path_is_not_reported_as_fixed(tmp_path: P
     _run(tmp_path, _secret_at("generated/keys.py"), 0)
     second = _run(tmp_path, _secret_at("generated/keys.py"), 1, exclude_paths=["generated/"])
     assert second.report.fixed == []
+
+
+# The ForePass patterns: the .forepassignore files and the setting exclude_patterns.
+
+
+def test_exclude_patterns_are_gitignore_lines() -> None:
+    config = _config(exclude_patterns=["*.template", " !keep.template ", "/configure.sh"])
+    assert config.exclude_patterns() == ("*.template", "!keep.template", "/configure.sh")
+    assert _config().exclude_patterns() == ()
+
+
+@pytest.mark.parametrize("entry", ["", "  ", 3, "a\nb", "a\0b", "x" * 1025])
+def test_an_exclude_pattern_that_is_not_one_line_is_refused(entry: object) -> None:
+    with pytest.raises(ForePassError, match="exclude_patterns"):
+        _config(exclude_patterns=[entry]).exclude_patterns()
+
+
+def test_exclude_patterns_may_not_be_set_in_a_folder_file() -> None:
+    with pytest.raises(ForePassError):
+        configuration.merge_layers([(configuration.Layer.FOLDER, {"exclude_patterns": ["*.gen"]})])
+
+
+def test_a_glob_in_exclude_paths_points_to_the_patterns() -> None:
+    with pytest.raises(ForePassError, match=r"exclude_patterns or a \.forepassignore file"):
+        _config(exclude_paths=["*.gen.py"]).exclude_paths()
+
+
+def test_the_ignore_files_are_found_outside_the_default_exclusions(tmp_path: Path) -> None:
+    for folder in ("a/b", "node_modules/x", "real"):
+        (tmp_path / folder).mkdir(parents=True)
+    for path in (".forepassignore", "a/b/.forepassignore", "node_modules/x/.forepassignore", "real/.forepassignore"):
+        (tmp_path / path).write_text("*.gen\n", encoding="utf-8")
+    (tmp_path / "linked").symlink_to(tmp_path / "real")
+    (tmp_path / "a" / ".forepassignore").symlink_to(tmp_path / "real" / ".forepassignore")
+    assert scan_scope.find_ignore_files(tmp_path) == (".forepassignore", "a/b/.forepassignore", "real/.forepassignore")
+
+
+def test_no_pattern_and_no_ignore_file_runs_git_once(tmp_path: Path) -> None:
+    recorder = _Recorder()
+    scope = scan_scope.resolve(tmp_path, config=_config(), lock=_LOCK, command_runner=recorder)
+    assert len(recorder.calls) == 1
+    assert scope.pattern_paths == () and scope.pattern_message == ""
+
+
+def test_the_patterns_are_matched_by_git_in_a_sandboxed_container(tmp_path: Path) -> None:
+    (tmp_path / ".forepassignore").write_text("lib/\n", encoding="utf-8")
+    recorder = _Recorder(stdout="lib/\0a.template\0../up\0")
+    config = _config(exclude_patterns=["*.template", "-odd"], scan_ignored_files=True)
+    scope = scan_scope.resolve(tmp_path, config=config, lock=_LOCK, command_runner=recorder)
+    (argv,) = recorder.calls
+    assert argv[argv.index("--network") + 1] == "none"
+    assert "--read-only" in argv
+    assert f"{tmp_path.resolve()}:/scan:ro" in argv
+    assert argv[-3:] == ["all", "--exclude=*.template", "--exclude=-odd"]
+    script = argv[argv.index("-c") + 1]
+    assert "--exclude-per-directory=.forepassignore" in script and "--cached" in script
+    # The match reads only the ForePass patterns, never the .gitignore files.
+    assert 'ls-files -z --cached --others --ignored --directory "$E" "$@"' in script
+    assert scope.ignore_files == (".forepassignore",)
+    assert scope.exclude_patterns == ("*.template", "-odd")
+    assert scope.pattern_paths == ("a.template", "lib")
+    assert scope.excludes("lib/x.py") and scope.excludes("a.template")
+    assert not scope.excludes("b.template")
+    assert "The patterns left out 2 path(s)." == scope.pattern_message
+
+
+def test_a_git_failure_on_the_patterns_scans_the_paths_and_says_why(tmp_path: Path) -> None:
+    recorder = _Recorder(stderr="fatal: boom", exit_code=128)
+    scope = scan_scope.resolve(
+        tmp_path, config=_config(exclude_patterns=["*.gen"], scan_ignored_files=True), lock=_LOCK, command_runner=recorder
+    )
+    assert scope.pattern_paths == ()
+    assert "scanned the paths that the ForePass patterns name" in scope.pattern_message
+    assert "fatal: boom" in scope.pattern_message
+
+
+def test_the_pattern_paths_are_masked_and_filtered(tmp_path: Path) -> None:
+    (tmp_path / "lib").mkdir()
+    scope = ScanScope(pattern_paths=("lib",))
+    assert scope.has_exclusions()
+    mounts = scope.mask_mounts(tmp_path, "/scan", tmp_path / "e", tmp_path / "f")
+    assert [mount.target for mount in mounts] == ["/scan/lib"]
+    log = {"runs": [{"results": [{"ruleId": "r", "locations": [{"physicalLocation": {"artifactLocation": {"uri": "lib/a.sh"}}}]}]}]}
+    assert scope.filter_sarif(log)[1] == 1
+
+
+def test_a_folder_whose_files_all_match_is_folded_into_one_path() -> None:
+    files = {"lib/a.py", "lib/sub/b.py", "mixed/a.template", "mixed/keep.py", "top.template", "src/x.py"}
+    matched = {"lib/a.py", "lib/sub/b.py", "mixed/a.template", "top.template", "gone"}
+    assert scan_scope.fold_folders(matched, files) == ("gone", "lib", "mixed/a.template", "top.template")
+
+
+def test_the_scannable_files_after_the_marker_fold_the_matches(tmp_path: Path) -> None:
+    (tmp_path / ".forepassignore").write_text("/lib/\n", encoding="utf-8")
+    recorder = _Recorder(stdout="lib/a.py\0lib/b/c.py\0:: forepass: all files\0lib/a.py\0lib/b/c.py\0src/x.py\0")
+    scope = scan_scope.resolve(tmp_path, config=_config(scan_ignored_files=True), lock=_LOCK, command_runner=recorder)
+    assert scope.pattern_paths == ("lib",)
+    (argv,) = recorder.calls
+    assert argv[argv.index("sh", argv.index("-c")) + 1] == "all"

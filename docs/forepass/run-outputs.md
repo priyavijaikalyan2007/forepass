@@ -83,6 +83,9 @@ runner reported can reach it.
 | `unread_settings` | Each setting that a configuration file set and that no command reads yet, such as `budget`. Such a setting changed nothing |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run left out |
+| `scope.exclude_patterns` | The patterns of the setting `exclude_patterns` |
+| `scope.forepass_ignore_files` | Each `.forepassignore` file in the target, relative to its root |
+| `scope.pattern_paths` | How many files and folders the patterns of those files and that setting left out. A folder whose files all match counts once |
 | `scope.ignored_files` | `skipped` when the run left out the files that git ignores, `scanned` when the setting `scan_ignored_files` is true, and `unknown` when git could not run, so the run scanned them |
 | `scope.ignored_paths` | How many ignored files and folders the run left out |
 | `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run left out |
