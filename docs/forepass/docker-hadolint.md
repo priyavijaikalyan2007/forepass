@@ -106,6 +106,13 @@ and what it dropped. To keep a finding out of the failures, add it to the
 [accepted-risk register](accepted-risks.md). The runner's message in
 `summary.md` names the settings that it used.
 
+hadolint rejects a whole config that holds a value it does not know, such as a
+label type other than `email`, `hash`, `text`, `rfc3339`, `semver`, `spdx`, or
+`url`. ForePass drops such a value. If hadolint still rejects the config, the
+runner scans again without the target's settings, and its message says so. A
+missing label, DL3049, and an extra label, DL3050, are at the level "info", so
+they show only when `override.error` lists them.
+
 ## Suppression comments
 
 hadolint honors `# hadolint ignore=DL3008` on the line before an instruction,

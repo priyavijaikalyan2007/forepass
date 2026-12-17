@@ -45,6 +45,15 @@ SHELLCHECK_NAMES = (".shellcheckrc", "shellcheckrc")
 RUFF_NAMES = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 GITLEAKS_NAMES = (".gitleaks.toml",)
 
+# The label types that the pinned hadolint accepts, from readEitherLabelType in
+# src/Hadolint/Rule.hs of v2.16.1. Any other type makes hadolint reject the
+# whole config.
+HADOLINT_LABEL_TYPES = frozenset({"", "email", "hash", "text", "rfc3339", "semver", "spdx", "url"})
+_HADOLINT_CODE = re.compile(r"^(?:DL|SC)\d{4}$")
+
+# The tools that read a settings file only at the target root.
+ROOT_ONLY_NAMES = frozenset(HADOLINT_NAMES + GITLEAKS_NAMES)
+
 # The Python versions that the pinned Ruff accepts as a target version.
 RUFF_TARGET_VERSIONS = frozenset(f"py3{minor}" for minor in range(7, 16))
 
@@ -120,13 +129,18 @@ def hadolint_config(text: str) -> tuple[dict, Review]:
         config["trustedRegistries"] = registries
     schema = data.get("label-schema")
     if isinstance(schema, dict):
-        labels = {str(key): value for key, value in schema.items() if isinstance(value, str)}
+        labels = {
+            key: value
+            for key, value in schema.items()
+            if isinstance(key, str) and isinstance(value, str) and value in HADOLINT_LABEL_TYPES
+        }
         if labels:
             config["label-schema"] = labels
     if isinstance(data.get("strict-labels"), bool):
         config["strict-labels"] = data["strict-labels"]
     override = data.get("override")
     raised = _strings(override.get("error")) if isinstance(override, dict) else []
+    raised = [code for code in raised if _HADOLINT_CODE.match(code)]
     if raised:
         config["override"] = {"error": raised}
     hiding = [key for key in ("ignored", "failure-threshold", "no-fail") if data.get(key)]

@@ -229,11 +229,16 @@ def _settings_finding(path: Path, relative: str) -> sarif.Finding | None:
     if text is None:
         return None
     result = tool_settings.review(path.name, path.parent.name, text)
-    if result is None or not (result.hiding or result.unreadable):
+    if result is None:
         return None
     label = _TOOL_LABELS[result.tool]
     article = "An" if label[0].lower() in "aeiou" else "A"
-    if result.unreadable:
+    if path.name in tool_settings.ROOT_ONLY_NAMES and "/" in relative:
+        # hadolint and gitleaks read this file only at the target root, so ForePass does too.
+        message = f"{article} {label} settings file below the target root. ForePass reads it only at the root, so it applies none of this file."
+    elif not (result.hiding or result.unreadable):
+        return None
+    elif result.unreadable:
         message = f"{article} {label} settings file that ForePass could not read, so ForePass applies none of it."
     else:
         used = f"ForePass applies {_join(result.kept)} from it, and " if result.kept else "ForePass "

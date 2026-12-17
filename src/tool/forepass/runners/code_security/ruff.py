@@ -218,8 +218,10 @@ def _config_overlays(target: Path, scope: ScanScope, workdir: Path) -> tuple[lis
     """Writes a ForePass copy of each Ruff config file in the scan scope.
 
     Each copy keeps only the target version. A file that does not parse gets an
-    empty copy, so Ruff still runs. A link is left alone, since a mount cannot
-    safely lie over it.
+    empty copy, so Ruff still runs. A link to a file in the target gets its copy
+    over the file it points to, which is what Ruff reads through the link. A
+    link out of the target points to nothing in the container, so Ruff reads
+    nothing through it.
 
     Returns:
         Each copy with the target-relative path that it lies over, and how many
@@ -227,12 +229,14 @@ def _config_overlays(target: Path, scope: ScanScope, workdir: Path) -> tuple[lis
     """
     overlays: list[tuple[Path, str]] = []
     versions = 0
-    for index, relative in enumerate(_config_files(target, scope)):
+    for index, (relative, resolved) in enumerate(_config_files(target, scope)):
         path = target / relative
-        text = tool_settings.read_text(path)
+        text = tool_settings.read_text(target / resolved)
         sibling = None
         if path.name != "pyproject.toml":
-            sibling = tool_settings.read_text(path.parent / "pyproject.toml")
+            sibling_path = (path.parent / "pyproject.toml").resolve()
+            if sibling_path.is_relative_to(target):
+                sibling = tool_settings.read_text(sibling_path)
         content, review = tool_settings.ruff_settings(path.name, text or "", sibling)
         if text is None:
             content = ""
@@ -241,13 +245,20 @@ def _config_overlays(target: Path, scope: ScanScope, workdir: Path) -> tuple[lis
         copy = workdir / f"{index}-{path.name}"
         copy.parent.mkdir(parents=True, exist_ok=True)
         copy.write_text(content, encoding="utf-8")
-        overlays.append((copy, relative))
+        overlays.append((copy, resolved))
     return overlays, versions
 
 
-def _config_files(target: Path, scope: ScanScope) -> list[str]:
-    """Finds the Ruff config files in the scan scope, as target-relative paths."""
-    found: list[str] = []
+def _config_files(target: Path, scope: ScanScope) -> list[tuple[str, str]]:
+    """Finds the Ruff config files in the scan scope.
+
+    Returns:
+        Each config file's target-relative path, with the target-relative path
+        of the file that Ruff reads for it. The two differ for a link. Each
+        file that Ruff reads appears once.
+    """
+    found: list[tuple[str, str]] = []
+    seen: set[str] = set()
     excluded_dirs = set(exclusions.DEFAULT_EXCLUDE_DIRS)
     for directory, subdirectories, files in os.walk(target, followlinks=False):
         relative_dir = Path(directory).relative_to(target)
@@ -261,9 +272,14 @@ def _config_files(target: Path, scope: ScanScope) -> list[str]:
             path = Path(directory) / name
             if name not in tool_settings.RUFF_NAMES or scope.excludes(relative):
                 continue
-            if path.is_symlink() or not path.is_file():
+            resolved_path = path.resolve()
+            if not resolved_path.is_relative_to(target) or not resolved_path.is_file():
                 continue
-            found.append(relative)
+            resolved = resolved_path.relative_to(target).as_posix()
+            if scope.excludes(resolved) or resolved in seen:
+                continue
+            seen.add(resolved)
+            found.append((relative, resolved))
     return found
 
 

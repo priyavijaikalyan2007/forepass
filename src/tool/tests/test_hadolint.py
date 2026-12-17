@@ -192,6 +192,34 @@ def test_the_settings_of_a_target_config_that_add_checks_are_kept(tmp_path: Path
     assert "used these settings of .hadolint.yaml: trustedRegistries, label-schema, strict-labels, override.error" in result.message
 
 
+def test_values_that_hadolint_would_reject_are_dropped() -> None:
+    from forepass.runners import tool_settings
+
+    config, _ = tool_settings.hadolint_config(
+        "label-schema:\n  owner: bogus\n  team: text\noverride:\n  error: [DL3009, 'not a rule']\n"
+    )
+    assert config == {"label-schema": {"team": "text"}, "override": {"error": ["DL3009"]}}
+
+
+def test_a_config_that_hadolint_rejects_falls_back_to_an_empty_one(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / ".hadolint.yaml").write_text("trustedRegistries: [docker.io]\n", encoding="utf-8")
+    configs: list[str] = []
+
+    class _Rejecting(_FakeCommandRunner):
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            super().run(args, timeout=timeout)
+            configs.append(self.config)
+            if len(configs) == 1:
+                return process.CommandResult(exit_code=1, stdout='"Error parsing your config file"', stderr="")
+            return process.CommandResult(exit_code=0, stdout="[]", stderr="")
+
+    result = _runner(_Rejecting()).run(_context(target, tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert configs == ["trustedRegistries:\n- docker.io\n", "{}\n"]
+    assert "ran without them" in result.message
+
+
 def test_a_target_config_that_does_not_parse_gives_an_empty_config(tmp_path: Path) -> None:
     target = _target(tmp_path)
     (target / ".hadolint.yaml").write_text("- a list\n", encoding="utf-8")

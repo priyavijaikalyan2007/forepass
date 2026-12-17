@@ -58,6 +58,7 @@ _BASE_NAMES = ("dockerfile", "containerfile")
 _SUFFIX = ".dockerfile"
 
 _CONFIG_FILE = "hadolint-config.yaml"
+_EMPTY_CONFIG = "{}\n"
 
 
 def dockerfiles(root: Path, scope: ScanScope) -> list[str]:
@@ -139,6 +140,11 @@ class HadolintRunner:
         argv = self._build_argv(locked, context, files, config_text)
         try:
             result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
+            if config_text != _EMPTY_CONFIG and (result.exit_code != 0 or not hadolint_json.is_json_list(result.stdout)):
+                # hadolint rejects a whole config that it cannot read. Scan with no target settings.
+                argv = self._build_argv(locked, context, files, _EMPTY_CONFIG)
+                result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
+                note = "hadolint could not read the settings of the target's config, so it ran without them."
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
@@ -213,13 +219,13 @@ def _forepass_config(target: Path) -> tuple[str, str]:
     """
     source = next((target / name for name in tool_settings.HADOLINT_NAMES if (target / name).is_file()), None)
     if source is None:
-        return "{}\n", ""
+        return _EMPTY_CONFIG, ""
     text = tool_settings.read_text(source)
     config, review = tool_settings.hadolint_config(text) if text is not None else ({}, None)
     if review is None or review.unreadable:
-        return "{}\n", f"ForePass could not read {source.name}, so none of its settings were used."
+        return _EMPTY_CONFIG, f"ForePass could not read {source.name}, so none of its settings were used."
     if not config:
-        return "{}\n", ""
+        return _EMPTY_CONFIG, ""
     used = ", ".join(review.kept)
     return yaml.safe_dump(config, sort_keys=True), f"ForePass used these settings of {source.name}: {used}."
 

@@ -242,13 +242,25 @@ def test_an_actionlint_config_is_a_note_only_when_it_holds_an_ignore(
 )
 def test_a_settings_file_that_hides_findings_is_a_note(tmp_path: Path, name: str, text: str, message: str) -> None:
     target = tmp_path / "target"
-    (target / "sub").mkdir(parents=True)
-    (target / "sub" / name).write_text(text, encoding="utf-8")
+    target.mkdir()
+    (target / name).write_text(text, encoding="utf-8")
     result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
     (item,) = result.sarif["runs"][0]["results"]
     assert item["ruleId"] == suppression_comments.FILE_RULE_ID
     assert item["level"] == "note"
     assert message in item["message"]["text"]
+
+
+@pytest.mark.parametrize(("name", "label"), [(".hadolint.yaml", "hadolint"), (".gitleaks.toml", "gitleaks")])
+def test_a_root_only_settings_file_below_the_root_is_a_note_that_it_does_not_apply(
+    tmp_path: Path, name: str, label: str
+) -> None:
+    target = tmp_path / "target"
+    (target / "svc").mkdir(parents=True)
+    (target / "svc" / name).write_text("", encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    (item,) = result.sarif["runs"][0]["results"]
+    assert item["message"]["text"].startswith(f"A {label} settings file below the target root. ForePass reads it only at the root")
 
 
 @pytest.mark.parametrize(

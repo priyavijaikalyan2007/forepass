@@ -155,6 +155,20 @@ def test_each_ruff_config_is_replaced_by_one_that_keeps_only_the_python_version(
     assert not (context.layout.run_dir / "scratch").exists()
 
 
+def test_a_linked_ruff_config_gets_its_copy_over_the_file_it_points_to(tmp_path: Path) -> None:
+    (tmp_path / "configs").mkdir()
+    (tmp_path / "configs" / "base.toml").write_text('[lint]\nper-file-ignores = {"*" = ["PLR0124"]}\n', encoding="utf-8")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "ruff.toml").symlink_to("../configs/base.toml")
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.toml"
+    outside.write_text("ignore = ['F']\n", encoding="utf-8")
+    (tmp_path / "app2").mkdir()
+    (tmp_path / "app2" / "ruff.toml").symlink_to(outside)
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(tmp_path))
+    assert fake.overlays == {"/scan/configs/base.toml": ""}
+
+
 def test_syntax_that_the_declared_version_does_not_have_is_a_finding() -> None:
     stdout = json.dumps(
         [

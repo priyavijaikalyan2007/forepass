@@ -158,8 +158,11 @@ Image options:
 The build of #430 checked the README rule table of hadolint against its
 source at v2.16.1. Both list the same 73 rules at the same levels. A target's
 `.hadolint.yaml` can add checks, trusted registries and required labels, as
-well as ignore rules. ForePass applies none of it, because the image holds no
-YAML reader for the runner. `docs/forepass/docker-hadolint.md` says so.
+well as ignore rules. Under decision D36 (#436), ForePass applies the settings
+that add checks and drops the ones that hide findings. hadolint rejects a whole
+config with a label type that it does not know, so ForePass keeps only the
+types in `readEitherLabelType` in `src/Hadolint/Rule.hs`: `email`, `hash`,
+`text`, `rfc3339`, `semver`, `spdx`, and `url`.
 
 The build of #431 found two facts that this step did not record. actionlint
 reads `.github/actionlint.yaml` only when it finds a `.git` folder, and the

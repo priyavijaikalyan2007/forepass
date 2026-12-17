@@ -278,7 +278,19 @@ target.
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
 
 Each setting that a file holds and that this table does not name is dropped
-too, such as an output format, which ForePass sets for itself.
+too, such as an output format, which ForePass sets for itself. ForePass also
+drops a value that would make the tool reject the whole file, such as a
+hadolint label type that hadolint does not know.
+
+A check that a setting turns on shows only when its level is warning or error,
+as for every ShellCheck and hadolint finding. For example, hadolint reports a
+missing label, DL3049, and an extra label, DL3050, at the level "info". So
+`label-schema` and `strict-labels` show those only when `override.error` lists
+them. A label in the wrong format, DL3058, is a warning, so it shows.
+
+hadolint and gitleaks read their settings file only at the folder where they
+run, the target root. A `.hadolint.yaml` or `.gitleaks.toml` below the root is
+a note that says ForePass applies none of it.
 
 Three tools have a settings file that ForePass cannot apply this way:
 

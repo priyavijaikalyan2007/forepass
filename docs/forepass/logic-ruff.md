@@ -62,6 +62,8 @@ ForePass's file drops each setting that hides findings, such as `ignore` or
 `per-file-ignores`, so a target cannot turn a rule off. A file that holds one
 is a category 12 note, as [Configuration](configuration.md) describes. A file
 that does not parse gets an empty file of ForePass's own, so Ruff still runs.
+A config file that is a link to another file in the target gets ForePass's
+file over the file it points to, so the link hides nothing either.
 The rules that ForePass selects on the command line apply in every folder.
 ForePass decides the scan scope, so Ruff does not read `.gitignore` itself.
 
