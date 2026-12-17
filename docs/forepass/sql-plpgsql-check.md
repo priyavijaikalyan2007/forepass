@@ -74,7 +74,9 @@ plpgsql_check is MIT, so it is class A. Version 2.12.1 was released on
 ### 3. Tell ForePass how to build your schema
 
 ForePass does not guess the order of your schema files, because it depends on
-your migration tool. Set one of two settings in `forepass.toml`. With
+your migration tool. Set one of two settings in the target's own
+`forepass.toml`. They are permissions, because they let ForePass run your SQL
+and a command, so a global or per-folder file may not set them. With
 neither, the runner skips and says so. With one, the runner runs, even when
 no SQL file shows a PL/pgSQL function, since a command can create one.
 

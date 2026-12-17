@@ -101,13 +101,13 @@ This rule stops one global file from widening access to every target.
 | `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
 | `sql_dialect` | Neutral | Any layer | A later layer replaces the value |
 | `postgres_image` | Neutral | Global or per-target | A later layer replaces the value |
-| `sql_schema_order` | Neutral | Global or per-target | A later layer replaces the value |
-| `sql_schema_command` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
 | `install_consent` | Permission | Per-target only | A later layer replaces the value |
 | `test_tenants` | Permission | Per-target only | A later layer replaces the value |
+| `sql_schema_order` | Permission | Per-target only | A later layer replaces the value |
+| `sql_schema_command` | Permission | Per-target only | A later layer replaces the value |
 | `budget` | Limit | Global or per-target | The per-target value replaces the global value |
 | `request_rate` | Limit (ceiling) | Global or per-target | The run uses the lowest value any layer sets |
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |

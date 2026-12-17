@@ -41,7 +41,6 @@
 # ForePass never pulls it. The default is "postgres:17".
 # postgres_image = "pgvector/pgvector:pg17"
 
-# How plpgsql_check builds the schema: a file in the target that lists the
-# schema files in order, or a shell command that builds it. Set one.
-# sql_schema_order = "db/schema-order.txt"
-# sql_schema_command = "bash scripts/apply-schema.sh"
+# How plpgsql_check builds the schema is specific to each repository, so the
+# settings sql_schema_order and sql_schema_command belong in the target's own
+# forepass.toml. This file may not set them.

@@ -126,14 +126,17 @@ _SETTINGS: dict[str, SettingSpec] = {
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "sql_dialect": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "postgres_image": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
-    "sql_schema_order": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
-    "sql_schema_command": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "providers": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "install_consent": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "test_tenants": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    # The schema settings let plpgsql_check run the target's SQL, and a
+    # command, in its container. How to build a schema is specific to one
+    # repository, so only the per-target file may set them.
+    "sql_schema_order": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "sql_schema_command": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     # Limits are caps or floors. The target decides its own budget, its inline
     # suppression mode, and its note categories, so the per-target file
     # replaces a global value. The seven-day rule protects the machine that

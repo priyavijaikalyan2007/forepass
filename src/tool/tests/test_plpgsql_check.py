@@ -133,6 +133,14 @@ def test_the_schema_settings_are_a_relative_path_and_a_command() -> None:
         configuration.Configuration(raw={"sql_schema_command": "  "}).sql_schema_command()
 
 
+@pytest.mark.parametrize("key", ["sql_schema_order", "sql_schema_command"])
+@pytest.mark.parametrize("layer", [configuration.Layer.GLOBAL, configuration.Layer.FOLDER])
+def test_the_schema_settings_belong_to_the_per_target_file_only(key: str, layer: configuration.Layer) -> None:
+    with pytest.raises(ForePassError, match="Only the per-target file may set it"):
+        configuration.merge_layers([(layer, {key: "x"})])
+    assert configuration.merge_layers([(configuration.Layer.TARGET, {key: "x"})]) == {key: "x"}
+
+
 # The order file.
 
 
