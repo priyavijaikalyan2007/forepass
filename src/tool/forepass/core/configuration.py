@@ -6,10 +6,10 @@
 # Created: 2026
 
 # COMPONENT: ForePassConfiguration
-# PURPOSE: Merges the global, per-target, and per-folder configuration under a tightens-only rule.
+# PURPOSE: Merges the global, per-target, and per-folder configuration under the permission rule.
 # RELATES: [[ForePassPackage]] [[ForePassToolLock]]
 # FLOW: forepass <command> -> configuration.load -> Configuration -> tracks and runners
-# SECURITY: Only the per-target file grants a permission. A global or folder file can only tighten.
+# SECURITY: Only the per-target file grants a permission. A global floor on the tool age holds for every target.
 
 """The ForePass configuration hierarchy.
 
@@ -21,10 +21,11 @@ ForePass reads up to three layers, per decision D26:
 - The per-folder files, each a `forepass.toml` in a folder below the root. A
   per-folder file acts only on its own folder, so its paths are relative to it.
 
-A later layer overrides an earlier one. The tightens-only rule is the safety control. Only the per-target
-file may grant a permission, such as a profile or a network setting. A global
-or per-folder file may only tighten, so one global file can never widen access
-to every target.
+A later layer overrides an earlier one. The permission rule is the safety
+control. Only the per-target file may grant a permission, such as a profile or
+a network setting, so one global file can never widen access to every target.
+The minimum tool age and the request rate take the strictest value of any
+layer, so a target cannot weaken the seven-day rule of the machine.
 
 Every known setting is classified once in a single table. The table is the
 source of truth for the merge, so a new setting states its own rule.
@@ -76,7 +77,7 @@ class Layer(Enum):
 
 
 class SettingKind(Enum):
-    """How a setting is governed by the tightens-only rule."""
+    """How a setting is governed by the permission rule."""
 
     NEUTRAL = auto()
     PERMISSION = auto()
@@ -90,8 +91,6 @@ class MergeStrategy(Enum):
     APPEND = auto()
     CEILING = auto()
     FLOOR = auto()
-    STRICTEST = auto()
-    INTERSECT = auto()
 
 
 @dataclass(frozen=True)
@@ -119,17 +118,16 @@ _SETTINGS: dict[str, SettingSpec] = {
     "providers": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "install_consent": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "test_tenants": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
-    # Limits are caps or floors. A ceiling tightens by going down. A floor
-    # tightens by going up, so the seven-day rule tightens by requiring more days.
-    "budget": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
+    # Limits are caps or floors. The target decides its own budget, its inline
+    # suppression mode, and its note categories, so the per-target file
+    # replaces a global value. The seven-day rule protects the machine that
+    # runs the tools, so a floor tightens by requiring more days and no target
+    # can lower it. A ceiling tightens by going down.
+    "budget": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     "request_rate": SettingSpec(SettingKind.LIMIT, MergeStrategy.CEILING),
     "min_tool_age_days": SettingSpec(SettingKind.LIMIT, MergeStrategy.FLOOR),
-    # The inline suppression mode tightens toward "never", so a later layer can
-    # never loosen the mode that an earlier layer set.
-    "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.STRICTEST),
-    # The note categories tighten by shrinking, so a later layer can make a
-    # category fail and can never quiet it again.
-    "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.INTERSECT),
+    "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
+    "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,
@@ -239,7 +237,7 @@ class Configuration:
 
         The `network` permission is a table that maps a tool identifier to a
         mode, such as `{ dotnet = "restore" }`. Only the per-target file may set
-        it, under the tightens-only rule. A tool with a truthy mode may open the
+        it, under the permission rule. A tool with a truthy mode may open the
         network. A tool absent from the table, or set to "none", runs offline.
 
         Args:
@@ -274,7 +272,7 @@ class Configuration:
 
 
 def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[str, object]:
-    """Merges configuration layers under the tightens-only rule.
+    """Merges configuration layers under the permission rule.
 
     Args:
         layers: The layers in order, from the widest to the narrowest.
@@ -438,7 +436,7 @@ def _spec_for(key: str) -> SettingSpec:
 
 
 def _check_layer_rules(layer: Layer, key: str, spec: SettingSpec) -> None:
-    """Enforces the tightens-only rule for one setting in one layer."""
+    """Enforces the permission rule for one setting in one layer."""
     if spec.kind is SettingKind.PERMISSION and layer is not Layer.TARGET:
         raise ForePassError(
             f"A {layer.value} configuration file may not grant the permission '{key}'. "
@@ -455,21 +453,22 @@ def _check_layer_rules(layer: Layer, key: str, spec: SettingSpec) -> None:
 def _apply(result: dict[str, object], key: str, value: object, strategy: MergeStrategy) -> None:
     """Combines one value into the result according to its merge strategy."""
     if strategy is MergeStrategy.REPLACE:
-        result[key] = value
+        check = _REPLACE_CHECKS.get(key)
+        result[key] = check(key, value) if check is not None else value
     elif strategy is MergeStrategy.APPEND:
         result[key] = [*_as_list(key, result.get(key, [])), *_as_list(key, value)]
     elif strategy is MergeStrategy.CEILING:
         result[key] = _tighten(result.get(key), _as_number(key, value), take_min=True)
     elif strategy is MergeStrategy.FLOOR:
         result[key] = _tighten(result.get(key), _as_number(key, value), take_min=False)
-    elif strategy is MergeStrategy.STRICTEST:
-        existing = result.get(key)
-        result[key] = stricter_inline_mode(existing if isinstance(existing, str) else None, _as_mode(key, value))
-    elif strategy is MergeStrategy.INTERSECT:
-        incoming = _as_note_categories(key, value)
-        existing = result.get(key)
-        kept = incoming if existing is None else [item for item in incoming if item in _as_list(key, existing)]
-        result[key] = kept
+
+
+# The limits that a later layer replaces still need a valid value.
+_REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
+    "budget": lambda key, value: _as_number(key, value),
+    "inline_suppressions": lambda key, value: _as_mode(key, value),
+    "note_categories": lambda key, value: _as_note_categories(key, value),
+}
 
 
 def stricter_inline_mode(configured: str | None, requested: str | None) -> str:

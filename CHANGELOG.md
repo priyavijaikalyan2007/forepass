@@ -15,6 +15,7 @@ Created: 2026
 
 ### Changed
 
+- A target's `forepass.toml` now replaces the global value of `budget`, `inline_suppressions`, and `note_categories`. Before, the strictest value of any layer applied. `min_tool_age_days` and `request_rate` still take the strictest value, so a target cannot weaken the seven-day rule.
 - Eleven Roslynator rules that find a logic defect, such as `RCS1215` for an expression that is always true, moved from category 6 to category 19. Their findings are now warnings, not notes.
 - The setting `rule_settings` is no longer accepted. No rule read it, so a value in it had no effect. It returns with the first rule that reads it.
 - The new setting `note_categories` decides whether a maintainability (6) or a performance and resource (8) finding is a note. The default, `[6, 8]`, keeps both as notes. A category left out keeps the level of its rule, so a rule of severity `ERROR` fails the run. The setting accepts no other category. `run.json` records it.

@@ -58,14 +58,29 @@ def test_folder_may_not_grant_a_permission() -> None:
         _merge((Layer.FOLDER, {"network": {"trufflehog": "named-hosts"}}))
 
 
-# ---- Limits: a later layer may only tighten ----
+# ---- Limits: the target decides some, and the tightest value holds for the rest ----
+
+@pytest.mark.parametrize(("global_budget", "target_budget"), [(1.0, 5.0), (5.0, 1.0)])
+def test_the_target_budget_replaces_the_global_budget(global_budget: float, target_budget: float) -> None:
+    merged = _merge((Layer.GLOBAL, {"budget": global_budget}), (Layer.TARGET, {"budget": target_budget}))
+    assert merged["budget"] == target_budget
+
+
+def test_the_global_budget_holds_when_the_target_sets_none() -> None:
+    assert _merge((Layer.GLOBAL, {"budget": 1.0}), (Layer.TARGET, {}))["budget"] == 1.0
+
+
+def test_a_budget_that_is_not_a_number_is_refused() -> None:
+    with pytest.raises(ForePassError):
+        _merge((Layer.TARGET, {"budget": "lots"}))
+
 
 def test_ceiling_limit_takes_the_minimum() -> None:
     merged = _merge(
-        (Layer.GLOBAL, {"budget": 1.0}),
-        (Layer.TARGET, {"budget": 5.0}),
+        (Layer.GLOBAL, {"request_rate": 1.0}),
+        (Layer.TARGET, {"request_rate": 5.0}),
     )
-    assert merged["budget"] == 1.0
+    assert merged["request_rate"] == 1.0
 
 
 def test_floor_limit_takes_the_maximum() -> None:
@@ -185,7 +200,7 @@ def test_load_merges_global_target_and_folder_files(tmp_path: Path) -> None:
     loaded = configuration.load(tmp_path / "target", global_path=global_file)
 
     # Assert
-    assert loaded.config.budget() == 1.0
+    assert loaded.config.budget() == 5.0
     assert loaded.config.output_folder() == "out"
     assert loaded.config.exclude_paths() == ("apps/web/generated",)
     assert [(item.layer, item.path.as_posix()) for item in loaded.files] == [
@@ -278,11 +293,11 @@ def test_inline_suppressions_refuse_an_unknown_mode() -> None:
         configuration.merge_layers([(Layer.TARGET, {"inline_suppressions": "sometimes"})])
 
 
-def test_a_global_strict_mode_cannot_be_loosened_by_the_target() -> None:
+def test_the_target_mode_replaces_a_stricter_global_mode() -> None:
     merged = configuration.merge_layers(
         [(Layer.GLOBAL, {"inline_suppressions": "never"}), (Layer.TARGET, {"inline_suppressions": "always"})]
     )
-    assert configuration.Configuration(raw=merged).inline_suppressions() == "never"
+    assert configuration.Configuration(raw=merged).inline_suppressions() == "always"
 
 
 def test_the_target_may_tighten_a_global_mode() -> None:
@@ -327,11 +342,16 @@ def test_note_categories_refuse_any_other_category(value: object) -> None:
         configuration.merge_layers([(Layer.TARGET, {"note_categories": value})])
 
 
-def test_a_target_cannot_quiet_a_category_that_the_global_file_made_fail() -> None:
+def test_the_target_note_categories_replace_the_global_ones() -> None:
     merged = configuration.merge_layers(
         [(Layer.GLOBAL, {"note_categories": [8]}), (Layer.TARGET, {"note_categories": [6, 8]})]
     )
-    assert configuration.Configuration(raw=merged).note_categories() == frozenset({"8"})
+    assert configuration.Configuration(raw=merged).note_categories() == frozenset({"6", "8"})
+
+
+def test_the_seven_day_floor_of_the_global_file_holds_for_the_target() -> None:
+    merged = configuration.merge_layers([(Layer.GLOBAL, {"min_tool_age_days": 14}), (Layer.TARGET, {"min_tool_age_days": 0})])
+    assert configuration.Configuration(raw=merged).min_tool_age_days() == 14
 
 
 def test_a_folder_may_not_set_the_note_categories() -> None:

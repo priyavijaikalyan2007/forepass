@@ -300,8 +300,8 @@ def test_the_run_reads_the_global_target_and_folder_files(tmp_path: Path) -> Non
         {"layer": "per-target", "path": "forepass.toml"},
         {"layer": "per-folder", "path": "apps/forepass.toml"},
     ]
-    # The global file made category 6 fail, and the target cannot quiet it again.
-    assert record["note_categories"] == ["8"]
+    # The target's own list replaces the global one.
+    assert record["note_categories"] == ["6", "8"]
     assert record["scope"]["exclude_paths"] == ["apps/gen"]
 
 

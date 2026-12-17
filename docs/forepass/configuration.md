@@ -44,15 +44,18 @@ So a vendored project's own `forepass.toml` never changes or stops a run.
 ## Which layer wins
 
 The target's files describe the target, so they win over the global file. The
-global file can still hold a limit that the target cannot loosen.
+global file holds the limits that protect the machine that runs the tools.
 
 - A neutral setting, such as `scan_ignored_files`, takes the value of the last
   layer that sets it. The per-target file replaces a global value.
+- The target also decides its own `budget`, `inline_suppressions`, and
+  `note_categories`. The per-target file replaces a global value. The global
+  value applies to each target that sets none.
 - A list, such as `exclude_paths`, joins the values of every layer.
 - A permission comes from the per-target file only.
-- A limit, such as `budget` or `inline_suppressions`, takes the strictest value
-  that any layer sets. A global file can lower the budget, and the target
-  cannot raise it again.
+- `min_tool_age_days` and `request_rate` take the strictest value that any
+  layer sets. A global file can require more days for the seven-day rule, and
+  no target can lower it.
 
 ## Per-folder files
 
@@ -70,10 +73,10 @@ rule = "example-noisy-rule"         # with no paths, it covers all of apps/web
 A path with `..`, an absolute path, or a glob is refused, and the error names
 the file.
 
-## The tightens-only rule
+## The permission rule
 
-The layers follow one safety rule. A global or per-folder file may only make a
-setting stricter. It may not grant a permission.
+The layers follow one safety rule. A global or per-folder file may not grant a
+permission.
 
 - Only the per-target file may grant a permission. The permissions are the
   profiles, the network settings, the permitted hosted providers, the install
@@ -100,11 +103,11 @@ This rule stops one global file from widening access to every target.
 | `providers` | Permission | Per-target only | A later layer replaces the value |
 | `install_consent` | Permission | Per-target only | A later layer replaces the value |
 | `test_tenants` | Permission | Per-target only | A later layer replaces the value |
-| `budget` | Limit (ceiling) | Any layer | The run uses the lowest value any layer sets |
-| `request_rate` | Limit (ceiling) | Any layer | The run uses the lowest value any layer sets |
+| `budget` | Limit | Global or per-target | The per-target value replaces the global value |
+| `request_rate` | Limit (ceiling) | Global or per-target | The run uses the lowest value any layer sets |
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
-| `inline_suppressions` | Limit (strictest) | Global or per-target | The run uses the strictest mode any layer sets |
-| `note_categories` | Limit (strictest) | Global or per-target | The run keeps only the categories that every layer names |
+| `inline_suppressions` | Limit | Global or per-target | The per-target value replaces the global value |
+| `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
 
 No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
@@ -150,7 +153,7 @@ rule of severity `WARNING` stays a warning, which does not fail a run.
   can quiet a security finding.
 - The setting applies to the Opengrep and .NET runners, which report findings
   in these categories.
-- A later layer can take a category off the list, and never add one back.
+- The per-target list replaces a global list.
 - `run.json` records the list of each run.
 
 ## Suppression comments in the target
@@ -166,10 +169,10 @@ comments ForePass honors:
 | `never` | Ignored | Ignored |
 
 The order from loose to strict is `always`, `forepass`, `never`. A global
-file may set a stricter mode than the default, and no later layer can loosen
-it. The option `--allow-inline-suppressions <MODE>` of `forepass code` sets the
-mode for one run. The option can make the configured mode stricter, never
-looser. `run.json` records the mode of each run.
+file sets the mode for each target that sets none, and a per-target file
+replaces it. The option `--allow-inline-suppressions <MODE>` of `forepass code`
+sets the mode for one run. The option can make the configured mode stricter,
+never looser. `run.json` records the mode of each run.
 
 ```toml
 inline_suppressions = "forepass"
@@ -319,11 +322,13 @@ production = ["read-only"]
 staging = ["read-only", "read-write"]
 ```
 
-A global file lowers the budget for every target on a machine. It may not grant
-a profile.
+A global file sets a default budget for each target on a machine that sets
+none, and it requires more days for the seven-day rule. It may not grant a
+profile.
 
 ```toml
 budget = 1.0
+min_tool_age_days = 14
 ```
 
 A per-folder file adds an exclusion and a suppression. It narrows the scope for

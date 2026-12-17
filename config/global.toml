@@ -7,9 +7,9 @@
 
 # The global ForePass configuration. Each run reads this file first.
 #
-# The settings here are suggestions. A target's own forepass.toml replaces a
-# neutral setting, and only the target's file may grant a permission. A limit
-# here, such as a stricter inline_suppressions mode, holds for every target.
+# The settings here are suggestions. A target's own forepass.toml replaces each
+# of them, and only the target's file may grant a permission. The one exception
+# is min_tool_age_days: a higher value here holds for every target.
 # The option --global-config <PATH> reads another file in place of this one.
 #
 # Each line below is a comment, so this file changes nothing as shipped. Remove
@@ -20,7 +20,7 @@
 # container_runtime = "docker"
 
 # Which suppression comments in a target to honor: "always", the default,
-# "forepass", or "never". A stricter mode here holds for every target.
+# "forepass", or "never", for each target that sets none.
 # inline_suppressions = "forepass"
 
 # The categories whose findings are notes, so they never fail a run. The
