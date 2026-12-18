@@ -156,7 +156,7 @@ class DotnetRunner:
             )
         image = locked.source or locked.digest
 
-        build_failed = False
+        failed_targets: list[str] = []
         try:
             for relative in build_targets:
                 container_path = f"{self._SRC_TARGET}/{relative}"
@@ -165,7 +165,7 @@ class DotnetRunner:
                 if image_skip is not None:
                     return image_skip
                 if restore.exit_code != 0:
-                    build_failed = True
+                    failed_targets.append(relative)
                     continue
                 build = self._invoke(
                     image,
@@ -177,7 +177,7 @@ class DotnetRunner:
                 if image_skip is not None:
                     return image_skip
                 if build.exit_code != 0:
-                    build_failed = True
+                    failed_targets.append(relative)
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
@@ -192,7 +192,7 @@ class DotnetRunner:
         )
         findings += dotnet_suppressions.disabled_notes(target)
 
-        if not findings and build_failed:
+        if not findings and failed_targets:
             return self._skipped(
                 "The .NET build did not complete, so the .NET runner could not analyze the target. "
                 "A .NET Framework target does not build on the Linux SDK."
@@ -203,7 +203,7 @@ class DotnetRunner:
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
             sarif=log,
-            message=f"The .NET runner reported {len(findings)} finding(s).",
+            message=f"The .NET runner reported {len(findings)} finding(s).{_failed_note(failed_targets)}",
         )
 
     def _prepare_scratch(self, target: Path, workdir: Path, output_root: Path) -> bool:
@@ -310,6 +310,17 @@ def _discover_targets(root: Path, scope: ScanScope | None = None) -> list[str]:
             elif suffix in _PROJECT_SUFFIXES:
                 projects.append(relative)
     return sorted(solutions) if solutions else sorted(projects)
+
+
+def _failed_note(failed_targets: list[str]) -> str:
+    """Returns the part of the message that names the projects whose restore or build failed."""
+    if not failed_targets:
+        return ""
+    names = ", ".join(failed_targets[:5])
+    return (
+        f" The restore or build of {len(failed_targets)} project(s) did not complete, so the findings cover only"
+        f" the code that compiled: {names}. A compile error, such as one in a Razor file, fails the build."
+    )
 
 
 def _image_is_missing(stderr: str) -> bool:

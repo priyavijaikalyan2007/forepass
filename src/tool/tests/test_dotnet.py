@@ -499,6 +499,26 @@ def test_run_skips_when_the_build_fails_without_sarif(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.SKIPPED
 
 
+class _PartlyFailingRunner(_FakeCommandRunner):
+    """A build that fails but still writes SARIF for the code that compiled, as a Razor error does."""
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        argv = list(args)
+        if "build" in argv:
+            self.calls.append(argv)
+            self._write_sarif(argv)
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+        return super().run(args, timeout=timeout)
+
+
+def test_a_failed_build_with_findings_is_named_in_the_message(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    result = _runner(_PartlyFailingRunner()).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.RAN
+    assert result.sarif["runs"][0]["results"]
+    assert "did not complete, so the findings cover only the code that compiled" in result.message
+
+
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:
     target = _project_target(tmp_path)
     fake = _FakeCommandRunner(raises=process.CommandNotFoundError("docker not found"))

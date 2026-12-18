@@ -116,6 +116,21 @@ because that would flood a security report. The converter reads the rule, the
 file, the line, and the message, and it never reads a code snippet, so no source
 text reaches a report.
 
+## Razor files
+
+The .NET SDK compiles `.razor` and `.cshtml` files into C# at build time, so
+the analyzers check their code too. Each finding points at the line of the
+Razor file. In a test build, `CS1718`, a comparison of a variable with itself,
+showed at line 3 of `Counter.razor`, in category 19. A Razor file is checked
+only when the run grants the restore, as above, because the runner builds the
+project.
+
+The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or
+`CS0029` for `if (total = 1)`, because such an error already fails your own
+build. When the restore or build of a project does not complete, the run
+message names the project, and says that the findings cover only the code
+that compiled.
+
 ## Disabled analyzers
 
 When a target disables a security rule, in an `.editorconfig`, a `.globalconfig`,
