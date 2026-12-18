@@ -1,0 +1,478 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 78442e8e-1a53-451e-a73e-f21d9a6c81e1
+Created: 2026
+-->
+
+<!-- AGENT: Research step 11. The tools for Java, Maven, Keycloak, FreeMarker, Velocity, and the other files of the sample identity provider, per decision D41. It closes the survey of issue #446 once the user decides. This repository is public: keep the security posture of the user's own systems out of it. -->
+
+# Tools for Java, Maven, Keycloak, FreeMarker, and Velocity
+
+- Status: Draft 2, for the user to decide
+- Date: 18 December 2026
+- Inputs: decision D41 of the brief, `02-languages.md`, `03-tool-survey.md`, `10-logic-tools.md`, gap G13 in `08-coverage-and-gaps.md`, and the sample identity provider that D41 names
+- Issues: #445 and #446
+
+## Summary
+
+Decision D41 moved Java to tier 1, with Maven, Keycloak, FreeMarker, and the
+other files of the sample identity provider. The user added Velocity templates
+on the same day. This step finds a tool, or names the custom check, for each
+kind of file and each category that applies.
+
+1. Today ForePass reads Java files only for secrets. Opengrep runs, but its rule
+   set holds one Java rule, for Android web views. A Java result of 0 shows the
+   gap, not clean code.
+2. The strongest Java tools read compiled code. SpotBugs with Find Security
+   Bugs reads class files. Error Prone and NullAway run inside javac. Each needs
+   the target's dependencies. Q12 asks the user who builds the code.
+3. PMD and Opengrep read source, so they run without a build. PMD has 100 Java
+   rules in its "errorprone" category and 12 in "multithreading".
+4. FreeMarker needs a parse check that mirrors the application's own settings.
+   Without Keycloak's HTML output format, 3 of the 6 sample templates fail to
+   parse. With it, all 6 parse, and a planted syntax error still fails.
+5. KICS reads a Cloud Run service file as a Kubernetes pod. All of its results
+   on the sample are Kubernetes queries. The Cloud Run checks are custom.
+6. Java properties files and `META-INF/services` files have no tool. Each needs
+   a custom check.
+7. Keycloak 26.8.3, of 15 December 2026, fixes 37 CVEs. The OSV data lists none
+   of them for `org.keycloak:keycloak-services`. So a check that the Keycloak
+   version is behind the latest release carries this case.
+8. The section "Categories" places each category of the taxonomy for each kind
+   of file. Several cells are gaps or belong to other tracks.
+
+## Method
+
+On 18 December 2026, this step did the following:
+
+- It read each candidate's repository with `gh`: the license, whether it is
+  archived, the last push, and the latest releases.
+- It read the latest version of each Java library from its
+  `maven-metadata.xml` file on `repo1.maven.org`. The date of each version came
+  from the HTTP header of its `.pom` file. The search index at
+  `search.maven.org` was stale, so this step does not use it.
+- It read the source of Keycloak 26.8.3 for how Keycloak sets up FreeMarker and
+  formats its messages, and Keycloak's `base` and `keycloak.v2` login themes for
+  their use of `?no_esc`.
+- It downloaded FreeMarker 2.3.35, Velocity 2.5, Find Security Bugs 1.14.0,
+  Error Prone 2.53.0, SpotBugs 4.10.5, and PMD 7.30.0. Each file matched the
+  checksum that Maven Central or the GitHub release publishes.
+- It parsed planted samples and the six sample templates with FreeMarker and
+  Velocity on the host.
+- It ran `mvn -o dependency:build-classpath` on a copy of the sample's Maven
+  folder, offline, from the local Maven repository of the user's machine. That
+  gave the 241 jar files of its classpath.
+- It ran KICS 2.2.3, the approved image, on a copy of the sample's Cloud Run
+  file, offline.
+- It read Red Hat's security data and the Keycloak release notes for the
+  Keycloak CVEs of December 2026, and queried the OSV data for them.
+
+The method has four limits:
+
+- No Java analyzer has run yet. Auto mode blocked a host run of javac with the
+  downloaded Error Prone plugin, and the analyzers belong in a container. Each
+  claim about these tools is "read, not run". Their noise is not measured.
+- The sample has no Velocity template. The Velocity results come from planted
+  samples only.
+- The CVE section reads the published records. It does not test which
+  releases of Keycloak each flaw affects.
+- The seven-day rule applies. The section "Versions" gives the release that
+  ForePass would pin today, and the date when a newer one becomes eligible.
+
+## What the sample holds
+
+| Kind of file | Files | Read by ForePass today |
+|---|---|---|
+| Java 21 source, built with Maven | 36: 17 main files and 19 test files | The secret scanners. Opengrep, whose one Java rule is for Android |
+| Maven `pom.xml` | 1 | The secret scanners |
+| Keycloak extensions | An authenticator, a client registration policy, a protocol mapper, a realm resource, and token signing | As Java source |
+| `META-INF/services` registrations | 4 | None |
+| FreeMarker login theme | 6 `.ftl` files | None |
+| Java properties files | `theme.properties` and a message bundle | The secret scanners |
+| Cloud Run service file | 1, a Knative `Service` | The secret scanners |
+| Dockerfile | 1, built from the Keycloak image | hadolint |
+| GitHub workflows and Dependabot | Workflows and `dependabot.yml` | actionlint, for the workflows |
+
+## Candidates
+
+"Eligible" is the newest release that is at least seven days old today.
+"Class" follows the brief's license policy. Class A means OSI-approved.
+
+| Tool | Reads | License, class | Eligible today | Maintenance | SARIF | Needs a build |
+|---|---|---|---|---|---|---|
+| SpotBugs | Class files | LGPL-2.1, A | 4.10.5, 12 October 2026 | Active | Native | Yes |
+| Find Security Bugs, a SpotBugs plugin | Class files | LGPL-3.0, A | 1.14.0, 20 April 2025 | Slow. Pushes continue, the last on 3 November 2026 | Native, through SpotBugs | Yes |
+| Error Prone | Source, in a javac run | Apache-2.0, A | 2.53.0, 18 November 2026. 2.54.0 is eligible on 21 December | Active | Converter, from javac messages | Yes, a classpath |
+| NullAway, an Error Prone plugin | Source, in a javac run | MIT, A | 0.14.4, 16 November 2026 | Active | Converter, through Error Prone | Yes, a classpath |
+| PMD | Source | BSD-style, A | 7.30.0, 27 November 2026 | Active | Native | No. A classpath improves its typed rules |
+| Opengrep with ForePass Java rules | Source | LGPL-2.1, A | Already locked | Active | Native | No |
+| Infer | Source, in a compiler run | MIT, A | 1.3.0, 12 May 2026 | Slow. Pushes continue. Its release has no Linux build for arm64 | Native | Yes |
+| FreeMarker, as a parse check | `.ftl`, `.ftlh`, `.ftlx` | Apache-2.0, A | 2.3.35, 23 August 2026, the version that Keycloak 26.8.3 uses | Active | ForePass writes it | No |
+| Velocity, as a parse check | `.vm`, `.vtl` | Apache-2.0, A | 2.5, 25 November 2026 | Active | ForePass writes it | No |
+| osv-scanner | `pom.xml` | Apache-2.0, A | 2.7.1, 9 November 2026. 2.8.0 is eligible on 24 December | Active | Native | No. It needs advisory data |
+| OWASP Dependency-Check | `pom.xml` and jar files | Apache-2.0, A | 13.0.0, 3 August 2026. 13.1.0 is eligible on 20 December | Active. The project moved from `jeremylong` to `dependency-check` | Native | No. It needs the NVD data |
+| PIT | Class files and tests | Apache-2.0, A | 1.30.2, 5 November 2026. 1.31.0 is eligible on 21 December | Active | Converter | Yes, and a test run |
+| Jazzer | Class files | Apache-2.0, A | 0.30.0, 24 February 2026 | Slow. Pushes continue | Converter | Yes |
+
+These candidates are out of this work:
+
+| Tool | Why |
+|---|---|
+| SonarJava | Its license is the SONAR Source-Available License v1.0, not OSI-approved. It is class C, so it runs only where the user holds a license, per the brief's class C rule |
+| Checker Framework | GPL-2.0 with the classpath exception, class A. It needs type annotations across the code to report much, and the sample has none |
+| `opengrep-rules` | Archived, under the Commons Clause, so ForePass does not vendor it. The README of `rules/opengrep` records this |
+| Checkstyle, google-java-format, sb-contrib, and the PMD categories "codestyle", "design", and "documentation" | Style and taste rules. They belong to the taste checks of category 12, in Epic #55, as j2lint did. Two Checkstyle checks find defects in properties files. The section "Java properties files" names them |
+
+Per decision D40, tools of different origin that check the same issue each
+run, and the merged view counts the issue once. SpotBugs, PMD, Error Prone, and
+Opengrep overlap on some Java defects. Each runs. osv-scanner and
+Dependency-Check overlap on `pom.xml`, and each runs.
+
+## Categories
+
+This table places each category of the taxonomy for each kind of file.
+"Custom" means ForePass code or ForePass rules. "Gap" means no tool in this
+step covers it. "Other track" names the track that covers it.
+
+| Category | Java and Keycloak code | `pom.xml` | FreeMarker and Velocity | Properties and services files | Cloud Run file |
+|---|---|---|---|---|---|
+| 1, code security | Find Security Bugs, Opengrep with new Java and Keycloak rules, PMD "security" | Not applicable | Custom pattern checks. Row T01-27 for the Java side | The secret scanners, today | Custom, and the secret scanners today |
+| 2, supply chain | Not applicable | osv-scanner (#98), Dependency-Check, custom Maven checks, the Keycloak version check | Not applicable | Not applicable | Custom: image digest. The Dockerfile has hadolint today |
+| 3, AI-specific security | Gap. No Java rules. The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
+| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone. Infer later | Not applicable | Not applicable | Not applicable | Not applicable |
+| 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
+| 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
+| 7, architecture conformance | Not surveyed. It depends on the map reading Java | Not applicable | Not applicable | Not applicable | Not applicable |
+| 8, performance | PMD "performance", SpotBugs | Not applicable | Not applicable | Not applicable | Not applicable |
+| 9, data handling and privacy | Opengrep, new Java rules for row T09-01, a token or personal data in a log. Find Security Bugs `CRLF_INJECTION_LOGS`. A protocol mapper that copies a session note into a token | Not applicable | Not applicable | Not applicable | Not applicable |
+| 10, test quality | PIT for row T10-05. An import of a JaCoCo report. Both need a test run, and tests of Keycloak extensions often start Testcontainers | Not applicable | Not applicable | Not applicable | Not applicable |
+| 11, input handling | Jazzer for row T11-01. It needs a fuzz target for each parser | Not applicable | Not applicable | Not applicable | Not applicable |
+| 12, guide conformance | Checkstyle, google-java-format, and PMD's style categories, in Epic #55 | Epic #55 | Epic #55 | Epic #55 | Epic #55 |
+| 13, live exposure | Other track: live | Not applicable | Not applicable | Not applicable | Custom note: public ingress. The live track probes it |
+| 14, cloud posture | Not applicable | Not applicable | Not applicable | Not applicable | Custom. Other track: cloud, for the deployed service |
+| 15, identity posture | Other track: live identity checks, for the realm's settings. Row T15-07 needs a realm export | Not applicable | Not applicable | Not applicable | Custom: bootstrap admin, service account, Keycloak settings |
+| 16, resilience | Gap. Opengrep rules for timeouts on outbound calls are not written | Not applicable | Not applicable | Not applicable | Custom note: one instance |
+| 17, data integrity | Not applicable. The sample's extensions hold no database code | Not applicable | Not applicable | Not applicable | Not applicable |
+| 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. A code check of the template text for rows T18-04 and T18-06 is a gap | Not applicable | Not applicable |
+| 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway, Keycloak checks | Custom: the Keycloak version matches the Dockerfile | The parse checks, the Velocity walk, and the message key checks | Custom checks | Not applicable |
+
+The custom checks of categories 2, 14, 15, and 19 fit existing rows of the
+taxonomy, except three. The Keycloak version match, the message key checks, and
+the services checks need new rows under T19-01 or a new row. The Task of each
+check proposes its row.
+
+## Java code
+
+### What each tool finds
+
+| Category | Tools | Examples |
+|---|---|---|
+| 1, code security | Find Security Bugs, Opengrep, PMD "security" | 139 bug types in Find Security Bugs. Among them are `UNSAFE_HASH_EQUALS`, `UNVALIDATED_REDIRECT`, `TEMPLATE_INJECTION_FREEMARKER`, `TEMPLATE_INJECTION_VELOCITY`, `WEAK_HOSTNAME_VERIFIER`, and the XXE family |
+| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone, Infer | Shared state without a lock, double-checked locking, `GuardedBy` violations |
+| 6, maintainability | javac `-Xlint:deprecation` in the javac run | Use of a deprecated Keycloak API, row T06-09, issue #434 |
+| 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway | Null dereference, an ignored return value, equals without hashCode, a comparison that is always true |
+
+### The build
+
+SpotBugs reads class files. Error Prone and NullAway run inside javac. Each one
+needs the target's dependencies on its classpath. For the sample, that is 241
+jar files. 10 are Keycloak's own, and most others are the libraries that
+Keycloak uses, such as Quarkus, SmallRye, and Netty. They come from Maven
+Central, so a build needs the network once.
+
+ForePass already has two models for code that must be built or run:
+
+- **ForePass builds a copy.** The .NET runner restores only with the grant
+  `[network] dotnet = "restore"`, then builds offline in its own image.
+- **The target names its command and image.** For PL/pgSQL, the setting
+  `sql_schema_command` names the target's own command, and `postgres_image`
+  names the image. `containers/plpgsql_check/build.sh` adds the tool to that
+  image. Decision D38 runs the command with no network, a read-only root, and
+  no capabilities.
+
+Java can take either model, or both:
+
+| Option | How | Error Prone and NullAway | Image |
+|---|---|---|---|
+| B1, ForePass builds | With the grant `[network] maven = "resolve"`, ForePass resolves the dependencies of each `pom.xml` into its scratch folder. It then runs javac itself, offline, in a copy | They run in ForePass's own javac run | A JDK image that ForePass pins, after the user approves its provenance |
+| B2, the target builds | The target's settings name a command, such as `mvn -o compile`, and an image. ForePass runs the command in that image, under the rules of D38. The command is a per-target setting, because it runs the target's code | SpotBugs reads the class files of any build. Error Prone and NullAway must sit inside a javac run. So ForePass runs its own javac pass after the target's build, with the build's classpath | The user's image. ForePass adds its tool jars to it, as it does for plpgsql_check |
+| B3, both | The target's command when set. Else ForePass's own build when the grant is set. Else only the source tools | As B1 or B2 | Both |
+
+In each option, the dependency download needs the network. Under B2, the
+user's image can hold the dependencies already, and then the command runs
+offline. A Maven build runs each plugin that the `pom.xml` names, and Maven
+loads each build extension. So each build runs in a container, never on the
+host, and never with the user's `~/.m2` or `settings.xml`.
+
+Without a build, the source tools still run: PMD, Opengrep, and the file checks
+of this document. SpotBugs, Error Prone, and NullAway skip, and the report
+names the setting that turns them on.
+
+NullAway needs a setting. It requires exactly one of `AnnotatedPackages` or
+`OnlyNullMarked`. Its README asks the user to add `@Nullable` first, wherever a
+value may be null. The sample has no nullness annotation, so its noise is
+unknown until it runs. Q15 asks the user how to turn it on.
+
+### Keycloak checks
+
+Keycloak is a framework, as ASP.NET is for C#. No tool found here has rules for
+Keycloak's extension points. ForePass would write them as Opengrep rules and
+file checks:
+
+| Proposed check | Category | Why |
+|---|---|---|
+| A realm resource that serves a request with no check of who sent it | 1 | A custom endpoint is public unless it checks |
+| A one-time token remembered in a field or a static map, not in Keycloak's `SingleUseObjectProvider` | 1, 16 | A field forgets on restart and differs between instances |
+| A redirect address built from a setting by string concatenation, with no check of the host | 1 | An open redirect, or tokens sent to the wrong host |
+| A token parsed with no signature check | 1 | A forged token passes |
+| A custom authenticator that sets or clears the user of the flow, with `setUser`, `clearUser`, or `setAuthenticatedUser` | 1, 19 | Keycloak's fix for CVE-2026-114461 makes `setAuthenticatedUser` throw when the user changes, and deprecates `clearUser`. Such an extension is unsafe on an older Keycloak and fails on a newer one |
+| A protocol mapper that copies a session note or an upstream token into a token claim | 1, 9 | CVE-2026-105302 was this flaw in Keycloak's own User Session Note mapper |
+| A provider factory with no line in `META-INF/services`, or a line with no class | 19 | Keycloak finds factories with Java's `ServiceLoader`, in `DefaultProviderLoader`, so an unlisted factory never loads |
+| Two provider factories with the same `getId()` value | 19 | One hides the other |
+| A Keycloak dependency not in the `provided` scope, so the jar carries Keycloak's own classes | 2, 19 | The copy can clash with the server's classes |
+| Use of a deprecated Keycloak API | 6 | Found in the javac run |
+
+A string compare of a security value is already covered. Find Security Bugs
+reports `UNSAFE_HASH_EQUALS` for `String.equals` and `Arrays.equals` on a hash.
+
+## Keycloak disclosures of December 2026
+
+Q19 asked which recent problems the checks should catch. The user named the
+latest Keycloak disclosures from Red Hat. Keycloak 26.8.3, released on 15
+December 2026, lists 37 CVEs in its release notes. Red Hat rates
+CVE-2026-127227 as critical, with a CVSS 3.1 score of 9.6. It is an account
+takeover in the identity brokering flow.
+
+The upstream issues of CVE-2026-127227, CVE-2026-133222, and CVE-2026-114461
+carry the labels `release/26.8.3`, `release/26.6.10`, and `release/26.4.19`.
+So some release lines, such as 26.7, get no release with these fixes. This step
+did not test which releases each flaw affects.
+
+Each CVE falls in one of three groups:
+
+| Group | CVEs | What ForePass can do |
+|---|---|---|
+| A flaw inside Keycloak itself | Nearly all, such as SAML signature checks, CIBA, UMA, and admin permissions | Report that the Keycloak version is behind. ForePass cannot find the flaw in the target's code, because it is not there |
+| A flaw that an extension could repeat | CVE-2026-114461 and CVE-2026-127227, a user that changes during a flow. CVE-2026-105302, a mapper that exposes upstream tokens | The Keycloak checks above |
+| A flaw in a library that Keycloak ships | The PostgreSQL driver, the MariaDB driver, ASM, Jackson, and Vert.x | An advisory lookup on the image or the classpath. Grype reads the image |
+
+The advisory lookup misses the first group today. The OSV data returned no
+vulnerability for `org.keycloak:keycloak-services` 26.8.2, a release that the
+issue of CVE-2026-127227 names as affected. Its OSV record names a git commit
+range and no Maven package. Keycloak's own GitHub advisories list one CVE since
+October 2026. So osv-scanner on a `pom.xml` reports none of these CVEs. Whether
+Dependency-Check finds them through the NVD is not tested.
+
+So the Keycloak version check carries this case:
+
+- It reads the Keycloak version from `pom.xml` and from the Dockerfile's base
+  image tag.
+- It compares that version with the latest release of each Keycloak line, from
+  a data file that ForePass keeps current with its tool data. A refresh needs
+  the network, so it follows the network grant of issue #98.
+- A version behind the latest release of its line is a finding. A line with no
+  release after a newer line's security release is a finding too, because it
+  gets no fix.
+
+## Maven pom.xml
+
+| Check | Category | Tool |
+|---|---|---|
+| Dependency with a known vulnerability, row T02-01 | 2 | osv-scanner, issue #98, and Dependency-Check |
+| Keycloak version behind the latest release of its line | 2 | A custom check, from the section above |
+| The Keycloak version of `pom.xml` differs from the Dockerfile's base image tag | 2, 19 | A custom check |
+| A version range, `LATEST`, `RELEASE`, or a `SNAPSHOT` dependency | 2 | A custom check |
+| A plugin with no version | 2 | A custom check |
+| A repository over plain HTTP | 2 | A custom check |
+| A build extension, which runs code in each build | 2 | A custom check, a note |
+| A manifest folder that Dependabot does not watch | 2 | A custom check |
+
+Dependency-Check needs the NVD data. A download needs the network, and the NVD
+asks for an API key. osv-scanner needs the OSV data. Both follow the network
+grant of issue #98. Whether either reads dependencies in the `provided` scope
+is not tested.
+
+## FreeMarker templates
+
+### How Keycloak sets up FreeMarker
+
+Keycloak 26.8.3 builds its FreeMarker configuration in
+`DefaultFreeMarkerProvider`. It uses `Configuration.VERSION_2_3_32`, the HTML
+output format for each `.ftl` file, and
+`TemplateClassResolver.ALLOWS_NOTHING_RESOLVER`. Its `pom.xml` pins FreeMarker
+2.3.35. The HTML output format escapes each value, so `?no_esc` is the way out
+of escaping. In Keycloak's `base` and `keycloak.v2` login themes, each of the
+34 uses of `?no_esc` follows a call of `kcSanitize`.
+
+### Parse results
+
+FreeMarker 2.3.35 parsed each file twice: with the default settings, and with
+Keycloak's settings.
+
+| File | Default settings | Keycloak's settings |
+|---|---|---|
+| Planted: `${x?no_esc}` | Parse error | Parses |
+| Planted: `${kcSanitize(msg("a"))?no_esc}` | Parse error | Parses |
+| Planted: `<#if>` with no `</#if>` | Parse error, line 2 | Parse error, line 2 |
+| Planted: `<#noautoesc>`, `?interpret`, `?eval`, and `?new` | Parses | Parses |
+| Sample: 3 templates that use `?no_esc` | Parse error, at `?no_esc` | Parses |
+| Sample: the other 3 templates | Parses | Parses |
+
+So the check must parse with the output format that the application sets. A
+Keycloak theme is a folder with a `theme.properties` file. FreeMarker treats
+`.ftlh` as HTML and `.ftlx` as XML, but only when the application sets its
+"incompatible improvements" to 2.3.24 or later. A test showed this at 2.3.32,
+Keycloak's value, and not at 2.3.0.
+
+### Checks
+
+| Check | Category | How |
+|---|---|---|
+| Syntax error | 19 | The parse |
+| `?no_esc` on a value that does not pass through `kcSanitize` | 1 | A pattern check on the template text |
+| `<#noautoesc>`, or an `output_format` that turns escaping off | 1 | A pattern check |
+| `?interpret`, `?eval`, `?new`, or `?api` | 1 | A pattern check. Keycloak's resolver blocks `?new` when the page renders, but other applications may not |
+| A message key that no bundle of the theme or its parents defines | 19 | A custom check. It needs the message bundles of the Keycloak version in use, which are not in the target |
+| `msg("key")!"fallback"`, whose fallback never shows | 19 | A pattern check. Keycloak's `msg` returns the key itself when the key is missing, in `MessageFormatterMethod`, so `!` never applies |
+
+The pattern checks read the template text. FreeMarker's parse tree is not a
+public API, so ForePass does not walk it as it walks a Jinja tree. The data
+model names, such as `msg`, `url`, and `realm`, come from the application. So
+the Jinja check for unknown names does not carry over.
+
+Find Security Bugs checks the other side: Java code that builds a FreeMarker or
+Velocity template from input, row T01-27.
+
+## Velocity templates
+
+Velocity 2.5 parsed six planted files:
+
+| File | Result |
+|---|---|
+| `#if` with no `#end` | Parse error at the end of the file |
+| An extra `#end` | Parse error, line 4 |
+| `#set($x = )` | Parse error, line 1 |
+| `${x` with no closing brace | Parse error, line 3 |
+| A call of a macro that no file defines, `#evaluate($input)`, and `$class.forName(...)` | Parses |
+| A valid `#if`, `#{else}`, `#end` | Parses |
+
+A parse finds syntax errors only. Velocity's parse tree is a public API, in
+`org.apache.velocity.runtime.parser.node`, so a walk can add three checks:
+
+| Check | Category |
+|---|---|
+| A call of a macro that no file defines. A setting lists the application's own macro libraries, as `template_tags` does | 19 |
+| `#evaluate` on a value | 1 |
+| A reference to `$class` or to a reflection method | 1 |
+
+Velocity does not escape HTML by default. A check of each unescaped reference
+in an HTML template would report nearly every line. Q17 asks the user.
+
+## Java properties files
+
+Keycloak formats each message with `java.text.MessageFormat`, in
+`MessageFormatterMethod`. In `MessageFormat`, a single `'` starts quoted text,
+so `don't` shows as `dont`. Keycloak's own English login bundle writes `''` 11
+times.
+
+| Check | Category | Tool |
+|---|---|---|
+| A single `'` in a message bundle that `MessageFormat` reads | 19 | A custom check |
+| A key defined twice in one file | 19 | A custom check. Checkstyle's `UniqueProperties` also finds it |
+| A key in the default bundle that a locale bundle lacks | 19 | A custom check. Checkstyle's `Translation` also finds it |
+| A `\u` escape that is not four hex digits | 19 | A custom check. Java rejects the file |
+| A `parent` or `import` in `theme.properties` that names no theme | 19 | A custom check |
+
+## META-INF/services registrations
+
+Each file names an interface, and each line names a class that implements it.
+
+| Check | Category | How |
+|---|---|---|
+| A line that names no class in the source or the classpath | 19 | A custom check |
+| A class that does not implement the interface that the file names | 19 | A custom check on the class files of the build |
+| A Keycloak provider factory in the source with no line in any file | 19 | A custom check |
+
+## Cloud Run service file
+
+KICS 2.2.3 ran on a copy of the sample's Cloud Run file, offline. It parsed the
+file and gave 15 results. Each one is a Kubernetes query, such as a missing
+seccomp profile, a missing AppArmor profile, or `NET_RAW` not dropped. KICS has
+one Knative query, a missing timeout. In ForePass today, KICS reads Compose
+files only.
+
+Cloud Run runs each container in its own sandbox and accepts only some
+Kubernetes fields. Before ForePass keeps any KICS query for Cloud Run, a Task
+must check each field against Google's reference for the service file. Until
+then, the KICS results do not count as Cloud Run coverage.
+
+These checks need custom code:
+
+| Check | Category |
+|---|---|
+| A bootstrap admin user or password in the environment | 15 |
+| The default compute service account, or none named | 15 |
+| A secret given as a plain value, not through `secretKeyRef` | 1 |
+| An image not pinned by digest | 2 |
+| Public ingress with the invoker check off. An identity provider is public by design, so this is a note | 13 |
+| At most one instance, so no failover | 16 |
+| `KC_HOSTNAME_STRICT` set to false, `start-dev`, or a `debug` or `trace` log level | 15 |
+
+A service file that `gcloud run services describe` wrote also holds server
+fields, such as `uid`, `resourceVersion`, and the creator's address. The check
+ignores them.
+
+## Versions
+
+| Tool | Pin today | Newer release, eligible on |
+|---|---|---|
+| SpotBugs | 4.10.5 | None |
+| Find Security Bugs | 1.14.0 | None. Its `pom.xml` builds it against SpotBugs 4.8.6. A test run must show that it loads under 4.10.5 |
+| Error Prone | 2.53.0 | 2.54.0, 21 December 2026 |
+| NullAway | 0.14.4 | None |
+| PMD | 7.30.0 | None |
+| FreeMarker | 2.3.35 | None |
+| Velocity | 2.5 | None |
+| Maven, for option B1 | 3.9.16, 13 May 2026 | None in 3.9. Maven 4 is still a release candidate |
+| osv-scanner | 2.7.1 | 2.8.0, 24 December 2026 |
+| Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
+| PIT | 1.30.2 | 1.31.0, 21 December 2026 |
+| Infer | 1.3.0 | None |
+| Jazzer | 0.30.0 | None |
+
+Under option B1, ForePass pins a JDK image. The Docker official image
+`eclipse-temurin:21-jdk-noble` is a candidate. Its tag changed on 16 December
+2026, so its current digest is eligible on 23 December.
+
+## Questions
+
+| # | Question | Options | Proposal |
+|---|---|---|---|
+| Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | The user decides |
+| Q13 | Which JDK image does ForePass pin, under B1 or B3? | The Docker official image `eclipse-temurin:21-jdk-noble`, or the Docker official image `maven` | Only if Q12 chooses B1 or B3. No image is pulled before the user approves it |
+| Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | All except Infer, which waits for the concurrency work of category 4. Noise is measured on the sample before each Task closes |
+| Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | N1, with the setting of N2 to turn it on for unannotated code |
+| Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | F1 |
+| Q17 | Does the Velocity check report unescaped references in HTML templates? | V1: no, only syntax errors and the three walk checks. V2: yes, behind a setting that is off by default | V2 |
+| Q18 | Where do the Cloud Run, Maven, properties, and services checks live? | C1: ForePass's own code, in-process, as the port check of Compose files does. C2: Opengrep rules where a pattern fits | C1 for the file checks, and C2 for the Java patterns |
+| Q19 | Which recent problems should the checks catch? | Decided: the Keycloak disclosures of December 2026 | The section "Keycloak disclosures of December 2026" |
+| Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
+| Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | T1. Each needs a test run or fuzz targets, beyond the build |
+| Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | A1 now. A2 as a later Task, after a noise run on the sample templates |
+
+## Sources
+
+- The GitHub repositories of each tool, read with `gh` on 18 December 2026
+- `maven-metadata.xml` and `.pom` headers on `repo1.maven.org`, read on 18 December 2026
+- Keycloak 26.8.3 source: `pom.xml`, `services/src/main/java/org/keycloak/theme/freemarker/DefaultFreeMarkerProvider.java`, `services/src/main/java/org/keycloak/theme/beans/MessageFormatterMethod.java`, and the `base` and `keycloak.v2` login themes
+- Keycloak 26.8.3 release notes, and the upstream issues 56243, 56244, and 56248
+- Keycloak commit `af9472e` and its change note for CVE-2026-114461, which changes `AuthenticationFlowContext` and `AuthenticationSessionModel`
+- Red Hat security data, `access.redhat.com/hydra/rest/securitydata/cve/`, for CVE-2026-127227, CVE-2026-133222, CVE-2026-114461, and five more
+- The OSV data, `api.osv.dev`, queried on 18 December 2026
+- Find Security Bugs 1.14.0: `findbugs.xml` and `messages.xml` in the plugin jar, and its `pom.xml` on Maven Central
+- PMD 7.30.0: `category/java/*.xml` in `pmd-java-7.30.0.jar`
+- NullAway: `README.md`
+- KICS 2.2.3: `assets/queries/knative/` and a run on a copy of a Cloud Run file

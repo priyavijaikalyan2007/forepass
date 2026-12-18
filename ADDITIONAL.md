@@ -60,6 +60,14 @@ Run `./scripts/repo-index.sh rebuild` after each commit.
 Run ./test.sh for the tool test suite, and ./test.sh scripts for the root script tests.
 Put repository-wide tests in `test/`, such as the BATS tests in `test/scripts/`.
 
+## Public repository
+
+This repository is public. Keep the security posture of the user's own systems out of it.
+That covers red team findings, deployed settings, service accounts, and the versions that production runs.
+Write research about a sample in general terms, such as "the sample identity provider".
+Keep sample-specific evidence outside this repository, where the user chooses.
+Issue text follows the same rule. Delete and repost a comment instead of editing it, because GitHub keeps the edit history.
+
 ## User documentation
 
 Write the user-facing documentation in `docs/` as each piece is built, in the same change.
