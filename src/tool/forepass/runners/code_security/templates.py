@@ -37,7 +37,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core import container, line_keys, masking, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions, scan_inputs
@@ -56,6 +56,8 @@ EXTENSION_ENGINES = {
 MOUNT_TARGET = "/scan"
 SOURCE_DIR = "src"
 MAX_FILE_BYTES = 2 * 1024 * 1024
+# A tag, filter, or test name, which a finding shows as it is, so the user can add it to a setting.
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,16 @@ def clean(message: object) -> str:
     return masking.mask_secrets(" ".join(str(message or "").split()))[:400]
 
 
+def name_of(value: object) -> str:
+    """Returns a tag, filter, or test name as it is, or masked when it is not a plain name.
+
+    The user copies the name into a setting, so a long plain name, such as
+    `getPreviousCollectionItem`, stays whole.
+    """
+    text = str(value or "")
+    return text if _NAME.match(text) else clean(text)
+
+
 class TemplateRunner:
     """Runs one template checker image on a scratch copy of the templates of its engines."""
 
@@ -268,7 +280,10 @@ class TemplateRunner:
             return self._failed(f"{self._LABEL} did not run: {detail}")
 
         output = parse(result.stdout)
-        findings = self._findings(output, {template.path: template.engine for template in copied})
+        pairs = self._findings(output, {template.path: template.engine for template in copied})
+        # A key from the text of the flagged line keeps a finding's fingerprint when lines move above it.
+        keyed = line_keys.with_line_keys([finding for _, finding in pairs], target)
+        findings = [(tool, finding) for (tool, _), finding in zip(pairs, keyed, strict=True)]
         log = self._log(findings)
         message = (
             f"{self._LABEL} checked {len(output.checked)} template(s) and reported {len(findings)} finding(s)."

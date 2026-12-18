@@ -292,3 +292,26 @@ def test_template_comments_are_found(line: str, tool: str, rule: str | None, has
     assert (hit.tool, hit.has_reason) == (tool, has_reason)
     if rule is not None:
         assert hit.rule == rule
+
+
+def test_a_plain_name_stays_whole_and_other_text_is_masked() -> None:
+    assert templates.name_of("getPreviousCollectionItem") == "getPreviousCollectionItem"
+    assert "AKIA" + "Z7Q4KX2M9TPLWR3N" not in templates.name_of("x-" + "AKIA" + "Z7Q4KX2M9TPLWR3N")
+
+
+def test_each_template_finding_keys_on_its_line(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    _write(target, {"page.j2": "line one\n{{ x | shout }}\n"})
+    output = _lines({"file": "page.j2", "line": 2, "rule": "unknown-filter", "name": "shout", "message": "m"})
+    fake = _FakeCommandRunner(stdout=output)
+    result = jinja.JinjaRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=fake).run(
+        _context(tmp_path, target)
+    )
+    moved = tmp_path / "moved"
+    _write(moved, {"page.j2": "new line\nline one\n{{ x | shout }}\n"})
+    output = _lines({"file": "page.j2", "line": 3, "rule": "unknown-filter", "name": "shout", "message": "m"})
+    again = jinja.JinjaRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=_FakeCommandRunner(output)).run(
+        _context(tmp_path, moved)
+    )
+    keys = [run["results"][0]["partialFingerprints"] for run in (result.sarif["runs"][0], again.sarif["runs"][0])]
+    assert keys[0] == keys[1]

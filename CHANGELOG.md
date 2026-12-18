@@ -17,12 +17,13 @@ Created: 2026
 
 - Three runners check template files, for row T19-01, and never render a template. The ForePass Jinja check compiles each `.j2`, `.jinja`, and `.jinja2` file with Jinja 3.1.6. A Node check compiles each `.njk`, `.hbs`, and `.ejs` file with Nunjucks 3.2.4, Handlebars 4.7.10, and ejs-lint 2.0.1. djLint 1.54.8 runs its ten template rules that find a defect, such as a block with no end tag or a template tag in an HTML comment. A parser and djLint that report one defect at one line count once. Build the images with `containers/jinja/build.sh`, `containers/template-js/build.sh`, and `containers/djlint/build.sh`. See `docs/forepass/templates-jinja.md`, `templates-nunjucks-handlebars-ejs.md`, and `templates-djlint.md` (#443).
 - New settings describe a target's templates. `template_files` gives the engine of a template whose extension names none, such as a Flask template in `templates/*.html`. `template_tags`, `template_filters`, and `template_tests` list the names that the application adds. Any other unknown tag, filter, or test is a warning.
+- With `FOREPASS_IMAGE_TESTS=1`, `src/tool/tests/test_template_images.py` runs each template runner with its real image, so a request that an image does not read fails a test.
 - djLint settings in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, and `.djlintrc` go through the settings review: ForePass keeps `custom_blocks`, `custom_html`, and pattern rules, and drops `ignore` and the other settings that hide a finding. A `djlint:off` comment is a suppression comment, and a ForePass comment works inside a Jinja, Handlebars, or EJS comment.
 
 ### Changed
 
 - The .NET run message names each project whose restore or build did not complete, even when other code gave findings. The .NET page documents that Razor files are checked through the build (#443).
-- An accepted risk or a suppression for one tool's finding also covers another tool's finding of the same issue, so the twin does not fail the run. A dclint duplicate port on different host addresses is a note, and two services in profiles that share none are a warning, in dclint and in the Docker Compose port check.
+- An accepted risk or a suppression for one tool's finding also covers its twin, another tool's finding of exactly the same issue, so the twin does not fail the run. A group that only merges in the view, such as a template syntax error beside a djLint structure rule, shares neither. One rule that fires twice at one line stays two rows of the merged view. A dclint duplicate port on different host addresses is a note, and two services in profiles that share none are a warning, in dclint and in the Docker Compose port check.
 
 ## 2026-12-17
 

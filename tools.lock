@@ -65,8 +65,9 @@ license_class = "A"
 source = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
 
 # The ForePass Jinja check compiles Jinja templates, for row T19-01. ForePass
-# builds it from containers/jinja/Dockerfile. Jinja is BSD-3-Clause, class A.
-# Version 3.1.6 was released on 5 March 2025.
+# builds it from containers/jinja/Dockerfile. Jinja is BSD-3-Clause, and its one
+# dependency, MarkupSafe 3.0.4, is BSD-3-Clause, so class A. Version 3.1.6 was
+# released on 5 March 2025.
 [tools.jinja]
 version = "3.1.6"
 digest = "self-built"
@@ -75,8 +76,10 @@ source = "forepass/jinja:3.1.6"
 
 # djLint runs its template defect rules on Jinja, Nunjucks, and Handlebars
 # templates, for row T19-01. ForePass builds it from containers/djlint, with
-# every package pinned. GPL-3.0-or-later, class A. Version 1.54.8 was released
-# on 8 December 2026.
+# every package pinned. djLint is GPL-3.0-or-later. Its dependencies are MIT,
+# BSD-3-Clause, Apache-2.0, PSF-2.0, MPL-2.0, and CNRI-Python, each approved by
+# the Open Source Initiative, so class A. Version 1.54.8 was released on
+# 8 December 2026.
 [tools.djlint]
 version = "1.54.8"
 digest = "self-built"
@@ -87,7 +90,9 @@ source = "forepass/djlint:1.54.8"
 # ForePass builds it from containers/template-js, whose package-lock.json pins
 # every package. Nunjucks 3.2.4 is BSD-2-Clause, released on 13 April 2023.
 # Handlebars 4.7.10 is MIT, released on 5 October 2026. ejs-lint 2.0.1 is MIT,
-# released on 6 November 2024. Each is class A. The version is the image's own.
+# released on 6 November 2024. Each of the 67 packages of the tree is MIT, ISC,
+# Apache-2.0, BSD-2-Clause, or BSD-3-Clause, so class A. The version is the
+# image's own.
 [tools.template-js]
 version = "1.0.0"
 digest = "self-built"

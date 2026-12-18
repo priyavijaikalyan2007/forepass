@@ -343,9 +343,25 @@ SAME_ISSUE_RULES = {
 DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041", "T042", "T043", "T044", "T045"})
 
 
+# The groups that only merge findings at one line in the merged view. Each rule
+# of such a group reports many defects, so a suppression or an accepted risk of
+# one rule never covers another rule of the group.
+MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile"})
+
+
 def same_issue_key(rule_id: str) -> str:
     """Returns the key that groups the rules of different tools that report one issue."""
     return SAME_ISSUE_RULES.get(rule_id, rule_id)
+
+
+def twin_key(rule_id: str) -> str:
+    """Returns the key of the rules that are twins: each reports exactly the issue of the other.
+
+    A suppression or an accepted risk of one twin covers the other. A rule of a
+    merge-only group is a twin of itself alone.
+    """
+    key = same_issue_key(rule_id)
+    return rule_id if key in MERGE_ONLY_ISSUES else key
 
 
 # The category of each KICS Docker Compose rule. The KICS runner maps each query

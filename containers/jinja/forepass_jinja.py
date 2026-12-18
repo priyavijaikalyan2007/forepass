@@ -21,8 +21,9 @@ it. It prints one JSON line for each finding:
 
 - `syntax-error`: the template does not compile, such as an unclosed block.
 - `unknown-tag`, `unknown-filter`, `unknown-test`: a name that neither Jinja
-  nor the request knows. The check then accepts the name and compiles again,
-  so a defect after it still shows.
+  nor the request knows, once in each file. The check accepts the name, so a
+  defect after it still shows. Jinja checks a filter or test in an `if` only
+  when the template renders, so the check reads each name from the parsed tree.
 
 A tag that the request names, or that the check found, has an end tag when
 the file holds `end<name>`, as `{% trans %}` has `{% endtrans %}`.
@@ -34,14 +35,13 @@ import sys
 from pathlib import Path
 
 from jinja2 import Environment, nodes
-from jinja2.exceptions import TemplateAssertionError, TemplateSyntaxError
+from jinja2.exceptions import TemplateSyntaxError
 from jinja2.ext import Extension
 
 # The extensions that ship with Jinja. Applications such as Flask and Ansible
 # turn some of them on, so the check accepts their tags.
 _BUILT_IN_EXTENSIONS = ("jinja2.ext.i18n", "jinja2.ext.do", "jinja2.ext.loopcontrols", "jinja2.ext.debug")
 _UNKNOWN_TAG = re.compile(r"^Encountered unknown tag '(?P<name>[^']+)'")
-_UNKNOWN_NAME = re.compile(r"^No (?P<kind>filter|test) named '(?P<name>[^']+)'")
 # A template with this many unknown names is not a Jinja template.
 _MAX_ROUNDS = 50
 _MAX_BYTES = 2_000_000
@@ -78,36 +78,52 @@ def _environment(tags: set[str], filters: set[str], tests: set[str], source: str
 
 
 def check(relative: str, source: str, request: dict) -> list[dict]:
-    """Returns the findings of one template."""
+    """Returns the findings of one template.
+
+    First the check parses the template, and accepts each unknown tag in turn.
+    Then it reads each filter and test name from the parsed tree. Jinja checks
+    a name in an `if` only when the template renders, so the tree is the only
+    place to find each one. Last, it compiles the template with every name
+    known, for the defects that only compiling finds.
+    """
     tags = set(request.get("tags") or [])
     known = {"filter": set(request.get("filters") or []), "test": set(request.get("tests") or [])}
     findings: list[dict] = []
+    tree = None
     for _ in range(_MAX_ROUNDS):
         try:
-            _environment(tags, known["filter"], known["test"], source).compile(source, filename=relative, raw=True)
-            return findings
-        except TemplateAssertionError as error:
-            match = _UNKNOWN_NAME.match(error.message or "")
-            if match is None or match.group("name") in known[match.group("kind")]:
-                findings.append(_finding(relative, error, "syntax-error"))
-                return findings
-            known[match.group("kind")].add(match.group("name"))
-            findings.append(_finding(relative, error, f"unknown-{match.group('kind')}", match.group("name")))
+            tree = _environment(tags, set(), set(), source).parse(source, filename=relative)
+            break
         except TemplateSyntaxError as error:
             match = _UNKNOWN_TAG.match(error.message or "")
             name = match.group("name") if match else None
             # An unknown `end...` tag closes nothing, so it is a defect, not an application tag.
             if name is None or name in tags or name.startswith("end"):
-                findings.append(_finding(relative, error, "syntax-error"))
+                findings.append(_finding(relative, error.lineno, "syntax-error", error.message))
                 return findings
             tags.add(name)
-            findings.append(_finding(relative, error, "unknown-tag", name))
-    return findings
+            findings.append(_finding(relative, error.lineno, "unknown-tag", error.message, name))
+    if tree is None:
+        return findings
+    environment = _environment(tags, set(), set(), source)
+    for node in tree.find_all((nodes.Filter, nodes.Test)):
+        kind = "filter" if isinstance(node, nodes.Filter) else "test"
+        built_in = environment.filters if kind == "filter" else environment.tests
+        if node.name in built_in or node.name in known[kind]:
+            continue
+        known[kind].add(node.name)
+        message = f"No {kind} named '{node.name}'."
+        findings.append(_finding(relative, node.lineno, f"unknown-{kind}", message, node.name))
+    try:
+        _environment(tags, known["filter"], known["test"], source).compile(source, filename=relative, raw=True)
+    except TemplateSyntaxError as error:
+        findings.append(_finding(relative, error.lineno, "syntax-error", error.message))
+    return sorted(findings, key=lambda finding: finding["line"])
 
 
-def _finding(relative: str, error: TemplateSyntaxError, rule: str, name: str | None = None) -> dict:
-    """Builds one finding at the line of the error."""
-    return {"file": relative, "line": error.lineno or 1, "rule": rule, "name": name, "message": error.message or ""}
+def _finding(relative: str, line: int | None, rule: str, message: str | None, name: str | None = None) -> dict:
+    """Builds one finding at a line."""
+    return {"file": relative, "line": line or 1, "rule": rule, "name": name, "message": message or ""}
 
 
 def main(argv: list[str]) -> int:

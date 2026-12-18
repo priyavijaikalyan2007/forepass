@@ -17,7 +17,7 @@ its engine, and never renders it. So no template code runs.
 
 | Engine | Files | Tool | Rule | Level |
 |---|---|---|---|---|
-| Nunjucks | `.njk` | Nunjucks 3.2.4, the version Eleventy uses | `nunjucks.syntax-error`: a template that does not compile, such as an unclosed block, crossed blocks, or `=` in place of `==` | Error |
+| Nunjucks | `.njk` | Nunjucks 3.2.4, the version that Eleventy 3.1.6 installs | `nunjucks.syntax-error`: a template that does not compile, such as an unclosed block, crossed blocks, or `=` in place of `==` | Error |
 | Nunjucks | `.njk` | Nunjucks 3.2.4 | `nunjucks.unknown-tag`: a tag that neither Nunjucks nor the setting `template_tags` knows | Warning |
 | Nunjucks | `.njk` | Nunjucks 3.2.4 | `nunjucks.unknown-filter`: a filter that neither Nunjucks nor the setting `template_filters` knows | Warning |
 | Handlebars | `.hbs`, `.handlebars` | Handlebars 4.7.10 | `handlebars.syntax-error`: a template that does not compile, such as an unclosed block, crossed blocks, or an unclosed `{{ }}` | Error |
@@ -33,15 +33,21 @@ template text reaches a report.
 ## Which files
 
 ForePass checks each file with an extension in the table. A template with
-another extension, such as Eleventy's Markdown and HTML files, which Eleventy
-runs through Nunjucks, needs the setting `template_files`:
+another extension needs the setting `template_files`. For example, an Eleventy
+site that sets `htmlTemplateEngine: "njk"` runs its `.html` files through
+Nunjucks:
 
 ```toml
 template_files = [
-  { glob = "src/**/*.md", engine = "nunjucks" },
+  { glob = "src/**/*.html", engine = "nunjucks" },
   { glob = "views/*.html", engine = "handlebars" },
 ]
 ```
+
+Name only the files that the application runs through the engine. Eleventy
+can turn the engine off for Markdown, with `markdownTemplateEngine: false`, so
+that an article can show `{{ }}` in a code sample. Such a file is not a
+template, and checking it as one gives false errors.
 
 In a glob, `*` matches within one folder, and `**` matches any number of
 folders. The engines are `jinja`, `nunjucks`, `handlebars`, and `ejs`.

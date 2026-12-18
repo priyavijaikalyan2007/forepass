@@ -41,7 +41,7 @@ def to_findings(output: templates.Output) -> list[tuple[str, sarif.Finding]]:
         rule = str(record["rule"])
         kind = _KINDS.get(rule)
         if kind is not None:
-            name = templates.clean(record.get("name"))
+            name = templates.name_of(record.get("name"))
             message = (
                 f"Jinja does not know the {kind} '{name}'. If the application adds it, list it in the setting"
                 f" template_{kind}s. Otherwise it fails when the template renders."

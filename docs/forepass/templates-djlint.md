@@ -33,8 +33,8 @@ style, such as spacing and quotes, and do not run. The djLint profile of each
 file follows its engine, from its extension or the setting `template_files`,
 as on the [Jinja page](templates-jinja.md#which-files).
 
-Three of these rules find defects that no parser finds: T042, T045, and T041.
-djLint does not parse expressions, so it misses `=` in place of `==` and an
+Four of these rules find defects that no parser finds: T040, T041, T042, and
+T045. djLint does not parse expressions, so it misses `=` in place of `==` and an
 unknown filter. The parsers find those. So ForePass runs both, per decision
 D40. When djLint and a parser report one defect at one line, the merged view of
 the run counts it once and names both tools.

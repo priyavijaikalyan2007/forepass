@@ -26,6 +26,10 @@ Each finding is in category 19, row T19-01. Jinja stops at the first error in
 a file, so the check reports one syntax error a file. The finding names the
 line where Jinja stopped.
 
+Jinja checks a filter or test inside an `if` only when the template renders.
+So the check reads each filter and test name from the parsed template, and
+finds a misspelled name in any branch.
+
 ## Which files
 
 ForePass checks each file that ends in `.j2`, `.jinja`, or `.jinja2`. A

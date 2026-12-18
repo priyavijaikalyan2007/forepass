@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 2379510f-dab5-43e7-81b4-95f40d70617a
+# Created: 2026
+
+"""End-to-end tests of the template runners with their real images.
+
+Each test runs a runner, its real request, and its image on a few templates,
+so a change to a request that the image's script does not read fails here.
+The tests run only with FOREPASS_IMAGE_TESTS=1 and the three images built:
+
+    containers/jinja/build.sh
+    containers/template-js/build.sh
+    containers/djlint/build.sh
+    FOREPASS_IMAGE_TESTS=1 .venv/bin/python -m pytest src/tool/tests/test_template_images.py
+
+The templates are strings here, not files in the repository, so a scan of
+ForePass itself does not report them.
+"""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.runners import base, scan_scope
+from forepass.runners.code_security import djlint, jinja, template_js
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
+)
+
+_LOCK = tool_lock.load(Path(__file__).resolve().parents[3] / "tools.lock")
+
+_TEMPLATES = {
+    # Valid constructs that must give no finding.
+    "valid.html.j2": (
+        '{% extends "base.html" %}\n'
+        "{% block content %}\n"
+        "{%- for item in items if item.visible -%}{{ item.name | title }}{% if loop.last %}{% break %}{% endif %}"
+        "{%- else -%}none{%- endfor %}\n"
+        "{% raw %}{{ not a tag }}{% endraw %}\n"
+        "{% trans %}Hello{% endtrans %}\n"
+        "{% endblock %}\n"
+    ),
+    "valid.njk": "{% set t %}Hi{% endset %}\n{% for p in posts | reverse %}{{ p.title | upper }}{% endfor %}\n",
+    "valid.hbs": "{{> header}}\n{{#each items}}{{name}}{{else}}none{{/each}}\n",
+    "valid.ejs": "<%- await include('header') %>\n<% const n = user?.name ?? 'guest'; %>\n<%= n %>\n",
+    # Defects, each at a known line.
+    "conditional.j2": "<p>\n{% if a %}{{ x | upperr }}{% endif %}\n</p>\n",
+    "unclosed.j2": "<ul>\n{% for x in xs %}\n<li>{{ x }}</li>\n</ul>\n",
+    "comment.j2": "<!-- {% include 'old.html' %} -->\n",
+    "shortcode.njk": '{% image "a.png", "alt" %}\n<p>{{ d | readableDate }}</p>\n',
+    "crossed.njk": "{% if a %}\n{% for x in xs %}\n{{ x }}\n{% endif %}\n{% endfor %}\n",
+    "unclosed.hbs": "{{#if a}}\nx\n",
+    "bad.ejs": "<% if (a { %>\n",
+}
+
+
+def _run(tmp_path: Path, runner_class, config: Configuration | None = None) -> dict[tuple[str, str, int], str]:
+    target = tmp_path / "t"
+    target.mkdir(exist_ok=True)
+    for name, text in _TEMPLATES.items():
+        (target / name).write_text(text, encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout, scope=scan_scope.ScanScope())
+    runner = runner_class(lock=_LOCK, config=config or Configuration(raw={}), command_runner=process.SubprocessRunner())
+    result = runner.run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = {}
+    for run in result.sarif["runs"]:
+        for item in run["results"]:
+            location = item["locations"][0]["physicalLocation"]
+            key = (item["ruleId"], location["artifactLocation"]["uri"], location["region"]["startLine"])
+            found[key] = item["level"]
+    return found
+
+
+# A parser reports an unclosed block where the file ends, at the line that it names.
+def test_the_jinja_image(tmp_path: Path) -> None:
+    found = _run(tmp_path, jinja.JinjaRunner)
+    assert found == {
+        ("jinja.unknown-filter", "conditional.j2", 2): "warning",
+        ("jinja.syntax-error", "unclosed.j2", 3): "error",
+    }
+
+
+def test_the_template_js_image(tmp_path: Path) -> None:
+    config = Configuration(raw={"template_tags": ["image"]})
+    found = _run(tmp_path, template_js.TemplateJsRunner, config)
+    assert found == {
+        ("nunjucks.unknown-filter", "shortcode.njk", 2): "warning",
+        ("nunjucks.syntax-error", "crossed.njk", 4): "error",
+        ("handlebars.syntax-error", "unclosed.hbs", 3): "error",
+        ("ejs-lint.syntax-error", "bad.ejs", 1): "error",
+    }
+
+
+def test_the_djlint_image(tmp_path: Path) -> None:
+    found = _run(tmp_path, djlint.DjlintRunner)
+    assert found == {
+        ("djlint.T038", "unclosed.j2", 2): "error",
+        ("djlint.T045", "comment.j2", 1): "warning",
+        ("djlint.T038", "crossed.njk", 2): "error",
+        ("djlint.T038", "unclosed.hbs", 1): "error",
+    }

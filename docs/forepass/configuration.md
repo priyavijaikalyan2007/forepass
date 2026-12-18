@@ -59,10 +59,13 @@ global file holds the limits that protect the machine that runs the tools.
 
 ## Per-folder files
 
-A suppression of a rule also covers the rules of other tools that report the
-same issue, per decision D40. For example, `compose.duplicate-published-port`
-also covers `dclint.no-duplicate-exported-ports`. A suppression that names a
-`tool` covers only that tool.
+A suppression of a rule also covers its twins, the rules of other tools that
+report exactly its issue, per decision D40. For example,
+`compose.duplicate-published-port` also covers
+`dclint.no-duplicate-exported-ports`. A suppression that names a `tool` covers
+only that tool. A template syntax error and a djLint structure rule, such as
+`djlint.T038`, merge in the view when they meet at one line, but each covers
+many defects, so a suppression of one never covers the other.
 
 A per-folder file may set only `exclude_paths` and `suppressions`. Each path in
 it is relative to its own folder, so it can never reach outside that folder.

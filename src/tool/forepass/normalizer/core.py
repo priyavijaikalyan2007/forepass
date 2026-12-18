@@ -80,8 +80,8 @@ class Suppression:
 
     def matches(self, *, rule_id: str, tool_name: str, uri: str) -> bool:
         """Returns whether this suppression applies to a finding."""
-        # A rule also covers the rules of other tools that report the same issue.
-        if self.rule != "*" and category_map.same_issue_key(self.rule) != category_map.same_issue_key(rule_id):
+        # A rule also covers its twins: the rules of other tools that report exactly its issue.
+        if self.rule != "*" and category_map.twin_key(self.rule) != category_map.twin_key(rule_id):
             return False
         if self.tool is not None and self.tool != tool_name:
             return False
@@ -211,12 +211,18 @@ class NormalizationReport:
         is the human-facing one: it counts one issue once, even when several
         tools report it, and it names the tools that agreed.
         """
+        # The n-th finding of one tool's rule in a group joins the n-th row of the group, so
+        # one rule that fires twice at one line, such as for two unknown filters, stays two rows.
         groups: dict[tuple, list[NormalizedFinding]] = {}
+        seen: dict[tuple, int] = {}
         for finding in self.findings:
-            groups.setdefault(_group_key(finding), []).append(finding)
+            key = _group_key(finding)
+            occurrence = seen.get((key, finding.tool_name, finding.rule_id), 0)
+            seen[(key, finding.tool_name, finding.rule_id)] = occurrence + 1
+            groups.setdefault((*key, occurrence), []).append(finding)
 
         merged: list[MergedFinding] = []
-        for (uri, line, _normalized), members in groups.items():
+        for (uri, line, _normalized, _occurrence), members in groups.items():
             rule_ids = tuple(sorted({member.rule_id for member in members}))
             tools = tuple(sorted({member.tool_name for member in members}))
             state = _merged_state(members)
@@ -404,19 +410,20 @@ def _share_acceptance(
     """Extends each accepted risk to the other tools' findings of the same issue.
 
     The merged view counts one issue once, at one file and one line, so the
-    user accepts it once. Each other member of the group is then accepted with
-    the same entry, so a twin from another tool does not fail the run.
+    user accepts it once. A twin from another tool, at the same file and line,
+    is then accepted with the same entry, so it does not fail the run. A
+    finding of the same tool, or of a merge-only group, is its own issue.
     """
     entries = {finding.fingerprint: entry for finding, entry in accepted}
-    by_group: dict[tuple, RiskEntry] = {}
+    by_twin: dict[tuple, tuple[RiskEntry, str]] = {}
     for finding in findings:
         if finding.fingerprint in entries:
-            by_group.setdefault(_group_key(finding), entries[finding.fingerprint])
+            by_twin.setdefault(_twin_key(finding), (entries[finding.fingerprint], finding.tool_name))
     shared: list[tuple[NormalizedFinding, RiskEntry]] = []
     updated: list[NormalizedFinding] = []
     for finding in findings:
-        entry = by_group.get(_group_key(finding))
-        if entry is None or finding.accepted:
+        entry, tool = by_twin.get(_twin_key(finding), (None, finding.tool_name))
+        if entry is None or finding.accepted or tool == finding.tool_name:
             updated.append(finding)
             continue
         result = {**finding.result, "suppressions": [_accepted_suppression(entry)]}
@@ -429,6 +436,11 @@ def _share_acceptance(
 def _group_key(finding: NormalizedFinding) -> tuple:
     """Returns the key of the merged view: the file, the line, and the issue."""
     return (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id))
+
+
+def _twin_key(finding: NormalizedFinding) -> tuple:
+    """Returns the key of a finding and its twins from other tools: the file, the line, and the twin rule."""
+    return (finding.uri, _start_line_of(finding), category_map.twin_key(finding.rule_id))
 
 
 def _accepted_in_baseline(baseline: Collection[str] | Mapping[str, comparison.Entry], fingerprint: str) -> bool:

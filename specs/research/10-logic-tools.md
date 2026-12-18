@@ -318,7 +318,7 @@ twice. Each tool ran offline in a container, as a user that is not root.
 
 | Tool | What it found | What it missed |
 |---|---|---|
-| Jinja 3.1.6, `Environment().compile` | Each syntax error, the crossed blocks, a duplicate block, and an unknown filter, each at its line. It compiles and never renders, so no template code runs | An unknown test, such as `is evenn`, which Jinja checks only at render |
+| Jinja 3.1.6, `Environment().compile` | Each syntax error, the crossed blocks, a duplicate block, and an unknown filter, each at its line. It compiles and never renders, so no template code runs | An unknown test, such as `is evenn`, and an unknown filter or test inside an `if`, which Jinja checks only at render. The shipped check reads each name from the parsed tree, so it finds them |
 | Nunjucks 3.2.4, `compiler.compile` | Each syntax error and the crossed blocks | An unknown filter, which Nunjucks checks only at render |
 | Handlebars 4.7.10, `precompile` | An unclosed block, crossed blocks, and an unclosed `{{ }}` | Nothing that was planted |
 | ejs-lint 2.0.1 | An unclosed `if` and a broken expression in the embedded JavaScript | A logic defect in the JavaScript, such as `a == a` |

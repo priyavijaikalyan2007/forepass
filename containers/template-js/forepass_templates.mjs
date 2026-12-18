@@ -153,7 +153,8 @@ function unclosedTagLine(source) {
 function checkEjs(file, source) {
   let error;
   try {
-    error = ejsLint(source, {});
+    // An EJS template that uses `await` is compiled as async, so `await` parses outside a function.
+    error = ejsLint(source, { await: true });
   } catch (thrown) {
     return [{ file, line: unclosedTagLine(source), rule: 'ejs-lint.syntax-error', message: shortMessage(thrown) }];
   }

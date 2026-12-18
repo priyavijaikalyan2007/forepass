@@ -353,3 +353,45 @@ def test_an_accepted_risk_and_a_suppression_cover_the_same_issue_from_another_to
     suppression = normalizer.Suppression(rule="compose.duplicate-published-port")
     suppressed = normalizer.normalize(results, suppressions=[suppression])
     assert suppressed.findings == [] and len(suppressed.suppressed) == 2
+
+
+def test_a_merge_only_group_merges_in_the_view_but_shares_no_suppression_or_acceptance() -> None:
+    import datetime as dt
+
+    from forepass.core.risk_register import RiskEntry, RiskRegister
+
+    def at(rule_id: str, line: int = 2, message: str = "m") -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message=message, uri="a.njk", start_line=line, level="error")
+
+    djlint = at("djlint.T038")
+    results = [_result([djlint], tool="djlint"), _result([at("nunjucks.syntax-error")], tool="nunjucks")]
+    merged = normalizer.normalize(results).merged()
+    assert [(item.tools, item.rule_ids) for item in merged] == [
+        (("djlint", "nunjucks"), ("djlint.T038", "nunjucks.syntax-error"))
+    ]
+
+    suppressed = normalizer.normalize(results, suppressions=[normalizer.Suppression(rule="djlint.T038")])
+    assert [finding.rule_id for finding in suppressed.findings] == ["nunjucks.syntax-error"]
+
+    entry = RiskEntry(fingerprint=_fp(djlint, "djlint"), reason="Known.", review_date=dt.date(2027, 1, 1))
+    report = normalizer.normalize(results, risks=RiskRegister((entry,)), run_date=dt.date(2026, 12, 18))
+    assert {finding.rule_id: finding.accepted for finding in report.findings} == {
+        "djlint.T038": True,
+        "nunjucks.syntax-error": False,
+    }
+
+
+def test_one_rule_that_fires_twice_at_one_line_stays_two_rows_and_two_acceptances() -> None:
+    import datetime as dt
+
+    from forepass.core.risk_register import RiskEntry, RiskRegister
+
+    first = sarif.Finding(rule_id="nunjucks.unknown-filter", message="a", uri="a.njk", start_line=3, level="warning")
+    second = sarif.Finding(rule_id="nunjucks.unknown-filter", message="b", uri="a.njk", start_line=3, level="warning")
+    results = [_result([first, second], tool="nunjucks")]
+    report = normalizer.normalize(results)
+    assert len(report.findings) == 2 and len(report.merged()) == 2
+
+    entry = RiskEntry(fingerprint=report.findings[0].fingerprint, reason="Known.", review_date=dt.date(2027, 1, 1))
+    accepted = normalizer.normalize(results, risks=RiskRegister((entry,)), run_date=dt.date(2026, 12, 18))
+    assert [finding.accepted for finding in accepted.findings] == [True, False]

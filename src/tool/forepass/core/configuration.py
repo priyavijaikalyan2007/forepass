@@ -635,6 +635,9 @@ def _apply(result: dict[str, object], key: str, value: object, strategy: MergeSt
         check = _REPLACE_CHECKS.get(key)
         result[key] = check(key, value) if check is not None else value
     elif strategy is MergeStrategy.APPEND:
+        check = _APPEND_CHECKS.get(key)
+        if check is not None:
+            check(Configuration(raw={key: value}))
         result[key] = [*_as_list(key, result.get(key, [])), *_as_list(key, value)]
     elif strategy is MergeStrategy.CEILING:
         result[key] = _tighten(result.get(key), _as_number(key, value), take_min=True)
@@ -648,6 +651,15 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "inline_suppressions": lambda key, value: _as_mode(key, value),
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
+}
+
+
+# The lists that a layer adds still need valid entries, so a bad entry fails at load, before any runner.
+_APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
+    "template_files": lambda config: config.template_files(),
+    "template_tags": lambda config: config.template_tags(),
+    "template_filters": lambda config: config.template_filters(),
+    "template_tests": lambda config: config.template_tests(),
 }
 
 
