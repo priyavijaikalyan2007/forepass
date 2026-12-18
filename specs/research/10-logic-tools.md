@@ -353,7 +353,7 @@ to build but others give findings, the run message does not say so.
 | T3 | A ForePass check with Handlebars 4.7.10 that precompiles each `.hbs` file | MIT, class A. Released on 5 October 2026 |
 | T4 | ejs-lint 2.0.1 for each `.ejs` file | MIT, class A. Released on 6 November 2024. The repository had commits in December 2026 |
 | T5 | djLint 1.54.8, its template defect rules only, for Jinja, Nunjucks, and Handlebars | GPL-3.0-or-later, which the Open Source Initiative approves, so class A. Released on 8 December 2026. Version 1.54.9 is newer than seven days. It has no official image, so ForePass builds one |
-| T6 | j2lint 1.3.0 | MIT. It runs Jinja's own parser, so for logic it does the same as T1. Not proposed |
+| T6 | j2lint 1.3.0 | MIT, class A. Released on 30 July 2026. It runs Jinja's own parser for syntax errors, and adds rules of its own, such as tags out of order |
 | T7 | ember-template-lint 7.9.4 | MIT. It is for Ember templates and flags valid plain Handlebars. Not proposed |
 
 T1 and T5 come from different projects and find different defects, so both run
@@ -375,6 +375,8 @@ The user decided each question on 17 December 2026.
 | Q7 | Which PostgreSQL image does plpgsql_check run on? | The user names it in the setting `postgres_image`, so it matches the user's own database, such as `pgvector/pgvector:pg17`. `containers/plpgsql_check/build.sh` adds the PGDG package to it, pinned by its digest. Decided on 17 December 2026 |
 | Q8 | How does the runner know the order of the schema files? | The user sets `sql_schema_order`, a file that lists them, or `sql_schema_command`, a command that builds the schema in the container. With neither, the runner skips. The documentation shows how to generate the list. Decided on 17 December 2026 |
 | Q9 | Which Compose checkers run? | All four: C1, C3, C2, and K1. Where tools of different origin check the same issue, each runs its check, so another tool still reports the issue if one stops. The merged view of a run counts it once, per decision D40. Only a fork of a tool, which does the same thing, is left out. The dclint style rules stay off. Decided on 17 December 2026 |
+| Q10 | Which template checkers run? | T1, T2, T3, T4, T5, and T6: the Jinja, Nunjucks, and Handlebars parsers, ejs-lint, djLint's template defect rules, and j2lint. Razor needs no new tool. Decided on 18 December 2026 |
+| Q11 | How does a check treat a tag or filter that the application adds? | The settings `template_tags` and `template_filters` list the application's own names, which the check accepts. Each other unknown name is a warning under its own rule, so the user sees it and can add it. Decided on 18 December 2026 |
 
 ## Sources
 
