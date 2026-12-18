@@ -357,8 +357,8 @@ to build but others give findings, the run message does not say so.
 | T7 | ember-template-lint 7.9.4 | MIT. It is for Ember templates and flags valid plain Handlebars. Not proposed |
 
 T1 and T5 come from different projects and find different defects, so both run
-per decision D40. The same holds for T2, T3, and T5. T1, T2, T3, and T4 run in
-one self-built Node image and one self-built Python image.
+per decision D40. The same holds for T2, T3, and T5. T1 and T5 can share one
+self-built Python image, and T2, T3, and T4 one self-built Node image.
 
 ## Decisions
 
