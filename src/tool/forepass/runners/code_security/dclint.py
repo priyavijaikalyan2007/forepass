@@ -75,7 +75,8 @@ _ANCHOR_KEYS = {
 }
 _SERVICE_IN_MESSAGE = re.compile(r'^Service "(?P<service>[^"]+)"')
 _DUPLICATE_PORT_MESSAGE = re.compile(
-    r'^Service "(?P<second>[^"]+)" is exporting port "(?P<port>[^"]+)" which is already used by service "(?P<first>[^"]+)"'
+    r'^Service "(?P<second>[^"]+)" is exporting port "(?P<port>[^"]+)"'
+    r' which is already used by service "(?P<first>[^"]+)"'
 )
 
 # A dclint comment that turns rules off, such as `# dclint disable-line`.
