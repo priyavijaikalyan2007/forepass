@@ -301,6 +301,65 @@ Markdown is in tier 1 for the documentation rows, such as T10-07. A
 Markdown file holds no program logic, so row T19-01 does not apply to it. The
 user decided this on 17 December 2026.
 
+## Template files (#443)
+
+The tier table in `02-languages.md` lists template files as sources of tier 1
+languages: Razor for C#, Nunjucks, Handlebars, and EJS for JavaScript, and
+Jinja for Python. ESLint and Ruff do not read them. The user's repositories
+hold five `.njk` files in `blog` and one Jinja template, the same file in
+`instructions`, `forepass`, and `workspace`. None holds Razor, Handlebars, or
+EJS, so the evidence below comes from planted files. The research ran on 18
+December 2026.
+
+A template defect shows when the page renders, not when the code builds. The
+planted files held an unclosed block, two crossed blocks, `=` in place of `==`,
+an unknown filter, an unclosed `{{ }}`, a reversed `}%`, and a block name used
+twice. Each tool ran offline in a container, as a user that is not root.
+
+| Tool | What it found | What it missed |
+|---|---|---|
+| Jinja 3.1.6, `Environment().compile` | Each syntax error, the crossed blocks, a duplicate block, and an unknown filter, each at its line. It compiles and never renders, so no template code runs | An unknown test, such as `is evenn`, which Jinja checks only at render |
+| Nunjucks 3.2.4, `compiler.compile` | Each syntax error and the crossed blocks | An unknown filter, which Nunjucks checks only at render |
+| Handlebars 4.7.10, `precompile` | An unclosed block, crossed blocks, and an unclosed `{{ }}` | Nothing that was planted |
+| ejs-lint 2.0.1 | An unclosed `if` and a broken expression in the embedded JavaScript | A logic defect in the JavaScript, such as `a == a` |
+| djLint 1.54.8, its template rules | An unclosed block (T038), an unclosed tag (T039), a reversed `}%` (T034), and a duplicate block (T043), in Jinja, Nunjucks, and Handlebars. Also four defects that no parser finds: content outside a block in a child template (T042), a template tag in an HTML comment, which still runs (T045), an empty include name (T040), and `extends` after other content (T041) | `=` in place of `==`, and an unknown filter |
+| j2lint 1.3.0 | The Jinja syntax errors, through Jinja's own parser, and style rules | The duplicate block and the unknown filter |
+| ember-template-lint 7.9.4 | The Handlebars parse errors, through the same parser | It is built for Ember. Its rule `no-implicit-this` flagged the valid file |
+
+djLint's template rules split into defects, T027, T034, and T038 to T045, and
+style, T001, T002, T003, T028, and T032. Its HTML rules, such as H021 for an
+inline style, are style too.
+
+The real templates gave no defect. Jinja compiled the report template, and
+Nunjucks compiled the five blog templates. djLint found only H021, a style rule.
+
+A parser does not know the tags and filters that an application adds. Jinja and
+Nunjucks each stopped at `{% image %}`, an Eleventy shortcode, and at
+`{% trans %}`, a tag of Jinja's i18n extension. Jinja also rejects an unknown
+filter. djLint reported neither.
+
+Razor needs no new tool. The .NET SDK compiles `.razor` and `.cshtml` files at
+build time. In an offline build of a planted project, the .NET runner reported
+`CS1718`, a comparison of a variable with itself, at line 3 of `Counter.razor`,
+in category 19. The build also reported `RZ1027` and `CS0029` at their Razor
+lines. The runner drops plain compiler errors by design, because a compile
+error already fails the user's own build. One gap showed: when a project fails
+to build but others give findings, the run message does not say so.
+
+| # | Option | Notes |
+|---|---|---|
+| T1 | A ForePass check with Jinja 3.1.6 that compiles each `.j2` and `.jinja` file | BSD-3-Clause, class A. Released on 5 March 2025. It is the reference parser |
+| T2 | A ForePass check with Nunjucks 3.2.4 that compiles each `.njk` file | BSD-2-Clause, class A. Released on 13 April 2023. The repository had commits in October 2026. Eleventy uses this version |
+| T3 | A ForePass check with Handlebars 4.7.10 that precompiles each `.hbs` file | MIT, class A. Released on 5 October 2026 |
+| T4 | ejs-lint 2.0.1 for each `.ejs` file | MIT, class A. Released on 6 November 2024. The repository had commits in December 2026 |
+| T5 | djLint 1.54.8, its template defect rules only, for Jinja, Nunjucks, and Handlebars | GPL-3.0-or-later, which the Open Source Initiative approves, so class A. Released on 8 December 2026. Version 1.54.9 is newer than seven days. It has no official image, so ForePass builds one |
+| T6 | j2lint 1.3.0 | MIT. It runs Jinja's own parser, so for logic it does the same as T1. Not proposed |
+| T7 | ember-template-lint 7.9.4 | MIT. It is for Ember templates and flags valid plain Handlebars. Not proposed |
+
+T1 and T5 come from different projects and find different defects, so both run
+per decision D40. The same holds for T2, T3, and T5. T1, T2, T3, and T4 run in
+one self-built Node image and one self-built Python image.
+
 ## Decisions
 
 The user decided each question on 17 December 2026.
