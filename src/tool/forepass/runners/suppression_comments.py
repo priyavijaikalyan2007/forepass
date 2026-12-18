@@ -69,6 +69,7 @@ _TOOL_LABELS = {
     "plpgsql_check": "plpgsql_check",
     "dclint": "dclint",
     "kics": "KICS",
+    "djlint": "djLint",
     "forepass": "ForePass",
 }
 
@@ -96,6 +97,7 @@ _SETTINGS_NAMES = frozenset(
     + tool_settings.SQLFLUFF_NAMES
     + tool_settings.DCLINT_NAMES
     + tool_settings.KICS_NAMES
+    + tool_settings.DJLINT_NAMES
     + ("package.json",)
 )
 
@@ -158,8 +160,14 @@ _PRAGMA = re.compile(r"#\s*pragma\s+warning\s+(?P<marker>disable)\b(?P<rest>.*)"
 _SUPPRESS_MESSAGE = re.compile(r"\b(?P<marker>SuppressMessage)\s*\(")
 _JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
+# A djLint comment that turns its checks off until `djlint:on`, such as
+# `{# djlint:off #}`, `<!-- djlint:off H021 -->`, or `{{!-- djlint:off --}}`.
+# djLint reads only the rule codes, so it has no place for a reason.
+_DJLINT = re.compile(r"(?P<marker>djlint\s*:\s*off)\b(?P<rest>.*)")
 
-_COMMENT_CLOSERS = re.compile(r"(\*/|-->)\s*$")
+# The closers of block comments, in code and in templates: `*/`, `-->`, Jinja's
+# `#}`, Handlebars' `--}}` and `}}`, and EJS's `%>`.
+_COMMENT_CLOSERS = re.compile(r"(\*/|--\}\}|-->|-?#\}|\}\}|[-_]?%>)\s*$")
 _BANDIT_TEST_ID = re.compile(r"^B\d{3}$")
 _RUFF_RULE_CODE = re.compile(r"^[A-Z]{1,4}\d{1,4}$")
 _WORD = re.compile(r"[A-Za-z]{2,}")
@@ -334,6 +342,7 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
         ("sqlfluff", _SQLFLUFF_DIRECTIVE, _no_reason),
         ("dclint", _DCLINT, _no_reason),
         ("kics", _KICS, _no_reason),
+        ("djlint", _DJLINT, _no_reason),
         ("plpgsql_check", _PLPGSQL_OPTIONS, _no_reason),
         ("plpgsql_check", _PLPGSQL_PRAGMA, _dash_reason),
         ("opengrep", _OPENGREP, _opengrep_reason),
@@ -361,6 +370,8 @@ def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
                 marker = "sqlfluff noqa"
             elif tool == "sqlfluff":
                 marker = re.sub(r"\s", "", marker)
+            elif tool == "djlint":
+                marker = "djlint:off"
             elif tool in ("plpgsql_check", "dclint", "kics"):
                 marker = re.sub(r"\s+", " ", marker.lower())
             yield CommentHit(tool, marker, number, reason_of(_strip_closer(match.group("rest"))))

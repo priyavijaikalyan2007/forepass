@@ -48,6 +48,21 @@ GITLEAKS_NAMES = (".gitleaks.toml",)
 SQLFLUFF_NAMES = (".sqlfluff", "setup.cfg", "tox.ini", "pep8.ini", "pyproject.toml")
 # KICS reads `kics.config` from the folder it scans, when it scans one folder.
 KICS_NAMES = ("kics.config",)
+# djLint reads the first of these in the folder of a template or a folder above
+# it, or `[tool.djlint]` in a pyproject.toml.
+DJLINT_NAMES = ("djlint.toml", ".djlint.toml", ".djlintrc")
+# The djLint settings that ForePass keeps, because they name the target's own
+# tags, and those that it drops, because they hide findings.
+DJLINT_KEPT = ("custom_blocks", "custom_html")
+DJLINT_HIDING = (
+    "ignore",
+    "per_file_ignores",
+    "exclude",
+    "extend_exclude",
+    "require_pragma",
+    "ignore_blocks",
+    "use_gitignore",
+)
 # The KICS settings that hide results. Each other setting sets the output or the
 # run, which ForePass sets for itself, so ForePass applies no KICS setting.
 _KICS_HIDING = (
@@ -220,6 +235,10 @@ def review(name: str, parent: str, text: str) -> list[Review]:
             reviews.append(sqlfluff)
     if name in KICS_NAMES:
         reviews.append(kics_config(text))
+    if name in DJLINT_NAMES or name == "pyproject.toml":
+        djlint = djlint_settings(name, text)
+        if djlint is not None:
+            reviews.append(djlint)
     if name == "package.json" or name in DCLINT_NAMES:
         place = f"{parent}/{name}" if parent == ".config" else name
         if is_dclint_settings(place, text):
@@ -587,6 +606,35 @@ def kics_config(text: str) -> Review:
     if not isinstance(data, dict):
         return Review("kics", unreadable=True)
     return Review("kics", hiding=tuple(key for key in _KICS_HIDING if data.get(key)))
+
+
+def djlint_settings(name: str, text: str) -> Review | None:
+    """Reviews a target's djLint settings, or returns None when the file holds none.
+
+    ForePass keeps `custom_blocks` and `custom_html`, which name the target's
+    own tags, and drops each setting that hides a finding, such as `ignore`.
+    The other settings are about style, which ForePass does not check.
+    """
+    try:
+        if name == "pyproject.toml":
+            tool = tomllib.loads(text).get("tool")
+            data = tool.get("djlint") if isinstance(tool, dict) else None
+            if not data:
+                return None
+        elif name == ".djlintrc":
+            data = json.loads(text)
+        else:
+            data = tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError):
+        return None if name == "pyproject.toml" else Review("djlint", unreadable=True)
+    if not isinstance(data, dict):
+        return Review("djlint", unreadable=True)
+    keys = {str(key).replace("-", "_") for key in data}
+    return Review(
+        "djlint",
+        kept=tuple(key for key in DJLINT_KEPT if key in keys),
+        hiding=tuple(key for key in DJLINT_HIDING if key in keys),
+    )
 
 
 def dclint_place(relative: str) -> str | None:

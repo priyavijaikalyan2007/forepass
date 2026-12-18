@@ -321,7 +321,26 @@ SAME_ISSUE_RULES = {
     "kics.memory-not-limited": "compose-no-resource-limit",
     "kics.cpus-not-limited": "compose-no-resource-limit",
     "kics.pids-limit-not-set": "compose-no-resource-limit",
+    # A template that does not compile, which a parser reports as a syntax error and djLint as a structure defect,
+    # such as a block with no end tag. At one line, they are one issue.
+    **{
+        rule: "template-does-not-compile"
+        for rule in (
+            "jinja.syntax-error",
+            "nunjucks.syntax-error",
+            "handlebars.syntax-error",
+            "djlint.T027",
+            "djlint.T034",
+            "djlint.T038",
+            "djlint.T039",
+            "djlint.T043",
+            "djlint.T044",
+        )
+    },
 }
+
+# The djLint template rules that find a defect, for row T19-01. Its other rules are style.
+DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041", "T042", "T043", "T044", "T045"})
 
 
 def same_issue_key(rule_id: str) -> str:
@@ -581,6 +600,13 @@ class CategoryMap:
                 return _SUPPLY_CHAIN
             # A style rule that the target turned on in its dclint settings.
             return _GUIDE_CONFORMANCE if rule_id.startswith("dclint.") else None
+        if tool_name in ("jinja", "nunjucks", "handlebars", "ejs-lint"):
+            # Row T19-01: a template that does not compile, or a name that fails when it renders.
+            return _LOGIC
+        if tool_name == "djlint":
+            # Row T19-01 for djLint's template defect rules. A custom rule of the target is its own guide.
+            code = rule_id.removeprefix("djlint.")
+            return _LOGIC if code in DJLINT_DEFECT_RULES else _GUIDE_CONFORMANCE
         if tool_name == "compose":
             # Each Compose rule finds a project that Compose rejects or that fails at start,
             # except a service without a resource limit, row T08-13.

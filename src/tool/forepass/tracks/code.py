@@ -43,7 +43,10 @@ from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
 from forepass.runners.code_security.compose import ComposeRunner
 from forepass.runners.code_security.dclint import DclintRunner
+from forepass.runners.code_security.djlint import DjlintRunner
+from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.kics import KicsRunner
+from forepass.runners.code_security.template_js import TemplateJsRunner
 from forepass.runners.code_security.plpgsql_check import PlpgsqlCheckRunner
 from forepass.runners.code_security.sqlfluff import SqlfluffRunner
 from forepass.runners.code_security.opengrep import OpengrepRunner
@@ -151,6 +154,9 @@ def run_code_track(
     registry.register(ComposeRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DclintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(KicsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(JinjaRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(TemplateJsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
+    registry.register(DjlintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

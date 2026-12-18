@@ -63,6 +63,9 @@ a registry under the same name.
 | shellcheck | `shellcheck/` | `forepass/shellcheck:0.12.0` |
 | actionlint | `actionlint/` | `forepass/actionlint:1.7.12` |
 | compose | `compose/` | `forepass/compose:5.8.1` |
+| jinja | `jinja/` | `forepass/jinja:3.1.6` |
+| djlint | `djlint/` | `forepass/djlint:1.54.8` |
+| template-js | `template-js/` | `forepass/template-js:1.0.0` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

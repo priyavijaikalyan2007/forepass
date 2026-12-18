@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: a7b40595-c694-480e-a114-4bd3af5b39b4
+# Created: 2026
+
+# The packages of the djLint image, each pinned by exact version and installed
+# with --no-deps, so the image holds exactly this set. Each release is at least
+# seven days old. PyYAML 6.0.5 is newer than seven days, so 6.0.4 stays.
+djlint==1.54.8
+click==8.5.1
+cssbeautifier==2.0.3
+editorconfig==0.17.1
+jsbeautifier==2.0.3
+json5==0.17.3
+pathspec==1.1.1
+pyyaml==6.0.4
+regex==2026.12.10
+typing-extensions==4.16.0

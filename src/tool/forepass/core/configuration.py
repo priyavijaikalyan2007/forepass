@@ -71,6 +71,10 @@ DEFAULT_POSTGRES_IMAGE = "postgres:17"
 # How KICS reports a Compose setting that is absent, per decision D39: "advice"
 # makes it a note, and "required" keeps the KICS severity.
 COMPOSE_HARDENING_CHOICES = ("advice", "required")
+# The template engines that the setting `template_files` can name.
+TEMPLATE_ENGINES = ("jinja", "nunjucks", "handlebars", "ejs")
+# A name of a template tag, filter, or test, such as "image" or "readableDate".
+_TEMPLATE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 
 # An image reference: a name with an optional tag and an optional digest.
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
@@ -129,6 +133,11 @@ _SETTINGS: dict[str, SettingSpec] = {
     "scan_ignored_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "sql_dialect": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "postgres_image": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The template settings describe the target's templates, so the lists join.
+    "template_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "template_tags": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "template_filters": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "template_tests": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -300,6 +309,69 @@ class Configuration:
             ForePassError: If the value is neither.
         """
         return _as_compose_hardening("compose_hardening", self.raw.get("compose_hardening", "advice"))
+
+    def template_files(self) -> tuple[tuple[str, str], ...]:
+        """Returns the extra template files, as (glob, engine) pairs, relative to the target root.
+
+        A file whose extension names no engine, such as a Flask template in
+        `templates/*.html`, needs an entry. In a glob, `*` matches within one
+        folder and `**` matches any number of folders.
+
+        Raises:
+            ForePassError: If an entry is not a table with a glob and a known engine.
+        """
+        value = self.raw.get("template_files")
+        if value is None:
+            return ()
+        pairs = []
+        for item in _as_list("template_files", value):
+            glob = item.get("glob") if isinstance(item, dict) else None
+            engine = item.get("engine") if isinstance(item, dict) else None
+            if (
+                not isinstance(item, dict)
+                or set(item) != {"glob", "engine"}
+                or not isinstance(glob, str)
+                or not glob.strip()
+                or len(glob) > _MAX_PATTERN_LENGTH
+                or any(mark in glob for mark in ("\n", "\r", "\0"))
+                or glob.strip().startswith("/")
+                or ".." in glob.split("/")
+                or engine not in TEMPLATE_ENGINES
+            ):
+                raise ForePassError(
+                    "Each template_files entry is a table with a glob relative to the target root and an engine,"
+                    ' such as { glob = "templates/**/*.html", engine = "jinja" }. The engines are '
+                    + ", ".join(TEMPLATE_ENGINES)
+                    + "."
+                )
+            pairs.append((glob.strip(), str(engine)))
+        return tuple(pairs)
+
+    def template_tags(self) -> frozenset[str]:
+        """Returns the template tags that the target's application adds, such as an Eleventy shortcode."""
+        return self._template_names("template_tags")
+
+    def template_filters(self) -> frozenset[str]:
+        """Returns the template filters that the target's application adds."""
+        return self._template_names("template_filters")
+
+    def template_tests(self) -> frozenset[str]:
+        """Returns the Jinja tests, used after `is`, that the target's application adds."""
+        return self._template_names("template_tests")
+
+    def _template_names(self, key: str) -> frozenset[str]:
+        """Returns a list of template names, or raises a literate error."""
+        value = self.raw.get(key)
+        if value is None:
+            return frozenset()
+        names = _as_list(key, value)
+        for name in names:
+            if not isinstance(name, str) or not _TEMPLATE_NAME.match(name):
+                raise ForePassError(
+                    f"The setting '{key}' expects a list of names, each a letter or an underscore and then"
+                    f" letters, digits, or underscores, such as \"readableDate\". It got {name!r}."
+                )
+        return frozenset(names)
 
     def postgres_image(self) -> str:
         """Returns the PostgreSQL image that the plpgsql_check image builds on. The default is "postgres:17".

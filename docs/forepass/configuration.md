@@ -106,6 +106,10 @@ This rule stops one global file from widening access to every target.
 | `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
 | `sql_dialect` | Neutral | Any layer | A later layer replaces the value |
 | `postgres_image` | Neutral | Global or per-target | A later layer replaces the value |
+| `template_files` | Neutral | Global or per-target | The lists join |
+| `template_tags` | Neutral | Global or per-target | The lists join |
+| `template_filters` | Neutral | Global or per-target | The lists join |
+| `template_tests` | Neutral | Global or per-target | The lists join |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -166,6 +170,20 @@ rule of severity `WARNING` stays a warning, which does not fail a run.
   in these categories, and to KICS, which reports Compose resource limits in
   category 8.
 
+The settings `template_files`, `template_tags`, `template_filters`, and
+`template_tests` describe your templates. `template_files` gives the engine of
+a template whose extension names none, such as a Flask template in
+`templates/*.html`. The other three list the tags, filters, and Jinja tests
+that your application adds, so the template checks accept them. See
+[Jinja templates](templates-jinja.md) and
+[Nunjucks, Handlebars, and EJS templates](templates-nunjucks-handlebars-ejs.md).
+
+```toml
+template_files = [{ glob = "templates/**/*.html", engine = "jinja" }]
+template_tags = ["image"]
+template_filters = ["readableDate"]
+```
+
 The setting `compose_hardening` sets the level of a KICS finding about a
 Compose setting that is absent, such as a service with no health check, per
 decision D39. The default, `"advice"`, makes it a note. `"required"` keeps the
@@ -219,6 +237,7 @@ binary files.
 | SQLFluff | `-- noqa`, `-- noqa: AM09`, `-- noqa: disable=...`, and each `-- sqlfluff:` directive but `dialect`, such as `-- sqlfluff:exclude_rules:AM09` | None. SQLFluff does not apply a `noqa` with words after its rules |
 | dclint | `# dclint disable`, `# dclint disable-file`, and `# dclint disable-line`, with optional rule names | None. dclint reads each word after the comment as a rule name |
 | KICS | `# kics-scan ignore`, `# kics-scan ignore-line`, `# kics-scan ignore-block`, `# kics-scan disable=<id>`, and `# kics-scan enable=<id>` | None. KICS reads only the command |
+| djLint | `djlint:off` in a template, HTML, or Handlebars comment, with optional rule codes such as `T038` | None. djLint reads only the rule codes |
 | plpgsql_check | `@plpgsql_check_options:` in a function's comment, and a pragma that turns a check off, such as `plpgsql_check_pragma('disable:check')` | None for the comment options. For a pragma, the text after `--` on its line |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
@@ -261,6 +280,7 @@ plpgsql_check pragma, as the limits below describe:
 | SQLFluff | `--disable-noqa`, and each `-- sqlfluff:` directive but `dialect` is removed from the scanned copy |
 | dclint | It has no option, so ForePass scans a copy of the Compose files with each `# dclint disable` comment removed |
 | KICS | It has no option, so ForePass scans a copy of the Compose files with each `# kics-scan` comment removed |
+| djLint | It has no option, so the ForePass wrapper reads each template with each `djlint:off` and `djlint:on` turned off |
 | plpgsql_check | `use_incomment_options => false` turns off the comment options. A pragma still applies |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
@@ -308,6 +328,7 @@ target.
 | Ruff | `pyproject.toml`, `ruff.toml`, or `.ruff.toml` in each folder | `target-version`, or the lower bound of `requires-python` | `ignore`, `extend-ignore`, `per-file-ignores`, `extend-per-file-ignores`, `exclude`, and `extend-exclude`, at the top level or under `[lint]` |
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
 | dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule turned on, with the options that dclint 3.1.0 accepts for it, a higher level, and more `prohibitedTags`, which ForePass adds to the default tags | A rule turned off or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
+| djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 Each setting that a file holds and that this table does not name is dropped

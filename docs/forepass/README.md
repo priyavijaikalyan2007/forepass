@@ -74,6 +74,13 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Compose files with KICS](compose-kics.md): the runtime posture of each
   Compose service, such as a privileged container or the Docker socket, from
   the official image.
+- [Jinja templates](templates-jinja.md): the check that compiles each Jinja
+  template without rendering it, from a self-built image.
+- [Nunjucks, Handlebars, and EJS templates](templates-nunjucks-handlebars-ejs.md):
+  the check that compiles each JavaScript template without rendering it, from a
+  self-built image.
+- [Templates with djLint](templates-djlint.md): structure defects in Jinja,
+  Nunjucks, and Handlebars templates, from a self-built image.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

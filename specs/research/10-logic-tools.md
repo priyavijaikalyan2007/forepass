@@ -357,8 +357,21 @@ to build but others give findings, the run message does not say so.
 | T7 | ember-template-lint 7.9.4 | MIT. It is for Ember templates and flags valid plain Handlebars. Not proposed |
 
 T1 and T5 come from different projects and find different defects, so both run
-per decision D40. The same holds for T2, T3, and T5. T1 and T5 can share one
-self-built Python image, and T2, T3, and T4 one self-built Node image.
+per decision D40. The same holds for T2, T3, and T5. T2, T3, and T4 share one
+self-built Node image. T1 and T5 each have their own Python image, so each can
+move to a new version alone.
+
+The checks shipped on 18 December 2026, with three images: `forepass/jinja`,
+`forepass/template-js` for T2, T3, and T4, and `forepass/djlint`. Building them
+showed three things the trials did not:
+
+- djLint 1.54.8 has a Python interface, and `load_config(python_rules=False)`
+  never loads a custom rule's module. A target's `.djlint_rules.yaml` named a
+  module that would exit, and the run went on with the pattern rule beside it.
+- ejs-lint checks JavaScript with `eval`, after a `throw` statement. JavaScript
+  parses the whole text, then throws before any of it runs.
+- A parser and djLint often report one defect at one line. The group
+  `template-does-not-compile` of `SAME_ISSUE_RULES` merges them, per D40.
 
 ## Decisions
 

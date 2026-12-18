@@ -64,6 +64,36 @@ digest = "sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac543063412
 license_class = "A"
 source = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
 
+# The ForePass Jinja check compiles Jinja templates, for row T19-01. ForePass
+# builds it from containers/jinja/Dockerfile. Jinja is BSD-3-Clause, class A.
+# Version 3.1.6 was released on 5 March 2025.
+[tools.jinja]
+version = "3.1.6"
+digest = "self-built"
+license_class = "A"
+source = "forepass/jinja:3.1.6"
+
+# djLint runs its template defect rules on Jinja, Nunjucks, and Handlebars
+# templates, for row T19-01. ForePass builds it from containers/djlint, with
+# every package pinned. GPL-3.0-or-later, class A. Version 1.54.8 was released
+# on 8 December 2026.
+[tools.djlint]
+version = "1.54.8"
+digest = "self-built"
+license_class = "A"
+source = "forepass/djlint:1.54.8"
+
+# The ForePass check of Nunjucks, Handlebars, and EJS templates, for row T19-01.
+# ForePass builds it from containers/template-js, whose package-lock.json pins
+# every package. Nunjucks 3.2.4 is BSD-2-Clause, released on 13 April 2023.
+# Handlebars 4.7.10 is MIT, released on 5 October 2026. ejs-lint 2.0.1 is MIT,
+# released on 6 November 2024. Each is class A. The version is the image's own.
+[tools.template-js]
+version = "1.0.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/template-js:1.0.0"
+
 # plpgsql_check checks the body of each PL/pgSQL function, for row T19-01.
 # ForePass builds it with containers/plpgsql_check/build.sh, which adds the
 # signed PGDG package to a PostgreSQL image on this machine, named by the

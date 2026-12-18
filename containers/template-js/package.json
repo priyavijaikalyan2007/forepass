@@ -1,0 +1,16 @@
+{
+  "name": "forepass-template-js",
+  "version": "1.0.0",
+  "description": "Pinned Nunjucks, Handlebars, and ejs-lint for the ForePass template check.",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "nunjucks": "3.2.4",
+    "handlebars": "4.7.10",
+    "ejs-lint": "2.0.1"
+  },
+  "overrides": {
+    "fastq": "1.20.3"
+  }
+}
