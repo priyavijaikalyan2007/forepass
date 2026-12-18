@@ -32,7 +32,7 @@ The matrix draws on the taxonomy of step 1, the tiers of step 2, the tool survey
 | Tier | Languages and artifacts |
 |---|---|
 | 1 | C#, TypeScript, JavaScript, Python, SQL (PostgreSQL), Dockerfiles and base images, shell, CI workflows, Markdown |
-| 2 | HTML, CSS, SCSS, and Java for the universal security checks only |
+| 2 | HTML, CSS, SCSS. Java moved to tier 1 on 18 December 2026, per decision D41, and research step 11 surveys its tools |
 | 3 | Go, Swift, Rust |
 
 A tier is complete when each applicable category has a runner for each language in the tier. Tiers apply to each language, not to each repository. The shell, CI workflow, and Markdown additions follow step 2.
@@ -81,6 +81,7 @@ The authorization matrix is a cross-track check. It covers T13-06, T13-07, T13-1
 | G10 | A dependency whose license the target does not allow, T02-14 | L2, with target configuration | Without a license allow-list, ForePass reports an informational inventory, decision HD9 |
 | G11 | Atheris may support only Python up to 3.10 | L1, with a fallback | Confirm support in step 4's successor. For newer Python, fall back to Hypothesis property tests |
 | G12 | Logic correctness, T19-01, has no rules running for the body of a PL/pgSQL function, which SQL parsers read as a string. Added on 16 December 2026. The same day, ESLint, the .NET runner, and a new Ruff runner began to run logic rules for the other tier 1 languages (#425, #426, #427). Go has the vendored Opengrep pack `dgryski-semgrep-go`. A ShellCheck runner closed the shell part on 17 December 2026 (#428), an actionlint runner closed the CI workflow part the same day (#431), a hadolint runner closed the Dockerfile part (#430), and a SQLFluff runner closed the SQL part, except PL/pgSQL bodies (#429). A plpgsql_check runner closed the PL/pgSQL part (#432). It checks a function only when the user sets `sql_schema_order` or `sql_schema_command`, because ForePass does not guess the order of the schema files. A Docker Compose runner closed the Compose part the same day (#439). Template checks closed the template part on 18 December 2026 (#443). Jinja, Nunjucks, Handlebars, and ejs-lint compile each `.j2`, `.jinja`, `.njk`, `.hbs`, and `.ejs` file without rendering it, djLint adds its structure defect rules, and the .NET build already checks Razor files. Swift and Rust, in tier 3, have none either (#444) | L1 | SQLFluff for SQL (#429), plpgsql_check for PL/pgSQL functions (#432), hadolint for Dockerfiles (#430), actionlint for CI workflows (#431), Docker Compose `config` with a ForePass port check for Compose files (#439), and the template checks (#443). `10-logic-tools.md` holds the research and the image that the user chose for each one on 17 December 2026 |
+| G13 | Java moved to tier 1 on 18 December 2026, per decision D41, with Maven, Keycloak extensions and themes, FreeMarker templates, Java properties files, `META-INF/services` registrations, and Cloud Run service files. Only the tools that already read these files cover them, such as the secret scanners and Opengrep. Most categories have no runner for them (#445) | L1 for most categories | Research step 11 surveys the tools for each category (#446). The user decides for each one, and each choice ships as a Task under the Epic of its category |
 
 ## What ForePass must build
 
