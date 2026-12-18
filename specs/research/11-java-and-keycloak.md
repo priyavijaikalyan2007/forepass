@@ -28,7 +28,8 @@ kind of file and each category that applies.
    gap, not clean code.
 2. The strongest Java tools read compiled code. SpotBugs with Find Security
    Bugs reads class files. Error Prone and NullAway run inside javac. Each needs
-   the target's dependencies. Q12 asks the user who builds the code.
+   the target's dependencies. The user chose B3 for Q12: the target's own
+   build command when it names one, else ForePass's own build when allowed.
 3. PMD and Opengrep read source, so they run without a build. PMD has 100 Java
    rules in its "errorprone" category and 12 in "multithreading".
 4. FreeMarker needs a parse check that mirrors the application's own settings.
@@ -193,7 +194,7 @@ ForePass already has two models for code that must be built or run:
   image. Decision D38 runs the command with no network, a read-only root, and
   no capabilities.
 
-Java can take either model, or both:
+Java can take either model, or both. The user chose B3 on 18 December 2026:
 
 | Option | How | Error Prone and NullAway | Image |
 |---|---|---|---|
@@ -436,23 +437,23 @@ ignores them.
 | PMD | 7.30.0 | None |
 | FreeMarker | 2.3.35 | None |
 | Velocity | 2.5 | None |
-| Maven, for option B1 | 3.9.16, 13 May 2026 | None in 3.9. Maven 4 is still a release candidate |
+| Maven, for ForePass's own build under B3 | 3.9.16, 13 May 2026 | None in 3.9. Maven 4 is still a release candidate |
 | osv-scanner | 2.7.1 | 2.8.0, 24 December 2026 |
 | Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
 | PIT | 1.30.2 | 1.31.0, 21 December 2026 |
 | Infer | 1.3.0 | None |
 | Jazzer | 0.30.0 | None |
 
-Under option B1, ForePass pins a JDK image. The Docker official image
-`eclipse-temurin:21-jdk-noble` is a candidate. Its tag changed on 16 December
+Under B3, ForePass's own build needs a JDK image that ForePass pins. The
+Docker official image `eclipse-temurin:21-jdk-noble` is a candidate. Its tag changed on 16 December
 2026, so its current digest is eligible on 23 December.
 
 ## Questions
 
 | # | Question | Options | Proposal |
 |---|---|---|---|
-| Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | The user decides |
-| Q13 | Which JDK image does ForePass pin, under B1 or B3? | The Docker official image `eclipse-temurin:21-jdk-noble`, or the Docker official image `maven` | Only if Q12 chooses B1 or B3. No image is pulled before the user approves it |
+| Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | Decided: B3, by the user on 18 December 2026. Decision D42 records it |
+| Q13 | Which JDK image does ForePass pin for its own build under B3? | The Docker official image `eclipse-temurin:21-jdk-noble`, or the Docker official image `maven` | The user decides. No image is pulled before the user approves it |
 | Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | All except Infer, which waits for the concurrency work of category 4. Noise is measured on the sample before each Task closes |
 | Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | N1, with the setting of N2 to turn it on for unannotated code |
 | Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | F1 |
