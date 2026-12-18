@@ -32,8 +32,9 @@ same host port, rule `compose.duplicate-published-port`. Compose accepts
 such a file, but the second service fails to start. Two bindings conflict when
 they share the port and the protocol and their host addresses overlap. A port
 with no host address listens on every address, `0.0.0.0` on every IPv4
-address, and `::` on every IPv6 address. Services in profiles that never
-run together, such as `debug` and `prod`, do not conflict.
+address, and `::` on every IPv6 address. Services in profiles that share none,
+such as `debug` and `prod`, conflict only when the user turns on both, so such
+a pair is a warning that names the profiles.
 
 ForePass also checks each service of the resolved project for a memory, CPU,
 and process limit, rule `compose.no-resource-limit`, for row T08-13. A limit

@@ -219,7 +219,7 @@ def test_the_port_check_finds_two_services_on_one_host_port(first: dict, second:
     assert [finding.rule_id for finding in findings] == ([compose_report.DUPLICATE_PORT_RULE] if conflict else [])
 
 
-def test_services_in_profiles_that_never_run_together_do_not_conflict() -> None:
+def test_services_in_profiles_that_share_none_conflict_only_when_both_are_on() -> None:
     model = _model(
         {
             "a": {"profiles": ["debug"], "ports": _ports({"published": "8080"})},
@@ -231,8 +231,13 @@ def test_services_in_profiles_that_never_run_together_do_not_conflict() -> None:
     results = compose_report.parse(f"@@json\t1\t{model}\n@@project\t1\t0\n")
     project = compose_report.Project(".", (), ())
     findings = _ports_only(compose_report.to_findings([project], results, source_root=Path("/none")))
-    assert [finding.message for finding in findings] == [
-        "The services c and d both publish host port 9090/tcp, so the second one to start fails."
+    assert [(finding.level, finding.message) for finding in findings] == [
+        (
+            "warning",
+            "The services a and b both publish host port 8080/tcp when the profiles debug and prod are both on,"
+            " so the second one to start fails.",
+        ),
+        ("error", "The services c and d both publish host port 9090/tcp, so the second one to start fails."),
     ]
 
 

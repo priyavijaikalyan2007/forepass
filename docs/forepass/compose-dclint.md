@@ -50,6 +50,16 @@ this:
 | A port bound to every host address | `dclint.no-unbound-port-interfaces`, `kics.container-traffic-not-bound-to-host-interface` | The `ports:` key of the service |
 | No resource limit | `compose.no-resource-limit`, `kics.memory-not-limited`, `kics.cpus-not-limited`, `kics.pids-limit-not-set` | The service |
 
+An accepted risk or a suppression for one tool's finding covers the other
+tool's finding of the same issue.
+
+dclint compares the port numbers alone. ForePass checks each dclint duplicate
+port against the file. Two services on different host addresses do not
+conflict, so that finding becomes a note that says so. Two services in profiles
+that share none conflict only when both profiles are on, so that finding is a
+warning that says so. The Docker Compose port check reports such a pair the same
+way.
+
 Each tool also finds cases that the other misses. Compose reads the project
 with its override files, so it finds a port that the base file and an override
 file both publish. dclint and KICS read each file alone, so they still report

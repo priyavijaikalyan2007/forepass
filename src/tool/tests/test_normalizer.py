@@ -332,3 +332,24 @@ def test_the_rules_of_different_tools_for_one_issue_merge_at_one_line() -> None:
         (5, ("compose", "kics"), ("compose.no-resource-limit", "kics.cpus-not-limited", "kics.memory-not-limited")),
         (5, ("kics",), ("kics.healthcheck-not-set",)),
     }
+
+
+def test_an_accepted_risk_and_a_suppression_cover_the_same_issue_from_another_tool() -> None:
+    import datetime as dt
+
+    from forepass.core.risk_register import RiskEntry, RiskRegister
+
+    def at(rule_id: str, uri: str) -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message="m", uri=uri, start_line=7, level="error")
+
+    compose = at("compose.duplicate-published-port", "a/compose.yaml")
+    twin = at("dclint.no-duplicate-exported-ports", "a/compose.yaml")
+    results = [_result([compose], tool="compose"), _result([twin], tool="dclint")]
+    entry = RiskEntry(fingerprint=_fp(compose, "compose"), reason="Known.", review_date=dt.date(2027, 1, 1))
+    report = normalizer.normalize(results, risks=RiskRegister((entry,)), run_date=dt.date(2026, 12, 18))
+    assert [finding.accepted for finding in report.findings] == [True, True]
+    assert len(report.accepted_risks) == 2 and report.newly_accepted == [entry.fingerprint]
+
+    suppression = normalizer.Suppression(rule="compose.duplicate-published-port")
+    suppressed = normalizer.normalize(results, suppressions=[suppression])
+    assert suppressed.findings == [] and len(suppressed.suppressed) == 2

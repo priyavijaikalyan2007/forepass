@@ -22,7 +22,7 @@ so a report can show that it was suppressed and never hide it in silence.
 import datetime as dt
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from forepass.core import sarif as sarif_model
@@ -80,7 +80,8 @@ class Suppression:
 
     def matches(self, *, rule_id: str, tool_name: str, uri: str) -> bool:
         """Returns whether this suppression applies to a finding."""
-        if self.rule != "*" and self.rule != rule_id:
+        # A rule also covers the rules of other tools that report the same issue.
+        if self.rule != "*" and category_map.same_issue_key(self.rule) != category_map.same_issue_key(rule_id):
             return False
         if self.tool is not None and self.tool != tool_name:
             return False
@@ -210,10 +211,9 @@ class NormalizationReport:
         is the human-facing one: it counts one issue once, even when several
         tools report it, and it names the tools that agreed.
         """
-        groups: dict[tuple[str, int | None, str], list[NormalizedFinding]] = {}
+        groups: dict[tuple, list[NormalizedFinding]] = {}
         for finding in self.findings:
-            key = (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id))
-            groups.setdefault(key, []).append(finding)
+            groups.setdefault(_group_key(finding), []).append(finding)
 
         merged: list[MergedFinding] = []
         for (uri, line, _normalized), members in groups.items():
@@ -380,6 +380,9 @@ def normalize(
                 if not _accepted_in_baseline(baseline, fingerprint):
                     newly_accepted.append(fingerprint)
 
+    findings, shared = _share_acceptance(findings, accepted_risks)
+    accepted_risks += shared
+
     fixed = sorted(set(baseline) - seen)
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
     unmatched = [entry for entry in register.entries if entry.fingerprint not in seen]
@@ -393,6 +396,39 @@ def normalize(
         unmatched_risks=unmatched,
         newly_accepted=newly_accepted,
     )
+
+
+def _share_acceptance(
+    findings: list[NormalizedFinding], accepted: list[tuple[NormalizedFinding, RiskEntry]]
+) -> tuple[list[NormalizedFinding], list[tuple[NormalizedFinding, RiskEntry]]]:
+    """Extends each accepted risk to the other tools' findings of the same issue.
+
+    The merged view counts one issue once, at one file and one line, so the
+    user accepts it once. Each other member of the group is then accepted with
+    the same entry, so a twin from another tool does not fail the run.
+    """
+    entries = {finding.fingerprint: entry for finding, entry in accepted}
+    by_group: dict[tuple, RiskEntry] = {}
+    for finding in findings:
+        if finding.fingerprint in entries:
+            by_group.setdefault(_group_key(finding), entries[finding.fingerprint])
+    shared: list[tuple[NormalizedFinding, RiskEntry]] = []
+    updated: list[NormalizedFinding] = []
+    for finding in findings:
+        entry = by_group.get(_group_key(finding))
+        if entry is None or finding.accepted:
+            updated.append(finding)
+            continue
+        result = {**finding.result, "suppressions": [_accepted_suppression(entry)]}
+        twin = replace(finding, result=result, accepted=True)
+        updated.append(twin)
+        shared.append((twin, entry))
+    return updated, shared
+
+
+def _group_key(finding: NormalizedFinding) -> tuple:
+    """Returns the key of the merged view: the file, the line, and the issue."""
+    return (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id))
 
 
 def _accepted_in_baseline(baseline: Collection[str] | Mapping[str, comparison.Entry], fingerprint: str) -> bool:

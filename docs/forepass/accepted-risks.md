@@ -62,6 +62,12 @@ jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLoca
 - `summary.md` lists it in the section "Accepted risks", with its reason, its
   review date, and whether the entry is new since the baseline.
 
+Two tools can report one issue at one file and one line, such as Docker
+Compose and dclint for a duplicate port. The merged view counts it once. An
+entry for either tool's finding accepts both, so the other tool's finding does
+not fail the run. `summary.md` lists each one under the same entry, and only
+the original counts as new. Decision D40 lists the rules of such pairs.
+
 An entry is new when the baseline did not accept its finding. The section
 "Accepted risks" counts the new entries. `diff.md`, in a run and from
 `forepass diff`, lists them under "Newly accepted risks". A new entry is a new

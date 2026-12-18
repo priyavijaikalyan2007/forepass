@@ -163,7 +163,7 @@ def to_findings(
         result = results.get(index)
         if result is None:
             continue
-        sources = [(uri, _text(source_root, uri, texts)) for uri in project.sources]
+        sources = [(uri, read_text(source_root, uri, texts)) for uri in project.sources]
         findings += _warning_findings(result, sources)
         if result.exit_code not in (None, 0):
             findings.append(_error_finding(result, sources))
@@ -217,9 +217,7 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
     """Finds two services that can run together and publish the same host port.
 
     Two bindings conflict when they share the protocol and the published port,
-    and their host addresses overlap. No host address means every address,
-    `0.0.0.0` every IPv4 address, and `::` every IPv6 address.
-    Services in profiles that never run together do not conflict.
+    and their host addresses overlap, per `port_conflict`.
     """
     services = model.get("services")
     if not isinstance(services, dict):
@@ -247,10 +245,10 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
         name_b, _, _, host_b, profiles_b = second
         if name_a == name_b or (name_b, published) in reported:
             continue
-        if profiles_a and profiles_b and not profiles_a & profiles_b:
+        conflict = port_conflict(profiles_a, host_a, profiles_b, host_b)
+        if conflict is None:
             continue
-        if not hosts_overlap(host_a, host_b):
-            continue
+        level, when = conflict
         reported.add((name_b, published))
         uri, number = _locate_port(sources, name_b, published)
         findings.append(
@@ -258,14 +256,77 @@ def _port_findings(model: dict, sources: list[tuple[str, str]]) -> list[sarif.Fi
                 rule_id=DUPLICATE_PORT_RULE,
                 message=(
                     f"The services {name_a} and {name_b} both publish host port {published}/{protocol}"
-                    f"{' on ' + (host_a or host_b) if (host_a or host_b) else ''}, so the second one to start fails."
+                    f"{' on ' + (host_a or host_b) if (host_a or host_b) else ''}{when},"
+                    " so the second one to start fails."
                 ),
                 uri=uri,
                 start_line=number,
-                level="error",
+                level=level,
             )
         )
     return findings
+
+
+def port_conflict(
+    profiles_a: frozenset[str], host_a: str, profiles_b: frozenset[str], host_b: str
+) -> tuple[str, str] | None:
+    """Returns the level of a conflict between two bindings of one port and protocol, and when it happens.
+
+    Bindings whose host addresses cannot overlap do not conflict. Services in
+    profiles that share none conflict only when the user turns on a profile of
+    each, so that is a warning. Any other pair is an error.
+    """
+    if not hosts_overlap(host_a, host_b):
+        return None
+    if profiles_a and profiles_b and not profiles_a & profiles_b:
+        names = " and ".join(sorted(profiles_a | profiles_b))
+        return "warning", f" when the profiles {names} are both on"
+    return "error", ""
+
+
+def service_bindings(service: object) -> list[tuple[str, str, str]]:
+    """Returns the published ports of a service as one Compose file writes them: (port, protocol, host).
+
+    It reads the short syntax, such as `127.0.0.1:8080:80/udp` or `[::1]:8080:80`,
+    and the long syntax. A range, such as `9000-9001:9000-9001`, gives each of
+    its first 1000 ports. A port that only names the container side is not published.
+    """
+    if not isinstance(service, dict) or not isinstance(service.get("ports"), list):
+        return []
+    bindings: list[tuple[str, str, str]] = []
+    for port in service["ports"]:
+        if isinstance(port, dict):
+            if port.get("published") is not None:
+                for published in _port_range(str(port["published"])):
+                    bindings.append((published, str(port.get("protocol") or "tcp"), str(port.get("host_ip") or "")))
+            continue
+        text, _, protocol = str(port).partition("/")
+        parts = _split_short_port(text.strip())
+        if len(parts) not in (2, 3) or not parts[-2]:
+            continue
+        host = parts[0].strip("[]") if len(parts) == 3 else ""
+        for published in _port_range(parts[-2]):
+            bindings.append((published, protocol or "tcp", host))
+    return bindings
+
+
+def _split_short_port(text: str) -> list[str]:
+    """Splits a short port, such as `[::1]:8443:443`, at its colons, keeping a bracketed address whole."""
+    if text.startswith("["):
+        end = text.find("]")
+        if end < 0:
+            return []
+        rest = text[end + 1 :]
+        return [text[: end + 1], *rest.lstrip(":").split(":")] if rest.startswith(":") else []
+    return text.split(":")
+
+
+def _port_range(text: str) -> list[str]:
+    """Returns the ports of a value such as `8080` or `9000-9001`, or the value when it is not a number."""
+    first, _, last = text.partition("-")
+    if first.isdigit() and last.isdigit() and int(first) <= int(last):
+        return [str(port) for port in range(int(first), min(int(last), int(first) + 999) + 1)]
+    return [text]
 
 
 def hosts_overlap(first: str, second: str) -> bool:
@@ -472,7 +533,7 @@ def anchored_line(
     """
     if root is None or not service:
         return None
-    return service_key_line(_text(root, uri, cache), service, key)
+    return service_key_line(read_text(root, uri, cache), service, key)
 
 
 def _locate_in_service(
@@ -533,7 +594,7 @@ def _locate_pattern(sources: list[tuple[str, str]], pattern: re.Pattern[str]) ->
     return (sources[0][0], None) if sources else ("", None)
 
 
-def _text(root: Path, uri: str, cache: dict[str, str]) -> str:
+def read_text(root: Path, uri: str, cache: dict[str, str]) -> str:
     """Reads a Compose file of at most 2 MB once, or returns an empty string."""
     if uri not in cache:
         path = root / uri

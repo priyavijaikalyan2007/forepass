@@ -238,3 +238,29 @@ def test_a_file_that_dclint_could_not_check_is_named(tmp_path: Path) -> None:
     assert result.sarif["runs"][0]["results"] == []
     assert "dclint checked 0 Compose file(s)" in result.message
     assert "could not check 1 file(s)" in result.message and "compose.yaml" in result.message
+
+
+def test_a_dclint_duplicate_port_is_judged_with_the_host_addresses_and_profiles(tmp_path: Path) -> None:
+    (tmp_path / "compose.yaml").write_text(
+        "services:\n"
+        "  a:\n    image: x:1\n    profiles: [debug]\n    ports: ['8080:80']\n"
+        "  b:\n    image: x:1\n    profiles: [prod]\n    ports: ['8080:80']\n"
+        "  c:\n    image: x:1\n    ports: ['127.0.0.1:9000:80']\n"
+        "  d:\n    image: x:1\n    ports: ['10.0.0.5:9000:80']\n"
+        "  e:\n    image: x:1\n    ports: ['7000:80']\n"
+        "  f:\n    image: x:1\n    ports: ['0.0.0.0:7000:81']\n",
+        encoding="utf-8",
+    )
+
+    def duplicate(second: str, port: str, first: str) -> dict:
+        message = f'Service "{second}" is exporting port "{port}" which is already used by service "{first}".'
+        return {**_message("no-duplicate-exported-ports", 1), "message": message}
+
+    items = [duplicate("b", "8080", "a"), duplicate("d", "9000", "c"), duplicate("f", "7000", "e")]
+    output = json.dumps([{"filePath": "src/compose.yaml", "messages": items}])
+    findings = dclint.to_findings(output, source_root=tmp_path, note_categories=frozenset())
+    assert [(item.level, item.message.split(". ", 1)[-1]) for item in findings] == [
+        ("warning", "They conflict only when the profiles debug and prod are both on."),
+        ("note", "ForePass found that their host addresses differ, so they do not conflict."),
+        ("error", 'Service "f" is exporting port "7000" which is already used by service "e".'),
+    ]

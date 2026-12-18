@@ -47,6 +47,8 @@ import re
 import shutil
 from pathlib import Path
 
+import yaml
+
 from forepass.core import container, line_keys, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
@@ -72,6 +74,9 @@ _ANCHOR_KEYS = {
     "no-duplicate-container-names": "container_name",
 }
 _SERVICE_IN_MESSAGE = re.compile(r'^Service "(?P<service>[^"]+)"')
+_DUPLICATE_PORT_MESSAGE = re.compile(
+    r'^Service "(?P<second>[^"]+)" is exporting port "(?P<port>[^"]+)" which is already used by service "(?P<first>[^"]+)"'
+)
 
 # A dclint comment that turns rules off, such as `# dclint disable-line`.
 _DISABLE_COMMENT = re.compile(r"#\s*dclint\s+disable(?:-line|-next-line|-file)?\b.*$")
@@ -135,16 +140,64 @@ def to_findings(
             if item.get("rule") in _ANCHOR_KEYS and service is not None:
                 key = _ANCHOR_KEYS[str(item["rule"])]
                 line = compose_report.anchored_line(source_root, uri, service.group("service"), key, texts) or line
+            message = str(item.get("message") or rule_id)[:500]
+            if item.get("rule") == "no-duplicate-exported-ports":
+                level, message = _judge_duplicate_port(source_root, uri, message, level, texts)
             findings.append(
                 sarif.Finding(
                     rule_id=rule_id,
-                    message=str(item.get("message") or rule_id)[:500],
+                    message=message,
                     uri=uri,
                     start_line=line if isinstance(line, int) and line > 0 else None,
                     level=level,
                 )
             )
     return line_keys.with_line_keys(findings, source_root)
+
+
+def _judge_duplicate_port(
+    root: Path | None, uri: str, message: str, level: str, cache: dict[str, str]
+) -> tuple[str, str]:
+    """Checks a dclint duplicate port against the file, with the rule of the Docker Compose port check.
+
+    dclint compares the port numbers alone. Two services on different host
+    addresses do not conflict, so the finding becomes a note that says so. Two
+    services in profiles that share none conflict only when both profiles are
+    on, so the finding becomes a warning that says so.
+    """
+    match = _DUPLICATE_PORT_MESSAGE.match(message)
+    if root is None or match is None or level == "note":
+        return level, message
+    try:
+        document = yaml.safe_load(compose_report.read_text(root, uri, cache))
+    except yaml.YAMLError:
+        return level, message
+    services = document.get("services") if isinstance(document, dict) else None
+    if not isinstance(services, dict):
+        return level, message
+    port = match.group("port")
+
+    def side(name: str) -> tuple[frozenset[str], list[tuple[str, str]]]:
+        service = services.get(name)
+        profiles = service.get("profiles") if isinstance(service, dict) else None
+        names = frozenset(str(item) for item in profiles or [] if isinstance(item, str))
+        return names, [(protocol, host) for published, protocol, host in compose_report.service_bindings(service)
+                       if published == port]
+
+    profiles_a, first = side(match.group("first"))
+    profiles_b, second = side(match.group("second"))
+    conflicts = [
+        compose_report.port_conflict(profiles_a, host_a, profiles_b, host_b)
+        for protocol_a, host_a in first
+        for protocol_b, host_b in second
+        if protocol_a == protocol_b
+    ]
+    if not first or not second or any(conflict and conflict[0] == "error" for conflict in conflicts):
+        return level, message
+    warning = next((conflict for conflict in conflicts if conflict), None)
+    if warning is not None:
+        return "warning", f"{message} They conflict only{warning[1]}."
+    return "note", f"{message} ForePass found that their host addresses differ, so they do not conflict."
 
 
 def forepass_config(target: Path) -> tuple[dict, str]:
