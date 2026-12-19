@@ -35,6 +35,8 @@ _STRING_MARK = re.compile(r'"S(\d+)"')
 _CLASS_LITERAL = re.compile(r"([A-Za-z_$][\w$.]*)\s*\.\s*class\b")
 _GET_ID = re.compile(r"\bString\s+getId\s*\(\s*\)\s*(?:throws\s+[\w.,\s]+)?\{")
 _RETURN = re.compile(r"\breturn\s+([^;]+);")
+_ORDER = re.compile(r"\bint\s+order\s*\(\s*\)\s*\{")
+_NEW = re.compile(r"\bnew\s+([A-Za-z_$][\w$.]*)\s*[(<]")
 _CONSTANT = re.compile(
     r"((?:\b(?:public|protected|private|static|final)\s+)*)\bString\s+([A-Za-z_$][\w$]*)\s*=\s*\"S(\d+)\"\s*;"
 )
@@ -59,6 +61,7 @@ class JavaType:
         get_id: The expression that `String getId()` returns, as written, or None.
         get_id_line: The one-based line of that return, or None.
         get_id_literal: The string that the expression is, when it is a literal, or None.
+        declares_order: Whether the type declares `int order()`.
     """
 
     name: str
@@ -75,6 +78,7 @@ class JavaType:
     get_id: str | None = None
     get_id_line: int | None = None
     get_id_literal: str | None = None
+    declares_order: bool = False
 
     @property
     def is_public(self) -> bool:
@@ -96,12 +100,14 @@ class JavaFile:
         imports: The single-type imports, as written.
         wildcard_imports: The packages or types of each `.*` import.
         types: Each type, outer types first.
+        instantiated: The name of each type that a `new` expression creates, as written.
     """
 
     package: str
     imports: tuple[str, ...]
     wildcard_imports: tuple[str, ...]
     types: list[JavaType]
+    instantiated: frozenset[str] = frozenset()
 
     def class_literals(self, arguments: str) -> list[str]:
         """Returns the names of the class literals in an annotation's arguments, such as `Foo.class`."""
@@ -163,7 +169,13 @@ def read(text: str) -> JavaFile:
         _read_members(java_type, skeleton, strings, depth, lines, brace, end)
         types.append(java_type)
         spans.append((brace, end, java_type))
-    return JavaFile(package=package, imports=tuple(imports), wildcard_imports=tuple(wildcards), types=types)
+    return JavaFile(
+        package=package,
+        imports=tuple(imports),
+        wildcard_imports=tuple(wildcards),
+        types=types,
+        instantiated=frozenset(_NEW.findall(skeleton)),
+    )
 
 
 def _skeleton(text: str) -> tuple[str, list[str]]:
@@ -364,6 +376,7 @@ def _read_members(
             if any(word not in ("public", "protected", "private") for word in words):
                 continue
             java_type.constructors.append(("public" in words, not match.group(1).strip()))
+    java_type.declares_order = any(at_member_level(match.start()) for match in _ORDER.finditer(body))
     for match in _GET_ID.finditer(body):
         if not at_member_level(match.start()):
             continue

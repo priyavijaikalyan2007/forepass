@@ -211,18 +211,43 @@ def test_a_target_without_services_or_keycloak_is_skipped(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    ("line", "words"),
+    ("line", "rule", "words"),
     [
-        ("com.example.auth.Missing", "though the target declares the package com.example.auth"),
-        ("com.example.other.AcmeFactory", "A class AcmeFactory is at com.example.auth.AcmeFactory"),
-        ("com.example.auth.Acme Factory", "is not a class name"),
+        ("com.example.auth.Missing", jsv.RULE_MISSING, "though the target declares the package com.example.auth"),
+        ("com.example.other.AcmeFactory", jsv.RULE_MISSING, "A class AcmeFactory is at com.example.auth.AcmeFactory"),
+        ("com.example.auth.Acme Factory", jsv.RULE_UNLOADABLE, "is not a class name"),
     ],
 )
-def test_a_line_that_names_no_class_of_the_target_is_an_error(tmp_path: Path, line: str, words: str) -> None:
+def test_a_line_that_names_no_class_of_the_target_is_reported(
+    tmp_path: Path, line: str, rule: str, words: str
+) -> None:
     root = _target(tmp_path)
     _write(root, f"{_SERVICES}/{_AUTHENTICATOR}", f"com.example.auth.AcmeFactory\n{line}\n")
-    assert _results(tmp_path, root) == [(jsv.RULE_UNLOADABLE, f"{_SERVICES}/{_AUTHENTICATOR}", 2)]
+    assert _results(tmp_path, root) == [(rule, f"{_SERVICES}/{_AUTHENTICATOR}", 2)]
     assert words in _messages(tmp_path, root)[0]
+    level = _run(tmp_path, root).sarif["runs"][0]["results"][0]["level"]
+    assert level == ("warning" if rule == jsv.RULE_MISSING else "error")
+
+
+def test_a_class_of_the_same_name_in_another_package_root_is_no_evidence(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    _write(root, f"{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\norg.thirdparty.auth.AcmeFactory\n")
+    assert _results(tmp_path, root) == []
+
+
+def test_a_services_file_of_another_framework_is_not_checked(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    arquillian = f"{_SERVICES}/org.jboss.arquillian.core.spi.LoadableExtension"
+    _write(root, arquillian, "!org.jboss.Excluded\ncom.example.Gone\n")
+    _write(root, f"{_SERVICES}/java.sql.Driver", "com.example.auth.Missing\n")
+    assert _results(tmp_path, root) == []
+
+
+def test_a_package_with_kotlin_sources_is_not_checked(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    _write(root, "src/main/kotlin/com/example/auth/KotlinFactory.kt", "package com.example.auth\nclass KotlinFactory\n")
+    _write(root, f"{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\ncom.example.auth.KotlinFactory\n")
+    assert _results(tmp_path, root) == []
 
 
 def test_a_line_that_names_a_dependency_class_is_not_checked(tmp_path: Path) -> None:
@@ -257,12 +282,12 @@ def test_a_line_that_names_a_class_serviceloader_cannot_create_is_an_error(
 def test_an_inner_class_is_an_error_and_a_static_nested_class_is_not(tmp_path: Path) -> None:
     root = _target(tmp_path)
     holder = (
-        "package com.example.auth;\npublic class Holder {\n"
-        "    public {static}class Item implements Runnable {\n        public void run() { }\n    }\n}\n"
+        "package com.example.auth;\nimport org.keycloak.authentication.AuthenticatorFactory;\n"
+        "public class Holder {\n    public {static}class Item implements AuthenticatorFactory { }\n}\n"
     )
     _write(root, f"{_MAIN}/Holder.java", holder.replace("{static}", ""))
-    _write(root, f"{_SERVICES}/java.lang.Runnable", "com.example.auth.Holder$Item\n")
-    assert _results(tmp_path, root) == [(jsv.RULE_UNLOADABLE, f"{_SERVICES}/java.lang.Runnable", 1)]
+    _write(root, f"{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\ncom.example.auth.Holder$Item\n")
+    assert _results(tmp_path, root) == [(jsv.RULE_UNLOADABLE, f"{_SERVICES}/{_AUTHENTICATOR}", 2)]
     _write(root, f"{_MAIN}/Holder.java", holder.replace("{static}", "static "))
     assert _results(tmp_path, root) == []
 
@@ -439,10 +464,143 @@ def test_each_rule_has_its_category() -> None:
     mapping = categories.CategoryMap()
     assert {
         rule: mapping.category_of(jsv.TOOL_ID, rule)
-        for rule in (jsv.RULE_UNLOADABLE, jsv.RULE_UNREGISTERED, jsv.RULE_DUPLICATE_ID, jsv.RULE_NOT_PROVIDED)
+        for rule in (
+            jsv.RULE_UNLOADABLE,
+            jsv.RULE_MISSING,
+            jsv.RULE_UNREGISTERED,
+            jsv.RULE_DUPLICATE_ID,
+            jsv.RULE_NOT_PROVIDED,
+        )
     } == {
         jsv.RULE_UNLOADABLE: "19",
+        jsv.RULE_MISSING: "19",
         jsv.RULE_UNREGISTERED: "19",
         jsv.RULE_DUPLICATE_ID: "19",
         jsv.RULE_NOT_PROVIDED: "2",
     }
+
+
+def test_a_factory_of_an_spi_that_keycloak_does_not_implement_itself_counts(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    storage = (
+        "package com.example.auth;\nimport org.keycloak.storage.group.*;\n"
+        "public class AcmeGroupStorage implements GroupStorageProviderFactory { }\n"
+    )
+    _write(root, f"{_MAIN}/AcmeGroupStorage.java", storage)
+    assert _results(tmp_path, root) == [(jsv.RULE_UNREGISTERED, f"{_MAIN}/AcmeGroupStorage.java", 3)]
+
+
+def test_a_keycloak_base_class_through_a_wildcard_import_counts(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    mapper = (
+        "package com.example.auth;\nimport org.keycloak.protocol.oidc.mappers.*;\n"
+        "public class AcmeMapper extends AbstractOIDCProtocolMapper { }\n"
+    )
+    _write(root, f"{_MAIN}/AcmeMapper.java", mapper)
+    assert _results(tmp_path, root) == [(jsv.RULE_UNREGISTERED, f"{_MAIN}/AcmeMapper.java", 3)]
+
+
+def test_a_dependency_inherited_from_a_parent_pom_is_reported_once_in_the_parent(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    parent = """\
+    <?xml version="1.0"?>
+    <project xmlns="http://maven.apache.org/POM/4.0.0">
+      <groupId>com.example</groupId>
+      <artifactId>parent</artifactId>
+      <version>1</version>
+      <packaging>pom</packaging>
+      <dependencies>
+        <dependency>
+          <groupId>org.keycloak</groupId>
+          <artifactId>keycloak-core</artifactId>
+        </dependency>
+      </dependencies>
+    </project>
+    """
+    child = """\
+    <?xml version="1.0"?>
+    <project xmlns="http://maven.apache.org/POM/4.0.0">
+      <parent><groupId>com.example</groupId><artifactId>parent</artifactId><version>1</version></parent>
+      <artifactId>{name}</artifactId>
+    </project>
+    """
+    _write(root, "pom.xml", parent)
+    for name in ("one", "two"):
+        _write(root, f"{name}/pom.xml", child.format(name=name))
+        _write(root, f"{name}/{_MAIN}/AcmeFactory.java", _FACTORY.format(name="AcmeFactory", provider_id=name))
+        _write(root, f"{name}/{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\n")
+    results = [result for result in _results(tmp_path, root) if result[0] == jsv.RULE_NOT_PROVIDED]
+    assert results == [(jsv.RULE_NOT_PROVIDED, "pom.xml", 8)]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # A base class that another class of the target extends.
+        "public class Sub extends OtherFactory { }",
+        # A factory that the target creates in code.
+        "public class Maker { Object make() { return new OtherFactory(); } }",
+    ],
+)
+def test_a_factory_made_in_code_or_extended_is_not_reported(tmp_path: Path, extra: str) -> None:
+    root = _target(tmp_path)
+    _write(root, f"{_MAIN}/OtherFactory.java", _FACTORY.format(name="OtherFactory", provider_id="other"))
+    name = extra.split()[2]
+    _write(root, f"{_MAIN}/{name}.java", f"package com.example.auth;\n{extra}\n")
+    assert [rule for rule, uri, _ in _results(tmp_path, root) if uri.endswith("OtherFactory.java")] == []
+
+
+def test_a_factory_without_a_no_argument_constructor_is_not_reported(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    text = _FACTORY.format(name="OtherFactory", provider_id="other").replace(
+        "    @Override", "    public OtherFactory(String name) { }\n\n    @Override"
+    )
+    _write(root, f"{_MAIN}/OtherFactory.java", text)
+    assert _results(tmp_path, root) == []
+
+
+def test_a_factory_that_declares_order_may_share_an_id(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    text = _FACTORY.format(name="ZedFactory", provider_id="acme").replace(
+        "    @Override", "    public int order() {\n        return 10;\n    }\n\n    @Override"
+    )
+    _write(root, f"{_MAIN}/ZedFactory.java", text)
+    _write(root, f"{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\ncom.example.auth.ZedFactory\n")
+    assert _results(tmp_path, root) == []
+
+
+def test_one_id_in_two_modules_is_not_compared(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    for name in ("one", "two"):
+        factory = _FACTORY.format(name="AcmeFactory", provider_id="acme")
+        factory = factory.replace("com.example.auth", f"com.example.{name}")
+        _write(root, f"{name}/src/main/java/com/example/{name}/AcmeFactory.java", factory)
+        _write(root, f"{name}/{_SERVICES}/{_AUTHENTICATOR}", f"com.example.{name}.AcmeFactory\n")
+    assert _results(tmp_path, root) == []
+
+
+def test_a_keycloak_artifact_the_server_does_not_ship_may_use_compile_scope(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    admin_client = (
+        "<dependency>\n      <groupId>org.keycloak</groupId>\n      <artifactId>keycloak-admin-client</artifactId>\n"
+        "    </dependency>\n    <dependency>\n      <groupId>org.junit.jupiter</groupId>"
+    )
+    _write(root, "pom.xml", _POM.replace("<dependency>\n      <groupId>org.junit.jupiter</groupId>", admin_client))
+    assert _results(tmp_path, root) == []
+
+
+def test_a_module_of_keycloak_itself_is_not_checked_for_scope(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    own = _POM.replace("<groupId>com.example</groupId>", "<groupId>org.keycloak</groupId>").replace(
+        "<scope>provided</scope>", ""
+    )
+    _write(root, "pom.xml", own)
+    assert _results(tmp_path, root) == []
+
+
+def test_a_test_that_creates_a_factory_does_not_hide_it(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    _write(root, f"{_MAIN}/OtherFactory.java", _FACTORY.format(name="OtherFactory", provider_id="other"))
+    test = "package com.example.auth;\nclass OtherFactoryTest extends OtherFactory { Object o = new OtherFactory(); }\n"
+    _write(root, "src/test/java/com/example/auth/OtherFactoryTest.java", test)
+    assert _results(tmp_path, root) == [(jsv.RULE_UNREGISTERED, f"{_MAIN}/OtherFactory.java", 5)]

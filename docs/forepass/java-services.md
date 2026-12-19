@@ -21,21 +21,27 @@ nothing, and it runs no tool and no container.
 | Rule | What it finds | Level | Category |
 |---|---|---|---|
 | `java-services.unloadable-provider` | A services line that `ServiceLoader` cannot load | Error | 19, row T19-03 |
+| `java-services.missing-provider-class` | A services line that names no class of the target, where the target shows the class should be its own | Warning | 19, row T19-03 |
 | `java-services.unregistered-keycloak-factory` | A Keycloak provider factory that no services file names | Warning | 19, row T19-03 |
-| `java-services.duplicate-keycloak-id` | Two factories of one SPI whose `getId()` returns the same id | Warning | 19, row T19-03 |
-| `java-services.keycloak-not-provided` | A Keycloak dependency of a provider module outside the `provided` scope | Warning | 2, row T02-18 |
+| `java-services.duplicate-keycloak-id` | Two factories of one SPI in one module whose `getId()` returns the same id | Warning | 19, row T19-03 |
+| `java-services.keycloak-not-provided` | A dependency on an artifact that the Keycloak server ships, outside the `provided` scope | Warning | 2, row T02-18 |
 
 ## Which files
 
 The check reads each `.java` file and each `pom.xml`. It reads the services
-files of the main resources, such as
-`src/main/resources/META-INF/services/org.keycloak.authentication.AuthenticatorFactory`.
-A file under `src/test/` or `src/it/` belongs to the tests, which the jar does
-not hold. The check leaves out the folders it always leaves out, such as
-`target`, and the paths of the [scan scope](configuration.md#the-scan-scope).
+files of Keycloak interfaces, whose names start with `org.keycloak.`, in the
+main resources. Keycloak reads them with Java's `ServiceLoader`. Another
+framework may read its own services files with its own rules, so the check
+leaves them alone.
 
-The check runs when the target has a services file, or when a Java file or a
-`pom.xml` names `org.keycloak`.
+A file under `src/test`, a folder whose name starts with `src/test`, `src/it`,
+or a folder whose name starts with `src/integration` belongs to the tests. The
+jar does not hold it. The check leaves out the folders it always leaves out,
+such as `target`, and the paths of the
+[scan scope](configuration.md#the-scan-scope).
+
+The check runs when a Java file or a `pom.xml` names `org.keycloak`, or when the
+target has a services file of a Keycloak interface.
 
 ## Lines that do not load
 
@@ -53,13 +59,22 @@ drops the spaces and tabs around the name. A nested class is written
 Keycloak 26.8.3 does not catch that error where it loads providers, in
 `DefaultProviderLoader`, `ProviderManager`, and `KeycloakProcessor`.
 
-A class of a test source is reported too, because the jar does not hold it.
+`java-services.unloadable-provider` is an error, because the check reads the
+class or the line itself. A class of a test source counts too, because the jar
+does not hold it.
 
-A line can name a class of a dependency jar. Without the build's classpath the
-check cannot see that class. So it reports a missing class only when the
-target shows that the class should be its own. Either the target declares its
-package, or it holds a class of the same name in another package. The runner's
-note in `summary.md` counts the lines it could not check.
+A line can name a class that the check cannot read: a class of a dependency
+jar, or a class that a build step generates. So a missing class is a warning,
+`java-services.missing-provider-class`. The check reports it only when the
+target shows that the class should be its own:
+
+- the target declares the class's package in a Java source, or
+- the target holds a class of the same name in a package that shares the first
+  two parts of the line's package, such as `com.example`
+
+A package that holds Kotlin, Groovy, or Scala sources is not checked, because
+the check reads only Java. The runner's note in `summary.md` counts the lines
+it could not check.
 
 ## Factories with no services line
 
@@ -68,15 +83,26 @@ check finds each public class that is not abstract and that implements a
 Keycloak factory interface. It follows the class's supertypes through the
 target's own classes. It knows:
 
-- the 152 factory interfaces that Keycloak 26.8.3 registers in its own
-  services files, such as `AuthenticatorFactory` and `ProtocolMapper`
+- 161 factory interfaces of Keycloak 26.8.3. They are the class that each of
+  its 160 SPIs names in `getProviderFactoryClass()`, and the names of its own
+  services files. Examples are `AuthenticatorFactory`, `ProtocolMapper`, and
+  `GroupStorageProviderFactory`.
 - six abstract classes of Keycloak that extensions often extend, such as
   `AbstractOIDCProtocolMapper`
 - each interface of the target that extends `ProviderFactory`, for an SPI
   that the target defines
 
-A class that reaches Keycloak only through another class outside the target
-is not reported, because the check cannot see that class's supertypes.
+These classes are not reported, because they are not meant for a services
+file:
+
+- a class that reaches Keycloak only through a class outside the target. The
+  check cannot see that class's supertypes.
+- a class without a public constructor that takes no parameters, which
+  `ServiceLoader` cannot create
+- a class that the main sources create with `new`
+- a class that another class of the main sources extends, which is a base
+
+A test that creates a factory with `new` does not hide it.
 
 `@AutoService(Interface.class)` writes the services file at build time, so the
 check counts it as a registration.
@@ -87,10 +113,16 @@ Keycloak keys each factory by its SPI and its id. When two factories of one
 SPI return the same id from `getId()`, Keycloak keeps one of them and logs the
 other only at debug level. The same id under two SPIs is not a clash.
 
+The check compares the factories of one module, because a module builds one
+jar, whose factories always load together. Two modules may never be deployed
+together.
+
+Keycloak's guide replaces a provider with a factory of the same id and a
+higher `order()`. Keycloak then keeps the higher order. So a pair where either
+factory declares `order()` is not reported.
+
 The check reads the id when `getId()` returns a string literal or a
 `static final String` constant. Otherwise it does not compare the factory.
-It does not compare against Keycloak's built-in ids, because Keycloak's guide
-shows how to replace a built-in provider on purpose.
 
 ## Keycloak dependencies
 
@@ -101,8 +133,15 @@ with Keycloak's own. A build that bundles dependencies, such as with the shade
 plugin, copies each `compile` and `runtime` dependency into the jar.
 
 The check reads each `pom.xml` of a provider module, which is a module that
-registers a Keycloak provider. A dependency whose groupId is `org.keycloak`, or
-starts with `org.keycloak.`, is reported in these cases:
+registers a Keycloak provider. It reads the dependencies that the module
+inherits from a parent `pom.xml` in the target too. Such a finding lands in the
+parent, once.
+
+The check reports only the 35 `org.keycloak` artifacts that the Keycloak
+26.8.3 server ships. They are the dependencies of `keycloak-quarkus-server`,
+followed through Keycloak's own module poms. Examples are `keycloak-core`,
+`keycloak-server-spi`, and `keycloak-services`. The admin client and the
+test framework are not among them, so a provider may bundle them.
 
 | Scope | Result |
 |---|---|
@@ -114,8 +153,8 @@ starts with `org.keycloak.`, is reported in these cases:
 
 Keycloak's BOMs, `keycloak-spi-bom` and `keycloak-parent`, set no scope at
 26.8.3. So a dependency with no scope under either BOM is in the `compile`
-scope. A module that uses Keycloak without registering a provider, such as an
-application that uses the admin client, is not checked.
+scope. A module whose groupId is Keycloak's own builds Keycloak itself, so the
+check does not read it.
 
 The check refuses a `pom.xml` with a `DOCTYPE`. A Maven `pom.xml` has none,
 and a `DOCTYPE` is where XML declares entities.
@@ -126,13 +165,24 @@ A services file takes `#` comments. Put a
 [ForePass comment](configuration.md#the-forepass-comment) on the line above:
 
 ```text
-# forepass:ignore java-services.unloadable-provider -- loaded from the plugin jar
-com.example.plugin.RemoteFactory
+# forepass:ignore java-services.missing-provider-class -- a build step generates this class
+com.example.generated.AcmeFactory
 ```
 
 XML does not allow `--` inside a comment, so a ForePass comment with a reason
 cannot go in a `pom.xml`. To accept a finding there, add it to the
 [accepted-risk register](accepted-risks.md).
+
+## Results on Keycloak's own source
+
+The check read the source of Keycloak 26.8.3: 981 services lines, 8,604 Java
+files, and 189 `pom.xml` files, in about 9 seconds. It reported 4 findings:
+
+- one services line that names a class that is not in the source. No SPI loads
+  that interface, so Keycloak never reads the line.
+- two factories that nothing registers or creates
+- one factory that Keycloak's own build step registers in code, with its class
+  literal. The check does not see that, so this one is a false positive.
 
 ## What it does not check
 
@@ -140,6 +190,7 @@ cannot go in a `pom.xml`. To accept a finding there, add it to the
   That needs the class files of the build.
 - A line that names a class of a dependency jar. That needs the build's
   classpath.
+- A factory that the target registers in code by its class literal.
 - The scope of a dependency in a Maven profile.
 - A Gradle build file.
 

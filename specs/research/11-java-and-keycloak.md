@@ -418,9 +418,37 @@ Task #452 built three of these checks and the scope check on 19 December
 
 The noise run on the sample identity provider gave no false positive. A
 recall test removed each of its services files in turn, on a copy. Each time,
-the check named exactly the factory that the file had registered. The
-interface check, and a line that names a class of a dependency, wait for the
-build stage (#447).
+the check named exactly the factory that the file had registered.
+
+The check also ran on the Keycloak 26.8.3 source: 981 services lines, 8,604
+Java files, and 189 `pom.xml` files, in about 9 seconds. The first run gave 51
+findings and showed six faults of the check:
+
+- The pinned interfaces came only from Keycloak's services file names. Each
+  SPI's `getProviderFactoryClass()` names 9 more, such as
+  `ThemeResourceProviderFactory` and the storage factories of clients, roles,
+  groups, and client scopes. The list now joins both, 161 interfaces.
+- Two factories with one id in two modules were compared, though two jars may
+  never be deployed together. The check now compares within one module.
+- A factory that declares `order()` overrides another on purpose, as Keycloak's
+  guide shows. Such a pair is no longer reported.
+- A factory that the code creates with `new`, or that another class extends,
+  was reported as unregistered. It is no longer.
+- Every `org.keycloak` artifact counted for the scope check, and so did
+  Keycloak's own modules. The check now counts the 35 artifacts that the
+  server ships, the closure of `keycloak-quarkus-server`, and skips modules of
+  Keycloak's own group.
+- Arquillian writes `!` lines in its own services files. The line checks now
+  read the services files of Keycloak interfaces only.
+
+The final run gave 4 findings. One services line names a class that is not in
+the source, `JpaClusterEventStoreProviderFactory`, but no SPI loads its
+interface. Two factories of the OID4VC code are neither registered nor created.
+One factory is registered in code by Keycloak's build step, with its class
+literal, which the check cannot see. That one is the only false positive.
+
+The interface check, and a line that names a class of a dependency, wait for
+the build stage (#447).
 
 ## Cloud Run service file
 

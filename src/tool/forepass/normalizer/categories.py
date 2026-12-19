@@ -645,7 +645,8 @@ class CategoryMap:
             return CLOUD_RUN_RULE_CATEGORIES.get(rule_id)
         if tool_name == "java-services":
             # Row T02-18 for a Keycloak dependency that a provider jar can carry. Row T19-03 for a services
-            # line that Java cannot load, an unregistered factory, and two factories with one id.
+            # line that Java cannot load or whose class is missing, an unregistered factory, and two factories
+            # with one id.
             return _SUPPLY_CHAIN if rule_id == "java-services.keycloak-not-provided" else _LOGIC
         if tool_name == "djlint":
             # Row T19-01 for djLint's template defect rules. A custom rule of the target is its own guide.

@@ -17,19 +17,25 @@
 Java's `ServiceLoader` reads each `META-INF/services/<interface>` file and
 creates each class that a line names. Keycloak finds its provider factories
 this way, in `DefaultProviderLoader`, and does not catch the error that a bad
-line raises. The check reports:
+line raises. The check reads the services files of Keycloak interfaces only,
+because another framework may read its own with other rules. It reports:
 
 - `java-services.unloadable-provider`, an error: a services line that
-  ServiceLoader cannot load. It is not a class name, it names no class of the
-  target, or it names a class that is abstract, not public, an inner class,
-  only in test sources, or without a public constructor with no parameters.
+  ServiceLoader cannot load. It is not a class name, or it names a class of
+  the target that is abstract, not public, an inner class, only in test
+  sources, or without a public constructor with no parameters.
+- `java-services.missing-provider-class`, a warning: a services line that
+  names no class of the target, where the target shows the class should be
+  its own. A generated class can cause it, so it is not an error.
 - `java-services.unregistered-keycloak-factory`, a warning: a Keycloak
   provider factory in the source that no services file names, so Keycloak
   never loads it.
 - `java-services.duplicate-keycloak-id`, a warning: two factories of one SPI
-  whose `getId()` returns the same value. Keycloak keeps one of them.
-- `java-services.keycloak-not-provided`, a warning: a Keycloak dependency of a
-  provider module outside the `provided` scope.
+  in one module whose `getId()` returns the same value, where neither declares
+  `order()`. Keycloak keeps one of them.
+- `java-services.keycloak-not-provided`, a warning: a provider module's
+  dependency on an artifact that the Keycloak server ships, outside the
+  `provided` scope.
 
 A line that names a class of a dependency jar is not checked, because that
 needs the build's classpath.
@@ -49,6 +55,7 @@ from forepass.runners.scan_scope import ScanScope
 TOOL_ID = "java-services"
 RULE_PREFIX = "java-services."
 RULE_UNLOADABLE = RULE_PREFIX + "unloadable-provider"
+RULE_MISSING = RULE_PREFIX + "missing-provider-class"
 RULE_UNREGISTERED = RULE_PREFIX + "unregistered-keycloak-factory"
 RULE_DUPLICATE_ID = RULE_PREFIX + "duplicate-keycloak-id"
 RULE_NOT_PROVIDED = RULE_PREFIX + "keycloak-not-provided"
@@ -56,11 +63,18 @@ RULE_NOT_PROVIDED = RULE_PREFIX + "keycloak-not-provided"
 _INFO_URI = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ServiceLoader.html"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 _SERVICES = re.compile(r"(?:^|/)META-INF/services/([^/]+)$")
-_TEST_SOURCE = re.compile(r"(?:^|/)src/(?:test|it|testFixtures|integrationTest|integration-test)(?:/|$)")
+_TEST_SOURCE = re.compile(r"(?:^|/)src/(?:test[\w-]*|it|integration[\w-]*)(?:/|$)")
 _BINARY_NAME = re.compile(r"^[^\W\d][\w$]*(?:\.[^\W\d][\w$]*)*$")
+# Other JVM languages compile to classes that a services line can name, and the Java reader cannot read them.
+_OTHER_JVM_SUFFIXES = (".kt", ".kts", ".groovy", ".scala")
+_PACKAGE_LINE = re.compile(r"^\s*package\s+([\w.]+)", re.MULTILINE)
+# A class of another package counts as a hint only when the two packages share this many leading parts.
+_SHARED_ROOT_PARTS = 2
 _PROVIDER_FACTORY = "org.keycloak.provider.ProviderFactory"
 _AUTO_SERVICE = ("AutoService", "com.google.auto.service.AutoService")
 _KEYCLOAK_GROUP = "org.keycloak"
+# The Keycloak types that a wildcard import can bring in, which the check knows without the classpath.
+_PINNED_TYPES = keycloak_spi.FACTORY_INTERFACES | frozenset(keycloak_spi.FACTORY_BASES) | {_PROVIDER_FACTORY}
 # Keycloak's two BOMs, keycloak-spi-bom and keycloak-parent, set no scope at 26.8.3, so a Keycloak
 # dependency without a scope is in the compile scope under either of them.
 _BUNDLED_SCOPES = frozenset({"compile", "runtime"})
@@ -107,23 +121,28 @@ class Project:
         services: Each provider line of each main services file.
         poms: The path of each pom.xml, relative to the target root.
         keycloak: Whether any Java source or pom.xml names `org.keycloak`.
+        other_jvm_packages: The packages of Kotlin, Groovy, and Scala sources.
+        unreadable: The Java files that the reader could not read.
     """
 
     sources: list[Source] = field(default_factory=list)
     services: list[ServicesLine] = field(default_factory=list)
     poms: list[str] = field(default_factory=list)
     keycloak: bool = False
+    other_jvm_packages: set[str] = field(default_factory=set)
+    unreadable: int = 0
 
 
 class Index:
     """Finds the types of the target by name, and resolves a name as written in a source file."""
 
     def __init__(self, sources: Iterable[Source]) -> None:
+        self.sources = list(sources)
         self.types: dict[str, tuple[java_source.JavaType, Source]] = {}
         self.test_types: dict[str, tuple[java_source.JavaType, Source]] = {}
         self.packages: set[str] = set()
         self.simple: dict[str, list[str]] = {}
-        for source in sources:
+        for source in self.sources:
             self.packages.add(source.java.package)
             table = self.test_types if source.test else self.types
             for java_type in source.java.types:
@@ -163,7 +182,7 @@ class Index:
             return same_package
         for wildcard in source.java.wildcard_imports:
             candidate = f"{wildcard}.{name}"
-            if self._known(candidate) or candidate in keycloak_spi.FACTORY_INTERFACES:
+            if self._known(candidate) or candidate in _PINNED_TYPES:
                 return candidate
         return None
 
@@ -196,14 +215,15 @@ class JavaServicesRunner:
         """Reads the target's Java sources, services files, and pom.xml files, and returns the findings."""
         root = context.target_path.resolve()
         project = load(root, context.scope)
-        if not project.services and not project.keycloak:
+        keycloak_lines = any(line.interface.startswith(_KEYCLOAK_GROUP + ".") for line in project.services)
+        if not project.keycloak and not keycloak_lines:
             return base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message=(
-                    "The target has no META-INF/services file and no Keycloak code, so the services check did"
-                    " not run."
+                    "The target has no Keycloak code or Keycloak services file, so the services check did not"
+                    " run."
                 ),
             )
         report = check(root, project)
@@ -217,6 +237,8 @@ class JavaServicesRunner:
             )
         if report.skipped_poms:
             message += f" It could not read {report.skipped_poms} pom.xml file(s)."
+        if project.unreadable:
+            message += f" It could not read {project.unreadable} Java file(s)."
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
@@ -247,7 +269,17 @@ def load(root: Path, scope: ScanScope) -> Project:
             if text is None:
                 continue
             project.keycloak = project.keycloak or _KEYCLOAK_GROUP in text
-            project.sources.append(Source(relative, bool(_TEST_SOURCE.search(relative)), java_source.read(text)))
+            try:
+                java = java_source.read(text)
+            except (IndexError, ValueError, RecursionError):
+                project.unreadable += 1
+                continue
+            project.sources.append(Source(relative, bool(_TEST_SOURCE.search(relative)), java))
+        elif relative.endswith(_OTHER_JVM_SUFFIXES):
+            text = _read(root / relative)
+            package = _PACKAGE_LINE.search(text or "")
+            if package:
+                project.other_jvm_packages.add(package.group(1))
         elif services and not _TEST_SOURCE.search(relative) and _BINARY_NAME.match(services.group(1)):
             text = _read(root / relative)
             if text is not None:
@@ -309,29 +341,35 @@ def _services_findings(index: Index, project: Project, report: Report) -> list[s
     """Returns a finding for each services line that ServiceLoader cannot load."""
     findings = []
     for line in project.services:
-        problem = _line_problem(index, line)
+        if not line.interface.startswith(_KEYCLOAK_GROUP + "."):
+            # Another framework may read its services files with its own loader and its own rules.
+            continue
+        problem = _line_problem(index, project, line)
         if problem is None:
             continue
         if problem == "":
             report.unchecked += 1
             continue
+        missing = problem.startswith("names no class")
+        rule = RULE_MISSING if missing else RULE_UNLOADABLE
         findings.append(
             sarif.Finding(
-                rule_id=RULE_UNLOADABLE,
+                rule_id=rule,
                 message=(
                     f"The line '{line.provider}' {problem} ServiceLoader then fails with"
                     " ServiceConfigurationError, and Keycloak does not catch it where it loads providers."
+                    + (" If a build step generates the class, accept this finding." if missing else "")
                 ),
                 uri=line.path,
                 start_line=line.line,
-                level="error",
-                fingerprint_key=f"{RULE_UNLOADABLE}:{line.interface}:{line.provider}",
+                level="warning" if missing else "error",
+                fingerprint_key=f"{rule}:{line.interface}:{line.provider}",
             )
         )
     return findings
 
 
-def _line_problem(index: Index, line: ServicesLine) -> str | None:
+def _line_problem(index: Index, project: Project, line: ServicesLine) -> str | None:
     """Returns why a services line cannot load, "" when it cannot be checked, or None when it loads."""
     provider = line.provider
     if not _BINARY_NAME.match(provider):
@@ -342,7 +380,14 @@ def _line_problem(index: Index, line: ServicesLine) -> str | None:
         if canonical in index.test_types:
             return "names a class of the test sources, which the jar does not hold."
         package, _, top = provider.split("$", 1)[0].rpartition(".")
-        others = [name for name in index.simple.get(top, []) if name != canonical]
+        if package in project.other_jvm_packages:
+            return ""
+        root = package.split(".")[:_SHARED_ROOT_PARTS]
+        others = [
+            name
+            for name in index.simple.get(top, [])
+            if name != canonical and name.split(".")[:_SHARED_ROOT_PARTS] == root and len(root) == _SHARED_ROOT_PARTS
+        ]
         if others:
             return f"names no class of the target. A class {top} is at {others[0]}. Name it by its package."
         if package in index.packages:
@@ -399,11 +444,28 @@ def _unregistered_findings(
     index: Index, registered: dict[str, list[tuple[str, ServicesLine | None]]]
 ) -> list[sarif.Finding]:
     """Returns a finding for each Keycloak provider factory of the main sources that nothing registers."""
+    # Only the main sources count. A test often creates a factory with `new` to test it.
+    main_sources = [source for source in index.sources if not source.test]
+    created = {name.rsplit(".", 1)[-1] for source in main_sources for name in source.java.instantiated}
+    # A class that another class of the target extends is a base, such as one that a factory made in code
+    # extends.
+    extended = {
+        written.rsplit(".", 1)[-1]
+        for source in main_sources
+        for java_type in source.java.types
+        for written in java_type.supertypes
+    }
     findings = []
     for canonical, (java_type, source) in sorted(index.types.items()):
         if not java_type.is_concrete_class or not java_type.is_public or canonical in registered:
             continue
         if java_type.outer is not None and "static" not in java_type.modifiers:
+            continue
+        # ServiceLoader needs a public constructor without parameters. A class without one, or one that the
+        # target creates with `new`, is made in code, not loaded from a services file.
+        if java_type.constructors and (True, True) not in java_type.constructors:
+            continue
+        if java_type.name in created or java_type.name in extended:
             continue
         interfaces = _factory_interfaces(index, java_type, source)
         if not interfaces:
@@ -428,31 +490,40 @@ def _unregistered_findings(
 def _duplicate_findings(
     index: Index, registered: dict[str, list[tuple[str, ServicesLine | None]]]
 ) -> list[sarif.Finding]:
-    """Returns a finding for each factory whose id an earlier factory of the same SPI already returns."""
-    by_interface: dict[str, list[tuple[str, java_source.JavaType, Source]]] = {}
+    """Returns a finding for each factory whose id an earlier factory of the same SPI and module returns.
+
+    A module builds one jar, so its factories always load together. Two modules may never be deployed
+    together, so the check does not compare across them. A pair where either factory declares `order()`
+    is left out, because Keycloak's guide overrides a provider that way, and Keycloak keeps the higher order.
+    """
+    groups: dict[tuple[str, str], list[tuple[java_source.JavaType, Source]]] = {}
     for canonical, entries in registered.items():
         main = index.types.get(canonical)
         if main is None:
             continue
+        module = _module_of(main[1].path)
         for interface in sorted({interface for interface, _ in entries}):
-            by_interface.setdefault(interface, []).append((canonical, main[0], main[1]))
+            groups.setdefault((module, interface), []).append(main)
     findings = []
-    for interface, factories in sorted(by_interface.items()):
+    for (_, interface), factories in sorted(groups.items()):
         first: dict[str, java_source.JavaType] = {}
-        for _, java_type, source in sorted(factories, key=lambda item: (item[2].path, item[1].line)):
+        for java_type, source in sorted(factories, key=lambda item: (item[1].path, item[0].line)):
             provider_id, owner = _provider_id(index, java_type, source)
             if provider_id is None:
                 continue
-            if provider_id not in first:
+            earlier = first.get(provider_id)
+            if earlier is None:
                 first[provider_id] = java_type
+                continue
+            if earlier.declares_order or java_type.declares_order:
                 continue
             findings.append(
                 sarif.Finding(
                     rule_id=RULE_DUPLICATE_ID,
                     message=(
-                        f"The factories {first[provider_id].name} and {java_type.name} of {interface} both return"
+                        f"The factories {earlier.canonical} and {java_type.canonical} of {interface} both return"
                         f" the id '{provider_id}'. Keycloak keeps one factory for each id of an SPI, and logs"
-                        " the other only at debug level. Give each factory its own id."
+                        " the other only at debug level. Give each factory its own id, or declare order()."
                     ),
                     uri=source.path,
                     start_line=owner.get_id_line or java_type.line,
@@ -460,6 +531,12 @@ def _duplicate_findings(
                 )
             )
     return findings
+
+
+def _module_of(relative: str) -> str:
+    """Returns the module folder of a file, the part of its path before `src/`."""
+    padded = "/" + relative
+    return padded.split("/src/", 1)[0].lstrip("/") if "/src/" in padded else ""
 
 
 def _provider_id(
@@ -496,9 +573,14 @@ def _provider_id(
 def _scope_findings(
     root: Path, project: Project, registered: dict[str, list[tuple[str, ServicesLine | None]]], report: Report
 ) -> list[sarif.Finding]:
-    """Returns a finding for each Keycloak dependency of a provider module outside the provided scope."""
+    """Returns a finding for each Keycloak dependency of a provider module outside the provided scope.
+
+    A dependency that a parent pom in the target declares is inherited, so it counts for the module. Its
+    finding lands in the parent pom, once.
+    """
     modules = _provider_modules(project, registered)
     findings = []
+    seen: set[tuple[str, int]] = set()
     for relative in project.poms:
         folder = relative.rsplit("/", 1)[0] if "/" in relative else ""
         if folder not in modules:
@@ -508,37 +590,63 @@ def _scope_findings(
         except maven_pom.PomError:
             report.skipped_poms += 1
             continue
-        managed = _managed_scopes(root, root / relative, pom)
-        for dependency in maven_pom.dependencies(pom):
-            group = dependency.group_id
-            if not _is_keycloak_group(group) or dependency.type == "pom":
-                continue
-            if dependency.scope:
-                scope: str | None = dependency.scope
-            elif managed is None:
-                # A parent outside the target may set the scope, so the check cannot tell.
-                scope = None
-            else:
-                scope = managed.get((group, dependency.artifact_id), "compile")
-            if scope is None or scope not in _BUNDLED_SCOPES:
-                continue
-            scope_node = dependency.element.child("scope")
-            anchor = scope_node if scope_node is not None else dependency.element
-            findings.append(
-                sarif.Finding(
-                    rule_id=RULE_NOT_PROVIDED,
-                    message=(
-                        f"The provider module depends on {group}:{dependency.artifact_id} in the {scope} scope."
-                        " Keycloak supplies its own classes, and its guide puts Keycloak dependencies in the"
-                        " provided scope. A build that bundles dependencies then copies Keycloak's classes into"
-                        " the provider jar, which Keycloak loads without isolation. Use the provided scope."
-                    ),
-                    uri=relative,
-                    start_line=anchor.line,
-                    fingerprint_key=f"{RULE_NOT_PROVIDED}:{group}:{dependency.artifact_id}",
-                )
-            )
+        if _is_keycloak_group(_group_of(pom)):
+            # A module of Keycloak itself builds the server, so its Keycloak dependencies belong in it.
+            continue
+        chain, complete = _pom_chain(root, root / relative, pom)
+        managed = _managed_scopes(chain) if complete else None
+        declared: set[tuple[str, str]] = set()
+        for path, project_element in chain:
+            for dependency in maven_pom.dependencies(project_element):
+                key = (dependency.group_id, dependency.artifact_id)
+                if key in declared:
+                    continue
+                declared.add(key)
+                finding = _scope_finding(root, path, dependency, managed)
+                if finding is not None and (finding.uri, finding.start_line or 0) not in seen:
+                    seen.add((finding.uri, finding.start_line or 0))
+                    findings.append(finding)
     return findings
+
+
+def _scope_finding(
+    root: Path, path: Path, dependency: maven_pom.Dependency, managed: dict[tuple[str, str], str] | None
+) -> sarif.Finding | None:
+    """Returns the finding of one dependency, or None when its scope is fine or cannot be told."""
+    group = dependency.group_id
+    if group != _KEYCLOAK_GROUP or dependency.artifact_id not in keycloak_spi.SERVER_ARTIFACTS:
+        return None
+    if dependency.type == "pom":
+        return None
+    if dependency.scope:
+        scope: str | None = dependency.scope
+    elif managed is None:
+        # A parent outside the target may set the scope, so the check cannot tell.
+        scope = None
+    else:
+        scope = managed.get((group, dependency.artifact_id), "compile")
+    if scope is None or scope not in _BUNDLED_SCOPES:
+        return None
+    scope_node = dependency.element.child("scope")
+    anchor = scope_node if scope_node is not None else dependency.element
+    return sarif.Finding(
+        rule_id=RULE_NOT_PROVIDED,
+        message=(
+            f"The provider module depends on {group}:{dependency.artifact_id} in the {scope} scope."
+            " The Keycloak server ships this artifact, and Keycloak's guide puts Keycloak dependencies in the"
+            " provided scope. A build that bundles dependencies then copies Keycloak's classes into"
+            " the provider jar, which Keycloak loads without isolation. Use the provided scope."
+        ),
+        uri=path.relative_to(root).as_posix(),
+        start_line=anchor.line,
+        fingerprint_key=f"{RULE_NOT_PROVIDED}:{group}:{dependency.artifact_id}",
+    )
+
+
+def _group_of(project: maven_pom.Element) -> str:
+    """Returns the groupId of a project, or the one it inherits from its parent element."""
+    parent = project.child("parent")
+    return project.text_of("groupId") or (parent.text_of("groupId") if parent is not None else "")
 
 
 def _is_keycloak_group(group: str) -> bool:
@@ -564,37 +672,44 @@ def _provider_modules(
     return modules
 
 
-def _managed_scopes(root: Path, pom_path: Path, pom: maven_pom.Element) -> dict[tuple[str, str], str] | None:
-    """Returns the scope that dependencyManagement sets for each (groupId, artifactId), from a pom and its parents.
+def _pom_chain(
+    root: Path, pom_path: Path, pom: maven_pom.Element
+) -> tuple[list[tuple[Path, maven_pom.Element]], bool]:
+    """Returns a pom and its parent poms in the target, nearest first, and whether the chain is complete.
 
-    Returns None when a parent pom is outside the target or cannot be read, because its
-    dependencyManagement may set a scope that the check cannot see. The nearest pom wins.
+    The chain is not complete when a parent comes from a repository, lies outside the target, or cannot be
+    read. Its dependencyManagement may then set a scope that the check cannot see.
     """
-    managed: dict[tuple[str, str], str] = {}
-    current_path, current = pom_path, pom
-    seen: set[Path] = set()
+    chain = [(pom_path.resolve(), pom)]
     while True:
-        for dependency in maven_pom.dependencies(current.child("dependencyManagement")):
-            if dependency.scope and dependency.scope != "import":
-                managed.setdefault((dependency.group_id, dependency.artifact_id), dependency.scope)
+        current_path, current = chain[-1]
         if current.child("parent") is None:
-            return managed
+            return chain, True
         parent_path = maven_pom.parent_path(current_path, current)
         if parent_path is None:
             # An empty relativePath means the parent comes from a repository.
-            return None
+            return chain, False
         try:
             resolved = parent_path.resolve()
             resolved.relative_to(root)
         except (OSError, ValueError):
-            return None
-        if resolved in seen or not resolved.is_file():
-            return None
-        seen.add(resolved)
+            return chain, False
+        if any(resolved == path for path, _ in chain) or not resolved.is_file():
+            return chain, False
         try:
-            current_path, current = resolved, maven_pom.read(resolved)
+            chain.append((resolved, maven_pom.read(resolved)))
         except maven_pom.PomError:
-            return None
+            return chain, False
+
+
+def _managed_scopes(chain: list[tuple[Path, maven_pom.Element]]) -> dict[tuple[str, str], str]:
+    """Returns the scope that dependencyManagement sets for each (groupId, artifactId). The nearest pom wins."""
+    managed: dict[tuple[str, str], str] = {}
+    for _, project_element in chain:
+        for dependency in maven_pom.dependencies(project_element.child("dependencyManagement")):
+            if dependency.scope and dependency.scope != "import":
+                managed.setdefault((dependency.group_id, dependency.artifact_id), dependency.scope)
+    return managed
 
 
 def _walk(root: Path, scope: ScanScope) -> Iterable[str]:
