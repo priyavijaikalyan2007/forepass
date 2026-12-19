@@ -15,7 +15,7 @@ Created: 2026
 - Date: 8 December 2026
 - Research step: 1 of 8, as `specs/design-brief.md` defines it in the section "Research plan"
 - Design brief: Draft 3, with the decisions of 10 November 2026
-- Guide version: the copy of `instructions/` at forepass commit `cfc11f8`
+- Guide version: the copy of `instructions/` at forepass commit `8147e30`
 - Next step: research step 2, `02-languages.md`
 
 ## Changes from Draft 2
@@ -87,7 +87,7 @@ The column "Tools" names candidates only. Research step 3 scores and selects the
 
 ## Scope and sources
 
-This step read these guides in the copy of `instructions/` at forepass commit `cfc11f8`:
+This step read these guides in the copy of `instructions/` at forepass commit `8147e30`:
 
 - Shared construction guides: `CODING_STYLE.md`, `COMMENTING.md`, `MARKERS.md`, `COPYRIGHT_HEADER.md`, `CODE_COMPLETE.checklist.md`, `PRAGMATIC_PROGRAMMER.checklist.md`
 - Shared topic guides: `LOGGING.md`, `LITERATE_ERRORS.md`, `TESTING.md`, `SECURITY_GUIDELINES.md`, `SECRET_HANDLING.md`, `AIML_SECURITY.md`, `PERSISTENCE.md`, `DOCUMENTATION.md`, `LANGUAGE.md`, `REPO.md`, `WORKFLOW.md`
@@ -1317,8 +1317,8 @@ This step did not test any tool. Each L1 entry is an expectation, not a measured
 ## Sources
 
 - `specs/design-brief.md`, Draft 3, with the decisions of 10 November 2026
-- The guides listed in the section "Scope and sources", at forepass commit `cfc11f8`
-- `scripts/metrics/src/` and `scripts/repo_index_lib.py`, at forepass commit `cfc11f8`
+- The guides listed in the section "Scope and sources", at forepass commit `8147e30`
+- `scripts/metrics/src/` and `scripts/repo_index_lib.py`, at forepass commit `8147e30`
 - MITRE Common Weakness Enumeration: https://cwe.mitre.org/
 - OWASP Top 10 for Large Language Model Applications, 2025: https://genai.owasp.org/llm-top-10/
 - OWASP API Security Top 10, 2023: https://owasp.org/API-Security/editions/2023/en/0x11-t10/

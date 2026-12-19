@@ -175,7 +175,7 @@ the sample identity provider, `theme`, and `rapid`. Fixes that needed correction
 
 ### Outcome
 
-- The agent pushed `main` to GitHub, at commit `6cb40e9`.
+- The agent pushed `main` to GitHub, at commit `14ade90`.
 - `specs/research/01-taxonomy.md`: Draft 3. It applies the answers to Q1 to Q8, rules A1 to A7, and decisions HD1 to HD12. It has 203 known issues in 18 categories. A new column, "Set", marks 59 guide rules as universal and 153 as taste. One principle sets the exceptions. A rule that prescribes one form, name, library, or limit is taste. The known issue that it names checks the outcome. Five rows moved to category 17 and keep their identifiers. Thirteen rows carry the note "Review", because the user accepted them without a discussion of each one.
 - `specs/forepass.status.md`: the next action is the user's review of Draft 3.
 - The Draft 3 commit was not pushed. The user's earlier request to push applied to the work that existed then.
@@ -200,10 +200,10 @@ The user answered "yes" to the question whether to push the three commits and st
 
 ### Outcome
 
-- The agent pushed `main` to GitHub, at commit `2ebb5be`.
+- The agent pushed `main` to GitHub, at commit `d1c8f6b`.
 - `specs/research/02-languages.md`: Draft 1. It counts the file types and reads the package manifests of eight local repositories. It proposes four tier changes, lists file types and 25 groups of frameworks by tier, and tests a rule that detects a web front end. It ends with six questions.
 - `specs/forepass.status.md`: the next action is the user's review of step 2.
-- Nothing after `2ebb5be` was pushed.
+- Nothing after `d1c8f6b` was pushed.
 
 ### Answers on step 2
 
@@ -227,10 +227,10 @@ The user accepted research step 2. The next action is research step 3, the tool 
 
 ### Outcome
 
-- The agent pushed `main` to GitHub, at commit `b4e1ceb`.
+- The agent pushed `main` to GitHub, at commit `fd31e2d`.
 - The user did not answer how to measure noise. The agent gathered the facts that need no tool run, and left noise as a question.
 - `specs/research/03-tool-survey.md`: Draft 1. It reads the GitHub repositories of 81 tools for license, maintenance, releases, and SARIF support. It selects tools for each category and proposes six corrections to the brief. A web search confirmed that a malicious Trivy release was published in March 2026 (CVE-2026-33634).
-- Nothing after `b4e1ceb` was pushed.
+- Nothing after `fd31e2d` was pushed.
 
 ## 9 December 2026: answers on research step 3
 
@@ -1030,7 +1030,7 @@ Two follow-up messages confirmed point 5 and raised a new area, quoted verbatim:
 
 ### Outcome
 
-- Wrote Draft 5 of `specs/design-brief.md`. It folds in the five comments and records one new open question. The changes table now reads "Changes from Draft 4", and the Drafts 3 and 4 history points to the status record and commit `54ed263`.
+- Wrote Draft 5 of `specs/design-brief.md`. It folds in the five comments and records one new open question. The changes table now reads "Changes from Draft 4", and the Drafts 3 and 4 history points to the status record and commit `a0798c4`.
 - Comment 1 (Java). Corrected the recollection: FindBugs stopped in 2015, SpotBugs replaces it, and Find Security Bugs is its security plugin. Maven has no built-in security checker, so OWASP Dependency-Check is the match, as a second opinion to osv-scanner on `pom.xml`. The other tools are PMD and Checkstyle, which the user confirmed. Recorded all four as candidates for the deferred tier-2 Java survey in `03-tool-survey.md`, with no version, since the seven-day rule applies when the survey runs.
 - Comment 2 (class C tools). A licensed user can now run a class C tool as an optional runner, off by default, when it emits SARIF and, for a tool that sends code off the machine, when the target configuration permits the provider. Codex Security is a command-line runner under this rule. Claude Security stays import-only until a runnable form exists. CodeQL stays import-only under D12.
 - Comment 3 (diff, baselines, HTML). Added `forepass diff`, a baseline store that names a local path, an object-store location, or a Git reference, a `diff.md` output, the SARIF baseline state, and a self-contained `report.html`. Reading a remote baseline is opt-in network access, off by default. ForePass writes the diff locally and never pushes.

@@ -268,4 +268,4 @@ The user added a second point on 9 December 2026. Dependency manifests are tier 
 - `specs/design-brief.md`, Draft 3, sections "Language tiers", "Repository layout", and "Research plan"
 - `specs/research/01-taxonomy.md`, Draft 3
 - The tracked files and package manifests of eight repositories in the user's work folders, counted on 9 December 2026
-- `scripts/configure_instructions.py` at forepass commit `2ebb5be`
+- `scripts/configure_instructions.py` at forepass commit `d1c8f6b`

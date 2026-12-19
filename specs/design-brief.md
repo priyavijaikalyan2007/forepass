@@ -23,7 +23,7 @@ ForePass is the product name. The command and the repository have the name `fore
 
 ## Changes from Draft 4
 
-Draft 5 folds in the five review comments of 12 December 2026 and records one new open question. The table groups each change by the section it affects. The brief history of Drafts 3 and 4 lives in `specs/forepass.status.md` and in commit `54ed263`.
+Draft 5 folds in the five review comments of 12 December 2026 and records one new open question. The table groups each change by the section it affects. The brief history of Drafts 3 and 4 lives in `specs/forepass.status.md` and in commit `a0798c4`.
 
 | # | Section | Change |
 |---|---|---|
@@ -262,7 +262,7 @@ ForePass detects languages and file kinds from the file system alone, and it rec
 
 The forepass repository is a copy of the instructions template. The template supplies the guides for code style, comments, logging, security, and tests. It also sets the folder layout.
 
-The repository was initialized at commit `cfc11f8` (10 November 2026). `PROJECT.md` states the project facts. `PROJECT_PROFILE.md` enables one component, `tool`, with the source path `src/` and the state "planned". The folder `src/` is empty. The root operation scripts (`build.sh`, `test.sh`, `clean.sh`, `run.sh`, `package.sh`) are placeholders.
+The repository was initialized at commit `8147e30` (10 November 2026). `PROJECT.md` states the project facts. `PROJECT_PROFILE.md` enables one component, `tool`, with the source path `src/` and the state "planned". The folder `src/` is empty. The root operation scripts (`build.sh`, `test.sh`, `clean.sh`, `run.sh`, `package.sh`) are placeholders.
 
 | Path | Content |
 |---|---|

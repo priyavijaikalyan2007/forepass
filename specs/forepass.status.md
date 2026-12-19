@@ -60,7 +60,7 @@ The research is complete. Draft 5 adds the review changes of 12 December 2026. O
 
 ## Draft history of the brief
 
-Draft 5 of the brief folds in the five review comments of 12 December 2026 and records open decision O9. Its table "Changes from Draft 4" lists each change, grouped by section. The earlier table "Changes from Draft 3", which listed the Draft 4 changes, is preserved in commit `54ed263`.
+Draft 5 of the brief folds in the five review comments of 12 December 2026 and records open decision O9. Its table "Changes from Draft 4" lists each change, grouped by section. The earlier table "Changes from Draft 3", which listed the Draft 4 changes, is preserved in commit `a0798c4`.
 
 ## Codebase understanding
 
