@@ -590,12 +590,29 @@ def test_a_keycloak_artifact_the_server_does_not_ship_may_use_compile_scope(tmp_
 
 
 def test_a_module_of_keycloak_itself_is_not_checked_for_scope(tmp_path: Path) -> None:
-    root = _target(tmp_path)
-    own = _POM.replace("<groupId>com.example</groupId>", "<groupId>org.keycloak</groupId>").replace(
-        "<scope>provided</scope>", ""
+    # As in Keycloak's own source, the module's parent chain reaches keycloak-parent inside the target.
+    root = tmp_path / "target"
+    keycloak_root = (
+        '<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <groupId>org.keycloak</groupId>\n'
+        "  <artifactId>keycloak-parent</artifactId>\n  <version>999.0.0-SNAPSHOT</version>\n</project>\n"
     )
-    _write(root, "pom.xml", own)
+    _write(root, "pom.xml", keycloak_root)
+    module = _POM.replace("<scope>provided</scope>", "").replace(
+        "  <groupId>com.example</groupId>",
+        "  <parent>\n    <groupId>org.keycloak</groupId>\n    <artifactId>keycloak-parent</artifactId>\n"
+        "    <version>999.0.0-SNAPSHOT</version>\n  </parent>",
+    )
+    _write(root, "providers/pom.xml", module)
+    _write(root, f"providers/{_MAIN}/AcmeFactory.java", _FACTORY.format(name="AcmeFactory", provider_id="acme"))
+    _write(root, f"providers/{_SERVICES}/{_AUTHENTICATOR}", "com.example.auth.AcmeFactory\n")
     assert _results(tmp_path, root) == []
+
+
+def test_a_group_under_org_keycloak_is_still_an_extension(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    quickstart = _POM.replace("<groupId>com.example</groupId>", "<groupId>org.keycloak.quickstarts</groupId>")
+    _write(root, "pom.xml", quickstart.replace("<scope>provided</scope>", ""))
+    assert [rule for rule, _, _ in _results(tmp_path, root)] == [jsv.RULE_NOT_PROVIDED]
 
 
 def test_a_test_that_creates_a_factory_does_not_hide_it(tmp_path: Path) -> None:
@@ -604,3 +621,69 @@ def test_a_test_that_creates_a_factory_does_not_hide_it(tmp_path: Path) -> None:
     test = "package com.example.auth;\nclass OtherFactoryTest extends OtherFactory { Object o = new OtherFactory(); }\n"
     _write(root, "src/test/java/com/example/auth/OtherFactoryTest.java", test)
     assert _results(tmp_path, root) == [(jsv.RULE_UNREGISTERED, f"{_MAIN}/OtherFactory.java", 5)]
+
+
+def _levels(tmp_path: Path, root: Path) -> list[str]:
+    result = _run(tmp_path, root)
+    return [entry.get("level", "warning") for entry in result.sarif["runs"][0]["results"]]
+
+
+_SHADE = """  <build>
+    <plugins>
+      <plugin>
+        <artifactId>maven-shade-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>"""
+_COPY = """  <profiles>
+    <profile>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-dependency-plugin</artifactId>
+            <executions>
+              <execution>
+                <goals>
+                  <goal>copy-dependencies</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>"""
+
+
+@pytest.mark.parametrize(
+    ("build", "level"),
+    [
+        ("</project>", "note"),
+        (_SHADE, "warning"),
+        (_COPY, "warning"),
+        # Plugin management turns nothing on.
+        (
+            _SHADE.replace("<plugins>", "<pluginManagement><plugins>").replace(
+                "</plugins>", "</plugins></pluginManagement>"
+            ),
+            "note",
+        ),
+    ],
+)
+def test_a_compile_scope_is_a_warning_only_when_the_build_bundles(tmp_path: Path, build: str, level: str) -> None:
+    root = _target(tmp_path)
+    _write(root, "pom.xml", _POM.replace("<scope>provided</scope>", "").replace("</project>", build))
+    assert _levels(tmp_path, root) == [level]
+
+
+def test_a_parent_outside_the_target_counts_as_bundling(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    parent = "<parent>\n    <groupId>com.example</groupId>\n    <artifactId>base</artifactId>\n    <version>1</version>\n"
+    pom = _POM.replace("<scope>provided</scope>", "<scope>compile</scope>").replace(
+        "  <groupId>com.example</groupId>",
+        f"  {parent}    <relativePath/>\n  </parent>\n  <groupId>com.example</groupId>",
+    )
+    _write(root, "pom.xml", pom)
+    assert _levels(tmp_path, root) == ["warning"]

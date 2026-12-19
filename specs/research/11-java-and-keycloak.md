@@ -39,8 +39,8 @@ kind of file and each category that applies.
    on the sample are Kubernetes queries. The Cloud Run checks are custom.
 6. Java properties files and `META-INF/services` files have no tool. Each needs
    a custom check.
-7. Keycloak 26.8.3, of 15 December 2026, fixes 37 CVEs. The OSV data lists none
-   of them for `org.keycloak:keycloak-services`. So a check that the Keycloak
+7. Keycloak 26.8.3, of 15 December 2026, lists 37 security fixes with 40 CVE
+   ids. The OSV data lists none of them for `org.keycloak:keycloak-services`. So a check that the Keycloak
    version is behind the latest release carries this case.
 8. The section "Categories" places each category of the taxonomy for each kind
    of file. Several cells are gaps or belong to other tracks.
@@ -245,7 +245,8 @@ reports `UNSAFE_HASH_EQUALS` for `String.equals` and `Arrays.equals` on a hash.
 
 Q19 asked which recent problems the checks should catch. The user named the
 latest Keycloak disclosures from Red Hat. Keycloak 26.8.3, released on 15
-December 2026, lists 37 CVEs in its release notes. Red Hat rates
+December 2026, lists 37 security fixes in its release notes. They carry 40
+CVE ids, because three of the fixes carry two ids each. Red Hat rates
 CVE-2026-127227 as critical, with a CVSS 3.1 score of 9.6. It is an account
 takeover in the identity brokering flow.
 
@@ -272,29 +273,69 @@ range and no Maven package. Keycloak's own GitHub advisories list one CVE since
 October 2026. So osv-scanner on a `pom.xml` reports none of these CVEs. Whether
 Dependency-Check finds them through the NVD is not tested.
 
-So the Keycloak version check carries this case:
+So the Keycloak version check carries this case. Task #453 built it:
 
-- It reads the Keycloak version from `pom.xml` and from the Dockerfile's base
-  image tag.
-- It compares that version with the latest release of each Keycloak line, from
-  a data file that ForePass keeps current with its tool data. A refresh needs
-  the network, so it follows the network grant of issue #98.
-- A version behind the latest release of its line is a finding. A line with no
-  release after a newer line's security release is a finding too, because it
-  gets no fix.
+- It reads the Keycloak version of each Keycloak server artifact in a
+  `pom.xml`, through its properties and its parent poms in the target. It also
+  reads the tag of each official Keycloak base image in a Dockerfile, on Quay
+  or on Docker Hub.
+- It compares each version with pinned release data. The versions come from
+  Maven Central, and the dates and CVE ids from Keycloak's GitHub releases.
+  Central holds four versions with no GitHub release, such as 26.4.3. A
+  maintainer refreshes the data with `scripts/refresh_keycloak_releases.py`,
+  so a scan stays offline. The issue #98 grant can add a refresh at run time.
+- Keycloak's `RELEASES.md` defines the supported lines. The latest minor line
+  receives patch releases, and the previous minor line stops when a new one
+  ships. After a new major release, the last minor line of the previous major
+  receives six months of patches.
+- A version behind the latest release of its supported line is a finding. So
+  is any version on a line that Keycloak no longer supports, even its last
+  release. Each message gives the data date, and counts the CVE ids that later
+  release notes list and earlier ones do not. It never says that the version
+  is affected, because this step did not test which releases each flaw affects.
+- A version that the check cannot tell gives no finding. Examples are a
+  `SNAPSHOT`, a Red Hat build, a version newer than the data, a property that
+  does not resolve, and an image named by digest alone.
 
 ## Maven pom.xml
 
 | Check | Category | Tool |
 |---|---|---|
 | Dependency with a known vulnerability, row T02-01 | 2 | osv-scanner, issue #98, and Dependency-Check |
-| Keycloak version behind the latest release of its line | 2 | A custom check, from the section above |
-| The Keycloak version of `pom.xml` differs from the Dockerfile's base image tag | 2, 19 | A custom check |
-| A version range, `LATEST`, `RELEASE`, or a `SNAPSHOT` dependency | 2 | A custom check |
-| A plugin with no version | 2 | A custom check |
-| A repository over plain HTTP | 2 | A custom check |
-| A build extension, which runs code in each build | 2 | A custom check, a note |
-| A manifest folder that Dependabot does not watch | 2 | A custom check |
+| Keycloak version behind the latest release of its line, row T02-19 | 2 | The Keycloak version check, #453 |
+| The Keycloak version of `pom.xml` differs from the Dockerfile's base image tag, row T19-04 | 19 | The Keycloak version check, #453 |
+| A version range, `LATEST`, `RELEASE`, or a `SNAPSHOT` dependency | 2 | A custom check, #463 |
+| A plugin with no version | 2 | A custom check, #463 |
+| A repository over plain HTTP | 2 | A custom check, #463 |
+| A build extension, which runs code in each build | 2 | A custom check, a note, #463 |
+| A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453. More ecosystems, #464 |
+
+The version mismatch is in category 19 alone. A provider built against
+another Keycloak version can fail when Keycloak loads it, because Keycloak
+marks some SPIs as internal, which any release can change without notice.
+
+Task #453 ran its checks on the sample identity provider, on the Keycloak
+26.8.3 source, on the Keycloak quickstarts, and on two other public
+extensions:
+
+- The sample identity provider gave no false positive.
+- Keycloak's own modules reach `keycloak-parent` or `keycloak-bom-parent` in
+  the source, so the version check skips them. It reported nothing.
+- The Dependabot check first reported each of the 189 `pom.xml` folders of
+  Keycloak, whose Dependabot file has no `maven` entry. An ecosystem with no
+  entry is now one note in the Dependabot file. Keycloak then gave two notes,
+  for `maven` and `docker`, and the quickstarts three.
+- One public extension builds against 26.8.2, one patch behind. The version
+  check reported it. The other extensions gave no version finding.
+
+The quickstarts also showed a fault of the services check of #452. Their
+modules use the group `org.keycloak.quickstarts`, so the check took them for
+Keycloak's own modules. It now skips a module only when its parent chain
+reaches Keycloak's root pom. Four quickstart modules then name a Keycloak
+artifact in the `compile` scope, but their builds bundle nothing. So the scope
+rule is now a warning when a build bundles or copies dependencies, and a note
+when it does not.
+
 
 Dependency-Check needs the NVD data. A download needs the network, and the NVD
 asks for an API key. osv-scanner needs the OSV data. Both follow the network
@@ -563,6 +604,8 @@ work:
 | #460 | PIT and JaCoCo |
 | #461 | Jazzer |
 | #462 | Template checks for rows T18-04 and T18-06 |
+| #463 | Maven file checks for versions, plugins, repositories, and extensions |
+| #464 | Dependabot coverage for more ecosystems |
 
 ## Sources
 

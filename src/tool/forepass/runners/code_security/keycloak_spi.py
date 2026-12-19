@@ -9,7 +9,7 @@
 # PURPOSE: Pins the provider factory interfaces and abstract bases of Keycloak 26.8.3.
 # RELATES: [[ForePassJavaServicesCheck]]
 # FLOW: java_services -> FACTORY_INTERFACES / FACTORY_BASES -> is a class a provider factory
-# SECURITY: Data only.
+# SECURITY: Data, and one helper that reads a parsed pom chain.
 
 """The provider factory types of Keycloak 26.8.3.
 
@@ -34,6 +34,10 @@ It is the closure of `keycloak-quarkus-server` over the dependencies of the
 26.8.3 module poms, leaving out the test, provided, and optional ones. The
 admin client, the test framework, and the adapters are not in it.
 """
+
+from pathlib import Path
+
+from forepass.runners.code_security import maven_pom
 
 KEYCLOAK_VERSION = "26.8.3"
 
@@ -255,3 +259,27 @@ SERVER_ARTIFACTS = frozenset(
         "keycloak-themes-vendor",
     }
 )
+
+
+# Keycloak's root pom. Each module of Keycloak's own source inherits from it, except its BOMs, which inherit
+# from the BOM parent.
+KEYCLOAK_ROOT = ("org.keycloak", "keycloak-parent")
+KEYCLOAK_ROOTS = frozenset({KEYCLOAK_ROOT, ("org.keycloak.bom", "keycloak-bom-parent")})
+
+
+def builds_keycloak(chain: list[tuple[Path, maven_pom.Element]]) -> bool:
+    """Returns whether a pom chain, nearest first, reaches one of Keycloak's own root poms in the target.
+
+    A module whose chain reaches `org.keycloak:keycloak-parent` or `org.keycloak.bom:keycloak-bom-parent` as a
+    pom of the target is part of Keycloak's own source. An extension may name such a pom as a parent from a
+    repository, which does not count.
+
+    Args:
+        chain: Pairs of a pom path and its root element, as maven_pom.parent_chain returns them.
+    """
+    for _, project in chain:
+        parent = project.child("parent")
+        group = project.text_of("groupId") or (parent.text_of("groupId") if parent is not None else "")
+        if (group, project.text_of("artifactId")) in KEYCLOAK_ROOTS:
+            return True
+    return False

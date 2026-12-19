@@ -1,0 +1,198 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b8e33854-4da0-4f5c-a410-16d84f4c94fb
+# Created: 2026
+
+# COMPONENT: ForePassDependabotCoverageCheckTests
+# PURPOSE: Tests the Dependabot coverage check on planted targets.
+# RELATES: [[ForePassDependabotCoverageCheck]]
+# FLOW: pytest -> planted dependabot.yml and manifests -> DependabotCoverageRunner -> findings
+# SECURITY: Writes only under pytest's temporary folder.
+
+"""Tests for the Dependabot coverage check."""
+
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout
+from forepass.normalizer import categories
+from forepass.runners import base
+from forepass.runners.code_security import dependabot_coverage as dc
+
+_CONFIG = ".github/dependabot.yml"
+
+
+def _pom(modules: tuple[str, ...] = (), profile_modules: tuple[str, ...] = (), parent: str | None = None) -> str:
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<project xmlns="http://maven.apache.org/POM/4.0.0">']
+    if parent is not None:
+        lines.append(
+            f"  <parent><groupId>com.example</groupId><artifactId>base</artifactId><version>1</version>"
+            f"<relativePath>{parent}</relativePath></parent>"
+        )
+    lines.append("  <artifactId>acme</artifactId>")
+    if modules:
+        lines.append("  <modules>" + "".join(f"<module>{module}</module>" for module in modules) + "</modules>")
+    if profile_modules:
+        lines.append(
+            "  <profiles><profile><modules>"
+            + "".join(f"<module>{module}</module>" for module in profile_modules)
+            + "</modules></profile></profiles>"
+        )
+    lines.append("</project>")
+    return "\n".join(lines) + "\n"
+
+
+def _config(*entries: str) -> str:
+    return "version: 2\nupdates:\n" + "".join(entries)
+
+
+def _entry(ecosystem: str, directory: str | None = None, directories: tuple[str, ...] = (),
+           excludes: tuple[str, ...] = ()) -> str:
+    text = f"  - package-ecosystem: {ecosystem}\n"
+    if directory is not None:
+        text += f'    directory: "{directory}"\n'
+    if directories:
+        text += "    directories:\n" + "".join(f'      - "{item}"\n' for item in directories)
+    if excludes:
+        text += "    exclude-paths:\n" + "".join(f'      - "{item}"\n' for item in excludes)
+    return text + "    schedule:\n      interval: weekly\n"
+
+
+def _write(root: Path, relative: str, text: str) -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _run(tmp_path: Path, root: Path) -> base.RunnerResult:
+    context = base.RunnerContext(
+        target_path=root, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+    return dc.DependabotCoverageRunner().run(context)
+
+
+def _results(tmp_path: Path, root: Path) -> list[tuple[str, str, int]]:
+    result = _run(tmp_path, root)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    return [
+        (
+            entry["ruleId"],
+            entry["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            entry["locations"][0]["physicalLocation"]["region"]["startLine"],
+        )
+        for entry in result.sarif["runs"][0]["results"]
+    ]
+
+
+def test_a_target_without_a_dependabot_file_is_skipped(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, "pom.xml", _pom())
+    assert _run(tmp_path, root).status is base.RunnerStatus.SKIPPED
+
+
+@pytest.mark.parametrize("text", ["updates: [", "just text\n", "version: 2\n"])
+def test_a_file_that_is_not_a_dependabot_file_is_skipped(tmp_path: Path, text: str) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, text)
+    result = _run(tmp_path, root)
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "could not read" in result.message
+
+
+def test_a_maven_folder_that_no_entry_watches_lands_on_its_project_element(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", "/providers")))
+    _write(root, "providers/pom.xml", _pom())
+    _write(root, "tools/pom.xml", _pom())
+    assert _results(tmp_path, root) == [(dc.RULE_UNWATCHED, "tools/pom.xml", 2)]
+
+
+def test_modules_profile_modules_and_parents_are_watched(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", "app")))
+    _write(root, "app/pom.xml", _pom(modules=("core", "extra/special.xml"), profile_modules=("../shared",),
+                                     parent="../build/pom.xml"))
+    _write(root, "app/core/pom.xml", _pom())
+    _write(root, "app/extra/special.xml", _pom())
+    _write(root, "shared/pom.xml", _pom())
+    _write(root, "build/pom.xml", _pom())
+    assert _results(tmp_path, root) == []
+
+
+@pytest.mark.parametrize(
+    ("directories", "expected"),
+    [
+        (("/services/*",), ["services/a/b/pom.xml", "services/pom.xml"]),
+        (("/services/**",), []),
+        (("/**",), []),
+        (("/services/a",), ["services/a/b/pom.xml", "services/c/pom.xml", "services/pom.xml"]),
+    ],
+)
+def test_directories_take_globs(tmp_path: Path, directories: tuple[str, ...], expected: list[str]) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", directories=directories)))
+    for relative in ("services/a/pom.xml", "services/a/b/pom.xml", "services/c/pom.xml", "services/pom.xml"):
+        _write(root, relative, _pom())
+    assert [uri for _, uri, _ in _results(tmp_path, root)] == expected
+
+
+def test_exclude_paths_leave_a_folder_out_on_purpose(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", "/", excludes=("samples/**",))))
+    _write(root, "pom.xml", _pom())
+    _write(root, "samples/demo/pom.xml", _pom())
+    _write(root, "tools/pom.xml", _pom())
+    assert [uri for _, uri, _ in _results(tmp_path, root)] == ["tools/pom.xml"]
+
+
+def test_an_ecosystem_without_an_entry_is_one_note_in_the_dependabot_file(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("npm", "/")))
+    _write(root, "a/pom.xml", _pom())
+    _write(root, "b/pom.xml", _pom())
+    result = _run(tmp_path, root)
+    [entry] = result.sarif["runs"][0]["results"]
+    assert (entry["ruleId"], entry["level"]) == (dc.RULE_NO_ENTRY, "note")
+    assert entry["locations"][0]["physicalLocation"]["region"]["startLine"] == 2
+    assert "none of the 2 folder(s) with maven manifests, such as /a" in entry["message"]["text"]
+
+
+def test_dependabot_reads_dockerfiles_of_the_named_folder_only(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("docker", "/")))
+    _write(root, "Dockerfile", "FROM python:3.12\n")
+    _write(root, "Dockerfile.dev", "FROM python:3.12\n")
+    _write(root, "worker/Dockerfile", "# The worker image.\n\nFROM python:3.12\n")
+    assert _results(tmp_path, root) == [(dc.RULE_UNWATCHED, "worker/Dockerfile", 3)]
+
+
+@pytest.mark.parametrize(
+    ("directory", "expected"),
+    [("/", []), ("/.github/workflows", []), ("/tools", [".github/workflows/ci.yml"])],
+)
+def test_the_workflows_need_an_entry_for_the_root_or_their_folder(
+    tmp_path: Path, directory: str, expected: list[str]
+) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("github-actions", directory)))
+    _write(root, ".github/workflows/ci.yml", "name: ci\non: push\n")
+    _write(root, ".github/workflows/release.yaml", "name: release\non: push\n")
+    assert [uri for _, uri, _ in _results(tmp_path, root)] == expected
+
+
+def test_the_rules_map_to_supply_chain() -> None:
+    mapping = categories.CategoryMap()
+    assert mapping.category_of(dc.TOOL_ID, dc.RULE_UNWATCHED) == "2"
+    assert mapping.category_of(dc.TOOL_ID, dc.RULE_NO_ENTRY) == "2"
+
+
+def test_a_parent_is_watched_but_not_its_other_modules(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", "/a")))
+    _write(root, "pom.xml", _pom(modules=("a", "b")))
+    _write(root, "a/pom.xml", _pom(parent="../pom.xml"))
+    _write(root, "b/pom.xml", _pom(parent="../pom.xml"))
+    assert [uri for _, uri, _ in _results(tmp_path, root)] == ["b/pom.xml"]

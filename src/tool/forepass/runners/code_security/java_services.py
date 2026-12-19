@@ -33,9 +33,10 @@ because another framework may read its own with other rules. It reports:
 - `java-services.duplicate-keycloak-id`, a warning: two factories of one SPI
   in one module whose `getId()` returns the same value, where neither declares
   `order()`. Keycloak keeps one of them.
-- `java-services.keycloak-not-provided`, a warning: a provider module's
-  dependency on an artifact that the Keycloak server ships, outside the
-  `provided` scope.
+- `java-services.keycloak-not-provided`: a provider module's dependency on an
+  artifact that the Keycloak server ships, outside the `provided` scope. It is
+  a warning when the build bundles or copies dependencies, and a note when it
+  does not.
 
 A line that names a class of a dependency jar is not checked, because that
 needs the build's classpath.
@@ -590,11 +591,13 @@ def _scope_findings(
         except maven_pom.PomError:
             report.skipped_poms += 1
             continue
-        if _is_keycloak_group(_group_of(pom)):
+        chain, complete = maven_pom.parent_chain(root, root / relative, pom)
+        if keycloak_spi.builds_keycloak(chain):
             # A module of Keycloak itself builds the server, so its Keycloak dependencies belong in it.
             continue
-        chain, complete = _pom_chain(root, root / relative, pom)
         managed = _managed_scopes(chain) if complete else None
+        # A parent outside the target may bundle, so an incomplete chain counts as bundling.
+        bundles = bundles_dependencies(chain) or not complete
         declared: set[tuple[str, str]] = set()
         for path, project_element in chain:
             for dependency in maven_pom.dependencies(project_element):
@@ -602,7 +605,7 @@ def _scope_findings(
                 if key in declared:
                     continue
                 declared.add(key)
-                finding = _scope_finding(root, path, dependency, managed)
+                finding = _scope_finding(root, path, dependency, managed, bundles)
                 if finding is not None and (finding.uri, finding.start_line or 0) not in seen:
                     seen.add((finding.uri, finding.start_line or 0))
                     findings.append(finding)
@@ -610,9 +613,16 @@ def _scope_findings(
 
 
 def _scope_finding(
-    root: Path, path: Path, dependency: maven_pom.Dependency, managed: dict[tuple[str, str], str] | None
+    root: Path,
+    path: Path,
+    dependency: maven_pom.Dependency,
+    managed: dict[tuple[str, str], str] | None,
+    bundles: bool,
 ) -> sarif.Finding | None:
-    """Returns the finding of one dependency, or None when its scope is fine or cannot be told."""
+    """Returns the finding of one dependency, or None when its scope is fine or cannot be told.
+
+    It is a warning when the build bundles dependencies, and a note when it does not today.
+    """
     group = dependency.group_id
     if group != _KEYCLOAK_GROUP or dependency.artifact_id not in keycloak_spi.SERVER_ARTIFACTS:
         return None
@@ -629,29 +639,65 @@ def _scope_finding(
         return None
     scope_node = dependency.element.child("scope")
     anchor = scope_node if scope_node is not None else dependency.element
+    if bundles:
+        consequence = (
+            " This build bundles dependencies, so it copies Keycloak's classes into the provider jar, which"
+            " Keycloak loads without isolation."
+        )
+    else:
+        consequence = (
+            " This build does not bundle dependencies today. If it starts to, it copies Keycloak's classes into"
+            " the provider jar, which Keycloak loads without isolation."
+        )
     return sarif.Finding(
         rule_id=RULE_NOT_PROVIDED,
         message=(
             f"The provider module depends on {group}:{dependency.artifact_id} in the {scope} scope."
             " The Keycloak server ships this artifact, and Keycloak's guide puts Keycloak dependencies in the"
-            " provided scope. A build that bundles dependencies then copies Keycloak's classes into"
-            " the provider jar, which Keycloak loads without isolation. Use the provided scope."
+            f" provided scope.{consequence} Use the provided scope."
         ),
         uri=path.relative_to(root).as_posix(),
         start_line=anchor.line,
+        level="warning" if bundles else "note",
         fingerprint_key=f"{RULE_NOT_PROVIDED}:{group}:{dependency.artifact_id}",
     )
 
 
-def _group_of(project: maven_pom.Element) -> str:
-    """Returns the groupId of a project, or the one it inherits from its parent element."""
-    parent = project.child("parent")
-    return project.text_of("groupId") or (parent.text_of("groupId") if parent is not None else "")
+# The plugins that put dependencies into the build's output: shade and assembly build one jar with them, and
+# the dependency plugin copies or unpacks them, such as into Keycloak's providers folder.
+_BUNDLING_PLUGINS = frozenset({"maven-shade-plugin", "maven-assembly-plugin"})
+_COPYING_GOALS = frozenset({"copy-dependencies", "unpack-dependencies"})
 
 
-def _is_keycloak_group(group: str) -> bool:
-    """Returns whether a Maven groupId is Keycloak's, such as org.keycloak or org.keycloak.bom."""
-    return group == _KEYCLOAK_GROUP or group.startswith(_KEYCLOAK_GROUP + ".")
+def bundles_dependencies(chain: list[tuple[Path, maven_pom.Element]]) -> bool:
+    """Returns whether a pom chain's build bundles or copies its dependencies.
+
+    It reads the plugins of `<build>`, also in profiles, but not `<pluginManagement>`, which turns nothing on.
+    """
+    for _, project in chain:
+        builds = [project.child("build")]
+        profiles = project.child("profiles")
+        for profile in profiles.children_named("profile") if profiles is not None else []:
+            builds.append(profile.child("build"))
+        for build in builds:
+            plugins = build.child("plugins") if build is not None else None
+            for plugin in plugins.children_named("plugin") if plugins is not None else []:
+                artifact = plugin.text_of("artifactId")
+                if artifact in _BUNDLING_PLUGINS:
+                    return True
+                if artifact == "maven-dependency-plugin" and _COPYING_GOALS & set(_goals(plugin)):
+                    return True
+    return False
+
+
+def _goals(plugin: maven_pom.Element) -> list[str]:
+    """Returns the goals of a plugin's executions."""
+    executions = plugin.child("executions")
+    goals = []
+    for execution in executions.children_named("execution") if executions is not None else []:
+        block = execution.child("goals")
+        goals.extend(goal.text for goal in (block.children_named("goal") if block is not None else []))
+    return goals
 
 
 def _provider_modules(
@@ -670,36 +716,6 @@ def _provider_modules(
         if any(interface.startswith(_KEYCLOAK_GROUP + ".") and line is None for interface, line in entries):
             modules.add(("/" + source.path).split("/src/main/", 1)[0].lstrip("/"))
     return modules
-
-
-def _pom_chain(
-    root: Path, pom_path: Path, pom: maven_pom.Element
-) -> tuple[list[tuple[Path, maven_pom.Element]], bool]:
-    """Returns a pom and its parent poms in the target, nearest first, and whether the chain is complete.
-
-    The chain is not complete when a parent comes from a repository, lies outside the target, or cannot be
-    read. Its dependencyManagement may then set a scope that the check cannot see.
-    """
-    chain = [(pom_path.resolve(), pom)]
-    while True:
-        current_path, current = chain[-1]
-        if current.child("parent") is None:
-            return chain, True
-        parent_path = maven_pom.parent_path(current_path, current)
-        if parent_path is None:
-            # An empty relativePath means the parent comes from a repository.
-            return chain, False
-        try:
-            resolved = parent_path.resolve()
-            resolved.relative_to(root)
-        except (OSError, ValueError):
-            return chain, False
-        if any(resolved == path for path, _ in chain) or not resolved.is_file():
-            return chain, False
-        try:
-            chain.append((resolved, maven_pom.read(resolved)))
-        except maven_pom.PomError:
-            return chain, False
 
 
 def _managed_scopes(chain: list[tuple[Path, maven_pom.Element]]) -> dict[tuple[str, str], str]:

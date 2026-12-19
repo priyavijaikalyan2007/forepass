@@ -19,10 +19,15 @@ itself. It refuses a document with a DOCTYPE, which is the only place where
 XML declares entities. A Maven `pom.xml` has no DOCTYPE.
 """
 
+import os
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.parsers import expat
+
+from forepass.runners import exclusions
+from forepass.runners.scan_scope import ScanScope
 
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 
@@ -77,6 +82,7 @@ class Dependency:
         artifact_id: The artifactId, as written.
         scope: The scope, as written, or "" when there is none.
         type: The type, as written, or "".
+        version: The version, as written, or "".
         element: The element, for its line and the line of its scope.
     """
 
@@ -84,6 +90,7 @@ class Dependency:
     artifact_id: str
     scope: str
     type: str
+    version: str
     element: Element
 
 
@@ -163,6 +170,7 @@ def dependencies(container: Element | None) -> list[Dependency]:
             artifact_id=item.text_of("artifactId"),
             scope=item.text_of("scope"),
             type=item.text_of("type"),
+            version=item.text_of("version"),
             element=item,
         )
         for item in block.children_named("dependency")
@@ -188,3 +196,119 @@ def parent_path(pom_path: Path, project: Element) -> Path | None:
         if candidate.is_dir():
             candidate = candidate / "pom.xml"
     return candidate
+
+
+def parent_chain(root: Path, pom_path: Path, pom: Element) -> tuple[list[tuple[Path, Element]], bool]:
+    """Returns a pom and its parent poms in the target, nearest first, and whether the chain is complete.
+
+    The chain is not complete when a parent comes from a repository, lies outside the target, or cannot be
+    read. Its properties and its dependencyManagement are then out of sight.
+
+    Args:
+        root: The target folder, resolved.
+        pom_path: The pom file.
+        pom: The pom's root element.
+    """
+    chain = [(pom_path.resolve(), pom)]
+    while True:
+        current_path, current = chain[-1]
+        if current.child("parent") is None:
+            return chain, True
+        candidate = parent_path(current_path, current)
+        if candidate is None:
+            # An empty relativePath means the parent comes from a repository.
+            return chain, False
+        try:
+            resolved = candidate.resolve()
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            return chain, False
+        if any(resolved == path for path, _ in chain) or not resolved.is_file():
+            return chain, False
+        try:
+            chain.append((resolved, read(resolved)))
+        except PomError:
+            return chain, False
+
+
+@dataclass(frozen=True)
+class Property:
+    """One property that a pom of a chain defines.
+
+    Attributes:
+        value: The value, as written.
+        path: The pom file that defines it.
+        line: The line of its element.
+    """
+
+    value: str
+    path: Path
+    line: int
+
+
+_REFERENCE = re.compile(r"\$\{([^}]+)\}")
+_MAX_RESOLVE_DEPTH = 10
+
+
+def properties(chain: list[tuple[Path, Element]]) -> dict[str, Property]:
+    """Returns the properties of a pom chain. The nearest pom wins, as in Maven.
+
+    It holds each `<properties>` entry, and `project.version`, `project.groupId`, and
+    `project.parent.version` of the nearest pom.
+    """
+    found: dict[str, Property] = {}
+    for path, project in chain:
+        block = project.child("properties")
+        for entry in block.children if block is not None else []:
+            found.setdefault(entry.tag, Property(entry.text, path, entry.line))
+    path, nearest = chain[0]
+    parent = nearest.child("parent")
+    version = nearest.child("version") or (parent.child("version") if parent is not None else None)
+    if version is not None:
+        found.setdefault("project.version", Property(version.text, path, version.line))
+    if parent is not None and parent.child("version") is not None:
+        node = parent.child("version")
+        found.setdefault("project.parent.version", Property(node.text, path, node.line))
+    return found
+
+
+def resolve(value: str, defined: dict[str, Property]) -> tuple[str, Property | None] | None:
+    """Resolves the `${name}` references of a value.
+
+    Returns:
+        The resolved value and the property that holds its literal, or None when a reference stays
+        unresolved. The property is None when the value holds no reference.
+    """
+    holder: Property | None = None
+    for _ in range(_MAX_RESOLVE_DEPTH):
+        match = _REFERENCE.search(value)
+        if match is None:
+            return value, holder
+        entry = defined.get(match.group(1))
+        if entry is None:
+            return None
+        if match.group(0) == value:
+            holder = entry
+        value = value[: match.start()] + entry.value + value[match.end():]
+    return None
+
+
+def pom_files(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each `pom.xml` in the scan scope, relative to the target root, sorted.
+
+    The walk leaves out the folders that ForePass always leaves out, such as `target`.
+    """
+    found: list[str] = []
+    for directory, subdirectories, files in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        subdirectories[:] = sorted(
+            name
+            for name in subdirectories
+            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
+        )
+        if "pom.xml" in files:
+            relative = (relative_dir / "pom.xml").as_posix()
+            path = Path(directory) / "pom.xml"
+            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
+                found.append(relative)
+    return sorted(found)

@@ -44,10 +44,12 @@ from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
 from forepass.runners.code_security.compose import ComposeRunner
 from forepass.runners.code_security.dclint import DclintRunner
+from forepass.runners.code_security.dependabot_coverage import DependabotCoverageRunner
 from forepass.runners.code_security.djlint import DjlintRunner
 from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.java_properties import JavaPropertiesRunner
 from forepass.runners.code_security.java_services import JavaServicesRunner
+from forepass.runners.code_security.keycloak_version import KeycloakVersionRunner
 from forepass.runners.code_security.kics import KicsRunner
 from forepass.runners.code_security.template_js import TemplateJsRunner
 from forepass.runners.code_security.plpgsql_check import PlpgsqlCheckRunner
@@ -163,6 +165,8 @@ def run_code_track(
     registry.register(JavaPropertiesRunner(config=resolved_config))
     registry.register(CloudRunRunner())
     registry.register(JavaServicesRunner())
+    registry.register(KeycloakVersionRunner())
+    registry.register(DependabotCoverageRunner())
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

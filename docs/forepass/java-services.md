@@ -24,7 +24,7 @@ nothing, and it runs no tool and no container.
 | `java-services.missing-provider-class` | A services line that names no class of the target, where the target shows the class should be its own | Warning | 19, row T19-03 |
 | `java-services.unregistered-keycloak-factory` | A Keycloak provider factory that no services file names | Warning | 19, row T19-03 |
 | `java-services.duplicate-keycloak-id` | Two factories of one SPI in one module whose `getId()` returns the same id | Warning | 19, row T19-03 |
-| `java-services.keycloak-not-provided` | A dependency on an artifact that the Keycloak server ships, outside the `provided` scope | Warning | 2, row T02-18 |
+| `java-services.keycloak-not-provided` | A dependency on an artifact that the Keycloak server ships, outside the `provided` scope | Warning when the build bundles dependencies, else a note | 2, row T02-18 |
 
 ## Which files
 
@@ -153,8 +153,28 @@ test framework are not among them, so a provider may bundle them.
 
 Keycloak's BOMs, `keycloak-spi-bom` and `keycloak-parent`, set no scope at
 26.8.3. So a dependency with no scope under either BOM is in the `compile`
-scope. A module whose groupId is Keycloak's own builds Keycloak itself, so the
-check does not read it.
+scope.
+
+A `compile` dependency harms the provider only when the build puts it into the
+provider jar, or next to it. So the finding is a warning when the build uses
+one of these plugins. The check reads the pom, its parent poms in the target,
+and their profiles.
+
+- `maven-shade-plugin` or `maven-assembly-plugin`, which build one jar with
+  the dependencies
+- `maven-dependency-plugin` with the goal `copy-dependencies` or
+  `unpack-dependencies`, which can put them in Keycloak's `providers` folder
+
+Otherwise it is a note, because the build does not bundle today. A plugin in
+`<pluginManagement>` alone turns nothing on, so it does not count. When a
+parent pom lies outside the target, the check cannot see its plugins, so the
+finding is a warning.
+
+A module of Keycloak's own source builds Keycloak itself, so the check does
+not read it. The check knows one by its parent chain: it reaches
+`org.keycloak:keycloak-parent` or `org.keycloak.bom:keycloak-bom-parent` as a
+pom of the target. A group under `org.keycloak`, such as
+`org.keycloak.quickstarts`, is not enough.
 
 The check refuses a `pom.xml` with a `DOCTYPE`. A Maven `pom.xml` has none,
 and a `DOCTYPE` is where XML declares entities.

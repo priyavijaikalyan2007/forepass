@@ -90,6 +90,11 @@ finished runs. This page and the pages below grow as each tool is integrated.
   `META-INF/services` lines that do not load, Keycloak factories with no line
   or a shared id, and Keycloak dependencies outside the `provided` scope,
   checked inside ForePass.
+- [Keycloak versions](keycloak-version.md): a Keycloak version behind its
+  supported release, and a provider built against another version than its
+  base image, checked inside ForePass against pinned release data.
+- [Dependabot coverage](dependabot-coverage.md): manifest folders and
+  ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

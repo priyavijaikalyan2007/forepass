@@ -648,6 +648,13 @@ class CategoryMap:
             # line that Java cannot load or whose class is missing, an unregistered factory, and two factories
             # with one id.
             return _SUPPLY_CHAIN if rule_id == "java-services.keycloak-not-provided" else _LOGIC
+        if tool_name == "keycloak-version":
+            # Row T02-19 for a Keycloak version behind its supported release. Row T19-04 for a provider built
+            # against another Keycloak version than the base image runs.
+            return _LOGIC if rule_id == "keycloak-version.provider-mismatch" else _SUPPLY_CHAIN
+        if tool_name == "dependabot-coverage":
+            # Row T02-20: a manifest folder or an ecosystem that the Dependabot file does not watch.
+            return _SUPPLY_CHAIN
         if tool_name == "djlint":
             # Row T19-01 for djLint's template defect rules. A custom rule of the target is its own guide.
             code = rule_id.removeprefix("djlint.")
