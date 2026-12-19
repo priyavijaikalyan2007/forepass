@@ -59,6 +59,9 @@ _PERFORMANCE = "8"
 _TEST_QUALITY = "10"
 _INPUT_HANDLING = "11"
 _GUIDE_CONFORMANCE = "12"
+_LIVE_EXPOSURE = "13"
+_CLOUD_POSTURE = "14"
+_IDENTITY_POSTURE = "15"
 _RESILIENCE = "16"
 _LOGIC = "19"
 
@@ -302,6 +305,21 @@ SQLFLUFF_LOGIC_RULES = frozenset(
 # common table expression that the query never uses. Each is a note.
 SQLFLUFF_MAINTAINABILITY_RULES = frozenset({"AM01", "ST03"})
 SQLFLUFF_RULE_PREFIX = "sqlfluff."
+
+# The category of each rule of the Cloud Run service file check. Rows T01-07, T02-04, T14-08, and
+# T16-08 hold the plain secret, the moving image tag, the default service account, and one instance.
+# Row T13-15 holds the public service, T15-08 the bootstrap admin, and T15-09 the Keycloak settings.
+CLOUD_RUN_RULE_CATEGORIES = {
+    "cloud-run.plain-secret": _CODE_SECURITY,
+    "cloud-run.image-not-pinned": _SUPPLY_CHAIN,
+    "cloud-run.public-without-invoker-check": _LIVE_EXPOSURE,
+    "cloud-run.default-service-account": _CLOUD_POSTURE,
+    "cloud-run.bootstrap-admin": _IDENTITY_POSTURE,
+    "cloud-run.keycloak-start-dev": _IDENTITY_POSTURE,
+    "cloud-run.keycloak-hostname-not-strict": _IDENTITY_POSTURE,
+    "cloud-run.keycloak-debug-log": _IDENTITY_POSTURE,
+    "cloud-run.single-instance": _RESILIENCE,
+}
 
 # The prefix of each plpgsql_check rule identifier, such as
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
@@ -623,6 +641,8 @@ class CategoryMap:
             # Row T19-01: a properties file that Java rejects, a dead key, a message that MessageFormat
             # garbles, a missing translation, or a Keycloak theme reference that names no theme.
             return _LOGIC
+        if tool_name == "cloud-run":
+            return CLOUD_RUN_RULE_CATEGORIES.get(rule_id)
         if tool_name == "djlint":
             # Row T19-01 for djLint's template defect rules. A custom rule of the target is its own guide.
             code = rule_id.removeprefix("djlint.")

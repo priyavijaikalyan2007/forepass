@@ -153,8 +153,8 @@ step covers it. "Other track" names the track that covers it.
 | 11, input handling | Jazzer for row T11-01. It needs a fuzz target for each parser | Not applicable | Not applicable | Not applicable | Not applicable |
 | 12, guide conformance | Checkstyle, google-java-format, and PMD's style categories, in Epic #55 | Epic #55 | Epic #55 | Epic #55 | Epic #55 |
 | 13, live exposure | Other track: live | Not applicable | Not applicable | Not applicable | Custom note: public ingress. The live track probes it |
-| 14, cloud posture | Not applicable | Not applicable | Not applicable | Not applicable | Custom. Other track: cloud, for the deployed service |
-| 15, identity posture | Other track: live identity checks, for the realm's settings. Row T15-07 needs a realm export | Not applicable | Not applicable | Not applicable | Custom: bootstrap admin, service account, Keycloak settings |
+| 14, cloud posture | Not applicable | Not applicable | Not applicable | Not applicable | Custom: service account, row T14-08. Other track: cloud, for the deployed service |
+| 15, identity posture | Other track: live identity checks, for the realm's settings. Row T15-07 needs a realm export | Not applicable | Not applicable | Not applicable | Custom: bootstrap admin, Keycloak settings |
 | 16, resilience | Gap. Opengrep rules for timeouts on outbound calls are not written | Not applicable | Not applicable | Not applicable | Custom note: one instance |
 | 17, data integrity | Not applicable. The sample's extensions hold no database code | Not applicable | Not applicable | Not applicable | Not applicable |
 | 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. A code check of the template text for rows T18-04 and T18-06 is a gap | Not applicable | Not applicable |
@@ -163,7 +163,8 @@ step covers it. "Other track" names the track that covers it.
 The custom checks of categories 2, 14, 15, and 19 fit existing rows of the
 taxonomy, except three. The Keycloak version match, the message key checks, and
 the services checks need new rows under T19-01 or a new row. The Task of each
-check proposes its row.
+check proposes its row. Task #457 found that three Cloud Run checks needed new
+rows too: T13-15, T15-08, and T15-09.
 
 ## Java code
 
@@ -418,7 +419,7 @@ These checks need custom code:
 | Check | Category |
 |---|---|
 | A bootstrap admin user or password in the environment | 15 |
-| The default compute service account, or none named | 15 |
+| The default compute service account, or none named. Row T14-08 holds it, so it is category 14 | 14 |
 | A secret given as a plain value, not through `secretKeyRef` | 1 |
 | An image not pinned by digest | 2 |
 | Public ingress with the invoker check off. An identity provider is public by design, so this is a note | 13 |
@@ -428,6 +429,20 @@ These checks need custom code:
 A service file that `gcloud run services describe` wrote also holds server
 fields, such as `uid`, `resourceVersion`, and the creator's address. The check
 ignores them.
+
+Task #457 built these checks on 19 December 2026. Two facts of the Keycloak
+26.8.3 source shaped them:
+
+- `HostnameV2ProviderFactory` logs "If hostname is specified, hostname-strict
+  is effectively ignored". So `hostname-strict` false counts only when no
+  hostname is set.
+- Keycloak's configuration guide gives the prefix `KCRAW_` beside `KC_`, and
+  ranks an argument over a variable. The check reads both prefixes and both
+  sources.
+
+The noise run read two sample service files, both written by `gcloud run
+services describe`. It gave no false positive. By the public repository
+rule, its results are not recorded here.
 
 ## Versions
 

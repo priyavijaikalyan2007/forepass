@@ -17,6 +17,7 @@ Created: 2026
 
 - The properties check reads each Java `.properties` file the way `java.util.Properties.load` does, inside ForePass, for row T19-01. It reports a `\u` escape that makes Java reject the file, a key defined twice, a single `'` that `MessageFormat` drops from a Keycloak message, a locale bundle that lacks keys, and a Keycloak theme whose `parent` or `import` Keycloak cannot resolve, so it cannot load the theme. It knows the themes of Keycloak 26.8.3 and each theme folder of the target. A finding never holds a value. See `docs/forepass/java-properties.md` (#456).
 - New settings: `message_format_files` names other bundles that `MessageFormat` reads, and `keycloak_themes` names the Keycloak themes that come from another jar.
+- The Cloud Run check reads each Knative `Service` in a `.yaml` file, inside ForePass. It reports a secret in a plain variable, an image without a digest, a missing or default service account, a public service with the invoker check off, and at most one instance. For a Keycloak container, it reports a bootstrap admin, `start-dev`, `hostname-strict` false with no hostname, and a debug root log level. A finding never holds a value. See `docs/forepass/cloud-run.md` (#457).
 
 ## 2026-12-18
 

@@ -83,6 +83,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
   Nunjucks, and Handlebars templates, from a self-built image.
 - [Java properties files](java-properties.md): Java properties files, Keycloak
   message bundles, and Keycloak theme files, checked inside ForePass.
+- [Cloud Run service files](cloud-run.md): secrets, images, the service
+  account, public access, instances, and Keycloak settings in a Cloud Run
+  service file, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

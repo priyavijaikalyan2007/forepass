@@ -57,7 +57,7 @@ Draft 2 answers the twelve comments that the user made on Draft 1. The user also
 
 This document is the output of research step 1. It assigns each known issue to one of 19 categories, and to a detection method and a level. The brief defines 15 categories. The user added categories 16, 17, and 18 on 8 December 2026, and category 19 on 16 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
-The taxonomy contains 211 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
+The taxonomy contains 214 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
 
 Each check is a universal check or a taste check. Universal checks cover security, correctness, and data handling, and they are on by default. Taste checks cover style, naming, comments, markers, limits, and test conventions. They are off by default, and the target configuration turns them on.
 
@@ -174,7 +174,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-04 | Path traversal: untrusted input selects a file path | CWE-22 | Data-flow analysis | L1 | Code | Opengrep |
 | T01-05 | Server-side request forgery: untrusted input selects an outbound URL | CWE-918 | Data-flow analysis | L1 | Code | Opengrep |
 | T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers |
-| T01-07 | Secret in source code, in git history, or in a committed configuration file, such as `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, or a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import |
+| T01-07 | Secret in source code, in git history, or in a committed configuration file, such as `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, or a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import. The Cloud Run check for a plain variable whose name says it holds a secret |
 | T01-08 | Endpoint without the authorization attribute that its sibling endpoints have | CWE-862 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T01-09 | Data query without the tenant filter that sibling queries have | CWE-639 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T01-10 | Weak cryptography: MD5 or SHA-1 for passwords, ECB mode, or a fixed initialization vector | CWE-327, CWE-328 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers |
@@ -212,7 +212,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T02-01 | Dependency with a known vulnerability | CWE-1395 | Advisory lookup, finding import | L1 | Code | osv-scanner, Dependabot alerts, Syft |
 | T02-02 | Dependency without a lock file, or with a version range instead of an exact version | CWE-829 | File presence check, pattern match | L2 | Code | Step 3 |
 | T02-03 | Container base image with known vulnerabilities | CWE-1395 | Advisory lookup | L1 | Code | Step 3 |
-| T02-04 | Container image reference by a moving tag, such as `latest`, instead of a digest | CWE-829 | Pattern match | L1 | Code | Checkov. hadolint DL3006 and DL3007 for Dockerfiles. dclint `service-image-require-explicit-tag` for Compose files |
+| T02-04 | Container image reference by a moving tag, such as `latest`, instead of a digest | CWE-829 | Pattern match | L1 | Code | Checkov. hadolint DL3006 and DL3007 for Dockerfiles. dclint `service-image-require-explicit-tag` for Compose files. The Cloud Run check for Cloud Run service files |
 | T02-05 | Container that runs as the root user | CWE-250 | Pattern match | L1 | Code | Checkov. hadolint DL3002 and DL3004 for Dockerfiles |
 | T02-06 | Secret in a Dockerfile, a build argument, or an image layer | CWE-798 | Pattern match | L1 | Code | Checkov. Step 3 for image layers. hadolint DL3064 for `ARG` and `ENV` |
 | T02-07 | Unsafe setting in infrastructure-as-code, such as a public bucket in Terraform | CWE-284 | Configuration query | L1 | Code | Checkov |
@@ -408,6 +408,7 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 | T13-12 | Weakness that makes a denial-of-service attack cheap: an expensive operation without authentication, a size limit, or a rate limit | CWE-770 | Runtime probe | L2 | Live | Step 3. Partly checkable with the profile `read-only` |
 | T13-13 | Operation that accepts a token without the role or permission that the operation requires | CWE-285 | Runtime probe | L3 | Live | Authorization matrix (custom runner), with a token for each role |
 | T13-14 | TLS endpoint without a hybrid post-quantum key exchange. Reported as an inventory, not as a defect | CWE-327 | Runtime probe | L1 | Live | testssl.sh. Step 3 confirms support |
+| T13-15 | Service file that lets anyone on the internet call the service, such as Cloud Run ingress `all` with the invoker IAM check off and no IAP. Reported as a note, because a public site is public by design | CWE-284 | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
 
 ### Category 14: cloud posture
 
@@ -420,7 +421,7 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 | T14-05 | Audit logging turned off | CWE-778 | Configuration query | L1 | Cloud | Prowler |
 | T14-06 | Database instance with a public address, or without a TLS requirement | CWE-319 | Configuration query | L1 | Cloud | Prowler |
 | T14-07 | Secret in an environment variable of a deployed service instead of in a secret store | CWE-526 | Configuration query | L2 | Cloud | Steampipe query |
-| T14-08 | Default network or default service account in use | CWE-1188 | Configuration query | L1 | Cloud | Prowler |
+| T14-08 | Default network or default service account in use | CWE-1188 | Configuration query | L1 | Cloud, code | Prowler. The Cloud Run check for a service file |
 | T14-09 | Key in a cloud key service with a quantum-vulnerable algorithm. Reported as an inventory, not as a defect | CWE-327 | Configuration query | L2 | Cloud | Steampipe query |
 | T14-10 | Row-level security that the application role bypasses, because the role owns the table without a forced policy or has `BYPASSRLS`. Also a table with row-level security and no policy, or a partition without its parent's policy | CWE-284 | Pattern match, configuration query | L2 | Code, cloud | Opengrep rule on migrations, database query. From H-04 |
 
@@ -439,6 +440,10 @@ The user decided that ForePass writes the missing GCP checks as a separate threa
 | T15-05 | User from an outside domain with access to the project | CWE-284 | Configuration query | L2 | Cloud | Prowler, Steampipe query |
 | T15-06 | Package registry or domain registrar account without multi-factor authentication | CWE-308 | None | Not checkable | None | Manual check. See the brief, section "Rules for publishing packages" |
 | T15-07 | Identity-provider client that permits more grant types, redirect addresses, or scopes than its siblings | CWE-284 | Configuration query, outlier check | L2 | Code, cloud | Custom, on a realm export. Partly checkable. Review. From H-08 |
+| T15-08 | Identity provider whose deployed configuration keeps a bootstrap administrator after the first start, such as Keycloak's `KC_BOOTSTRAP_ADMIN_PASSWORD` | None | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
+| T15-09 | Identity provider deployed with a development setting: Keycloak `start-dev`, `hostname-strict` false with no hostname, or a debug root log level | CWE-489 | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
+
+Rows T13-15, T15-08, and T15-09 were added on 19 December 2026, when ForePass began to check Cloud Run service files (#457). The user chose ForePass's own code for these file checks, Q18 of research step 11. No row held a public service in a file, a bootstrap administrator, or a development setting of an identity provider. The same check reports to rows T01-07, T02-04, T14-08, and T16-08.
 
 ### Category 16: resilience and cloud design patterns
 
@@ -452,7 +457,7 @@ The user added this category on 8 December 2026. `PROJECT.md` names reliability 
 | T16-04 | Process that does not handle the shutdown signal or finish its current work before it stops | None | Pattern match | L2 | Code | Opengrep rule |
 | T16-05 | Message subscription without a dead-letter queue or a limit on delivery attempts | None | Configuration query | L2 | Cloud | Steampipe query |
 | T16-07 | Scheduled job that can run on several instances at the same time | CWE-362 | Pattern match | L2 | Code | Opengrep rule. Partly checkable |
-| T16-08 | Service deployed to one zone or one instance, where the target configuration requires high availability | None | Configuration query | L2 | Cloud | Steampipe query |
+| T16-08 | Service deployed to one zone or one instance, where the target configuration requires high availability | None | Configuration query | L2 | Cloud, code | Steampipe query. The Cloud Run check for a service file, as a note |
 | T16-09 | Long work inside a request that belongs in a background queue | None | Pattern match | L3 | Code | Custom. Partly checkable |
 | T16-10 | In-memory collection or cache used as a replay guard or a rate-limit counter, in a service that runs on more than one instance | CWE-362 | Pattern match, outlier check | L2 | Code | Opengrep rule. Partly checkable. Review. From H-10 |
 | T16-11 | Container in a Compose file without a health check, or with an `on-failure` restart policy whose retry count is not the CIS value of 5 | CWE-703 | Configuration query | L1 | Code | KICS Docker Compose queries. Added on 17 December 2026 |
@@ -959,18 +964,18 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | 10. Test and documentation quality | 10 |
 | 11. Input handling | 9 |
 | 12. Guide conformance | 3 |
-| 13. Live exposure | 14 |
+| 13. Live exposure | 15 |
 | 14. Cloud posture | 10 |
-| 15. Identity posture | 7 |
+| 15. Identity posture | 9 |
 | 16. Resilience and cloud design patterns | 10 |
 | 17. Data integrity | 15 |
 | 18. Accessibility | 7 |
 | 19. Logic correctness | 2 |
-| Total | 211 |
+| Total | 214 |
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 86 | 41 |
+| L1 | 89 | 41 |
 | L2 | 81 | 129 |
 | L3 | 39 | 27 |
 | P | 4 | 0 |

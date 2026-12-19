@@ -38,6 +38,7 @@ from forepass.reports import run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.bandit import BanditRunner
+from forepass.runners.code_security.cloud_run import CloudRunRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
@@ -159,6 +160,7 @@ def run_code_track(
     registry.register(TemplateJsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DjlintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(JavaPropertiesRunner(config=resolved_config))
+    registry.register(CloudRunRunner())
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
