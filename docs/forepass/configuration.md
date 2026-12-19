@@ -276,7 +276,20 @@ return eval(text)
 
 Write it in the comment syntax of the language, at the end of the line or on
 the line above. It drops the finding of that rule on its own line and on the
-line below. A comment without a reason drops nothing. No comment can hide a
+line below. A comment without a reason drops nothing.
+
+XML does not allow `--` inside a comment. So in an XML file, such as a
+`pom.xml`, a `.csproj`, or a `.config` file, the words after the rule are the
+reason:
+
+```xml
+<!-- forepass:ignore java-services.keycloak-not-provided the module shades this on purpose -->
+<scope>compile</scope>
+```
+
+ForePass treats a file as XML by its suffix: `.xml`, `.pom`, `.csproj`,
+`.fsproj`, `.vbproj`, `.props`, `.targets`, `.config`, `.resx`, `.xaml`,
+`.nuspec`, `.xsd`, `.xsl`, `.xslt`, `.svg`, or `.wsdl`. No comment can hide a
 suppression comment finding. `summary.md` names each finding that a ForePass
 comment removed.
 

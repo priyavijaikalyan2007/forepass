@@ -293,3 +293,28 @@ def test_a_settings_file_that_hides_nothing_is_not_reported(tmp_path: Path, name
     (target / name).write_text(text, encoding="utf-8")
     result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
     assert result.sarif["runs"][0]["results"] == []
+
+
+@pytest.mark.parametrize(
+    ("line", "xml", "has_reason"),
+    [
+        # XML does not allow "--" in a comment, so the words after the rule are the reason there.
+        ("<!-- forepass:ignore java-services.keycloak-not-provided shaded on purpose -->", True, True),
+        ("<!-- forepass:ignore java-services.keycloak-not-provided -->", True, False),
+        ("<!-- forepass:ignore java-services.keycloak-not-provided -- shaded on purpose -->", True, True),
+        # Elsewhere a reason still needs "--".
+        ("<!-- forepass:ignore java-services.keycloak-not-provided shaded on purpose -->", False, False),
+    ],
+)
+def test_a_forepass_comment_in_xml_takes_its_reason_without_dashes(
+    line: str, xml: bool, has_reason: bool
+) -> None:
+    [hit] = suppression_comments.scan_lines([line], xml=xml)
+    assert (hit.rule, hit.has_reason) == ("java-services.keycloak-not-provided", has_reason)
+
+
+@pytest.mark.parametrize(
+    ("name", "xml"), [("pom.xml", True), ("App.csproj", True), ("web.config", True), ("page.html", False)]
+)
+def test_xml_files_are_known_by_their_suffix(name: str, xml: bool) -> None:
+    assert name.lower().endswith(suppression_comments.XML_SUFFIXES) is xml

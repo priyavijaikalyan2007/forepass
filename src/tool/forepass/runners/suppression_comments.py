@@ -25,6 +25,10 @@ A reason follows the syntax of each tool where the tool has one: the text after
 `SuppressMessage` attribute, and a trailing `//` comment on a .NET pragma. A tool
 with no reason syntax counts any further text in the comment as a reason, after
 its rule list.
+
+XML does not allow `--` inside a comment. So in an XML file, the words after the
+rule of a ForePass comment are its reason, as the user decided on 19 December
+2026. A `--` there still marks the reason.
 """
 
 import hashlib
@@ -160,6 +164,12 @@ _PRAGMA = re.compile(r"#\s*pragma\s+warning\s+(?P<marker>disable)\b(?P<rest>.*)"
 _SUPPRESS_MESSAGE = re.compile(r"\b(?P<marker>SuppressMessage)\s*\(")
 _JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
+# The files that are XML, where a comment cannot hold `--`: Maven, MSBuild, .NET configuration and
+# resources, XAML, NuGet specifications, and plain XML, XSD, XSLT, SVG, and WSDL files.
+XML_SUFFIXES = (
+    ".xml", ".pom", ".csproj", ".fsproj", ".vbproj", ".props", ".targets", ".config", ".resx", ".xaml",
+    ".nuspec", ".xsd", ".xsl", ".xslt", ".svg", ".wsdl",
+)
 # A djLint comment that turns its checks off until `djlint:on`, such as
 # `{# djlint:off #}`, `<!-- djlint:off H021 -->`, or `{{!-- djlint:off --}}`.
 # djLint reads only the rule codes, so it has no place for a reason.
@@ -192,11 +202,12 @@ class CommentHit:
     rule: str | None = None
 
 
-def scan_lines(lines: Sequence[str]) -> list[CommentHit]:
+def scan_lines(lines: Sequence[str], xml: bool = False) -> list[CommentHit]:
     """Finds each suppression comment in the lines of one file.
 
     Args:
         lines: The lines of a file, without line endings.
+        xml: Whether the file is XML, where the words after a ForePass comment's rule are its reason.
 
     Returns:
         One hit for each comment, in line order.
@@ -204,7 +215,7 @@ def scan_lines(lines: Sequence[str]) -> list[CommentHit]:
     hits: list[CommentHit] = []
     for index, line in enumerate(lines):
         number = index + 1
-        hits.extend(_line_hits(line, number))
+        hits.extend(_line_hits(line, number, xml))
         attribute = _SUPPRESS_MESSAGE.search(line)
         if attribute is not None:
             window = " ".join(lines[index:index + 1 + _ATTRIBUTE_LOOKAHEAD])
@@ -326,11 +337,11 @@ def _join(keys: Sequence[str]) -> str:
     return ", ".join(quoted[:-1]) + f", and {quoted[-1]}"
 
 
-def _line_hits(line: str, number: int) -> Iterator[CommentHit]:
+def _line_hits(line: str, number: int, xml: bool = False) -> Iterator[CommentHit]:
     """Yields the comment hits on one line, except a SuppressMessage attribute."""
     forepass = _FOREPASS.search(line)
     if forepass is not None:
-        rule, reason = _split_rule_and_reason(forepass.group("rest"))
+        rule, reason = _split_rule_and_reason(forepass.group("rest"), xml)
         yield CommentHit("forepass", "forepass:ignore", number, bool(reason) and rule is not None, rule)
 
     for tool, pattern, reason_of in (
@@ -436,11 +447,16 @@ def _pragma_reason(rest: str) -> bool:
     return bool(separator) and _has_words(reason)
 
 
-def _split_rule_and_reason(rest: str) -> tuple[str | None, str]:
-    """Splits a ForePass comment into its rule and its reason."""
-    head, _, reason = _strip_closer(rest).partition("--")
+def _split_rule_and_reason(rest: str, xml: bool = False) -> tuple[str | None, str]:
+    """Splits a ForePass comment into its rule and its reason.
+
+    The reason follows `--`. In an XML file without `--`, the words after the rule are the reason.
+    """
+    head, separator, reason = _strip_closer(rest).partition("--")
     parts = head.split()
     rule = parts[0] if parts else None
+    if xml and not separator:
+        reason = " ".join(parts[1:])
     return rule, reason.strip() if _has_words(reason) else ""
 
 
@@ -454,7 +470,7 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
     """Builds one finding for each comment in a file, with a fingerprint that survives a move."""
     findings: list[sarif.Finding] = []
     seen: dict[tuple[str, str], int] = {}
-    for hit in scan_lines(lines):
+    for hit in scan_lines(lines, xml=relative.lower().endswith(XML_SUFFIXES)):
         digest = hashlib.sha256(lines[hit.line - 1].strip().encode("utf-8")).hexdigest()[:16]
         occurrence = seen.get((hit.marker, digest), 0)
         seen[(hit.marker, digest)] = occurrence + 1

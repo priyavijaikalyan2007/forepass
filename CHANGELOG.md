@@ -19,6 +19,7 @@ Created: 2026
 - New settings: `message_format_files` names other bundles that `MessageFormat` reads, and `keycloak_themes` names the Keycloak themes that come from another jar.
 - The Cloud Run check reads each Knative `Service` in a `.yaml` file, inside ForePass. It reports a secret in a plain variable, an image without a digest, a missing or default service account, a public service with the invoker check off, and at most one instance. For a Keycloak container, it reports a bootstrap admin, `start-dev`, `hostname-strict` false with no hostname, and a debug root log level. A finding never holds a value. See `docs/forepass/cloud-run.md` (#457).
 - The services check reads Java sources, `META-INF/services` files, and `pom.xml` files, inside ForePass. It reports a services line that Java's `ServiceLoader` cannot load or whose class is missing, a Keycloak provider factory that no services file names, two factories of one SPI in one module with the same id, and a dependency on an artifact that the Keycloak server ships, outside the `provided` scope. It knows the 161 factory interfaces and the 35 server artifacts of Keycloak 26.8.3. See `docs/forepass/java-services.md` (#452).
+- In an XML file, such as a `pom.xml` or a `.csproj`, the words after the rule of a ForePass comment are its reason, because XML does not allow `--` inside a comment. See `docs/forepass/configuration.md`.
 
 ## 2026-12-18
 

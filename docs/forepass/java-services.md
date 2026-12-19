@@ -169,9 +169,13 @@ A services file takes `#` comments. Put a
 com.example.generated.AcmeFactory
 ```
 
-XML does not allow `--` inside a comment, so a ForePass comment with a reason
-cannot go in a `pom.xml`. To accept a finding there, add it to the
-[accepted-risk register](accepted-risks.md).
+XML does not allow `--` inside a comment, so in a `pom.xml` the words after the
+rule are the reason:
+
+```xml
+<!-- forepass:ignore java-services.keycloak-not-provided the module shades this on purpose -->
+<scope>compile</scope>
+```
 
 ## Results on Keycloak's own source
 
