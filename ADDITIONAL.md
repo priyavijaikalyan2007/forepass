@@ -52,6 +52,7 @@ Before filing or closing an issue, check the brief, the taxonomy, the coverage m
 Do not close an issue after one slice of its scope.
 Fix a gap or a defect when it is found. Do not defer it to a later step as debt. A known gap in a check is a defect of ForePass.
 Write each issue in the style of [the language guide](<instructions/LANGUAGE.md>).
+Use the GitHub account `priyavijaikalyan2007` for every GitHub action in this repository: issues, comments, edits, and closing. The user decided this on 19 December 2026.
 
 ## Operations
 
