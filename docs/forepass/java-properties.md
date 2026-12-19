@@ -22,7 +22,7 @@ inside ForePass. It runs no tool and no container.
 | `java-properties.duplicate-key` | A key defined twice in one file. Java keeps the last value, so the first never applies | Warning |
 | `java-properties.messageformat-quote` | A single `'` in a message bundle. `MessageFormat` drops it, so `don't` shows as `dont` | Warning |
 | `java-properties.missing-translation` | A locale bundle that lacks keys of the default bundle | Note |
-| `java-properties.unknown-theme` | A Keycloak `theme.properties` whose `parent` or `import` names no theme of Keycloak or of the target | Warning |
+| `java-properties.unknown-theme` | A Keycloak `theme.properties` whose `parent` or `import` Keycloak cannot resolve. Keycloak then cannot load the theme | Warning |
 
 Each finding is in category 19, row T19-01. A properties file can hold a
 password, so a finding names the key and the line, never a value.
@@ -49,8 +49,9 @@ it always leaves out, such as `target` and `node_modules`, and the paths of the
 
 The quote and translation checks read message bundles only. A message bundle
 is a `messages*.properties` file in the `messages` folder of a Keycloak theme.
-A Keycloak theme is a folder `<name>/<type>/` with a `theme.properties` file,
-where the type is `login`, `account`, `admin`, `email`, `welcome`, or `common`.
+The section [Keycloak themes](#keycloak-themes) says how the check finds a
+theme. The theme types are `login`, `account`, `admin`, `email`, `welcome`, and
+`common`.
 
 Another application may format its own bundles with `MessageFormat`. Name them
 with the setting `message_format_files`:
@@ -73,9 +74,21 @@ them. A note never fails a run.
 
 ## Keycloak themes
 
-A theme's `parent` names a theme of the same type, and each entry of `import`
-names a type and a theme, such as `common/keycloak`. The check knows the themes
-of Keycloak 26.8.3:
+A theme's `parent` names one theme of the same type. Its `import` names one
+type and one theme, such as `common/keycloak`. Keycloak 26.8.3 reads both
+this way:
+
+- It looks up the exact value, so a space at the end is part of the name.
+- An empty `parent` names a theme with no name.
+- It splits `import` at each `/` and takes the first two parts. So `import`
+  holds one theme, and a list such as `common/a,common/b` names no theme.
+- When the type of an `import` is missing or unknown, Keycloak fails with an
+  error when it loads the theme.
+- When it cannot find a parent or an imported theme, Keycloak logs a warning,
+  cannot load the theme, and uses its default theme in its place.
+
+The check finds each of these. It knows the themes of Keycloak 26.8.3, from
+Keycloak's own `keycloak-themes.json` files:
 
 | Type | Themes |
 |---|---|
@@ -86,8 +99,15 @@ of Keycloak 26.8.3:
 | `welcome` | `keycloak` |
 | `common` | `keycloak` |
 
-It also knows each theme in the target. A theme from another jar needs the
-setting `keycloak_themes`:
+It also knows each theme in the target, as Keycloak finds them:
+
+- A folder `<name>/<type>/` with a `theme.properties` file.
+- Each other `<name>/<type>/` folder beside it, with or without a
+  `theme.properties` file, such as a `common` theme that holds only
+  `resources`.
+- Each theme that a `META-INF/keycloak-themes.json` file in the target lists.
+
+A theme from another jar needs the setting `keycloak_themes`:
 
 ```toml
 keycloak_themes = ["vendor.v2"]
@@ -109,9 +129,13 @@ part of the value. Put a [ForePass comment](configuration.md#the-forepass-commen
 on the line above:
 
 ```properties
-# forepass:ignore java-properties.duplicate-key -- the second value wins on purpose
 title=Sign in
+# forepass:ignore java-properties.duplicate-key -- the second value wins on purpose
+title=Sign in again
 ```
+
+A missing translation is a note about a whole file, with no line. To accept
+it, add it to the [accepted-risk register](accepted-risks.md).
 
 ## Run it
 

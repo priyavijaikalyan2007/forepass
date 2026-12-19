@@ -249,8 +249,11 @@ takeover in the identity brokering flow.
 
 The upstream issues of CVE-2026-127227, CVE-2026-133222, and CVE-2026-114461
 carry the labels `release/26.8.3`, `release/26.6.10`, and `release/26.4.19`.
-So some release lines, such as 26.7, get no release with these fixes. This step
-did not test which releases each flaw affects.
+On 19 December 2026, Maven Central held 26.8.3 and no 26.6.10 or 26.4.19. Its
+26.6 line ends at 26.6.4. So 26.8.3 is the only community release with these
+fixes. Red Hat named 26.6.10 in an advisory for the Red Hat build of Keycloak,
+which is not on Maven Central. This step did not test which releases each flaw
+affects.
 
 Each CVE falls in one of three groups:
 

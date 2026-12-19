@@ -184,7 +184,16 @@ def test_a_long_list_of_missing_keys_is_cut_short() -> None:
         ("parent=missing\n", True),
         ("import=common/missing\n", True),
         ("import=keycloak\n", True),
-        ("import=common/keycloak, common/acme-common\n", False),
+        ("import=common/acme-common\n", False),
+        ("import=common/keycloak, common/acme-common\n", True),
+        ("import=common\n", True),
+        ("import=\n", True),
+        ("import=nope/keycloak\n", True),
+        ("import=COMMON/keycloak\n", False),
+        ("import=common/keycloak/\n", False),
+        ("parent=\n", True),
+        ("parent=keycloak.v2 \n", True),
+        ("parent=missing\nparent=base\n", False),
     ],
 )
 def test_a_theme_reference_must_name_a_theme(theme_text: str, found: bool) -> None:
@@ -197,6 +206,23 @@ def test_a_theme_reference_must_name_a_theme(theme_text: str, found: bool) -> No
     )
     rules = [finding.rule_id for finding in jp.check(files)]
     assert (jp.RULE_THEME in rules) is found
+
+
+@pytest.mark.parametrize(
+    ("theme_text", "words"),
+    [
+        ("parent=keycloak.v2 \n", "ends in white space"),
+        ("parent=\n", "is empty"),
+        ("import=common/keycloak,common/x\n", "not a list"),
+        ("import=common\n", "fails with an error"),
+        ("import=nope/keycloak\n", "not a theme type"),
+        ("parent=missing\n", "uses its default theme"),
+    ],
+)
+def test_a_theme_finding_says_what_keycloak_does(theme_text: str, words: str) -> None:
+    findings = jp.check(_files({f"{THEME}/theme.properties": theme_text}))
+    assert len(findings) == 1
+    assert words in findings[0].message
 
 
 def test_a_theme_from_another_jar_is_known_by_the_setting() -> None:
@@ -267,3 +293,45 @@ def test_the_settings_are_validated() -> None:
         configuration.Configuration(raw={"message_format_files": ["../outside/*.properties"]}).message_format_files()
     with pytest.raises(ForePassError, match="keycloak_themes"):
         configuration.Configuration(raw={"keycloak_themes": ["bad name"]}).keycloak_themes()
+
+
+def test_a_folder_theme_without_theme_properties_is_known(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    login = target / "themes" / "acme" / "login"
+    login.mkdir(parents=True)
+    (login / "theme.properties").write_text("parent=keycloak.v2\nimport=common/acme-common\n", encoding="utf-8")
+    (target / "themes" / "acme-common" / "common" / "resources").mkdir(parents=True)
+    email = target / "themes" / "acme-mail" / "email" / "messages"
+    email.mkdir(parents=True)
+    (email / "messages_en.properties").write_text("a=Don't\n", encoding="utf-8")
+    result = jp.JavaPropertiesRunner(configuration.Configuration(raw={})).run(_context(tmp_path, target))
+    found = [
+        (item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+        for item in result.sarif["runs"][0]["results"]
+    ]
+    assert found == [(jp.RULE_QUOTE, "themes/acme-mail/email/messages/messages_en.properties")]
+
+
+def test_a_jar_theme_from_keycloak_themes_json_is_known(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    login = target / "themes" / "acme" / "login"
+    login.mkdir(parents=True)
+    (login / "theme.properties").write_text("parent=vendor\n", encoding="utf-8")
+    meta = target / "vendor-jar" / "src" / "main" / "resources" / "META-INF"
+    meta.mkdir(parents=True)
+    (meta / "keycloak-themes.json").write_text(
+        '{"themes": [{"name": "vendor", "types": ["LOGIN", "bogus"]}, {"name": 3}]}', encoding="utf-8"
+    )
+    result = jp.JavaPropertiesRunner(configuration.Configuration(raw={})).run(_context(tmp_path, target))
+    assert result.sarif["runs"][0]["results"] == []
+
+
+def test_a_broken_keycloak_themes_json_adds_no_theme(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    login = target / "themes" / "acme" / "login"
+    login.mkdir(parents=True)
+    (login / "theme.properties").write_text("parent=vendor\n", encoding="utf-8")
+    (target / "META-INF").mkdir()
+    (target / "META-INF" / "keycloak-themes.json").write_text("{not json", encoding="utf-8")
+    result = jp.JavaPropertiesRunner(configuration.Configuration(raw={})).run(_context(tmp_path, target))
+    assert [item["ruleId"] for item in result.sarif["runs"][0]["results"]] == [jp.RULE_THEME]

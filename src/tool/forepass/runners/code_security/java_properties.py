@@ -35,6 +35,7 @@ A message bundle is a `messages*.properties` file in the `messages` folder of
 a Keycloak theme, or a file that the setting `message_format_files` names.
 """
 
+import json
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -176,25 +177,7 @@ def single_quote_at(value: str) -> bool:
 
 def properties_files(root: Path, scope: ScanScope) -> list[str]:
     """Finds the `.properties` files in the scan scope, as sorted target-relative paths."""
-    found = []
-    for directory, subdirectories, files in os.walk(root, followlinks=False):
-        relative_dir = Path(directory).relative_to(root)
-        subdirectories[:] = sorted(
-            name
-            for name in subdirectories
-            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
-        )
-        for name in sorted(files):
-            relative = (relative_dir / name).as_posix()
-            path = Path(directory) / name
-            if (
-                name.lower().endswith(".properties")
-                and not scope.excludes(relative)
-                and path.is_file()
-                and not path.is_symlink()
-            ):
-                found.append(relative)
-    return sorted(found)
+    return [relative for relative in _walk_files(root, scope) if relative.lower().endswith(".properties")]
 
 
 def theme_of(relative: str) -> tuple[str, str] | None:
@@ -203,6 +186,57 @@ def theme_of(relative: str) -> tuple[str, str] | None:
     if len(parts) >= 3 and parts[-1] == "theme.properties" and parts[-2] in THEME_TYPES:
         return parts[-3], parts[-2]
     return None
+
+
+@dataclass(frozen=True)
+class ThemeFolder:
+    """A Keycloak theme in the target.
+
+    Attributes:
+        name: The theme name, such as "acme".
+        theme_type: The theme type, such as "login".
+        path: The target-relative folder of the theme and type, such as "themes/acme/login".
+    """
+
+    name: str
+    theme_type: str
+    path: str
+
+
+def find_theme_folders(root: Path, scope: ScanScope, relatives: Iterable[str]) -> list[ThemeFolder]:
+    """Finds the themes of the target that Keycloak would find, with or without a `theme.properties` file.
+
+    Keycloak finds a theme in a themes folder as any folder `<name>/<type>/`,
+    and in a jar from its `META-INF/keycloak-themes.json` file. A folder that
+    holds a theme with a `theme.properties` file is a themes folder, so each
+    of its other `<name>/<type>/` folders is a theme too.
+
+    Args:
+        root: The resolved target root.
+        scope: The scan scope.
+        relatives: The target-relative paths of the properties files.
+
+    Returns:
+        The theme folders, in path order.
+    """
+    found: dict[str, ThemeFolder] = {}
+    theme_roots = {
+        relative.rsplit("/", 3)[0] if relative.count("/") >= 3 else ""
+        for relative in relatives
+        if theme_of(relative) is not None
+    }
+    for theme_root in sorted(theme_roots):
+        for name_dir in _subfolders(root, scope, theme_root):
+            for type_dir in _subfolders(root, scope, name_dir):
+                theme_type = type_dir.rpartition("/")[2]
+                if theme_type in THEME_TYPES:
+                    found[type_dir] = ThemeFolder(name_dir.rpartition("/")[2], theme_type, type_dir)
+    for descriptor in _descriptors(root, scope):
+        base_dir = descriptor.rsplit("/", 2)[0] if descriptor.count("/") >= 2 else ""
+        for name, theme_type in _descriptor_themes(root / descriptor):
+            path = "/".join(part for part in (base_dir, "theme", name, theme_type) if part)
+            found.setdefault(path, ThemeFolder(name, theme_type, path))
+    return [found[path] for path in sorted(found)]
 
 
 def is_theme_bundle(relative: str, theme_dirs: frozenset[str]) -> bool:
@@ -220,6 +254,7 @@ def check(
     files: Mapping[str, Parsed],
     bundle_globs: Sequence[str] = (),
     extra_themes: Iterable[str] = (),
+    theme_folders: Iterable[ThemeFolder] = (),
 ) -> list[sarif.Finding]:
     """Checks parsed properties files and returns the findings.
 
@@ -227,12 +262,18 @@ def check(
         files: Each parsed file, by target-relative path.
         bundle_globs: The globs of the setting `message_format_files`.
         extra_themes: The theme names of the setting `keycloak_themes`.
+        theme_folders: The theme folders of the target that hold no `theme.properties`
+            file, from `find_theme_folders`.
 
     Returns:
         The findings, in path and line order.
     """
     themes = {relative: theme for relative in files if (theme := theme_of(relative)) is not None}
-    theme_dirs = frozenset(relative.rpartition("/")[0] for relative in themes)
+    folders = [
+        ThemeFolder(name, theme_type, relative.rpartition("/")[0]) for relative, (name, theme_type) in themes.items()
+    ]
+    folders.extend(theme_folders)
+    theme_dirs = frozenset(folder.path for folder in folders)
     patterns = [templates.glob_pattern(glob) for glob in bundle_globs]
     bundles = sorted(
         relative
@@ -246,7 +287,7 @@ def check(
     for relative in bundles:
         findings.extend(_quote_findings(relative, files[relative]))
     findings.extend(_translation_findings(bundles, files))
-    known = _known_themes(themes.values(), extra_themes)
+    known = _known_themes(((folder.name, folder.theme_type) for folder in folders), extra_themes)
     for relative, (_, theme_type) in sorted(themes.items()):
         findings.extend(_theme_findings(relative, theme_type, files[relative], known))
     return sorted(findings, key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
@@ -287,12 +328,82 @@ class JavaPropertiesRunner:
                 skipped += 1
                 continue
             files[relative] = parse(text)
-        findings = check(files, self._config.message_format_files(), self._config.keycloak_themes())
+        findings = check(
+            files,
+            self._config.message_format_files(),
+            self._config.keycloak_themes(),
+            find_theme_folders(root, context.scope, relatives),
+        )
         message = f"The properties check read {len(files)} file(s) and reported {len(findings)} finding(s)."
         if skipped:
             message += f" It skipped {skipped} file(s) over 2 MB or not text."
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+
+
+def _walk_files(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each regular file in the scan scope, as sorted target-relative paths, without the default exclusions."""
+    found = []
+    for directory, subdirectories, files in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        subdirectories[:] = sorted(
+            name
+            for name in subdirectories
+            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
+        )
+        for name in sorted(files):
+            relative = (relative_dir / name).as_posix()
+            path = Path(directory) / name
+            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
+                found.append(relative)
+    return sorted(found)
+
+
+def _subfolders(root: Path, scope: ScanScope, relative_dir: str) -> list[str]:
+    """Returns the target-relative subfolders of a folder in the scan scope, without links or default exclusions."""
+    folder = root / relative_dir if relative_dir else root
+    try:
+        names = sorted(entry.name for entry in folder.iterdir() if entry.is_dir() and not entry.is_symlink())
+    except OSError:
+        return []
+    result = []
+    for name in names:
+        relative = f"{relative_dir}/{name}" if relative_dir else name
+        if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes(relative):
+            result.append(relative)
+    return result
+
+
+def _descriptors(root: Path, scope: ScanScope) -> list[str]:
+    """Returns the target-relative paths of each `META-INF/keycloak-themes.json` file in the scan scope."""
+    return [
+        relative
+        for relative in _walk_files(root, scope)
+        if relative.endswith("META-INF/keycloak-themes.json")
+        and relative.rsplit("/", 2)[-2:] == ["META-INF", "keycloak-themes.json"]
+    ]
+
+
+def _descriptor_themes(path: Path) -> list[tuple[str, str]]:
+    """Returns the (name, type) pairs of a `keycloak-themes.json` file, or none when it does not parse.
+
+    The file holds `{"themes": [{"name": "acme", "types": ["login"]}]}`.
+    """
+    try:
+        if path.stat().st_size > _MAX_FILE_BYTES:
+            return []
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    themes = data.get("themes") if isinstance(data, dict) else None
+    pairs = []
+    for item in themes if isinstance(themes, list) else []:
+        name = item.get("name") if isinstance(item, dict) else None
+        types = item.get("types") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name or "/" in name or not isinstance(types, list):
+            continue
+        pairs.extend((name, kind.lower()) for kind in types if isinstance(kind, str) and kind.lower() in THEME_TYPES)
+    return pairs
 
 
 def _continues(line: str) -> bool:
@@ -454,37 +565,80 @@ def _known_themes(target_themes: Iterable[tuple[str, str]], extra: Iterable[str]
 def _theme_findings(
     relative: str, theme_type: str, parsed: Parsed, known: Mapping[str, set[str]]
 ) -> list[sarif.Finding]:
-    """Returns a finding for each `parent` or `import` that names no known theme."""
+    """Returns a finding for a `parent` or `import` that Keycloak cannot resolve.
+
+    Java keeps the last value of a key, so only the last `parent` and the last
+    `import` count.
+    """
+    last = {entry.key: entry for entry in parsed.entries if entry.key in ("parent", "import")}
     findings = []
-    for entry in parsed.entries:
-        if entry.key == "parent":
-            references = [(theme_type, entry.value.strip())] if entry.value.strip() else []
-        elif entry.key == "import":
-            references = []
-            for item in (part.strip() for part in entry.value.split(",")):
-                if item:
-                    ref_type, _, ref_name = item.partition("/")
-                    references.append((ref_type, ref_name))
-        else:
+    for key, entry in sorted(last.items()):
+        problem = _parent_problem(entry.value, theme_type, known) if key == "parent" else _import_problem(
+            entry.value, known
+        )
+        if problem is None:
             continue
-        for ref_type, ref_name in references:
-            if ref_name and ref_name in known.get(ref_type, set()):
-                continue
-            shown = f"{ref_type}/{ref_name}" if entry.key == "import" else ref_name
-            findings.append(
-                sarif.Finding(
-                    rule_id=RULE_THEME,
-                    message=(
-                        f"The {entry.key} '{_shown(shown)}' names no {ref_type} theme of Keycloak 26.8.3 or of"
-                        " the target. Keycloak looks for it when it loads this theme. When the theme comes from"
-                        " another jar, add its name to the setting keycloak_themes."
-                    ),
-                    uri=relative,
-                    start_line=entry.line,
-                    fingerprint_key=f"{RULE_THEME}:{entry.key}:{shown}",
-                )
+        findings.append(
+            sarif.Finding(
+                rule_id=RULE_THEME,
+                message=f"The {key} '{_shown(entry.value)}' {problem}",
+                uri=relative,
+                start_line=entry.line,
+                fingerprint_key=f"{RULE_THEME}:{key}:{entry.value}",
             )
+        )
     return findings
+
+
+_FALLBACK = " Keycloak then cannot load this theme. It logs a warning and uses its default theme in its place."
+_SETTING_HINT = " When the theme comes from another jar, add its name to the setting keycloak_themes."
+
+
+def _parent_problem(value: str, theme_type: str, known: Mapping[str, set[str]]) -> str | None:
+    """Returns why Keycloak cannot find a parent theme, or None when it can.
+
+    Keycloak looks the parent up by the exact value, among themes of the same type.
+    """
+    names = known.get(theme_type, set())
+    if value in names:
+        return None
+    if not value:
+        return "is empty, so Keycloak looks for a theme with no name." + _FALLBACK
+    if value != value.rstrip() and value.rstrip() in names:
+        return "ends in white space, which Keycloak keeps as part of the name." + _FALLBACK
+    return f"names no {theme_type} theme of Keycloak 26.8.3 or of the target." + _FALLBACK + _SETTING_HINT
+
+
+def _import_problem(value: str, known: Mapping[str, set[str]]) -> str | None:
+    """Returns why Keycloak cannot resolve an import, or None when it can.
+
+    Keycloak splits the value at each `/`, with Java's `String.split`, which
+    drops empty strings at the end. It takes the first part as the type and the
+    second as the name, so the value holds one theme, such as `common/keycloak`.
+    """
+    parts = value.split("/")
+    while parts and not parts[-1]:
+        parts.pop()
+    hint = " The import takes one theme, not a list." if "," in value else ""
+    if len(parts) < 2:
+        return (
+            "is not a type and a name, such as common/keycloak, so Keycloak fails with an error when it"
+            " loads this theme." + hint
+        )
+    theme_type, name = parts[0], parts[1]
+    if theme_type.lower() not in THEME_TYPES or theme_type != theme_type.strip():
+        return (
+            f"starts with '{_shown(theme_type)}', which is not a theme type, so Keycloak fails with an error"
+            " when it loads this theme. The types are " + ", ".join(sorted(THEME_TYPES)) + "." + hint
+        )
+    if name in known.get(theme_type.lower(), set()):
+        return None
+    return (
+        f"names no {theme_type.lower()} theme '{_shown(name)}' of Keycloak 26.8.3 or of the target."
+        + hint
+        + _FALLBACK
+        + _SETTING_HINT
+    )
 
 
 def _shown(text: str) -> str:
