@@ -463,15 +463,39 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 |---|---|---|---|
 | Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | Decided: B3, by the user on 18 December 2026. Decision D42 records it |
 | Q13 | Which JDK image does ForePass pin for its own build under B3? | An OpenJDK build from a Docker official image: `eclipse-temurin:21-jdk-noble`, `amazoncorretto:21`, or `sapmachine:21-jdk-ubuntu`. Or the Docker official image `maven`. The image `openjdk` is deprecated | Decided: `eclipse-temurin:21-jdk-noble`, by the user on 19 December 2026. ForePass pins it by digest. The current digest is eligible on 23 December 2026 |
-| Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | All except Infer, which waits for the concurrency work of category 4. Noise is measured on the sample before each Task closes |
-| Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | N1, with the setting of N2 to turn it on for unannotated code |
-| Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | F1 |
-| Q17 | Does the Velocity check report unescaped references in HTML templates? | V1: no, only syntax errors and the three walk checks. V2: yes, behind a setting that is off by default | V2 |
-| Q18 | Where do the Cloud Run, Maven, properties, and services checks live? | C1: ForePass's own code, in-process, as the port check of Compose files does. C2: Opengrep rules where a pattern fits | C1 for the file checks, and C2 for the Java patterns |
+| Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | Decided by the user on 19 December 2026: All except Infer, which is a Task under Epic #47, category 4, since its main check is for data races and its release has no Linux build for arm64. Noise is measured on the sample before each Task closes |
+| Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | Decided by the user on 19 December 2026: N1, with the setting of N2 to turn it on for unannotated code |
+| Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | Decided by the user on 19 December 2026: F1 |
+| Q17 | Does the Velocity check report unescaped references in HTML templates? | V1: no, only syntax errors and the three walk checks. V2: yes, behind a setting that is off by default | Decided by the user on 19 December 2026: V2 |
+| Q18 | Where do the Cloud Run, Maven, properties, and services checks live? | C1: ForePass's own code, in-process, as the port check of Compose files does. C2: Opengrep rules where a pattern fits | Decided by the user on 19 December 2026: C1 for the file checks, and C2 for the Java patterns |
 | Q19 | Which recent problems should the checks catch? | Decided: the Keycloak disclosures of December 2026 | The section "Keycloak disclosures of December 2026" |
-| Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
-| Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | T1. Each needs a test run or fuzz targets, beyond the build |
-| Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | A1 now. A2 as a later Task, after a noise run on the sample templates |
+| Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | Decided by the user on 19 December 2026: D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
+| Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | Decided by the user on 19 December 2026: T1. Each needs a test run or fuzz targets, beyond the build |
+| Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | Decided by the user on 19 December 2026: A1 now. A2 as a later Task, after a noise run on the sample templates |
+
+## Tasks
+
+The user decided each question by 19 December 2026. These Tasks carry the
+work:
+
+| Task | Work |
+|---|---|
+| #447 | The Java build stage, per D42 |
+| #448 | SpotBugs with Find Security Bugs |
+| #449 | Error Prone and NullAway |
+| #450 | PMD for Java |
+| #451 | Opengrep rules for Java and Keycloak |
+| #452 | Keycloak provider registration checks |
+| #453 | The Keycloak version check and the Maven file checks |
+| #454 | FreeMarker template checks |
+| #455 | Velocity template checks |
+| #456 | Java properties file checks |
+| #457 | Cloud Run service file checks |
+| #458 | Dependency-Check, after #98 |
+| #459 | Infer, under Epic #47 |
+| #460 | PIT and JaCoCo |
+| #461 | Jazzer |
+| #462 | Template checks for rows T18-04 and T18-06 |
 
 ## Sources
 
