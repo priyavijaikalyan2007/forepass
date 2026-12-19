@@ -66,6 +66,8 @@ This repository is public. Keep the security posture of the user's own systems o
 That covers red team findings, deployed settings, service accounts, and the versions that production runs.
 Write research about a sample in general terms, such as "the sample identity provider".
 A spec goes in `specs/`. A report about a target goes in the target's own repository, and that target's team acts on it. The user decided this on 19 December 2026.
+ForePass's own files do not name a sample target. They say "the sample application" and "the sample identity provider".
+A research record keeps methods, tool behavior, and lessons. Results about a sample go to that sample's team. The user decided this on 19 December 2026.
 Issue text follows the same rule. Delete and repost a comment instead of editing it, because GitHub keeps the edit history.
 
 ## User documentation
