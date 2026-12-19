@@ -445,15 +445,24 @@ ignores them.
 | Jazzer | 0.30.0 | None |
 
 Under B3, ForePass's own build needs a JDK image that ForePass pins. The
-Docker official image `eclipse-temurin:21-jdk-noble` is a candidate. Its tag changed on 16 December
-2026, so its current digest is eligible on 23 December.
+Docker official image `eclipse-temurin:21-jdk-noble` is a candidate. Its tag
+changed on 16 December 2026, so its current digest is eligible on 23 December.
+`amazoncorretto:21` changed on 17 December, and `sapmachine:21-jdk-ubuntu` on
+16 December.
+
+Eclipse Temurin is a build of OpenJDK, from the Eclipse Adoptium project. The
+Docker official image `openjdk` is deprecated. Since July 2022 it gets only
+early access builds, such as `29-ea`, and no Java 21 release. Docker's notice
+names `amazoncorretto`, `eclipse-temurin`, `ibm-semeru-runtimes`, `ibmjava`,
+and `sapmachine` as its replacements. Corretto and SapMachine are OpenJDK
+builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 
 ## Questions
 
 | # | Question | Options | Proposal |
 |---|---|---|---|
 | Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | Decided: B3, by the user on 18 December 2026. Decision D42 records it |
-| Q13 | Which JDK image does ForePass pin for its own build under B3? | The Docker official image `eclipse-temurin:21-jdk-noble`, or the Docker official image `maven` | The user decides. No image is pulled before the user approves it |
+| Q13 | Which JDK image does ForePass pin for its own build under B3? | An OpenJDK build from a Docker official image: `eclipse-temurin:21-jdk-noble`, `amazoncorretto:21`, or `sapmachine:21-jdk-ubuntu`. Or the Docker official image `maven`. The image `openjdk` is deprecated | The user decides. No image is pulled before the user approves it |
 | Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | All except Infer, which waits for the concurrency work of category 4. Noise is measured on the sample before each Task closes |
 | Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | N1, with the setting of N2 to turn it on for unannotated code |
 | Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | F1 |
