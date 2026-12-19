@@ -164,7 +164,8 @@ The custom checks of categories 2, 14, 15, and 19 fit existing rows of the
 taxonomy, except three. The Keycloak version match, the message key checks, and
 the services checks need new rows under T19-01 or a new row. The Task of each
 check proposes its row. Task #457 found that three Cloud Run checks needed new
-rows too: T13-15, T15-08, and T15-09.
+rows too: T13-15, T15-08, and T15-09. Task #452 added row T19-03 for the
+services checks and row T02-18 for the scope check.
 
 ## Java code
 
@@ -234,7 +235,7 @@ file checks:
 | A protocol mapper that copies a session note or an upstream token into a token claim | 1, 9 | CVE-2026-105302 was this flaw in Keycloak's own User Session Note mapper |
 | A provider factory with no line in `META-INF/services`, or a line with no class | 19 | Keycloak finds factories with Java's `ServiceLoader`, in `DefaultProviderLoader`, so an unlisted factory never loads |
 | Two provider factories with the same `getId()` value | 19 | One hides the other |
-| A Keycloak dependency not in the `provided` scope, so the jar carries Keycloak's own classes | 2, 19 | The copy can clash with the server's classes |
+| A Keycloak dependency not in the `provided` scope, so a jar that bundles its dependencies carries Keycloak's own classes | 2 | The copy can clash with the server's classes |
 | Use of a deprecated Keycloak API | 6 | Found in the javac run |
 
 A string compare of a security value is already covered. Find Security Bugs
@@ -398,8 +399,28 @@ Each file names an interface, and each line names a class that implements it.
 | Check | Category | How |
 |---|---|---|
 | A line that names no class in the source or the classpath | 19 | A custom check |
-| A class that does not implement the interface that the file names | 19 | A custom check on the class files of the build |
+| A class that does not implement the interface that the file names | 5 | A custom check on the class files of the build |
 | A Keycloak provider factory in the source with no line in any file | 19 | A custom check |
+
+Task #452 built three of these checks and the scope check on 19 December
+2026, without a build. These facts of the primary sources shaped them:
+
+- Java's `ServiceLoader` documentation lists why a line fails: a class that
+  cannot be loaded, is not assignable, or has no public constructor without
+  parameters. The provider type must be public and must not be an inner class.
+- Keycloak 26.8.3 loads factories in `DefaultProviderLoader`, and neither it,
+  `ProviderManager`, nor `KeycloakProcessor` catches the error.
+- `ProviderManager` keys each factory by its SPI and its id. Of two factories
+  with one id, it keeps one and logs the other at debug level.
+- Keycloak's provider guide puts Keycloak dependencies in the `provided`
+  scope, and says that provider jars load without isolation.
+- `keycloak-spi-bom` and `keycloak-parent` set no scope at 26.8.3.
+
+The noise run on the sample identity provider gave no false positive. A
+recall test removed each of its services files in turn, on a copy. Each time,
+the check named exactly the factory that the file had registered. The
+interface check, and a line that names a class of a dependency, wait for the
+build stage (#447).
 
 ## Cloud Run service file
 

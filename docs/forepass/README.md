@@ -86,6 +86,10 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Cloud Run service files](cloud-run.md): secrets, images, the service
   account, public access, instances, and Keycloak settings in a Cloud Run
   service file, checked inside ForePass.
+- [Java services files and Keycloak providers](java-services.md):
+  `META-INF/services` lines that do not load, Keycloak factories with no line
+  or a shared id, and Keycloak dependencies outside the `provided` scope,
+  checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and
