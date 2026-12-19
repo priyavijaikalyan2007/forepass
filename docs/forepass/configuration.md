@@ -113,6 +113,8 @@ This rule stops one global file from widening access to every target.
 | `template_tags` | Neutral | Global or per-target | The lists join |
 | `template_filters` | Neutral | Global or per-target | The lists join |
 | `template_tests` | Neutral | Global or per-target | The lists join |
+| `message_format_files` | Neutral | Global or per-target | The lists join |
+| `keycloak_themes` | Neutral | Global or per-target | The lists join |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -185,6 +187,16 @@ that your application adds, so the template checks accept them. See
 template_files = [{ glob = "templates/**/*.html", engine = "jinja" }]
 template_tags = ["image"]
 template_filters = ["readableDate"]
+```
+
+The setting `message_format_files` names the properties files that your
+application formats with `java.text.MessageFormat`, besides the message bundles
+of Keycloak themes. The setting `keycloak_themes` names the Keycloak themes
+that come from another jar. See [Java properties files](java-properties.md).
+
+```toml
+message_format_files = ["src/main/resources/i18n/*.properties"]
+keycloak_themes = ["vendor.v2"]
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

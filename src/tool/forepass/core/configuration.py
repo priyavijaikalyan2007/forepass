@@ -75,6 +75,8 @@ COMPOSE_HARDENING_CHOICES = ("advice", "required")
 TEMPLATE_ENGINES = ("jinja", "nunjucks", "handlebars", "ejs")
 # A name of a template tag, filter, or test, such as "image" or "readableDate".
 _TEMPLATE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
+# A Keycloak theme name is a folder name, such as "keycloak.v2".
+_THEME_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 
 # An image reference: a name with an optional tag and an optional digest.
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
@@ -138,6 +140,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "template_tags": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "template_filters": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "template_tests": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The Java properties settings describe the target's message bundles and Keycloak themes.
+    "message_format_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "keycloak_themes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -370,6 +375,48 @@ class Configuration:
                 raise ForePassError(
                     f"The setting '{key}' expects a list of names, each a letter or an underscore and then"
                     f" letters, digits, or underscores, such as \"readableDate\". It got {name!r}."
+                )
+        return frozenset(names)
+
+    def message_format_files(self) -> tuple[str, ...]:
+        """Returns the globs of the properties files that `MessageFormat` reads, besides Keycloak theme bundles.
+
+        In a glob, `*` matches within one folder and `**` matches any number of folders.
+
+        Raises:
+            ForePassError: If an entry is not a glob relative to the target root.
+        """
+        value = self.raw.get("message_format_files")
+        if value is None:
+            return ()
+        globs = []
+        for glob in _as_list("message_format_files", value):
+            if (
+                not isinstance(glob, str)
+                or not glob.strip()
+                or len(glob) > _MAX_PATTERN_LENGTH
+                or any(mark in glob for mark in ("\n", "\r", "\0"))
+                or glob.strip().startswith("/")
+                or ".." in glob.split("/")
+            ):
+                raise ForePassError(
+                    "The setting 'message_format_files' expects a list of globs relative to the target root,"
+                    f' such as "src/main/resources/i18n/*.properties". It got {glob!r}.'
+                )
+            globs.append(glob.strip())
+        return tuple(globs)
+
+    def keycloak_themes(self) -> frozenset[str]:
+        """Returns the Keycloak theme names that come from outside the target, such as from another jar."""
+        value = self.raw.get("keycloak_themes")
+        if value is None:
+            return frozenset()
+        names = _as_list("keycloak_themes", value)
+        for name in names:
+            if not isinstance(name, str) or not _THEME_NAME.match(name):
+                raise ForePassError(
+                    "The setting 'keycloak_themes' expects a list of theme names, each letters, digits, dots,"
+                    f' hyphens, or underscores, such as "acme.v2". It got {name!r}.'
                 )
         return frozenset(names)
 
@@ -660,6 +707,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "template_tags": lambda config: config.template_tags(),
     "template_filters": lambda config: config.template_filters(),
     "template_tests": lambda config: config.template_tests(),
+    "message_format_files": lambda config: config.message_format_files(),
+    "keycloak_themes": lambda config: config.keycloak_themes(),
 }
 
 

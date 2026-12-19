@@ -81,6 +81,8 @@ finished runs. This page and the pages below grow as each tool is integrated.
   self-built image.
 - [Templates with djLint](templates-djlint.md): structure defects in Jinja,
   Nunjucks, and Handlebars templates, from a self-built image.
+- [Java properties files](java-properties.md): Java properties files, Keycloak
+  message bundles, and Keycloak theme files, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
   for logic and supply-chain defects, from the official image.
 - [Static analysis with ESLint](code-security-eslint.md): the JavaScript and

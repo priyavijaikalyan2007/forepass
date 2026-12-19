@@ -619,6 +619,10 @@ class CategoryMap:
         if tool_name in ("jinja", "nunjucks", "handlebars", "ejs-lint"):
             # Row T19-01: a template that does not compile, or a name that fails when it renders.
             return _LOGIC
+        if tool_name == "java-properties":
+            # Row T19-01: a properties file that Java rejects, a dead key, a message that MessageFormat
+            # garbles, a missing translation, or a Keycloak theme reference that names no theme.
+            return _LOGIC
         if tool_name == "djlint":
             # Row T19-01 for djLint's template defect rules. A custom rule of the target is its own guide.
             code = rule_id.removeprefix("djlint.")

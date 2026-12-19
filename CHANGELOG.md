@@ -11,6 +11,13 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-19
+
+### Added
+
+- The properties check reads each Java `.properties` file the way `java.util.Properties.load` does, inside ForePass, for row T19-01. It reports a `\u` escape that makes Java reject the file, a key defined twice, a single `'` that `MessageFormat` drops from a Keycloak message, a locale bundle that lacks keys, and a Keycloak theme whose `parent` or `import` names no theme. A finding never holds a value. See `docs/forepass/java-properties.md` (#456).
+- New settings: `message_format_files` names other bundles that `MessageFormat` reads, and `keycloak_themes` names the Keycloak themes that come from another jar.
+
 ## 2026-12-18
 
 ### Added
