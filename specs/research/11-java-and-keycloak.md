@@ -309,7 +309,7 @@ So the Keycloak version check carries this case. Task #453 built it:
 | A repository, mirror, or wrapper download over plain HTTP, or TLS checks turned off, row T02-21 | 2 | The Maven build check, #463 |
 | A repository that ignores checksums, or a wrapper with no checksum, row T02-13 | 2 | The Maven build check, #463 |
 | A build extension, which runs code in each build, row T02-22 | 2 | The Maven build check, a note, #463 |
-| A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453, with eleven ecosystems since #464 |
+| A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453, with twelve package-ecosystem names since #464 |
 
 The version mismatch is in category 19 alone. A provider built against
 another Keycloak version can fail when Keycloak loads it, because Keycloak
@@ -492,7 +492,7 @@ in `Test`, such as `src/integTest`.
 |---|---|---|---|
 | mockito | 27 | 0 | |
 | RxJava | 1 | 0 | |
-| gradle | 305 | 275 | Its settings declare subprojects with a custom `subproject` function, which Dependabot does not read. 1,133 more manifests are fixtures |
+| gradle | 305 | 275, then 13 | Its settings declare subprojects with a custom `subproject` function, which Dependabot does not read. After the version rule below, 13 remain: performance test templates, a catalog, and two build files that pin a version. 1,133 more manifests are fixtures |
 
 #### docker-compose
 
@@ -534,9 +534,40 @@ in `Test`, such as `src/integTest`.
 
 The examples gave no false positive.
 
-An end-to-end run dropped a finding in a `go.mod` and one in a `Cargo.toml`
-with a ForePass comment at the top of each, and one in a `package.json` with
-a suppression in `forepass.toml`.
+An end-to-end run dropped a finding in a `go.mod`, a `Cargo.toml`, and two
+`.csproj` files, one with an XML declaration, with a ForePass comment at the
+top of each, and one in a `package.json` with a suppression in
+`forepass.toml`.
+
+#### The review
+
+A review of the finished check found these faults, now fixed:
+
+- An entry that names a folder with no manifest of its own matched nothing,
+  such as `/backend` with only `backend/requirements/base.txt`. Each folder
+  above a file can now be named.
+- A Gradle build file that names only projects and catalog aliases, such as
+  `api(libs.guava)`, counted as a manifest. It has nothing to update, so a
+  build file now counts only when it pins a version. This cut Gradle's own
+  repository from 275 findings to 13.
+- A text file with prose in a `requirements` folder counted as a manifest. A
+  requirement file now needs a line that names a package.
+- The uv parser drops a workspace member that matches `exclude`. The check
+  now does too.
+- A finding in a `.csproj` landed on line 1, the XML declaration, where no
+  comment can sit above it. It now lands on the root element.
+
+Ruby 2.6's `File.fnmatch` with `FNM_PATHNAME` agreed with the check's glob
+on nine cases: a leading dot, `**/` at zero and two levels, a trailing `**`,
+and `*` across a slash.
+
+bat gave three notes, for `docker`, `pip`, and `gomod`. Each comes from the
+syntax-test samples under `tests/syntax-tests` and `assets/syntaxes`, which
+Dependabot does not update either. A `tests` folder can hold real manifests,
+such as `tests/requirements.txt`, so the fixture rule does not cover it.
+
+Each table above counts the findings when its ecosystem was added. Later
+ecosystems added notes, such as one for `docker-compose` in backstage.
 
 
 ### The Maven build check

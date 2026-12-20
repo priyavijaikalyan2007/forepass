@@ -437,3 +437,38 @@ def test_cargo_reads_workspace_members_but_not_path_dependencies(tmp_path: Path)
     _write(root, "empty/Cargo.toml", '[package]\nname = "e"\n')
     found = sorted(uri for _, uri, _ in _results(tmp_path, root))
     assert found == ["crates/a/inner/Cargo.toml", "crates/skip/Cargo.toml", "vendored/local/Cargo.toml"]
+
+
+def test_an_entry_folder_without_a_manifest_of_its_own_is_named(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("pip", "/backend"), _entry("npm", directories=("/apps/*",))))
+    _write(root, "backend/requirements/base.txt", "flask==3.0\n")
+    _write(root, "apps/web/package.json", _package(False, workspaces=["packages/*"]))
+    _write(root, "apps/web/packages/ui/package.json", _package())
+    assert _results(tmp_path, root) == []
+
+
+def test_review_cases_gradle_requirements_uv_exclude_and_xml_lines(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("uv", "/"), _entry("maven", "/")))
+    _write(root, "pom.xml", _pom())
+    workspace = (
+        "[project]\nname = 'w'\ndependencies = ['a']\n"
+        "[tool.uv.workspace]\nmembers = ['packages/*']\nexclude = ['packages/old']\n"
+    )
+    _write(root, "pyproject.toml", workspace)
+    _write(root, "packages/new/pyproject.toml", "[project]\nname = 'n'\ndependencies = ['b']\n")
+    _write(root, "packages/old/pyproject.toml", "[project]\nname = 'o'\ndependencies = ['c']\n")
+    _write(root, "docs/requirements/notes.txt", "This folder holds notes about our requirements.\n")
+    _write(root, "mod/build.gradle.kts", "dependencies {\n    api(projects.core)\n    api(libs.guava)\n}\n")
+    project = '<?xml version="1.0"?>\n<Project Sdk="Microsoft.NET.Sdk">\n' + _PACKAGE + "\n</Project>\n"
+    _write(root, "app/App.csproj", project)
+    found = _results(tmp_path, root)
+    assert sorted((rule, uri) for rule, uri, _ in found) == [
+        (dc.RULE_NO_ENTRY, _CONFIG),
+        (dc.RULE_UNWATCHED, "packages/old/pyproject.toml"),
+    ]
+    _write(root, _CONFIG, _config(_entry("nuget", "/lib"), _entry("uv", "/"), _entry("maven", "/")))
+    _write(root, "lib/Lib.csproj", _csproj())
+    lines = {uri: line for _, uri, line in _results(tmp_path, root)}
+    assert lines["app/App.csproj"] == 2

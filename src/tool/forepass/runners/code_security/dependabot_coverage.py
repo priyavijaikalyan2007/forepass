@@ -127,6 +127,8 @@ _REQUIREMENT_INCLUDE = re.compile(r"^-[rc]\s?(?P<path>.*\.(?:txt|in))", re.MULTI
 _SETUP_PY_KEYS = re.compile(r"(?:install_requires|setup_requires|tests_require)\s*=\s*\[|extras_require\s*=\s*\{")
 _SETUP_CFG_KEYS = re.compile(r"^\s*(?:install_requires|setup_requires|tests_require|extras_require)\s*=", re.MULTILINE)
 _PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
+# A line of a requirement file that names a package: a name, extras, then a specifier, a marker, a URL, or the end.
+_REQUIREMENT_LINE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[^\]]*\])?\s*(?:[<>=!~]=?|===|@|;|$)")
 # The use directives of a go.work, as Dependabot's GoWorkParser reads them: a block, or one path with a dot.
 _GO_USE_BLOCK = re.compile(r"^use\s+\(([^)]+)\)", re.MULTILINE)
 _GO_USE_LINE = re.compile(r"^use\s+(?!\()(\.[^\s]*)", re.MULTILINE)
@@ -142,8 +144,15 @@ _GRADLE_CATALOG_FROM = re.compile(
     r"""\bfrom\s*\(?\s*files\s*\(?\s*(?:layout\s*\.\s*(?:rootDirectory|settingsDirectory)\s*\.\s*file\s*\(\s*)?"""
     r"""(?P<quote>["'])(?P<path>[^"']+)(?P=quote)"""
 )
-_GRADLE_DEPENDENCIES = re.compile(r"\bdependencies\s*\{|\bid\s*[\( ]\s*[\"'][^\"']+[\"']\s*\)?\s*version\b")
+# A dependency that a Gradle build file pins itself: a "group:name:version" string, a map with a version, or a
+# plugin with a version. A build file that names only projects and catalog aliases has nothing to update.
+_GRADLE_VERSIONED = re.compile(
+    r"""["'][\w.\-]+:[\w.\-]+:[^"'\s]+["']"""
+    r"""|\bversion\s*[:=]\s*["'][^"']+["']"""
+    r"""|\bid\s*[\( ]\s*["'][^"']+["']\s*\)?\s*version\b"""
+)
 _NUGET_PROJECTS = (".csproj", ".vbproj", ".fsproj")
+_XML_MANIFESTS = (".csproj", ".vbproj", ".fsproj", ".props", ".config")
 _NUGET_ENTRY_POINTS = (".sln", ".slnx", ".proj")
 _NUGET_PROPS = "directory.packages.props"
 # A project line of a .sln file: Project("{type}") = "name", "path", "{id}".
@@ -286,7 +295,14 @@ def check(
             if manifests:
                 findings.append(_no_entry(root, config, ecosystem, manifests))
             continue
-        folders = {_folder_of(relative) for relative in files} | {""}
+        # An entry can name a folder that holds no manifest itself, such as one whose requirement files sit one
+        # level down, so each folder above a file can be named.
+        folders = {""}
+        for relative in files:
+            folder = _folder_of(relative)
+            while folder and folder not in folders:
+                folders.add(folder)
+                folder = _folder_of(folder)
         watched: set[str] = set()
         for name in sorted({entry.ecosystem for entry in own}):
             named = {
@@ -382,8 +398,13 @@ def _python_reach(root: Path, named: set[str], files: list[str], entry: str) -> 
     if entry == "uv":
         for folder in sorted(named):
             document = _read_toml(root / _in(folder, "pyproject.toml"))
+            # The uv parser drops a member that matches `exclude`, as uv does, so its dependencies are not updated.
+            excludes = [_fnmatch(re.sub(r"^\./", "", item).rstrip("/")) for item in _uv_members(document, "exclude")]
             for pattern in _uv_members(document):
                 for member in _uv_member_folders(folder, pattern, folders):
+                    inside = _below(member, folder) if folder else member
+                    if inside is not None and any(regex.fullmatch(inside) for regex in excludes):
+                        continue
                     if _in(member, "pyproject.toml") in present:
                         watched.add(_in(member, "pyproject.toml"))
     return watched
@@ -578,7 +599,7 @@ def _gradle_candidate(relative: str) -> bool:
 
 
 def _gradle_counts(path: Path) -> bool:
-    """Returns whether a Gradle file declares a dependency, a versioned plugin, or a catalog entry."""
+    """Returns whether a Gradle file pins a dependency or a plugin version, or a catalog lists an entry."""
     name = path.name
     if name in _GRADLE_SETTINGS:
         return False
@@ -587,7 +608,7 @@ def _gradle_counts(path: Path) -> bool:
         return isinstance(document, dict) and any(
             isinstance(document.get(key), dict) and document[key] for key in ("libraries", "plugins")
         )
-    return bool(_GRADLE_DEPENDENCIES.search(_read_small(path) or ""))
+    return bool(_GRADLE_VERSIONED.search(_read_small(path) or ""))
 
 
 def _cargo_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
@@ -775,12 +796,12 @@ def _nuget_counts(path: Path) -> bool:
     return False
 
 
-def _uv_members(document: object) -> list[str]:
-    """Returns the `members` of a pyproject's `[tool.uv.workspace]`."""
+def _uv_members(document: object, key: str = "members") -> list[str]:
+    """Returns the `members`, or another list, of a pyproject's `[tool.uv.workspace]`."""
     tool = document.get("tool") if isinstance(document, dict) else None
     uv = tool.get("uv") if isinstance(tool, dict) else None
     workspace = uv.get("workspace") if isinstance(uv, dict) else None
-    members = workspace.get("members") if isinstance(workspace, dict) else None
+    members = workspace.get(key) if isinstance(workspace, dict) else None
     return [item for item in members if isinstance(item, str)] if isinstance(members, list) else []
 
 
@@ -826,7 +847,7 @@ def _python_counts(path: Path) -> bool:
     name = path.name
     if name.endswith((".txt", ".in")):
         text = _read_small(path) or ""
-        return any(line.strip() and not line.strip().startswith(("#", "-")) for line in text.splitlines())
+        return any(_REQUIREMENT_LINE.match(line.strip()) for line in text.splitlines() if line.strip())
     if name == "setup.py":
         return bool(_SETUP_PY_KEYS.search(_read_small(path) or ""))
     if name == "setup.cfg":
@@ -1179,7 +1200,8 @@ def _updates_line(path: Path) -> int:
 
 
 def _first_line(path: Path, ecosystem: str) -> int:
-    """Returns the line where a ForePass comment above can sit: `<project>` in a pom, else the first content line."""
+    """Returns the line where a ForePass comment above can sit: the root element of an XML file, else the first
+    content line."""
     if ecosystem == "maven":
         try:
             return maven_pom.read(path).line
@@ -1188,6 +1210,13 @@ def _first_line(path: Path, ecosystem: str) -> int:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
+        return 1
+    if path.name.lower().endswith(_XML_MANIFESTS):
+        # The root element, so a comment can sit between the XML declaration and it.
+        for number, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            if stripped.startswith("<") and not stripped.startswith(("<?", "<!")):
+                return number
         return 1
     for number, line in enumerate(lines, start=1):
         stripped = line.strip()

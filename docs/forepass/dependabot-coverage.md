@@ -37,7 +37,7 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `docker` | Each file in the folder whose name holds `dockerfile` or `containerfile`, in any case. Dependabot does not read subfolders |
 | `github-actions` | The workflows in `.github/workflows`, when an entry names the root folder, `/` |
 | `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
-| `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace |
+| `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace, less `exclude` |
 | `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
 | `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
 | `gradle` | The folder's build and settings files, each subproject that the settings `include`, `buildSrc` and each `includeBuild`, in turn, the folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
@@ -83,7 +83,7 @@ dependency in a part that Dependabot's parser reads:
 
 | File | Parts |
 |---|---|
-| A requirement file | A line that is not blank, a comment, or an option such as `-r` |
+| A requirement file | A line that names a package, such as `flask==3.0` or `requests` |
 | `pyproject.toml` | `project.dependencies`, `project.optional-dependencies`, `dependency-groups`, and Poetry's dependencies, other than `python` |
 | `setup.py` | `install_requires`, `setup_requires`, `tests_require`, or `extras_require` |
 | `setup.cfg` | The same keys |
@@ -128,8 +128,10 @@ path outside the entry's folder is not read.
 
 ### gradle
 
-A build file counts as a manifest when it has a `dependencies { }` block or a
-plugin with a `version`. A version catalog counts when it has `libraries` or
+A build file counts as a manifest when it pins a version itself: a
+`"group:name:version"` string, a `version` in a map, or a plugin with a
+`version`. A build file that names only projects and catalog aliases, such
+as `api(libs.guava)`, has nothing to update. Dependabot updates the catalog. A version catalog counts when it has `libraries` or
 `plugins`. Dependabot reads subprojects only from `include` calls with
 quoted names, and a `projectDir` override. A settings file that names
 subprojects another way, such as a custom function, leaves them unwatched.
@@ -196,6 +198,8 @@ The finding lands in the first manifest of the folder:
 
 - in a `pom.xml`, on the `<project>` line. A comment can sit between the XML
   declaration and that line.
+- in a `.csproj`, `.vbproj`, `.fsproj`, `.props`, or `.config` file, on the
+  root element. A comment can sit between the XML declaration and it.
 - in any other manifest, on the first line that is not blank and does not
   start with `#`. In a `package.json`, that is line 1.
 
