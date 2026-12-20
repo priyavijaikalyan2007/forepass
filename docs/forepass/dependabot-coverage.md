@@ -40,8 +40,9 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace |
 | `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
 | `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
+| `gradle` | The folder's build and settings files, each subproject that the settings `include`, `buildSrc` and each `includeBuild`, in turn, the folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
 
-Issue #464 adds `gradle`, `docker-compose`, and `cargo`.
+Issue #464 adds `docker-compose` and `cargo`.
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
@@ -125,12 +126,32 @@ does not follow a `replace` directive to another module in the repository,
 so such a module needs its own entry, or a `go.work` that uses it. A `use`
 path outside the entry's folder is not read.
 
+### gradle
+
+A build file counts as a manifest when it has a `dependencies { }` block or a
+plugin with a `version`. A version catalog counts when it has `libraries` or
+`plugins`. Dependabot reads subprojects only from `include` calls with
+quoted names, and a `projectDir` override. A settings file that names
+subprojects another way, such as a custom function, leaves them unwatched.
+A subproject's build file must have the same name as the root build file,
+such as `build.gradle.kts`, as Dependabot looks for that name only.
+
+When an `include` argument is code, such as `include it.name` in a loop,
+ForePass cannot read it without Gradle. Each build file below that folder
+then counts as watched.
+
 ## Test fixtures
 
-The check does not report a manifest in a test fixture folder: a folder named
-`fixtures`, `__fixtures__`, or `testdata`, or Maven's `src/test` or `src/it`.
-Such a manifest exists for a test, and an update pull request for it would
-only be noise. The runner's note in `summary.md` counts the manifests that
+The check does not report a manifest in a test fixture folder:
+
+- a folder named `fixtures`, `__fixtures__`, `test-fixtures`, or `testdata`
+- a folder named `snippets`, which holds code fragments for documentation
+- a test source set of Maven or Gradle: `src/test`, `src/it`,
+  `src/testFixtures`, or `src/` and a name that ends in `Test`, such as
+  `src/integTest`
+
+Such a manifest exists for a test or a document, and an update pull request
+for it would only be noise. The runner's note in `summary.md` counts the manifests that
 it left out. To report them too, set
 [`dependabot_test_fixtures = true`](configuration.md#settings).
 

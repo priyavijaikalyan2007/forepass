@@ -253,7 +253,14 @@ def test_test_fixture_folders_are_left_out_unless_the_setting_reads_them(tmp_pat
     root = tmp_path / "target"
     _write(root, _CONFIG, _config(_entry("npm", "/")))
     _write(root, "package.json", _package())
-    for folder in ("src/__fixtures__/app", "test/fixtures/web", "pkg/testdata/mod", "core/src/test/js"):
+    for folder in (
+        "src/__fixtures__/app",
+        "test/fixtures/web",
+        "pkg/testdata/mod",
+        "core/src/test/js",
+        "core/src/integTest/resources/app",
+        "docs/src/snippets/web",
+    ):
         _write(root, f"{folder}/package.json", _package())
     assert _results(tmp_path, root) == []
     context = base.RunnerContext(
@@ -261,7 +268,7 @@ def test_test_fixture_folders_are_left_out_unless_the_setting_reads_them(tmp_pat
     )
     config = Configuration(raw={"dependabot_test_fixtures": True})
     result = dc.DependabotCoverageRunner(config=config).run(context)
-    assert len(result.sarif["runs"][0]["results"]) == 4
+    assert len(result.sarif["runs"][0]["results"]) == 6
 
 
 def test_pip_reads_the_folder_one_level_down_and_includes(tmp_path: Path) -> None:
@@ -363,3 +370,41 @@ def test_gomod_reads_a_go_work_or_else_the_go_mod(tmp_path: Path) -> None:
 
 def _in_test(folder: str, name: str) -> str:
     return f"{folder}/{name}" if folder else name
+
+
+_GRADLE_BUILD = 'plugins { id("java") }\ndependencies { implementation("com.google.guava:guava:33.0.0-jre") }\n'
+
+
+def test_gradle_reads_subprojects_included_builds_and_catalogs(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("gradle", "/")))
+    settings = (
+        'rootProject.name = "x"\n'
+        'include("app", ":lib:core")\n'
+        "include 'renamed'\n"
+        "project(':renamed').projectDir = file('modules/other')\n"
+        "// include 'commented'\n"
+        'includeBuild("plugins")\n'
+    )
+    _write(root, "settings.gradle.kts", settings)
+    _write(root, "build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "app/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "lib/core/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "modules/other/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "commented/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "plugins/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "buildSrc/build.gradle.kts", _GRADLE_BUILD)
+    _write(root, "gradle/libs.versions.toml", '[libraries]\nguava = "com.google.guava:guava:33.0.0-jre"\n')
+    _write(root, "groovy/build.gradle", "dependencies { implementation 'a:b:1' }\n")
+    _write(root, "docs/build.gradle.kts", 'tasks.register("x")\n')
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["commented/build.gradle.kts", "groovy/build.gradle"]
+
+
+def test_gradle_trusts_a_computed_include(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("gradle", "/")))
+    _write(root, "settings.gradle", "file('modules').eachDir { include it.name }\n")
+    _write(root, "build.gradle", "dependencies { implementation 'a:b:1' }\n")
+    _write(root, "modules/one/build.gradle", "dependencies { implementation 'a:b:1' }\n")
+    assert _results(tmp_path, root) == []

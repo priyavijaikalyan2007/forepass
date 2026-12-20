@@ -237,9 +237,9 @@ maven_test_fixtures = true
 ```
 
 The setting `dependabot_test_fixtures` makes the Dependabot coverage check
-report the manifests in test fixture folders: those named `fixtures`,
-`__fixtures__`, or `testdata`, and Maven's `src/test` and `src/it`. The
-default, false, leaves them out. See
+report the manifests in test fixture folders, such as `fixtures`, `testdata`,
+`snippets`, and the test source sets of Maven and Gradle. The default,
+false, leaves them out. See
 [Dependabot coverage](dependabot-coverage.md).
 
 ```toml

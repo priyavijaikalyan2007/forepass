@@ -66,13 +66,20 @@ either reaches the folder. It covers these ecosystems:
   its `use` directives name, inside the folder. Without a `go.work`, the
   folder's `go.mod`. A `go.mod` counts as a manifest when it has a `require`
   directive.
+- `gradle`: the folder's build and settings files, the build file of each
+  subproject that the settings `include`, `buildSrc` and each `includeBuild`
+  in turn, the version catalogs of the folder, and its build file's `apply
+  from` scripts whose name holds `dependencies`. A settings file that builds
+  an `include` argument in code cannot be read without Gradle, so each build
+  file below that folder counts as watched.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
 
 It does not report a manifest in a test fixture folder: one named `fixtures`,
-`__fixtures__`, or `testdata`, or Maven's `src/test` or `src/it`. The setting
-`dependabot_test_fixtures` reports them too.
+`__fixtures__`, `test-fixtures`, `testdata`, or `snippets`, or a test source
+set of Maven or Gradle, such as `src/test`, `src/it`, `src/integTest`, or
+`src/testFixtures`. The setting `dependabot_test_fixtures` reports them too.
 """
 
 import json
@@ -115,6 +122,15 @@ _PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
 _GO_USE_BLOCK = re.compile(r"^use\s+\(([^)]+)\)", re.MULTILINE)
 _GO_USE_LINE = re.compile(r"^use\s+(?!\()(\.[^\s]*)", re.MULTILINE)
 _GO_REQUIRE = re.compile(r"^require\b", re.MULTILINE)
+_GRADLE_BUILD = ("build.gradle", "build.gradle.kts")
+_GRADLE_SETTINGS = ("settings.gradle", "settings.gradle.kts")
+# Dependabot's SettingsFileParser: a function call and its arguments, and a projectDir override.
+_GRADLE_APPLY_FROM = re.compile(r"""apply(\(| )\s*from(\s+=|:)\s+['"]([^'"]+)['"]""")
+_GRADLE_CATALOG_FROM = re.compile(
+    r"""\bfrom\s*\(?\s*files\s*\(?\s*(?:layout\s*\.\s*(?:rootDirectory|settingsDirectory)\s*\.\s*file\s*\(\s*)?"""
+    r"""(?P<quote>["'])(?P<path>[^"']+)(?P=quote)"""
+)
+_GRADLE_DEPENDENCIES = re.compile(r"\bdependencies\s*\{|\bid\s*[\( ]\s*[\"'][^\"']+[\"']\s*\)?\s*version\b")
 _NUGET_PROJECTS = (".csproj", ".vbproj", ".fsproj")
 _NUGET_ENTRY_POINTS = (".sln", ".slnx", ".proj")
 _NUGET_PROPS = "directory.packages.props"
@@ -123,8 +139,11 @@ _SLN_PROJECT = re.compile(r'^Project\("\{[^}]*\}"\)\s*=\s*"[^"]*"\s*,\s*"([^"]+)
 _SLNX_PROJECT = re.compile(r"<Project\b[^>]*?\bPath\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
 _MSBUILD_ITEM = re.compile(r"<(ProjectFile|ProjectReference)\b[^>]*?\bInclude\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
 _PROJECT_REFERENCE = re.compile(r"<ProjectReference\b[^>]*?\bInclude\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
-# Test fixture folders: the common names, Go's `testdata`, which the go tool ignores, and Maven's test folders.
-_FIXTURE = re.compile(r"(?:^|/)(?:fixtures|__fixtures__|testdata|src/test|src/it)/")
+# Test fixture folders: the common names, Go's `testdata`, which the go tool ignores, documentation snippets, and
+# the test source sets of Maven and Gradle, such as `src/test`, `src/it`, `src/integTest`, and `src/testFixtures`.
+_FIXTURE = re.compile(
+    r"(?:^|/)(?:fixtures|__fixtures__|test-fixtures|testdata|snippets|src/(?:it|test|testFixtures|[A-Za-z]+Test))/"
+)
 
 
 @dataclass
@@ -440,6 +459,123 @@ def _go_use_paths(text: str) -> list[str]:
                 paths.append(re.sub(r"^\./", "", path))
     paths.extend(re.sub(r"^\./", "", path) for path in _GO_USE_LINE.findall(text))
     return list(dict.fromkeys(paths))
+
+
+def _gradle_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
+    """Returns the Gradle files that Dependabot's Gradle fetcher reads from the named folders."""
+    present = set(files)
+    watched: set[str] = set()
+    for folder in sorted(named):
+        first = _first_present(folder, _GRADLE_BUILD, present)
+        name = first.rsplit("/", 1)[-1] if first else None
+        _gradle_build(root, folder, folder, name, present, watched, set())
+    return watched
+
+
+def _gradle_build(
+    root: Path,
+    folder: str,
+    job: str,
+    build_name: str | None,
+    present: set[str],
+    watched: set[str],
+    visited: set[str],
+) -> None:
+    """Adds the files of one Gradle build and its included builds, as Dependabot's `all_buildfiles_in_build`."""
+    if folder in visited:
+        return
+    visited.add(folder)
+    build = _first_present(folder, _GRADLE_BUILD, present)
+    settings = _first_present(folder, _GRADLE_SETTINGS, present)
+    watched.update(path for path in (build, settings) if path)
+    text = _gradle_code(_read_small(root / settings) or "") if settings else ""
+    if folder == job:
+        catalogs = [_in(folder, "gradle/libs.versions.toml")]
+        for match in _GRADLE_CATALOG_FROM.finditer(_read_small(root / settings) or "" if settings else ""):
+            path = re.sub(r"\A\$(?:\{(?:rootDir|settingsDir)\}|rootDir|settingsDir)/", "", match.group("path"))
+            if "$" not in path:
+                catalogs.append(posixpath.normpath(_in(folder, path)))
+        watched.update(path for path in catalogs if path in present)
+    open_build = False
+    for argument in _gradle_calls(text, "include"):
+        if not re.search(r"[\"']", argument) or "$" in argument:
+            open_build = True
+            continue
+        project = argument.strip().strip("\"'").strip()
+        override = re.search(
+            r"['\"]" + re.escape(":" + project.lstrip(":")) + r"['\"].*dir\s*=.*['\"](?P<path>.*?)['\"]", text, re.I
+        )
+        path = override.group("path").lstrip("/") if override else project.replace(":", "/").lstrip("/")
+        sub = posixpath.normpath(_in(folder, path))
+        names = (build_name,) if build_name else _GRADLE_BUILD
+        found = _first_present(sub, names, present)
+        if found:
+            watched.add(found)
+    if open_build:
+        watched.update(
+            relative
+            for relative in present
+            if relative.rsplit("/", 1)[-1] in _GRADLE_BUILD and _inside(relative, folder)
+        )
+    if build:
+        for path in (match[2] for match in _GRADLE_APPLY_FROM.findall(_read_small(root / build) or "")):
+            if "://" in path or "dependencies" not in path or (path.count(".") > 2 and "/" not in path):
+                continue
+            script = posixpath.normpath(_in(folder, path.replace("$rootDir", ".")))
+            if script in present:
+                watched.add(script)
+    included = [_in(folder, "buildSrc")] if (root / folder / "buildSrc").is_dir() else []
+    included += [
+        posixpath.normpath(_in(folder, argument.strip().strip("\"'").strip()))
+        for argument in _gradle_calls(text, "includeBuild")
+    ]
+    for build_folder in included:
+        _gradle_build(root, build_folder, job, build_name, present, watched, visited)
+
+
+def _gradle_code(text: str) -> str:
+    """Returns a settings file without its comments, as Dependabot's settings parser strips them."""
+    text = re.sub(r"(?<=\s)//.*$|^//.*$", "\n", text, flags=re.MULTILINE)
+    return re.sub(r"(?:(?<=\s)|^)/\*.*?\*/", "", text, flags=re.DOTALL)
+
+
+def _gradle_calls(text: str, function: str) -> list[str]:
+    """Returns the comma-separated arguments of each call of a settings function, as Dependabot reads them."""
+    pattern = re.compile(
+        r"(?:^|\s)" + re.escape(function) + r"(?:\s*\(|\s)(?P<args>\s*[^\s,\)]+(?:,\s*[^\s,\)]+)*)", re.MULTILINE
+    )
+    return [argument for match in pattern.finditer(text) for argument in match.group("args").split(",")]
+
+
+def _first_present(folder: str, names: tuple[str, ...], present: set[str]) -> str | None:
+    """Returns the first of these file names that exists in a folder."""
+    return next((_in(folder, name) for name in names if _in(folder, name) in present), None)
+
+
+def _inside(relative: str, folder: str) -> bool:
+    """Returns whether a path lies in a folder or below it."""
+    return not folder or relative.startswith(folder + "/")
+
+
+def _gradle_candidate(relative: str) -> bool:
+    """Returns whether a file is one that Dependabot's Gradle fetcher reads."""
+    name = relative.rsplit("/", 1)[-1]
+    if name in _GRADLE_BUILD + _GRADLE_SETTINGS or name.endswith(".versions.toml"):
+        return True
+    return name.endswith((".gradle", ".gradle.kts")) and "dependencies" in name
+
+
+def _gradle_counts(path: Path) -> bool:
+    """Returns whether a Gradle file declares a dependency, a versioned plugin, or a catalog entry."""
+    name = path.name
+    if name in _GRADLE_SETTINGS:
+        return False
+    if name.endswith(".versions.toml"):
+        document = _read_toml(path)
+        return isinstance(document, dict) and any(
+            isinstance(document.get(key), dict) and document[key] for key in ("libraries", "plugins")
+        )
+    return bool(_GRADLE_DEPENDENCIES.search(_read_small(path) or ""))
 
 
 def _go_counts(path: Path) -> bool:
@@ -1013,5 +1149,6 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
     Ecosystem("pip", ("pip", "uv"), _files_where(_python_candidate), _python_counts, _python_reach),
     Ecosystem("nuget", ("nuget",), _files_where(_nuget_candidate), _nuget_counts, _nuget_reach),
     Ecosystem("gomod", ("gomod",), _named_files("go.mod", "go.work"), _go_counts, _go_reach),
+    Ecosystem("gradle", ("gradle",), _files_where(_gradle_candidate), _gradle_counts, _gradle_reach),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

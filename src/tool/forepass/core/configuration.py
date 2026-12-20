@@ -329,8 +329,8 @@ class Configuration:
     def dependabot_test_fixtures(self) -> bool:
         """Returns whether the Dependabot coverage check reports the manifests in test fixture folders.
 
-        The folders are those named `fixtures`, `__fixtures__`, or `testdata`, and Maven's `src/test` and `src/it`.
-        The default is false.
+        The folders are those named `fixtures`, `__fixtures__`, `test-fixtures`, `testdata`, or `snippets`, and the
+        test source sets of Maven and Gradle, such as `src/test`, `src/it`, and `src/integTest`. The default is false.
 
         Raises:
             ForePassError: If the value is not true or false.

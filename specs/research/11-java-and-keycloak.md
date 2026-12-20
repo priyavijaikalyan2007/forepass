@@ -467,6 +467,33 @@ suppression.
 | terraform | 11 | 10 | Modules under `internal/`, which the root `go.mod` reaches only with `replace` |
 | cli | 4 | 3 | Three separate modules, under `.github/` and `script/` |
 
+#### gradle
+
+- The fetcher's `all_buildfiles_in_build` reads a build's build file,
+  settings file, lockfile, properties, and wrapper. It adds the build file of
+  each subproject, `buildSrc` and each `includeBuild`, in turn, and the
+  build file's `apply from` scripts whose path holds `dependencies`. Version
+  catalogs come only for the entry's folder.
+- `SettingsFileParser` strips comments, and reads `include` and
+  `includeBuild` arguments with one regular expression. It maps a project
+  name to a path through a `projectDir` override, or by turning `:` into `/`.
+- A subproject's build file name is the first build file name that the
+  fetcher found, so a Kotlin root does not read a Groovy subproject.
+- ForePass counts each build file below a folder as watched when an
+  `include` argument has no quote, or holds `$`. Gradle evaluates such code,
+  and a text reader cannot.
+
+The Gradle runs also showed that Gradle's documentation snippets and test
+source sets made most of the noise. The fixture folders now include
+`snippets`, `test-fixtures`, `src/testFixtures`, and `src/` and a name ending
+in `Test`, such as `src/integTest`.
+
+| Target | Gradle manifests | Gradle findings | Notes |
+|---|---|---|---|
+| mockito | 27 | 0 | |
+| RxJava | 1 | 0 | |
+| gradle | 305 | 275 | Its settings declare subprojects with a custom `subproject` function, which Dependabot does not read. 1,133 more manifests are fixtures |
+
 
 ### The Maven build check
 
