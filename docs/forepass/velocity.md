@@ -45,9 +45,15 @@ A macro is known when one of these defines it:
 
 - a `#macro(name ...)` in any Velocity template of the target
 - a directive of Velocity 2.5, such as `#foreach` or `#evaluate`
+- a custom directive in the target's Java code. That is a class in a file
+  that imports `org.apache.velocity.runtime.directive`, whose `getName()`
+  returns the name as a string.
 - the setting `velocity_macros`
-- `#return`, in an AWS AppSync template. That is a `.vtl` file, or a file that
-  uses AppSync's `$util` or `$ctx`.
+- `#return`, in what looks like an AWS AppSync template. That is a `.vtl`
+  file, or a file that uses `$util`, `$ctx`, or `$context`. Plain Velocity has
+  no `#return`, so this guess can only hide a misspelled call.
+
+The runner's note in `summary.md` lists the custom directives that it found.
 
 The setting `velocity_macros` names the macros and directives that come from
 outside the target, such as a library in a jar or a custom directive:
@@ -83,8 +89,11 @@ that `introspector.restrict.classes` and `introspector.restrict.packages` list.
 
 The check reports:
 
-- a reference to `$class`. That is the Velocity Tools `ClassTool` by default,
-  or a value with that name that the application passes.
+- a member of `$class`, such as `$class.inspect(...)`. `$class` is the
+  Velocity Tools `ClassTool` by default, or a value with that name that the
+  application passes. A bare `$class` only writes text, so it is not
+  reported. Nor is a `$class` that the template binds itself, with `#set`,
+  `#foreach`, `#define`, or a macro parameter, such as a CSS class name.
 - a reference with `.class`, `.getClass()`, `.forName(...)`, `.classLoader`,
   `.getClassLoader()`, or `.loadClass(...)`
 - a reference that reads methods, fields, or constructors, such as
@@ -121,8 +130,8 @@ The rule reports a reference that the template writes. It does not report:
 - one call of an escaping method, such as `$esc.html($name)`
 - a fixed character of the Velocity Tools `EscapeTool`, such as `$esc.d` for
   `$` or `$esc.h` for `#`
-- a loop counter, `$foreach.count`, `$velocityCount`, or `$velocityHasNext`,
-  and the body of a block macro, `$bodyContent`
+- the loop scope that Velocity sets, such as `$foreach.count`, and the body of
+  a block macro, `$bodyContent`
 - a name that each `#set` of the template gives an escaped value or a fixed
   literal, such as `#set($safe = $esc.html($raw))`
 
@@ -133,8 +142,11 @@ setting `velocity_escapers` adds your own, each as a context name and a method:
 velocity_escapers = ["html.escape"]
 ```
 
-An application can also escape each value for the whole engine, with an
-`EscapeHtmlReference` event handler. In that case, leave the rule off.
+An application can also escape each value for the whole engine, with
+Velocity's `EscapeHtmlReference` event handler. In that case, leave the rule
+off. When the rule is on and a Java, Kotlin, Groovy, properties, XML, or YAML
+file of the target names `EscapeHtmlReference`, the runner's note names that
+file.
 
 The lists of the global and per-target files join for all three settings.
 

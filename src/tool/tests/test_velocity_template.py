@@ -159,6 +159,15 @@ def test_names_that_only_look_like_reflection_are_not_reported() -> None:
     assert _rules("$user.className\n$item.classes\n$cssClass\n") == []
 
 
+def test_a_class_that_the_template_binds_is_not_the_class_tool() -> None:
+    assert _rules("#set($class = \"odd\")\n<tr class=\"$class\">$class.length()</tr>\n") == []
+    assert _rules("#foreach($class in $classes)$class.name#end\n") == []
+    assert _rules("#macro(row $class)<tr class=\"$class.trim()\"></tr>#end\n") == []
+    assert _rules("<tr class=\"$class\"></tr>\n") == []
+    assert _rules("$class.inspect($t)\n") == [(vt.RULE_REFLECTION, 1)]
+    assert _rules("#set($class = \"odd\")\n$class.getClass().forName('x')\n") == [(vt.RULE_REFLECTION, 2)]
+
+
 # The unescaped reference rule.
 
 
@@ -170,7 +179,7 @@ def test_the_unescaped_rule_is_off_unless_the_template_is_html() -> None:
 def test_escaped_counted_and_argument_references_are_not_reported() -> None:
     text = (
         "<p>$esc.html($name)</p>\n<a title=\"$!{esc.xml($t)}\">${esc.d}${esc.h}</a>\n"
-        "#foreach($i in $items)$i $foreach.count $velocityCount#end\n"
+        "#foreach($i in $items)$i $foreach.count $foreach.hasNext#end\n"
         "#if($user.admin)x#end\n#set($safe = $esc.html($raw))\n$safe\n#set($label = 'Hi')\n$label\n"
     )
     assert _rules(text, html=True) == [(vt.RULE_UNESCAPED, 3)]
@@ -179,6 +188,18 @@ def test_escaped_counted_and_argument_references_are_not_reported() -> None:
 def test_a_name_set_once_from_a_raw_value_stays_unescaped() -> None:
     text = "#set($v = $esc.html($a))\n#set($v = $b)\n$v\n"
     assert _rules(text, html=True) == [(vt.RULE_UNESCAPED, 3)]
+
+
+def test_malformed_input_does_not_raise() -> None:
+    for text in ("#set($a = $)\n", "${", "$a.b(", "#set(", "${a|", "#evaluate(", "$render.eval(", "#@"):
+        vt.check_template("p.vm", text, html=True)
+
+
+def test_many_unclosed_brackets_stay_text() -> None:
+    text = "#a(" * 5000 + "\n#evaluate($x)\n"
+    rules = _rules(text)
+    assert rules.count((vt.RULE_UNDEFINED_MACRO, 1)) == 5000
+    assert rules[-1] == (vt.RULE_EVALUATE, 2)
 
 
 def test_the_setting_adds_escapers() -> None:
@@ -192,6 +213,36 @@ def test_the_runner_reads_macros_from_every_template(tmp_path: Path) -> None:
     root = tmp_path / "target"
     _write(root, "templates/macros.vm", "#macro(header $t)<h1>$t</h1>#end\n")
     _write(root, "templates/page.vm", "#header('Hi')\n#footer()\n")
+    assert _results(tmp_path, root) == [(vt.RULE_UNDEFINED_MACRO, "templates/page.vm", 2)]
+
+
+def test_the_runner_reads_the_macro_and_escaper_settings(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, "web/page.vm", "#springMessage('a')\n<p>$html.escape($name)</p>\n")
+    html = {"velocity_html_templates": ["web/*.vm"]}
+    assert _results(tmp_path, root, Configuration(raw=html)) == [
+        (vt.RULE_UNDEFINED_MACRO, "web/page.vm", 1),
+        (vt.RULE_UNESCAPED, "web/page.vm", 2),
+    ]
+    config = Configuration(
+        raw={**html, "velocity_macros": ["springMessage"], "velocity_escapers": ["html.escape"]}
+    )
+    assert _results(tmp_path, root, config) == []
+
+
+def test_the_runner_reads_custom_directives_from_java_code(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(
+        root,
+        "src/EscapeDirective.java",
+        "import org.apache.velocity.runtime.directive.Directive;\n"
+        "public class EscapeDirective extends Directive {\n"
+        '  @Override\n  public String getName() {\n    return "escape";\n  }\n}\n',
+    )
+    _write(root, "src/Other.java", 'class Other { public String getName() { return "traverse"; } }\n')
+    _write(root, "templates/page.vm", "#escape($name)\n#traverse($x)\n")
+    result = _run(tmp_path, root)
+    assert "custom directive(s) in the target's Java code: escape." in result.message
     assert _results(tmp_path, root) == [(vt.RULE_UNDEFINED_MACRO, "templates/page.vm", 2)]
 
 
@@ -210,6 +261,15 @@ def test_the_html_setting_picks_the_templates(tmp_path: Path) -> None:
     assert _results(tmp_path, root) == []
     config = Configuration(raw={"velocity_html_templates": ["web/**/*.vm"]})
     assert _results(tmp_path, root, config) == [(vt.RULE_UNESCAPED, "web/page.vm", 1)]
+
+
+def test_the_runner_names_an_engine_wide_escaping_handler(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, "web/page.vm", "<p>$name</p>\n")
+    _write(root, "src/Setup.java", 'props.put("event_handler.reference_insertion.class", "...EscapeHtmlReference");\n')
+    assert "names Velocity's EscapeHtmlReference" not in _run(tmp_path, root).message
+    config = Configuration(raw={"velocity_html_templates": ["web/*.vm"]})
+    assert "`src/Setup.java` names Velocity's EscapeHtmlReference" in _run(tmp_path, root, config).message
 
 
 def test_the_settings_reject_bad_entries() -> None:

@@ -21,12 +21,14 @@ It reads each `.vm` and `.vtl` file as text, without Velocity, and reports:
   macro `name`. Velocity 2.5 then writes the call to the page as plain text,
   or fails the page in strict mode. A name without parentheses, such as the
   color `#E0E0E0`, is not a call, so the rule leaves it out, as Velocity's
-  strict mode does.
+  strict mode does. The custom directives of the target's Java code count as
+  defined.
 - `velocity-template.evaluate-value`, a warning: `#evaluate`, or the Velocity
   Tools `$render.eval(...)` or `$render.recurse(...)`, on anything other than a
   fixed string. Each runs its argument as a template, so a value that holds
   user input runs as template code.
-- `velocity-template.reflection`, a warning: a reference to `$class`, or a
+- `velocity-template.reflection`, a warning: a member of `$class`, the
+  Velocity Tools ClassTool, unless the template binds `$class` itself, or a
   reference that reaches Java reflection, such as `.class`, `.getClass()`, or
   `.forName(...)`. Velocity's default introspector, `UberspectImpl`, allows
   these. Only `SecureUberspector` blocks them.
@@ -40,6 +42,7 @@ The parse of each template, which needs Velocity and Java, comes with the build
 stage.
 """
 
+import bisect
 import os
 import re
 from collections.abc import Iterable
@@ -59,7 +62,7 @@ RULE_EVALUATE = RULE_PREFIX + "evaluate-value"
 RULE_REFLECTION = RULE_PREFIX + "reflection"
 RULE_UNESCAPED = RULE_PREFIX + "unescaped-reference"
 
-_INFO_URI = "https://velocity.apache.org/engine/2.4/user-guide.html"
+_INFO_URI = "https://velocity.apache.org/engine/2.5/user-guide.html"
 _SUFFIXES = (".vm", ".vtl")
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 # The directives of Velocity 2.5: five in its grammar, and eight in its `directive.properties` file.
@@ -80,8 +83,9 @@ REFLECTION_MEMBERS = frozenset(
      "getDeclaredMethod", "getDeclaredMethods", "getField", "getFields", "getDeclaredField", "getDeclaredFields",
      "getConstructor", "getConstructors", "getDeclaredConstructor", "getDeclaredConstructors", "setAccessible"}
 )
-# The references that Velocity itself sets to numbers or booleans in a loop, and the body of a block macro.
-_SAFE_ROOTS = frozenset({"foreach", "velocityCount", "velocityHasNext", "bodyContent"})
+# The references that Velocity 2.5 itself sets: the loop scope, `$foreach.count` and its kin, and the body of
+# a block macro.
+_SAFE_ROOTS = frozenset({"foreach", "bodyContent"})
 # The EscapeTool properties that write one fixed character, such as `$esc.d` for `$` and `$esc.h` for `#`.
 _ESC_CONSTANTS = frozenset(
     {"dollar", "d", "hash", "h", "backslash", "b", "quote", "q", "singleQuote", "s", "newline", "n", "exclamation",
@@ -99,6 +103,13 @@ _MACRO_NAME = re.compile(r"\s*([A-Za-z_@][A-Za-z0-9_]*)")
 _FIXED_STRING = re.compile(r"'[^']*'|\"[^\"$#]*\"")
 _SET_TARGET = re.compile(r"\s*\$!?\{?([A-Za-z_][A-Za-z0-9_]*)\}?\s*=(.*)", re.DOTALL)
 _LITERAL_VALUE = re.compile(r"\s*(?:'[^']*'|\"[^\"$#]*\"|-?\d+(?:\.\d+)?|true|false)\s*")
+# A custom directive class of the target's Java code, and the name that its getName() returns.
+_DIRECTIVE_IMPORT = "org.apache.velocity.runtime.directive"
+_GET_NAME = re.compile(r"\bString\s+getName\s*\(\s*\)\s*\{\s*return\s*\"([A-Za-z_@][A-Za-z0-9_]*)\"\s*;")
+# The files where an application sets up its Velocity engine, such as its event handlers.
+_CONFIG_SUFFIXES = (".java", ".kt", ".groovy", ".properties", ".xml", ".yaml", ".yml")
+_FOREACH_TARGET = re.compile(r"\s*\$!?\{?([A-Za-z_][A-Za-z0-9_]*)\}?\s+in\b")
+_PARAMETER = re.compile(r"\$!?\{?([A-Za-z_][A-Za-z0-9_]*)")
 
 
 @dataclass(frozen=True)
@@ -162,7 +173,8 @@ class VelocityTemplateRunner:
     def run(self, context: base.RunnerContext) -> base.RunnerResult:
         """Reads each Velocity template of the target and returns the findings."""
         root = context.target_path.resolve()
-        templates = [relative for relative in _walk(root, context.scope) if relative.lower().endswith(_SUFFIXES)]
+        files = _walk(root, context.scope)
+        templates = [relative for relative in files if relative.lower().endswith(_SUFFIXES)]
         if not templates:
             return base.RunnerResult(
                 tool_id=TOOL_ID,
@@ -185,6 +197,8 @@ class VelocityTemplateRunner:
             references, directives = scan(code)
             scanned[relative] = (code, references, directives)
         macros = defined_macros(directive for _, _, directives in scanned.values() for directive in directives)
+        custom = java_directives(root, [relative for relative in files if relative.endswith(".java")])
+        macros |= custom
         findings: list[sarif.Finding] = []
         for relative, (code, references, directives) in scanned.items():
             html = any(pattern.fullmatch(relative) for pattern in html_patterns)
@@ -196,6 +210,16 @@ class VelocityTemplateRunner:
         )
         if unreadable:
             message += f" It could not read {unreadable} template(s), which are over 2 MB or not text."
+        if custom:
+            message += (
+                f" It found {len(custom)} custom directive(s) in the target's Java code: {', '.join(sorted(custom))}."
+            )
+        handler = global_escaping(root, files) if html_globs else None
+        if handler:
+            message += (
+                f" `{handler}` names Velocity's EscapeHtmlReference, which escapes the references of the whole engine."
+                " Where it covers the HTML templates, take them out of velocity_html_templates."
+            )
         if not html_globs:
             message += (
                 " The unescaped reference rule is off, because the setting velocity_html_templates names no"
@@ -243,8 +267,9 @@ def check_scanned(
     for directive in directives:
         finder.macro_call(directive, known)
         finder.evaluate(directive)
+    bound = _bound_names(directives)
     for reference in references:
-        finder.reflection(reference)
+        finder.reflection(reference, bound)
         finder.render(reference)
     if html:
         safe = _safe_names(directives, escapers)
@@ -263,6 +288,7 @@ def blank(text: str) -> str:
     """
     out = list(text)
     length = len(text)
+    brackets = _Brackets(text)
 
     def wipe(start: int, end: int) -> None:
         for index in range(start, end):
@@ -270,7 +296,7 @@ def blank(text: str) -> str:
                 out[index] = " "
 
     def skip_args(open_index: int) -> int | None:
-        found = _args_end(text, open_index)
+        found = brackets.end(open_index)
         if found is None:
             return None
         close, comments = found
@@ -338,35 +364,88 @@ def _comment_end(text: str, index: int) -> int | None:
     return None
 
 
-def _args_end(text: str, start: int) -> tuple[int, list[tuple[int, int]]] | None:
-    """Returns the index of the bracket that closes the one at `start`, and the comments between them.
+class _Brackets:
+    """Finds the bracket that closes each bracket of a text, outside strings and comments, and remembers it.
 
-    A string is skipped whole. It returns None when the bracket never closes, so that Velocity's text stays text.
+    One pass from an open bracket records the close of each bracket inside it, and a later pass jumps over a
+    bracket that it already knows. So a file full of unclosed brackets costs one pass, not one pass per bracket.
     """
-    depth = 0
-    index = start
-    comments: list[tuple[int, int]] = []
-    while index < len(text):
-        char = text[index]
-        if char in "\"'":
-            found = text.find(char, index + 1)
-            if found < 0:
-                return None
-            index = found + 1
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self._close: dict[int, int | None] = {}
+        self._comments: list[tuple[int, int]] = []
+        self._comment_starts: set[int] = set()
+
+    def end(self, start: int) -> tuple[int, list[tuple[int, int]]] | None:
+        """Returns the index of the bracket that closes the one at `start`, and the comments between them.
+
+        A string is skipped whole. It returns None when the bracket never closes, so that Velocity's text stays
+        text.
+        """
+        if start not in self._close:
+            self._scan(start)
+        close = self._close[start]
+        if close is None:
+            return None
+        first = bisect.bisect_right(self._comments, (start, len(self.text)))
+        last = bisect.bisect_left(self._comments, (close, -1))
+        return close, self._comments[first:last]
+
+    def _scan(self, start: int) -> None:
+        text = self.text
+        stack = [start]
+        index = start + 1
+        while index < len(text):
+            char = text[index]
+            if char in "\"'":
+                found = text.find(char, index + 1)
+                if found < 0:
+                    break
+                index = found + 1
+                continue
+            if char == "#" and text.startswith(("##", "#*"), index):
+                end = _comment_end(text, index) or len(text)
+                if index not in self._comment_starts:
+                    self._comment_starts.add(index)
+                    bisect.insort(self._comments, (index, end))
+                index = end
+                continue
+            if char in "([{":
+                if index in self._close:
+                    known = self._close[index]
+                    if known is None:
+                        break
+                    index = known + 1
+                    continue
+                stack.append(index)
+            elif char in ")]}":
+                self._close[stack.pop()] = index
+                if not stack:
+                    return
+            index += 1
+        for opened in stack:
+            self._close[opened] = None
+
+
+def _bound_names(directives: list[Directive]) -> frozenset[str]:
+    """Returns the names that the template binds itself, with `#set`, `#foreach`, `#define`, or a macro parameter."""
+    names = set()
+    for directive in directives:
+        if directive.args is None:
             continue
-        if char == "#" and text.startswith(("##", "#*"), index):
-            end = _comment_end(text, index) or len(text)
-            comments.append((index, end))
-            index = end
+        if directive.name in ("set", "define"):
+            match = _SET_TARGET.match(directive.args) or _PARAMETER.match(directive.args.strip())
+        elif directive.name == "foreach":
+            match = _FOREACH_TARGET.match(directive.args)
+        elif directive.name == "macro":
+            names.update(_PARAMETER.findall(directive.args))
             continue
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-            if depth == 0:
-                return index, comments
-        index += 1
-    return None
+        else:
+            continue
+        if match:
+            names.add(match.group(1))
+    return frozenset(names)
 
 
 def _skip_blank(text: str, index: int) -> int:
@@ -380,11 +459,12 @@ def scan(code: str) -> tuple[list[Reference], list[Directive]]:
     """Returns the references and the directives of a blanked template, in the order they appear."""
     references: list[Reference] = []
     directives: list[Directive] = []
+    brackets = _Brackets(code)
     index = 0
     while index < len(code):
         char = code[index]
         if char == "$":
-            index = _reference(code, index, True, references, len(code))
+            index = _reference(brackets, index, True, references, len(code))
             continue
         if char != "#":
             index += 1
@@ -399,16 +479,41 @@ def scan(code: str) -> tuple[list[Reference], list[Directive]]:
         args = None
         if name not in _NO_ARGS:
             after = _skip_blank(code, end)
-            found = _args_end(code, after) if code.startswith("(", after) else None
+            found = brackets.end(after) if code.startswith("(", after) else None
             if found is not None:
                 close = found[0]
-                _inner(code, after + 1, close, references)
+                _inner(brackets, after + 1, close, references)
                 args = code[after + 1:close]
                 end = close + 1
         directives.append(Directive(index, name, tight, args))
         index = end
     references.sort(key=lambda reference: reference.offset)
     return references, directives
+
+
+def java_directives(root: Path, java_files: list[str]) -> frozenset[str]:
+    """Returns the names of the custom directives that the target's Java code defines.
+
+    A custom directive is a Java class that extends a Velocity directive class, and its `getName()` returns the
+    name. The check reads each Java file that imports `org.apache.velocity.runtime.directive`.
+    """
+    names: set[str] = set()
+    for relative in java_files:
+        text = _read(root / relative)
+        if text is None or _DIRECTIVE_IMPORT not in text:
+            continue
+        names.update(_GET_NAME.findall(text))
+    return frozenset(names)
+
+
+def global_escaping(root: Path, files: list[str]) -> str | None:
+    """Returns the first configuration or Java file of the target that names Velocity's EscapeHtmlReference."""
+    for relative in files:
+        if relative.lower().endswith(_CONFIG_SUFFIXES):
+            text = _read(root / relative)
+            if text is not None and "EscapeHtmlReference" in text:
+                return relative
+    return None
 
 
 def defined_macros(directives: Iterable[Directive]) -> frozenset[str]:
@@ -422,8 +527,9 @@ def defined_macros(directives: Iterable[Directive]) -> frozenset[str]:
     return frozenset(names)
 
 
-def _reference(code: str, start: int, output: bool, references: list[Reference], limit: int) -> int:
+def _reference(brackets: _Brackets, start: int, output: bool, references: list[Reference], limit: int) -> int:
     """Reads the reference at a `$`, adds it and the references in its arguments, and returns where it ends."""
+    code = brackets.text
     index = start + 1
     if code.startswith("!", index):
         index += 1
@@ -444,27 +550,27 @@ def _reference(code: str, start: int, output: bool, references: list[Reference],
                 break
             index = member.end()
             args = None
-            found = _args_end(code, index) if index < limit and code[index] == "(" else None
+            found = brackets.end(index) if index < limit and code[index] == "(" else None
             if found is not None and found[0] < limit:
                 close = found[0]
-                _inner(code, index + 1, close, nested)
+                _inner(brackets, index + 1, close, nested)
                 args = code[index + 1:close]
                 index = close + 1
             members.append((member.group(), args))
             if args is None and index < limit and code[index] == "(":
                 break
         elif code[index] == "[":
-            found = _args_end(code, index)
+            found = brackets.end(index)
             if found is None or found[0] >= limit:
                 break
-            _inner(code, index + 1, found[0], nested)
+            _inner(brackets, index + 1, found[0], nested)
             index = found[0] + 1
         else:
             break
     if braced and index < limit:
-        found = _args_end(code, start + (2 if code[start + 1] == "!" else 1)) if code[index] == "|" else None
+        found = brackets.end(start + (2 if code[start + 1] == "!" else 1)) if code[index] == "|" else None
         if found is not None and found[0] < limit:
-            _inner(code, index + 1, found[0], nested)
+            _inner(brackets, index + 1, found[0], nested)
             index = found[0] + 1
         elif code[index] == "}":
             index += 1
@@ -473,11 +579,12 @@ def _reference(code: str, start: int, output: bool, references: list[Reference],
     return min(index, limit)
 
 
-def _inner(code: str, start: int, end: int, references: list[Reference]) -> None:
+def _inner(brackets: _Brackets, start: int, end: int, references: list[Reference]) -> None:
     """Adds the references inside directive or method arguments, which the template does not write.
 
     A double-quoted string interpolates its references, and a single-quoted string does not.
     """
+    code = brackets.text
     index = start
     while index < end:
         char = code[index]
@@ -487,10 +594,13 @@ def _inner(code: str, start: int, end: int, references: list[Reference]) -> None
             if char == '"':
                 inside = index + 1
                 while inside < stop:
-                    inside = _reference(code, inside, False, references, stop) if code[inside] == "$" else inside + 1
+                    if code[inside] == "$":
+                        inside = _reference(brackets, inside, False, references, stop)
+                    else:
+                        inside += 1
             index = stop + 1
         elif char == "$":
-            index = _reference(code, index, False, references, end)
+            index = _reference(brackets, index, False, references, end)
         else:
             index += 1
 
@@ -537,8 +647,8 @@ def _is_safe_value(value: str, escapers: frozenset[str]) -> bool:
     stripped = value.strip()
     if not stripped.startswith("$"):
         return False
-    end = _reference(stripped, 0, True, references, len(stripped))
-    return end == len(stripped) and _is_escaped(references[0], escapers)
+    end = _reference(_Brackets(stripped), 0, True, references, len(stripped))
+    return bool(references) and end == len(stripped) and _is_escaped(references[0], escapers)
 
 
 def _is_escaped(reference: Reference, escapers: frozenset[str]) -> bool:
@@ -559,6 +669,7 @@ class _Finder:
         self.code = code
         self.findings: list[sarif.Finding] = []
         self._seen: dict[str, int] = {}
+        self._line_breaks = [index for index, char in enumerate(code) if char == "\n"]
 
     def add(self, rule: str, offset: int, message: str, key: str) -> None:
         """Adds a warning at an offset of the template, with a fingerprint that survives a move."""
@@ -569,7 +680,7 @@ class _Finder:
                 rule_id=rule,
                 message=message,
                 uri=self.relative,
-                start_line=self.code.count("\n", 0, offset) + 1,
+                start_line=bisect.bisect_left(self._line_breaks, offset) + 1,
                 level="warning",
                 fingerprint_key=f"{rule}:{key}:{occurrence}",
             )
@@ -628,19 +739,23 @@ class _Finder:
             f"render.{name}:{shown}",
         )
 
-    def reflection(self, reference: Reference) -> None:
-        """Reports a reference to `$class`, or one that reaches Java reflection."""
+    def reflection(self, reference: Reference, bound: frozenset[str]) -> None:
+        """Reports a member of `$class`, or a reference that reaches Java reflection.
+
+        A `$class` that the template binds itself, such as a CSS class name, is not the ClassTool. A bare `$class`
+        only writes text, so the rule wants a member, such as `$class.inspect(...)`.
+        """
         text = _shown(self.code[reference.offset:reference.end], 80)
-        if reference.root == "class":
+        member = next((name for name, _ in reference.members if name in REFLECTION_MEMBERS), None)
+        if reference.root == "class" and reference.members and "class" not in bound and member is None:
             reason = (
                 "`$class` is the Velocity Tools ClassTool by default, which inspects any Java class, or a value"
                 " with that name that the application puts in the template's context."
             )
-        else:
-            member = next((name for name, _ in reference.members if name in REFLECTION_MEMBERS), None)
-            if member is None:
-                return
+        elif member is not None:
             reason = f"`.{member}` reaches Java reflection."
+        else:
+            return
         self.add(
             RULE_REFLECTION,
             reference.offset,

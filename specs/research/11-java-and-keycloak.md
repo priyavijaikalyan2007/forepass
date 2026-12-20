@@ -487,7 +487,12 @@ The source of Velocity 2.5 and Velocity Tools 3.2 settled five points:
   as `#evaluate` does.
 - AWS AppSync adds `#return` to its resolver templates. Velocity has no such
   directive. The rule knows it in a `.vtl` file, or in a file that uses
-  `$util` or `$ctx`.
+  `$util`, `$ctx`, or `$context`. This is a guess, and its only cost is a
+  missed misspelled call.
+- A render settled the introspector question. On a default engine,
+  `$s.getClass().forName('java.lang.Runtime').getName()` wrote
+  `java.lang.Runtime`. With `SecureUberspector`, it wrote the expression as
+  text.
 
 Three settings describe a target's templates: `velocity_macros`,
 `velocity_escapers`, and `velocity_html_templates`.
@@ -495,19 +500,46 @@ Three settings describe a target's templates: `velocity_macros`,
 ### Runs
 
 The checks ran on 271 public templates: the source trees of Velocity 2.5 and
-Velocity Tools 3.2, and three public AppSync repositories.
+Velocity Tools 3.2, and the 74 `.vtl` files of one public AppSync repository.
 
 | Rule | Findings | Result |
 |---|---|---|
 | Undefined macro | 3 | True. Each is an engine test file that says "no macro definition" above the call |
 | Evaluate | 21 | True. Five are engine tests. Sixteen are the Tools showcase, whose demos build a template from request values and run it with `$render.eval` |
 | Reflection | 12 | True by the rule. Each reads `.class` or calls the `ClassTool` |
-| Unescaped reference, with every file named as HTML | 905 | Expected. The rule is off by default for this reason |
+| Unescaped reference, with every file named as HTML | 906 | Expected. The rule is off by default for this reason |
 
 The first run gave 459 unescaped references in the Tools showcase. The
 `EscapeTool` constants, such as `${esc.d}`, made 162 of them, and the rule now
 accepts these. The first AppSync run reported `#return` in a file with neither
 `$util` nor `$ctx`, so the rule now knows `#return` in each `.vtl` file.
+
+The corpus holds no ordinary application. So the checks also ran on two public
+web applications, a question and answer site with 28 templates and a wiki and
+test server with 61:
+
+| Application | First run | Cause | After the fix |
+|---|---|---|---|
+| Question and answer site | 2 evaluate findings | Each runs a macro that a request parameter picks, through an allow list in the Java code. True by the rule, and guarded where the template check cannot see | 2 |
+| Wiki and test server | 90 undefined macro findings | `#escape` and `#traverse` are custom directives, Java classes that the application loads | 0 |
+
+So the runner now reads the custom directives of the target's Java code: a
+class in a file that imports `org.apache.velocity.runtime.directive`, whose
+`getName()` returns a string. With every template of the first application
+named as HTML, the unescaped rule gave 1,698 findings. That application sets
+Velocity's `EscapeHtmlReference` for the whole engine, so the runner's note now
+names the file that sets it.
+
+A review found three more faults, now fixed:
+
+- `#set($a = $)` raised an error. A cut of each corpus file at about 80
+  places, 21,324 runs in all, then raised none.
+- A `$class` that the template binds itself, such as a CSS class name, was
+  reported as the `ClassTool`. A bare `$class` was reported too, though it
+  only writes text.
+- Each unclosed `(` read to the end of the file, so 96 KB of them took 97
+  seconds. The scanner now remembers the close of each bracket, and 2 MB of
+  them takes under two seconds.
 
 ### Comparison with the parser
 
