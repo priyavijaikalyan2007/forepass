@@ -157,6 +157,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "velocity_html_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
+    "dependabot_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -322,6 +324,20 @@ class Configuration:
         value = self.raw.get("maven_test_fixtures", False)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'maven_test_fixtures' expects true or false.")
+        return value
+
+    def dependabot_test_fixtures(self) -> bool:
+        """Returns whether the Dependabot coverage check reports the manifests in test fixture folders.
+
+        The folders are those named `fixtures`, `__fixtures__`, or `testdata`, and Maven's `src/test` and `src/it`.
+        The default is false.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("dependabot_test_fixtures", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'dependabot_test_fixtures' expects true or false.")
         return value
 
     def sql_dialect(self) -> str:

@@ -120,6 +120,7 @@ This rule stops one global file from widening access to every target.
 | `velocity_escapers` | Neutral | Global or per-target | The lists join |
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
+| `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -233,6 +234,16 @@ projects, such as the integration tests of `maven-invoker-plugin`. See
 
 ```toml
 maven_test_fixtures = true
+```
+
+The setting `dependabot_test_fixtures` makes the Dependabot coverage check
+report the manifests in test fixture folders: those named `fixtures`,
+`__fixtures__`, or `testdata`, and Maven's `src/test` and `src/it`. The
+default, false, leaves them out. See
+[Dependabot coverage](dependabot-coverage.md).
+
+```toml
+dependabot_test_fixtures = true
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

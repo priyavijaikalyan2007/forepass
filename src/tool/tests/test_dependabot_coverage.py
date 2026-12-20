@@ -13,11 +13,13 @@
 
 """Tests for the Dependabot coverage check."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from forepass.core import output_layout
+from forepass.core.configuration import Configuration
 from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import dependabot_coverage as dc
@@ -196,3 +198,67 @@ def test_a_parent_is_watched_but_not_its_other_modules(tmp_path: Path) -> None:
     _write(root, "a/pom.xml", _pom(parent="../pom.xml"))
     _write(root, "b/pom.xml", _pom(parent="../pom.xml"))
     assert [uri for _, uri, _ in _results(tmp_path, root)] == ["b/pom.xml"]
+
+
+def _package(dependencies: bool = True, **extra: object) -> str:
+    document: dict[str, object] = {"name": "x"}
+    if dependencies:
+        document["dependencies"] = {"left-pad": "1.3.0"}
+    document.update(extra)
+    return json.dumps(document, indent=2) + "\n"
+
+
+def test_npm_workspaces_lerna_and_pnpm_packages_are_watched(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("npm", "/"), _entry("npm", "/tools"), _entry("bun", "/web")))
+    _write(root, "package.json", _package(False, workspaces=["packages/*", "apps/**", "./libs/core"]))
+    for folder in ("packages/a", "apps/x", "apps/x/deep", "libs/core"):
+        _write(root, f"{folder}/package.json", _package())
+    _write(root, "tools/package.json", _package(False))
+    _write(root, "tools/lerna.json", json.dumps({"packages": ["mods/*"]}))
+    _write(root, "tools/mods/m/package.json", _package())
+    _write(root, "web/package.json", _package(False))
+    _write(root, "web/pnpm-workspace.yaml", "packages:\n  - 'pkgs/*'\n  - '!**/test/**'\n")
+    _write(root, "web/pkgs/p/package.json", _package())
+    assert _results(tmp_path, root) == []
+
+
+def test_an_npm_path_dependency_and_an_unmatched_folder_are_reported(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("npm", "/")))
+    manifest = {"dependencies": {"lib": "file:./lib"}, "workspaces": {"packages": ["packages/!(skip)"]}}
+    _write(root, "package.json", json.dumps(manifest))
+    _write(root, "packages/keep/package.json", _package())
+    _write(root, "packages/skip/package.json", _package())
+    _write(root, "lib/package.json", _package())
+    _write(root, "packages/.hidden/package.json", _package())
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["lib/package.json", "packages/.hidden/package.json", "packages/skip/package.json"]
+
+
+def test_a_package_json_without_dependencies_is_not_a_manifest(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("maven", "/")))
+    _write(root, "pom.xml", _pom())
+    _write(root, "site/package.json", json.dumps({"type": "module", "devDependencies": {}}))
+    assert _results(tmp_path, root) == []
+    _write(root, "web/package.json", _package())
+    result = _run(tmp_path, root)
+    rows = result.sarif["runs"][0]["results"]
+    assert [row["ruleId"] for row in rows] == [dc.RULE_NO_ENTRY]
+    assert "no npm or bun entry" in rows[0]["message"]["text"]
+
+
+def test_test_fixture_folders_are_left_out_unless_the_setting_reads_them(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("npm", "/")))
+    _write(root, "package.json", _package())
+    for folder in ("src/__fixtures__/app", "test/fixtures/web", "pkg/testdata/mod", "core/src/test/js"):
+        _write(root, f"{folder}/package.json", _package())
+    assert _results(tmp_path, root) == []
+    context = base.RunnerContext(
+        target_path=root, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+    config = Configuration(raw={"dependabot_test_fixtures": True})
+    result = dc.DependabotCoverageRunner(config=config).run(context)
+    assert len(result.sarif["runs"][0]["results"]) == 4

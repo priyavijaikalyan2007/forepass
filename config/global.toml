@@ -65,6 +65,10 @@
 # Maven files in src/test and src/it, which it skips by default.
 # maven_test_fixtures = false
 
+# The Dependabot setting. dependabot_test_fixtures makes the Dependabot coverage
+# check report the manifests in test fixture folders, which it leaves out by default.
+# dependabot_test_fixtures = false
+
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 

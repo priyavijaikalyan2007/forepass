@@ -337,6 +337,55 @@ artifact in the `compile` scope, but their builds bundle nothing. So the scope
 rule is now a warning when a build bundles or copies dependencies, and a note
 when it does not.
 
+### Dependabot coverage for more ecosystems
+
+Task #464 extends the Dependabot coverage check. Each ecosystem follows its
+fetcher in dependabot-core at commit f34ccb4 of 19 December 2026. The map from
+a `package-ecosystem` name to a fetcher is `PACKAGE_MANAGER_LOOKUP` in
+`common/lib/dependabot/config/file.rb`.
+
+The check now keeps a table of ecosystems. Each has a finder, a test for a
+file with dependencies to update, and a reach: the files that an entry for a
+folder makes Dependabot read. An ecosystem whose manifests a sibling's entry
+also reads lists both names, so an entry of either counts.
+
+The check leaves out manifests in test fixture folders, named `fixtures`,
+`__fixtures__`, or `testdata`, and Maven's `src/test` and `src/it`. The setting
+`dependabot_test_fixtures` reports them.
+
+#### npm and bun
+
+- `npm` maps to `npm_and_yarn`, and `bun` to `bun`. Each requires a
+  `package.json`, and each reads `workspaces` the same way. So they form one
+  family.
+- The npm fetcher reads `workspaces` in `package.json`, as a list or as the
+  `packages` and `nohoist` keys of a hash. It also reads `packages` in
+  `lerna.json`, and in `pnpm-workspace.yaml` when the project uses pnpm.
+- A workspace glob matches with Ruby's `File.fnmatch` and `FNM_PATHNAME`, on
+  the folders that the GitHub contents API lists. A trailing `**` gains `/*`,
+  so it matches the folders below and not the folder itself. `*` does not
+  match a leading dot. Yarn's `!(name)` leaves names out. A pattern that
+  starts with `!` names nothing.
+- A path dependency is fetched with `support_file = true`. The parser drops
+  the requirements of support files, so Dependabot does not update them. The
+  check does not count them as watched.
+- The parser reads `dependencies`, `devDependencies`, and
+  `optionalDependencies`, in `DEPENDENCY_TYPES` of `npm_package_json.rb`. A
+  `package.json` with none of them has nothing to update, and is not a
+  manifest.
+
+| Target | npm manifests | Findings | Notes |
+|---|---|---|---|
+| eslint | 7 | 1 | A note: no `npm` entry |
+| undici | 2 | 0 | Its one Dockerfile finding was a test fixture |
+| docusaurus | 47 | 0 | |
+| primer/react | 13 | 0 | |
+| backstage | 250 | 3 | Notes for `docker` and `github-actions`. `workspaces/ui`, a separate Yarn project in no entry |
+| fluentui | 182 | 2 | A note for `docker`. `starter-templates/src/react-components-vite`, which the workspaces do not reach |
+
+Before the fixture rule, backstage gave 10 more findings and fluentui 1, each
+in a `__fixtures__` folder, and undici 1 in `test/fixtures`.
+
 
 ### The Maven build check
 

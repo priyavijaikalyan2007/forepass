@@ -25,7 +25,10 @@ target has a Dependabot file, and reports:
   manifests in the target and no entry. A project can update it another way,
   so this is one note for the ecosystem, in the Dependabot file.
 
-It covers three ecosystems, and follows Dependabot's own file fetchers:
+It follows Dependabot's own file fetchers, from dependabot-core at commit
+f34ccb4 of 19 December 2026. An ecosystem whose manifests another ecosystem's
+entry also reads, such as `npm` and `bun`, counts as watched when an entry of
+either reaches the folder. It covers these ecosystems:
 
 - `maven`: the `pom.xml` of each named folder, the modules that it lists,
   also in profiles, and their modules in turn. It also watches the parent poms
@@ -36,20 +39,36 @@ It covers three ecosystems, and follows Dependabot's own file fetchers:
 - `github-actions`: the workflows in `.github/workflows` when an entry names
   the root folder, and the YAML files of any other folder that an entry names,
   such as `.github/workflows` itself
+- `npm` and `bun`: the `package.json` of each named folder, and the packages
+  of its workspaces: `workspaces` in `package.json`, as a list or as the
+  `packages` and `nohoist` keys, `packages` in `lerna.json`, and `packages` in
+  `pnpm-workspace.yaml`. A path dependency, such as `file:../lib`, is fetched
+  as a support file, whose dependencies Dependabot does not update, so it is
+  not watched. A `package.json` counts as a manifest when `dependencies`,
+  `devDependencies`, or `optionalDependencies` holds a package, the sections
+  that Dependabot's parser reads.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
+
+It does not report a manifest in a test fixture folder: one named `fixtures`,
+`__fixtures__`, or `testdata`, or Maven's `src/test` or `src/it`. The setting
+`dependabot_test_fixtures` reports them too.
 """
 
+import json
+import os
+import posixpath
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
 from forepass.core import sarif
-from forepass.runners import base
+from forepass.core.configuration import Configuration
+from forepass.runners import base, exclusions
 from forepass.runners.code_security import hadolint, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
@@ -65,7 +84,9 @@ _FILES = (".github/dependabot.yml", ".github/dependabot.yaml")
 _MAX_FILE_BYTES = 1024 * 1024
 _WORKFLOWS = ".github/workflows"
 _MAX_MODULE_DEPTH = 50
-ECOSYSTEMS = ("maven", "docker", "github-actions")
+_NPM_DEPENDENCY_KEYS = ("dependencies", "devDependencies", "optionalDependencies")
+# Test fixture folders: the common names, Go's `testdata`, which the go tool ignores, and Maven's test folders.
+_FIXTURE = re.compile(r"(?:^|/)(?:fixtures|__fixtures__|testdata|src/test|src/it)/")
 
 
 @dataclass
@@ -85,6 +106,14 @@ class Entry:
 
 class DependabotCoverageRunner:
     """Checks which manifest folders the target's Dependabot file watches, in-process."""
+
+    def __init__(self, config: Configuration | None = None) -> None:
+        """Creates the runner.
+
+        Args:
+            config: The resolved configuration, for the setting dependabot_test_fixtures.
+        """
+        self._config = config
 
     @property
     def name(self) -> str:
@@ -107,17 +136,25 @@ class DependabotCoverageRunner:
         entries = read_entries(root / config)
         if entries is None:
             return _skipped(f"The Dependabot coverage check could not read {config} as a Dependabot file.")
-        manifests = {
-            "maven": maven_pom.pom_files(root, context.scope),
-            "docker": hadolint.dockerfiles(root, context.scope),
-            "github-actions": _workflows(root, context.scope),
-        }
-        findings = check(root, entries, manifests, config)
-        count = sum(len(paths) for paths in manifests.values())
+        candidates = {ecosystem.name: ecosystem.find(root, context.scope) for ecosystem in ECOSYSTEMS}
+        fixtures = self._config.dependabot_test_fixtures() if self._config else False
+        findings = check(root, entries, candidates, config, fixtures=fixtures)
+        manifests = [
+            relative
+            for ecosystem in ECOSYSTEMS
+            for relative in candidates[ecosystem.name]
+            if ecosystem.counts(root / relative)
+        ]
+        left_out = 0 if fixtures else sum(1 for relative in manifests if _FIXTURE.search(relative))
         message = (
-            f"The Dependabot coverage check read {config} and {count} manifest(s) of {_join(list(ECOSYSTEMS))},"
-            f" and reported {len(findings)} finding(s)."
+            f"The Dependabot coverage check read {config} and {len(manifests) - left_out} manifest(s) of"
+            f" {_join([ecosystem.name for ecosystem in ECOSYSTEMS])}, and reported {len(findings)} finding(s)."
         )
+        if left_out:
+            message += (
+                f" It left out {left_out} manifest(s) in test fixture folders. The setting dependabot_test_fixtures"
+                " reports them."
+            )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
@@ -139,7 +176,7 @@ def read_entries(path: Path) -> list[Entry] | None:
         return None
     entries = []
     for update in document["updates"]:
-        if not isinstance(update, dict) or update.get("package-ecosystem") not in ECOSYSTEMS:
+        if not isinstance(update, dict) or update.get("package-ecosystem") not in _KNOWN_ENTRIES:
             continue
         named = [update["directory"]] if isinstance(update.get("directory"), str) else []
         if isinstance(update.get("directories"), list):
@@ -155,25 +192,36 @@ def read_entries(path: Path) -> list[Entry] | None:
     return entries
 
 
-def check(root: Path, entries: list[Entry], manifests: dict[str, list[str]], config: str) -> list[sarif.Finding]:
+def check(
+    root: Path, entries: list[Entry], candidates: dict[str, list[str]], config: str, fixtures: bool = False
+) -> list[sarif.Finding]:
     """Returns a finding for each folder whose manifests no entry watches.
 
     Args:
         root: The target root, resolved.
         entries: The update entries.
-        manifests: The manifest paths of each ecosystem, relative to the root.
+        candidates: The files that each ecosystem's fetcher can read, relative to the root, by ecosystem name.
         config: The Dependabot file, relative to the root.
+        fixtures: Whether a manifest in a test fixture folder is reported too.
     """
     findings = []
     for ecosystem in ECOSYSTEMS:
-        own = [entry for entry in entries if entry.ecosystem == ecosystem]
+        files = candidates.get(ecosystem.name, [])
+        manifests = [
+            relative
+            for relative in files
+            if (fixtures or not _FIXTURE.search(relative)) and ecosystem.counts(root / relative)
+        ]
+        own = [entry for entry in entries if entry.ecosystem in ecosystem.entries]
         if not own:
-            if manifests[ecosystem]:
-                findings.append(_no_entry(root, config, ecosystem, manifests[ecosystem]))
+            if manifests:
+                findings.append(_no_entry(root, config, ecosystem, manifests))
             continue
-        watched = _watched(root, ecosystem, own, manifests[ecosystem])
+        folders = {_folder_of(relative) for relative in files} | {""}
+        named = {folder for folder in folders for entry in own if any(_matches(p, folder) for p in entry.patterns)}
+        watched = ecosystem.reach(root, named, files)
         reported: set[str] = set()
-        for relative in manifests[ecosystem]:
+        for relative in manifests:
             folder = _folder_of(relative)
             if relative in watched or folder in reported or _excluded(relative, own):
                 continue
@@ -182,27 +230,221 @@ def check(root: Path, entries: list[Entry], manifests: dict[str, list[str]], con
     return findings
 
 
-def _watched(root: Path, ecosystem: str, entries: list[Entry], manifests: list[str]) -> set[str]:
-    """Returns the manifests that the entries of one ecosystem watch."""
-    folders = {_folder_of(relative) for relative in manifests} | {""}
-    named = {folder for folder in folders for entry in entries if any(_matches(p, folder) for p in entry.patterns)}
-    if ecosystem == "github-actions":
-        # An entry for the root reads .github/workflows. An entry for another folder reads that folder.
-        return {
-            relative
-            for relative in manifests
-            if _folder_of(relative) in named or ("" in named and _folder_of(relative) == _WORKFLOWS)
-        }
-    if ecosystem == "docker":
-        return {relative for relative in manifests if _folder_of(relative) in named}
+def _maven_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+    """Returns the poms that Dependabot's Maven fetcher reads from the named folders."""
     watched: set[str] = set()
     for folder in sorted(named):
-        start = f"{folder}/pom.xml" if folder else "pom.xml"
+        start = _in(folder, "pom.xml")
         if (root / start).is_file():
             _follow_modules(root, start, watched, 0)
     for relative in sorted(watched):
         _follow_parents(root, relative, watched)
     return watched
+
+
+def _docker_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+    """Returns the Dockerfiles of the named folders. Dependabot does not read subfolders."""
+    return {relative for relative in files if _folder_of(relative) in named}
+
+
+def _actions_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+    """Returns the workflows that an entry reads: `.github/workflows` for the root, else the named folder."""
+    return {
+        relative
+        for relative in files
+        if _folder_of(relative) in named or ("" in named and _folder_of(relative) == _WORKFLOWS)
+    }
+
+
+def _npm_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+    """Returns the `package.json` files that Dependabot's npm and bun fetchers read from the named folders.
+
+    Each named folder's `package.json` is read, with the packages of its workspaces. Path dependencies are
+    support files, whose dependencies Dependabot does not update, so they are left out.
+    """
+    present = set(files)
+    folders = sorted({_folder_of(relative) for relative in files})
+    watched: set[str] = set()
+    for folder in sorted(named):
+        manifest = _in(folder, "package.json")
+        if manifest not in present:
+            continue
+        watched.add(manifest)
+        patterns = _npm_workspaces(root / manifest)
+        patterns += _workspace_list(_read_json(root / folder / "lerna.json"))
+        patterns += _workspace_list(_read_yaml(root / folder / "pnpm-workspace.yaml"))
+        for pattern in patterns:
+            for member in _workspace_folders(folder, pattern, folders):
+                if _in(member, "package.json") in present:
+                    watched.add(_in(member, "package.json"))
+    return watched
+
+
+def _npm_workspaces(path: Path) -> list[str]:
+    """Returns the workspace patterns of a `package.json`: a list, or the `packages` and `nohoist` keys."""
+    document = _read_json(path)
+    value = document.get("workspaces") if isinstance(document, dict) else None
+    if isinstance(value, dict):
+        found: list[str] = []
+        for key in ("packages", "nohoist"):
+            items = value.get(key)
+            if isinstance(items, list):
+                found.extend(item for item in items if isinstance(item, str))
+        return found
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def _workspace_list(document: object) -> list[str]:
+    """Returns the `packages` of a `lerna.json` or a `pnpm-workspace.yaml`, as Dependabot reads them."""
+    if not isinstance(document, dict):
+        return []
+    value = document.get("packages")
+    if isinstance(value, dict):
+        items = [
+            item for key in ("packages", "nohoist") if isinstance(value.get(key), list) for item in value[key]
+        ]
+    elif isinstance(value, list):
+        items = value
+    else:
+        return []
+    return [item for item in items if isinstance(item, str)]
+
+
+def _workspace_folders(folder: str, pattern: str, folders: list[str]) -> list[str]:
+    """Returns the folders that a workspace pattern names, relative to the target root.
+
+    It follows Dependabot's npm fetcher. A pattern without `*` names one folder. A glob matches as Ruby's
+    `File.fnmatch` with `FNM_PATHNAME`, a trailing `**` matches each folder below, and Yarn's `!(name)` leaves
+    names out. A negated pattern, such as `!**/test`, names nothing.
+    """
+    pattern = re.sub(r"^\./", "", pattern.strip())
+    if not pattern or pattern.startswith("!"):
+        return []
+    ignored = re.sub(r"!\(([^)]*)\)", r"\1", pattern) if re.search(r"!\([^)]*\)", pattern) else None
+    if "*" not in pattern and ignored is None:
+        target = posixpath.normpath(posixpath.join(folder, pattern)) if folder else posixpath.normpath(pattern)
+        return [] if target == ".." or target.startswith("../") else [target]
+    glob = re.sub(r"!\([^)]*\)", "*", pattern)
+    if glob.endswith("**"):
+        glob += "/*"
+    regex = _fnmatch(glob)
+    skip = _fnmatch(ignored) if ignored else None
+    found = []
+    for candidate in folders:
+        inside = _below(candidate, folder)
+        if inside is None or not regex.fullmatch(inside) or (skip is not None and skip.fullmatch(inside)):
+            continue
+        found.append(candidate)
+    return found
+
+
+def _fnmatch(glob: str) -> re.Pattern[str]:
+    """Translates a glob as Ruby's `File.fnmatch` with `FNM_PATHNAME` reads it.
+
+    `**/` matches any number of folders, `*` and `?` match within one name, and neither matches a leading dot.
+    """
+    parts = []
+    index = 0
+    start = True
+    while index < len(glob):
+        if glob.startswith("**/", index) and start:
+            parts.append(r"(?:(?!\.)[^/]*/)*")
+            index += 3
+            continue
+        char = glob[index]
+        if char == "*":
+            while index + 1 < len(glob) and glob[index + 1] == "*":
+                index += 1
+            parts.append(r"(?!\.)[^/]*" if start else "[^/]*")
+        elif char == "?":
+            parts.append(r"(?!\.)[^/]" if start else "[^/]")
+        else:
+            parts.append(re.escape(char))
+        start = char == "/"
+        index += 1
+    return re.compile("".join(parts))
+
+
+def _below(candidate: str, folder: str) -> str | None:
+    """Returns a folder's path below another, or None when it is not below it."""
+    if not folder:
+        return candidate or None
+    return candidate[len(folder) + 1:] if candidate.startswith(folder + "/") else None
+
+
+def _npm_counts(path: Path) -> bool:
+    """Returns whether a `package.json` lists a package in a section that Dependabot's parser reads."""
+    document = _read_json(path)
+    return isinstance(document, dict) and any(
+        isinstance(document.get(key), dict) and document[key] for key in _NPM_DEPENDENCY_KEYS
+    )
+
+
+def _read_json(path: Path) -> object:
+    """Returns a JSON file's content, or None when it is absent, too large, or not JSON."""
+    text = _read_small(path)
+    if text is None:
+        return None
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _read_yaml(path: Path) -> object:
+    """Returns a YAML file's content, or None when it is absent, too large, or not YAML."""
+    text = _read_small(path)
+    if text is None:
+        return None
+    try:
+        return yaml.safe_load(text)
+    except (yaml.YAMLError, RecursionError):
+        return None
+
+
+def _read_small(path: Path) -> str | None:
+    """Returns a file's text, or None when it is absent, a link, or over the size limit."""
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > _MAX_FILE_BYTES:
+            return None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _named_files(*names: str) -> Callable[[Path, ScanScope], list[str]]:
+    """Returns a finder for the files with one of these names, outside the folders that ForePass leaves out."""
+    wanted = frozenset(names)
+
+    def find(root: Path, scope: ScanScope) -> list[str]:
+        found: list[str] = []
+        for directory, subdirectories, files in os.walk(root, followlinks=False):
+            relative_dir = Path(directory).relative_to(root)
+            subdirectories[:] = sorted(
+                name
+                for name in subdirectories
+                if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
+            )
+            for name in sorted(wanted.intersection(files)):
+                relative = (relative_dir / name).as_posix()
+                path = Path(directory) / name
+                if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
+                    found.append(relative)
+        return sorted(found)
+
+    return find
+
+
+def _always(path: Path) -> bool:
+    """Counts each file as a manifest."""
+    return True
+
+
+def _in(folder: str, name: str) -> str:
+    """Returns a file's path in a folder, relative to the target root."""
+    return f"{folder}/{name}" if folder else name
 
 
 def _follow_modules(root: Path, relative: str, watched: set[str], depth: int) -> None:
@@ -306,37 +548,39 @@ def _excluded(relative: str, entries: list[Entry]) -> bool:
     return False
 
 
-def _finding(root: Path, ecosystem: str, relative: str, folder: str) -> sarif.Finding:
+def _finding(root: Path, ecosystem: "Ecosystem", relative: str, folder: str) -> sarif.Finding:
     """Returns the finding of one unwatched folder, at the first content line of its first manifest."""
     shown = f"/{folder}" if folder else "/"
+    names = _join(list(ecosystem.entries), "or")
     return sarif.Finding(
         rule_id=RULE_UNWATCHED,
         message=(
-            f"No {ecosystem} entry of the Dependabot file watches {shown}, which holds {relative}. Dependabot"
+            f"No {names} entry of the Dependabot file watches {shown}, which holds {relative}. Dependabot"
             f" opens no update pull request for it, so its dependencies can fall behind. Add the folder to a"
-            f" {ecosystem} entry, or leave it out with exclude-paths."
+            f" {ecosystem.name} entry, or leave it out with exclude-paths."
         ),
         uri=relative,
-        start_line=_first_line(root / relative, ecosystem),
-        fingerprint_key=f"{RULE_UNWATCHED}:{ecosystem}:{folder}",
+        start_line=_first_line(root / relative, ecosystem.name),
+        fingerprint_key=f"{RULE_UNWATCHED}:{ecosystem.name}:{folder}",
     )
 
 
-def _no_entry(root: Path, config: str, ecosystem: str, manifests: list[str]) -> sarif.Finding:
+def _no_entry(root: Path, config: str, ecosystem: "Ecosystem", manifests: list[str]) -> sarif.Finding:
     """Returns the note for an ecosystem with manifests and no entry, at the file's `updates` key."""
     folders = sorted({_folder_of(relative) for relative in manifests})
     shown = f"/{folders[0]}" if folders[0] else "/"
+    names = _join(list(ecosystem.entries), "or")
     return sarif.Finding(
         rule_id=RULE_NO_ENTRY,
         message=(
-            f"The Dependabot file has no {ecosystem} entry, so Dependabot updates none of the {len(folders)}"
-            f" folder(s) with {ecosystem} manifests, such as {shown}. Add a {ecosystem} entry, unless another"
-            " tool updates them."
+            f"The Dependabot file has no {names} entry, so Dependabot updates none of the {len(folders)}"
+            f" folder(s) with {ecosystem.name} manifests, such as {shown}. Add a {ecosystem.name} entry, unless"
+            " another tool updates them."
         ),
         uri=config,
         start_line=_updates_line(root / config),
         level="note",
-        fingerprint_key=f"{RULE_NO_ENTRY}:{ecosystem}",
+        fingerprint_key=f"{RULE_NO_ENTRY}:{ecosystem.name}",
     )
 
 
@@ -385,6 +629,34 @@ def _folder_of(relative: str) -> str:
     return relative.rsplit("/", 1)[0] if "/" in relative else ""
 
 
-def _join(items: list[str]) -> str:
-    """Joins words with commas and "and"."""
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+def _join(items: list[str], word: str = "and") -> str:
+    """Joins words with commas and a last "and" or "or"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" {word} " + items[-1]
+
+
+@dataclass(frozen=True)
+class Ecosystem:
+    """One kind of manifest, and how Dependabot's fetcher reaches it.
+
+    Attributes:
+        name: The package-ecosystem name that the messages use.
+        entries: The package-ecosystem names whose entries read these manifests.
+        find: Returns the files that the fetcher can read, relative to the target root.
+        counts: Says whether a file holds dependencies to update, so that an unwatched one is a finding.
+        reach: Returns the files that the entries read, from the target root, the named folders, and the files.
+    """
+
+    name: str
+    entries: tuple[str, ...]
+    find: Callable[[Path, ScanScope], list[str]]
+    counts: Callable[[Path], bool]
+    reach: Callable[[Path, set[str], list[str]], set[str]]
+
+
+ECOSYSTEMS: tuple[Ecosystem, ...] = (
+    Ecosystem("maven", ("maven",), maven_pom.pom_files, _always, _maven_reach),
+    Ecosystem("docker", ("docker",), hadolint.dockerfiles, _always, _docker_reach),
+    Ecosystem("github-actions", ("github-actions",), _workflows, _always, _actions_reach),
+    Ecosystem("npm", ("npm", "bun"), _named_files("package.json"), _npm_counts, _npm_reach),
+)
+_KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

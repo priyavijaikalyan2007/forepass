@@ -28,16 +28,56 @@ Dependabot file, and not one finding for each folder.
 
 ## Ecosystems
 
-The check covers three ecosystems. For each, it follows Dependabot's own file
-fetcher:
+For each ecosystem, the check follows Dependabot's own file fetcher, as of
+dependabot-core commit f34ccb4 of 19 December 2026:
 
 | Ecosystem | What an entry for a folder watches |
 |---|---|
 | `maven` | The folder's `pom.xml`, each module that it lists, also in a profile, and each parent pom that `<relativePath>` names. It follows each module and parent in turn |
 | `docker` | Each file in the folder whose name holds `dockerfile` or `containerfile`, in any case. Dependabot does not read subfolders |
 | `github-actions` | The workflows in `.github/workflows`, when an entry names the root folder, `/` |
+| `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
 
-Issue #464 adds more ecosystems.
+Issue #464 adds `pip`, `uv`, `nuget`, `gomod`, `gradle`, `docker-compose`, and
+`cargo`.
+
+Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
+read `package.json`, so a folder that an entry of either one reaches is
+watched.
+
+### npm and bun
+
+A `package.json` counts as a manifest when `dependencies`,
+`devDependencies`, or `optionalDependencies` lists a package. Those are the
+sections that Dependabot's parser reads. A `package.json` that only sets
+`"type": "module"` has nothing to update.
+
+A workspace pattern matches as Dependabot matches it:
+
+| Pattern | Matches |
+|---|---|
+| `packages/a` | That one folder |
+| `packages/*` | Each folder one level under `packages`, except a name that starts with a dot |
+| `packages/**` | Each folder at any depth under `packages`, but not `packages` itself |
+| `packages/!(skip)` | Each folder under `packages` except `skip`, in Yarn's syntax |
+| `!packages/skip` | Nothing. Dependabot does not read a negated pattern |
+
+A path dependency, such as `"lib": "file:../lib"`, is not watched.
+Dependabot fetches it as a support file, and does not update its
+dependencies.
+
+Dependabot reads `pnpm-workspace.yaml` only when the project uses pnpm. The
+check reads it whenever it is in the folder, so it may count a folder as
+watched where Dependabot would not.
+
+## Test fixtures
+
+The check does not report a manifest in a test fixture folder: a folder named
+`fixtures`, `__fixtures__`, or `testdata`, or Maven's `src/test` or `src/it`.
+Such a manifest exists for a test, and an update pull request for it would
+only be noise. The runner's note in `summary.md` counts the manifests that
+it left out. To report them too, set
+[`dependabot_test_fixtures = true`](configuration.md#settings).
 
 ## Entries
 
@@ -62,6 +102,7 @@ The finding lands in the first manifest of the folder:
   declaration and that line.
 - in a Dockerfile or a workflow, on the first line that is not blank and not a
   comment
+- in a `package.json`, on line 1
 
 ## Comments
 
@@ -74,11 +115,21 @@ above the finding. In a `pom.xml`, the words after the rule are the reason:
 <project xmlns="http://maven.apache.org/POM/4.0.0">
 ```
 
+JSON holds no comment. To leave out a folder with a `package.json`, use
+`exclude-paths` in the entry, which leaves it out for Dependabot too, or a
+[suppression](configuration.md) in ForePass's settings:
+
+```toml
+[[suppressions]]
+rule = "dependabot-coverage.unwatched-folder"
+paths = ["examples/"]
+```
+
 To leave a folder out for Dependabot too, use `exclude-paths` in the entry.
 
 ## What it does not check
 
-- An ecosystem other than the three above
+- An ecosystem other than those above
 - A folder that only a `target-branch` entry watches. The check reads each
   entry as if it watched the default branch.
 - Renovate's settings
