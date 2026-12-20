@@ -304,10 +304,11 @@ So the Keycloak version check carries this case. Task #453 built it:
 | Dependency with a known vulnerability, row T02-01 | 2 | osv-scanner, issue #98, and Dependency-Check |
 | Keycloak version behind the latest release of its line, row T02-19 | 2 | The Keycloak version check, #453 |
 | The Keycloak version of `pom.xml` differs from the Dockerfile's base image tag, row T19-04 | 19 | The Keycloak version check, #453 |
-| A version range, `LATEST`, `RELEASE`, or a `SNAPSHOT` dependency | 2 | A custom check, #463 |
-| A plugin with no version | 2 | A custom check, #463 |
-| A repository over plain HTTP | 2 | A custom check, #463 |
-| A build extension, which runs code in each build | 2 | A custom check, a note, #463 |
+| A version range, `LATEST`, `RELEASE`, or a `SNAPSHOT` dependency, row T02-02 | 2 | The Maven build check, #463 |
+| A plugin with no version, row T02-02 | 2 | The Maven build check, #463 |
+| A repository, mirror, or wrapper download over plain HTTP, or TLS checks turned off, row T02-21 | 2 | The Maven build check, #463 |
+| A repository that ignores checksums, or a wrapper with no checksum, row T02-13 | 2 | The Maven build check, #463 |
+| A build extension, which runs code in each build, row T02-22 | 2 | The Maven build check, a note, #463 |
 | A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453. More ecosystems, #464 |
 
 The version mismatch is in category 19 alone. A provider built against
@@ -336,6 +337,58 @@ artifact in the `compile` scope, but their builds bundle nothing. So the scope
 rule is now a warning when a build bundles or copies dependencies, and a note
 when it does not.
 
+
+### The Maven build check
+
+Task #463 built the Maven build check on 20 December 2026. It reads poms,
+settings files, `.mvn/extensions.xml`, the Maven wrapper's properties, and
+build scripts, inside ForePass. The source of Maven 3.10.3, Maven Resolver
+2.0.27 and 1.9.27, Maven Wagon 3.5.3, and Maven Wrapper 3.3.4 settled these
+points:
+
+- The plugin rule copies `checkPluginVersions` of Maven's model builder. A
+  plugin needs a version from some pom of its lineage, in `<plugins>` or
+  `<pluginManagement>`. The super POM of Maven 3.10 manages no plugin.
+- `[1.0]` is one exact version in the resolver's `GenericVersionRange`. A
+  prefix such as `[1.*]`, or a list with a comma, is a range.
+- Maven's mirror selector counts `localhost` and `127.0.0.1` as local, and
+  its HTTP blocker, `maven-default-http-blocker`, leaves them alone.
+- The resolver's TLS switch is `aether.connector.https.securityMode` in
+  resolver 1.9, which Maven 3.9 ships, and `aether.transport.https.securityMode`
+  in resolver 2, which Maven 3.10 ships. Its configuration comes from the
+  properties of settings profiles, system properties, and `-D` options, never
+  from a pom. Wagon reads its three TLS switches as system properties.
+- The wrapper plugin writes `distributionSha256Sum` only when the user passes
+  one.
+
+Maven 3.10.0 on the host was the oracle. On a planted three-level project, it
+warned about three plugins and one `LATEST` dependency. The check gave the
+same four findings, at the same files and lines.
+
+| Target | Poms | Findings | Notes |
+|---|---|---|---|
+| Keycloak 26.8.3 | 189 | 11 | 2 plugins without a version, true by Maven's rule. 8 extension notes. 1 wrapper note |
+| Keycloak quickstarts | 20 | 5 | Plugins without a version, true. One module imports a Spring Boot BOM, which manages no plugin |
+| Two public Keycloak extensions | 2 | 1 | A dependency with the range `[0.66,)` |
+| Maven 3.10.3 | 383 | 0 | Its 266 findings in test fixtures led to the `src/test` and `src/it` skip |
+| Maven Wagon 3.5.3 | 18 | 0 | Its 4 TLS findings were test system properties in poms, which led to the pom skip |
+| Maven Resolver, Wrapper, Velocity, Velocity Tools | 68 | 0 | |
+| spring-petclinic, a parent from a repository | 1 | 1 | A wrapper note. The plugin rule skipped the pom |
+| Apache Commons Lang, a snapshot version | 1 | 0 | |
+| The sample identity provider | 1 | 0 | |
+
+Four faults came out of these runs, and are fixed:
+
+- Maven's own source holds 266 findings in test fixtures, poms that test
+  ranges, plain HTTP, and plugin rules on purpose. The check now skips
+  `src/test` and `src/it`, which Maven's standard layout keeps for fixtures.
+- Maven's default `settings.xml` holds the HTTP blocker, a blocked mirror at
+  `http://0.0.0.0/`. A blocked mirror downloads nothing, so it is exempt.
+- Wagon's poms pass TLS switches to the system properties of their tests. A
+  pom's properties reach neither the resolver nor a system property, so the
+  TLS rule now skips poms.
+- One Keycloak pom declares an extension plugin twice, in
+  `<pluginManagement>` and in `<plugins>`. It now gets one note.
 
 Dependency-Check needs the NVD data. A download needs the network, and the NVD
 asks for an API key. osv-scanner needs the OSV data. Both follow the network

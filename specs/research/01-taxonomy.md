@@ -57,7 +57,7 @@ Draft 2 answers the twelve comments that the user made on Draft 1. The user also
 
 This document is the output of research step 1. It assigns each known issue to one of 19 categories, and to a detection method and a level. The brief defines 15 categories. The user added categories 16, 17, and 18 on 8 December 2026, and category 19 on 16 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
-The taxonomy contains 219 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
+The taxonomy contains 221 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
 
 Each check is a universal check or a taste check. Universal checks cover security, correctness, and data handling, and they are on by default. Taste checks cover style, naming, comments, markers, limits, and test conventions. They are off by default, and the target configuration turns them on.
 
@@ -210,7 +210,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
 | T02-01 | Dependency with a known vulnerability | CWE-1395 | Advisory lookup, finding import | L1 | Code | osv-scanner, Dependabot alerts, Syft |
-| T02-02 | Dependency without a lock file, or with a version range instead of an exact version | CWE-829 | File presence check, pattern match | L2 | Code | Step 3 |
+| T02-02 | Dependency without a lock file, or with a version range instead of an exact version | CWE-829 | File presence check, pattern match | L2 | Code | Step 3. The Maven build check, for a version range, `LATEST`, `RELEASE`, or an outside `-SNAPSHOT`, and a plugin without a version |
 | T02-03 | Container base image with known vulnerabilities | CWE-1395 | Advisory lookup | L1 | Code | Step 3 |
 | T02-04 | Container image reference by a moving tag, such as `latest`, instead of a digest | CWE-829 | Pattern match | L1 | Code | Checkov. hadolint DL3006 and DL3007 for Dockerfiles. dclint `service-image-require-explicit-tag` for Compose files. The Cloud Run check for Cloud Run service files |
 | T02-05 | Container that runs as the root user | CWE-250 | Pattern match | L1 | Code | Checkov. hadolint DL3002 and DL3004 for Dockerfiles |
@@ -221,14 +221,16 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T02-10 | Cross-origin resource sharing (CORS) setting that allows any origin with credentials | CWE-942 | Pattern match | L1 | Code | Opengrep. Live form: T13-04 |
 | T02-11 | New dependency with a name close to a popular package, or with no history | CWE-1357 | Advisory lookup | L2 | Code | Step 3. Partly checkable |
 | T02-12 | Third-party component that the target contains but no manifest declares, such as a bundled package, a minified copy, a shaded archive, or a vendored folder | CWE-1395 | Advisory lookup | L2 | Code | Syft, retire.js. Step 3 |
-| T02-13 | Third-party resource fetched without an exact version or an integrity hash. Examples are a CDN script, `curl` piped to a shell, and `ADD` with a URL | CWE-829, CWE-353 | Pattern match | L1 | Code | Opengrep rule. From H-02. hadolint for an unpinned install in a Dockerfile |
+| T02-13 | Third-party resource fetched without an exact version or an integrity hash. Examples are a CDN script, `curl` piped to a shell, and `ADD` with a URL | CWE-829, CWE-353 | Pattern match | L1 | Code | Opengrep rule. From H-02. hadolint for an unpinned install in a Dockerfile. The Maven build check, for a repository that ignores checksums and a Maven wrapper with no checksum |
 | T02-14 | Dependency whose license the target configuration does not allow, or a dependency missing from the target's notices file. Without a license list, an informational inventory | None | Advisory lookup, file presence check | L2 | Code | Syft, ScanCode. From H-03 |
 | T02-15 | Shell script defect that is not a logic defect: a syntax error, an unquoted expansion that splits or globs, a command that can run on an empty path, such as `rm -rf "$dir/"*`, a `cd` with no check, or a construct that the script's shell does not support | None | Pattern match | L1 | Code | ShellCheck. Added on 17 December 2026 |
 | T02-16 | Dockerfile defect that is not a logic defect and that no other row holds: a Dockerfile that does not parse, `CMD` in shell form, `apt` in place of `apt-get`, `ADD` where `COPY` serves, a package cache left in the image, or a label in the wrong format | None | Pattern match | L1 | Code | hadolint. Added on 17 December 2026 |
 | T02-17 | Container setting in a Compose file that weakens isolation or exposes a service: a privileged container, a host namespace, the Docker socket, a sensitive host folder, an added capability, seccomp turned off, shared mount propagation, or a port bound to every host address | CWE-250, CWE-668 | Configuration query | L1 | Code | KICS Docker Compose queries. dclint `no-unbound-port-interfaces`. Added on 17 December 2026 |
-| T02-18 | Dependency that a plugin's jar can carry although the host supplies it, such as a Keycloak dependency of a provider module outside the `provided` scope | None | Configuration query | L1 | Code | The Java services check. Added on 19 December 2026 |
-| T02-19 | Host platform version behind the latest release of its line, or on a line that its project no longer supports, such as a Keycloak version in a `pom.xml` or a base image tag. The advisory data misses most of Keycloak's own fixes | None | Configuration query | L1 | Code | The Keycloak version check, against pinned release data. Added on 19 December 2026 |
-| T02-20 | Manifest folder that the dependency update tool does not watch, or an ecosystem with manifests and no update entry | None | Configuration query | L1 | Code | The Dependabot coverage check. Added on 19 December 2026 |
+| T02-18 | Dependency that a plugin's jar can carry although the host supplies it, such as a Keycloak dependency of a provider module outside the `provided` scope | None | Configuration query | L3 | Code | The Java services check. Added on 19 December 2026 |
+| T02-19 | Host platform version behind the latest release of its line, or on a line that its project no longer supports, such as a Keycloak version in a `pom.xml` or a base image tag. The advisory data misses most of Keycloak's own fixes | None | Configuration query | L3 | Code | The Keycloak version check, against pinned release data. Added on 19 December 2026 |
+| T02-20 | Manifest folder that the dependency update tool does not watch, or an ecosystem with manifests and no update entry | None | Configuration query | L3 | Code | The Dependabot coverage check. Added on 19 December 2026 |
+| T02-21 | Package repository or build tool download over plain HTTP, or with TLS certificate checks turned off, such as a Maven repository, mirror, or wrapper download | CWE-319, CWE-295, CWE-494 | Configuration query | L3 | Code | The Maven build check. Added on 20 December 2026 |
+| T02-22 | Build extension that loads into the build tool itself and runs in each build, such as a Maven extension. A note | CWE-829 | Configuration query | L3 | Code | The Maven build check. Added on 20 December 2026 |
 
 Row T02-15 was added on 17 December 2026, when ForePass began to run ShellCheck (#428). It holds the ShellCheck errors and warnings that are not logic defects. Row T19-01 holds the logic defects. An unused variable goes to row T06-04, and a Bats `!` that never fails its test goes to row T10-01.
 
@@ -517,12 +519,14 @@ The user added this category on 16 December 2026, in decision D32 of the brief. 
 |---|---|---|---|---|---|---|
 | T19-01 | Likely logic defect that a code pattern shows. Examples are `^` used as a power, a comparison that is always true or always false, a nil check after the use that it guards, a sort comparison that is not a strict order, and a path built by joining strings | CWE-480, CWE-570, CWE-571, CWE-476 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. ESLint core and typescript-eslint rules for JavaScript and TypeScript. The .NET analyzers, Roslynator, and three compiler warnings for C#. Ruff for Python. ShellCheck for shell scripts. actionlint for GitHub Actions workflows. hadolint for Dockerfiles. Docker Compose `config` and a ForePass port check for Compose files. SQLFluff for SQL. plpgsql_check for the body of each PL/pgSQL function. Jinja, Nunjucks, Handlebars, and ejs-lint for template files, each compiling without rendering, and djLint's template defect rules. The .NET build for Razor files. The FreeMarker template check, for a Keycloak `msg` default that never shows and a message key that no bundle defines. The Velocity template check, for a macro call that no template defines |
 | T19-02 | Code that does not parse on the lowest language version that the target declares, such as a `match` statement in a Python project whose `requires-python` allows 3.9 | None | Pattern match | L1 | Code | Ruff, with the `target-version` or `requires-python` of each folder. Added on 17 December 2026 |
-| T19-03 | Plugin registration that fails when the host loads it: a `META-INF/services` line that Java's `ServiceLoader` cannot load or whose class is missing, a Keycloak provider factory that no services file names, or two factories of one SPI with the same id | None | Pattern match | L1 | Code | The Java services check. Added on 19 December 2026 |
-| T19-04 | Plugin built against a host version other than the one it deploys into, such as a Keycloak provider whose `pom.xml` names another version than the Dockerfile's base image. Keycloak marks some SPIs as internal, which any release can change | None | Configuration query | L1 | Code | The Keycloak version check. Added on 19 December 2026 |
+| T19-03 | Plugin registration that fails when the host loads it: a `META-INF/services` line that Java's `ServiceLoader` cannot load or whose class is missing, a Keycloak provider factory that no services file names, or two factories of one SPI with the same id | None | Pattern match | L3 | Code | The Java services check. Added on 19 December 2026 |
+| T19-04 | Plugin built against a host version other than the one it deploys into, such as a Keycloak provider whose `pom.xml` names another version than the Dockerfile's base image. Keycloak marks some SPIs as internal, which any release can change | None | Configuration query | L3 | Code | The Keycloak version check. Added on 19 December 2026 |
 
 Rows T02-18 and T19-03 were added on 19 December 2026, when ForePass began to check `META-INF/services` files and Keycloak providers (#452). The user chose ForePass's own code for these file checks, Q18 of research step 11. A services line that names a class that does not implement its interface belongs to category 5. Its row comes with that check, which needs the class files of the build (#447).
 
 Rows T02-19, T02-20, and T19-04 were added on 19 December 2026, when ForePass began to check Keycloak versions and Dependabot coverage (#453). Q19 and Q20 of research step 11 decided these checks.
+
+Rows T02-21 and T02-22 were added on 20 December 2026, when ForePass began to check Maven build files (#463). The same change moved rows T02-18, T02-19, T02-20, T19-03, and T19-04 from L1 to L3. Only a custom ForePass check covers each, which the level table calls L3.
 
 ## Cross-track issues
 
@@ -962,7 +966,7 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | Category | Known issues |
 |---|---|
 | 1. Code security | 36 |
-| 2. Supply chain and system security | 20 |
+| 2. Supply chain and system security | 22 |
 | 3. AI-specific security | 10 |
 | 4. Concurrency correctness | 12 |
 | 5. Contracts and interfaces | 10 |
@@ -980,13 +984,13 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | 17. Data integrity | 15 |
 | 18. Accessibility | 7 |
 | 19. Logic correctness | 4 |
-| Total | 219 |
+| Total | 221 |
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 94 | 41 |
+| L1 | 89 | 41 |
 | L2 | 81 | 129 |
-| L3 | 39 | 27 |
+| L3 | 46 | 27 |
 | P | 4 | 0 |
 | Not checkable | 1 | 15 |
 

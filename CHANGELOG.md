@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- The Maven build check reads poms, settings files, `.mvn` files, and build scripts, inside ForePass. It reports a version range, `LATEST`, `RELEASE`, or an outside `-SNAPSHOT`, a plugin without a version, a repository, mirror, or wrapper download over plain HTTP, a property that turns off TLS checks, a repository that ignores checksums, a Maven wrapper with no checksum, and each build extension. It skips the test fixtures in `src/test` and `src/it`. See `docs/forepass/maven-build.md` (#463).
 - The Velocity template check reads each `.vm` and `.vtl` file, inside ForePass. It reports a macro call that no template defines, `#evaluate` or the Velocity Tools `$render.eval` on a value, and a reference that reaches Java reflection, such as `.getClass()`, or a member of the Velocity Tools `$class`. A rule for unescaped references in HTML is off until the setting `velocity_html_templates` names your HTML templates. It reads the custom directives of the target's Java code. The settings `velocity_macros` and `velocity_escapers` name macros and escaping methods from outside the target. See `docs/forepass/velocity.md` (#455).
 
 ## 2026-12-19

@@ -99,6 +99,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Velocity templates](velocity.md): macro calls that no template defines,
   `#evaluate` on a value, reflection, and, when you turn it on, unescaped
   references in HTML, checked inside ForePass.
+- [Maven build files](maven-build.md): moving versions, plugins without a
+  version, plain HTTP, TLS and checksum checks turned off, and build
+  extensions, checked inside ForePass.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
