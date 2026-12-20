@@ -83,8 +83,13 @@ it could not check.
 When the [Java build](java-build.md) compiled the module that holds a services
 file, the check reads the class files of that module and of its compile
 classpath. That includes `provided` dependencies, such as Keycloak's own jars.
-It reads only the header of each class file: its name, its superclass, and its
-interfaces. It runs no class.
+It leaves out `runtime` dependencies. It reads only the header of each class
+file: its name, its superclass, its interfaces, and its access flags. It runs
+no class.
+
+The module is the nearest one whose folder holds the services file. When that
+module did not compile, the check does not read its lines against another
+module's classes.
 
 - A line whose class neither implements nor extends the service, through its
   superclasses and interfaces, is `java-services.provider-not-subtype`. Java's
@@ -93,9 +98,22 @@ interfaces. It runs no class.
 - A line that names a class of a dependency jar is checked now. A class in
   neither the module's classes nor its classpath is
   `java-services.missing-provider-class`. It stays a warning, because the
-  server can supply a class at run time that the module does not depend on.
+  server can supply a class at run time that the module does not depend on,
+  and a `runtime` dependency is not on the compile classpath.
 - A dependency class that is an interface, an abstract class, or not public is
   `java-services.unloadable-provider`.
+- A class that the sources do not declare, but the build holds, is read from
+  its class file. A class that a build step generates is one. So the source
+  check's warning gives way to the class check.
+
+The check reports a class as missing only when it could read everything:
+
+- the build wrote the module's classpath, which a classpath file of your own
+  build may not do
+- each class folder and jar of the classpath is there and reads, and none is a
+  link outside the build's work folder
+- the class's package holds no Kotlin, Groovy, or Scala source, whose classes
+  your build may write to another folder
 
 A class of the Java platform cannot implement a Keycloak interface, so the
 walk does not need the platform's own classes. When a supertype is in no jar
@@ -244,6 +262,8 @@ files, and 189 `pom.xml` files, in about 9 seconds. It reported 4 findings:
   interface that its services file names, and a line that names a class of a
   dependency jar.
 - Whether a class from a jar has a public constructor with no parameters.
+- Whether a nested class from a jar is `static`. A class file's own access
+  flags do not say so, and the check reads only the header.
 - A factory that the target registers in code by its class literal.
 - The scope of a dependency in a Maven profile.
 - A Gradle build file.

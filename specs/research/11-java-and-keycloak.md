@@ -319,6 +319,15 @@ superclass, and its interfaces. A class of the Java platform cannot implement
 a Keycloak interface, so the walk needs none of the platform's classes. A
 supertype in no jar of the classpath leaves the line unchecked.
 
+A review found that a missing class needs a complete index. A user build may
+write no classpath file, a jar may not read, and Kotlin classes may be in
+another folder. So the check reports a missing class only when the module's
+classpath is known, each root read, and the package holds no other JVM
+language. It reads a line against the nearest module that holds the services
+file, and skips the line when that module did not compile. A class that only
+the build holds, such as a generated one, is read from its class file, in
+place of the source check's warning.
+
 A planted extension, built against Keycloak 26.8.3's jars, had four lines in
 one services file. The check reported the class that implements nothing as
 `provider-not-subtype`, and the class that no jar holds as
@@ -1075,7 +1084,7 @@ Each file names an interface, and each line names a class that implements it.
 | Check | Category | How |
 |---|---|---|
 | A line that names no class in the source or the classpath | 19 | A custom check |
-| A class that does not implement the interface that the file names | 5 | A custom check on the class files of the build |
+| A class that does not implement the interface that the file names | 19, row T19-03 | A custom check on the class files of the build. It fails when Keycloak loads the provider, as the other registration checks do, so it joined row T19-03 and not category 5 |
 | A Keycloak provider factory in the source with no line in any file | 19 | A custom check |
 
 Task #452 built three of these checks and the scope check on 19 December
@@ -1123,8 +1132,9 @@ interface. Two factories of the OID4VC code are neither registered nor created.
 One factory is registered in code by Keycloak's build step, with its class
 literal, which the check cannot see. That one is the only false positive.
 
-The interface check, and a line that names a class of a dependency, wait for
-the build stage (#447).
+The interface check, and a line that names a class of a dependency, came on
+20 December 2026, once the build stage (#447) compiled the target. The section
+on the build stage records them.
 
 ## Cloud Run service file
 

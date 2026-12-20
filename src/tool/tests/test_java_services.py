@@ -470,6 +470,7 @@ def test_each_rule_has_its_category() -> None:
             jsv.RULE_UNREGISTERED,
             jsv.RULE_DUPLICATE_ID,
             jsv.RULE_NOT_PROVIDED,
+            jsv.RULE_NOT_SUBTYPE,
         )
     } == {
         jsv.RULE_UNLOADABLE: "19",
@@ -477,6 +478,7 @@ def test_each_rule_has_its_category() -> None:
         jsv.RULE_UNREGISTERED: "19",
         jsv.RULE_DUPLICATE_ID: "19",
         jsv.RULE_NOT_PROVIDED: "2",
+        jsv.RULE_NOT_SUBTYPE: "19",
     }
 
 

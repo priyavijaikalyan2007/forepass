@@ -375,14 +375,16 @@ def _services_findings(
             # Another framework may read its services files with its own loader and its own rules.
             continue
         problem = _line_problem(index, project, line)
-        if problem is None or problem == "":
+        missing = problem is not None and problem.startswith("names no class")
+        if problem is None or problem == "" or (missing and classes.holds(line)):
+            # A class that the build holds, such as one that a build step generates, is read from its class file.
             if problem == "":
                 report.unchecked += 1
-            finding = classes.check(line, from_source=problem is None, report=report)
+            other_jvm = line.provider.split("$", 1)[0].rpartition(".")[0] in project.other_jvm_packages
+            finding = classes.check(line, from_source=problem is None, report=report, other_jvm=other_jvm)
             if finding is not None:
                 findings.append(finding)
             continue
-        missing = problem.startswith("names no class")
         rule = RULE_MISSING if missing else RULE_UNLOADABLE
         findings.append(
             sarif.Finding(
@@ -406,30 +408,45 @@ class _ModuleClasses:
 
     def __init__(self, build: "java_build.JavaBuild | None") -> None:
         self._build = build
-        self._indexes: dict[str, java_classes.ClassIndex] = {}
+        self._indexes: dict[str, tuple[java_classes.ClassIndex, bool]] = {}
 
-    def check(self, line: ServicesLine, *, from_source: bool, report: Report) -> sarif.Finding | None:
+    def holds(self, line: ServicesLine) -> bool:
+        """Returns whether the class files of the line's module hold the class that the line names."""
+        found = self._index(line.path)
+        return (
+            found is not None
+            and bool(_BINARY_NAME.match(line.provider))
+            and found[0].header(java_classes.internal(line.provider)) is not None
+        )
+
+    def check(
+        self, line: ServicesLine, *, from_source: bool, report: Report, other_jvm: bool = False
+    ) -> sarif.Finding | None:
         """Returns a finding for a line whose class files show it cannot load, or None.
 
         A line whose class the sources declare is checked for its supertypes only. A line whose class the
         sources do not declare is checked for the class itself too, in the module's classes and its classpath.
+        A class is missing only when the index read each root and the module's classpath is known, and the
+        class's package holds no Kotlin, Groovy, or Scala source, whose classes the build may write elsewhere.
         """
-        index = self._index(line.path)
-        if index is None or not _BINARY_NAME.match(line.provider):
+        found = self._index(line.path)
+        if found is None or not _BINARY_NAME.match(line.provider):
             report.class_unchecked += 1
             return None
+        index, classpath_known = found
         provider = java_classes.internal(line.provider)
         header = index.header(provider)
         if header is None:
-            if from_source:
+            if from_source or other_jvm or not classpath_known or not index.complete:
                 report.class_unchecked += 1
                 return None
             report.class_checked += 1
             return _class_finding(
                 RULE_MISSING,
                 line,
-                "names no class of the module's build or of its compile classpath. A class that the server"
-                " supplies at run time, and the module does not depend on, can cause it.",
+                "names no class of the module's build or of its compile classpath. The compile classpath leaves"
+                " out runtime-scoped dependencies, and a class that the server supplies at run time can cause it"
+                " too.",
                 "warning",
             )
         if not from_source and header.is_abstract:
@@ -457,22 +474,27 @@ class _ModuleClasses:
             "error",
         )
 
-    def _index(self, services_path: str) -> java_classes.ClassIndex | None:
-        """Returns the class index of the compiled module whose folder holds a services file, or None."""
+    def _index(self, services_path: str) -> tuple[java_classes.ClassIndex, bool] | None:
+        """Returns the class index of the nearest module that holds a services file, and whether its classpath
+        is known. Returns None when the nearest module did not compile, or no module holds the file.
+        """
         build = self._build
         if build is None or build.workdir is None:
             return None
         modules = [
             module
-            for module in build.built_modules
+            for module in build.modules
             if not module.folder or services_path.startswith(module.folder + "/")
         ]
         if not modules:
             return None
         module = max(modules, key=lambda item: len(item.folder))
+        if not module.built or module.classes is None:
+            return None
         if module.folder not in self._indexes:
-            roots = [path for path in (module.classes, *module.classpath) if path is not None]
-            self._indexes[module.folder] = java_classes.ClassIndex(roots, within=build.workdir)
+            roots = [module.classes, *module.classpath]
+            index = java_classes.ClassIndex(roots, within=build.workdir)
+            self._indexes[module.folder] = (index, module.classpath_known)
         return self._indexes[module.folder]
 
 

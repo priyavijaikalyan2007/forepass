@@ -148,13 +148,24 @@ class ClassIndex:
         self._jars: list[tuple[Path, dict[str, zipfile.ZipInfo]]] = []
         self._cache: dict[str, ClassHeader | None] = {}
         self.unreadable = 0
+        self.dropped = 0
         for root in roots:
             if not self._allowed(root):
-                continue
-            if root.is_dir():
+                self.dropped += 1
+            elif root.is_dir():
                 self._folders.append(root)
             elif root.is_file() and root.suffix in (".jar", ".zip"):
                 self._open_jar(root)
+            else:
+                self.dropped += 1
+
+    @property
+    def complete(self) -> bool:
+        """Returns whether the index read each root and each class file that it looked up.
+
+        A class that a complete index does not hold is in no root. An incomplete index cannot tell.
+        """
+        return self.dropped == 0 and self.unreadable == 0
 
     def header(self, name: str) -> ClassHeader | None:
         """Returns the header of the first class file with an internal name, or None when no root holds it."""

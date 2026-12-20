@@ -163,3 +163,52 @@ def test_without_a_build_the_services_check_says_it_read_no_class_file(tmp_path:
     result = jsv.JavaServicesRunner(build=_Stage(empty)).run(base.RunnerContext(target_path=root, layout=layout))
     assert [row["ruleId"] for row in result.sarif["runs"][0]["results"]] == []
     assert "did not read class files" in result.message and "needs the build's classpath" in result.message
+
+
+def _found(tmp_path: Path, build: jb.JavaBuild, root: Path) -> list[tuple[str, int]]:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    result = jsv.JavaServicesRunner(build=_Stage(build)).run(base.RunnerContext(target_path=root, layout=layout))
+    return sorted(
+        (row["ruleId"], row["locations"][0]["physicalLocation"]["region"]["startLine"])
+        for row in result.sarif["runs"][0]["results"]
+    )
+
+
+def test_an_incomplete_index_reports_no_missing_class(tmp_path: Path) -> None:
+    root, build = _project(tmp_path)
+    module = build.modules[0]
+    unknown = jb.JavaModule(folder="", classes=module.classes, classpath=module.classpath, classpath_known=False)
+    assert (jsv.RULE_MISSING, 4) not in _found(tmp_path, jb.JavaBuild("user", base.RunnerStatus.RAN, "", (unknown,),
+                                                                     build.workdir), root)
+    dropped = jb.JavaModule(folder="", classes=module.classes, classpath=(*module.classpath, tmp_path / "gone.jar"))
+    found = _found(tmp_path, jb.JavaBuild("forepass", base.RunnerStatus.RAN, "", (dropped,), build.workdir), root)
+    assert (jsv.RULE_MISSING, 4) not in found and (jsv.RULE_NOT_SUBTYPE, 2) in found
+
+
+def test_a_package_of_another_jvm_language_reports_no_missing_class(tmp_path: Path) -> None:
+    root, build = _project(tmp_path)
+    kotlin = root / "src/main/kotlin/org/keycloak/events"
+    kotlin.mkdir(parents=True)
+    (kotlin / "NoSuch.kt").write_text("package org.keycloak.events\nclass NoSuch\n")
+    assert (jsv.RULE_MISSING, 4) not in _found(tmp_path, build, root)
+
+
+def test_a_services_file_of_a_module_that_did_not_compile_is_not_read_against_its_parent(tmp_path: Path) -> None:
+    root, build = _project(tmp_path)
+    services = root / "child/src/main/resources/META-INF/services"
+    services.mkdir(parents=True)
+    (services / "org.keycloak.events.EventListenerProviderFactory").write_text("org.keycloak.events.Other\n")
+    failed = jb.JavaModule(folder="child", classes=None, reason="failed")
+    build = jb.JavaBuild("forepass", base.RunnerStatus.RAN, "", (*build.modules, failed), build.workdir)
+    assert not any(rule == jsv.RULE_MISSING and line == 1 for rule, line in _found(tmp_path, build, root))
+
+
+def test_a_class_that_only_the_build_holds_is_read_from_its_class_file(tmp_path: Path) -> None:
+    root, build = _project(tmp_path)
+    services = root / "src/main/resources/META-INF/services/org.keycloak.events.EventListenerProviderFactory"
+    services.write_text("ex.Good\nex.Generated\nex.GeneratedBad\n")
+    classes = build.modules[0].classes
+    _write_class(classes, "ex/Generated", interfaces=(_SERVICE,))
+    _write_class(classes, "ex/GeneratedBad")
+    # The sources declare package ex, so without the build both lines would be missing-provider-class warnings.
+    assert _found(tmp_path, build, root) == [(jsv.RULE_NOT_SUBTYPE, 3)]
