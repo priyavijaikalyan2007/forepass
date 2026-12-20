@@ -347,3 +347,19 @@ def test_nuget_reads_slnx_and_proj_and_trusts_an_msbuild_property(tmp_path: Path
     _write(root, "web/shared/Shared.csproj", _csproj())
     _write(root, "other/Other.vbproj", _csproj())
     assert sorted(uri for _, uri, _ in _results(tmp_path, root)) == ["other/Other.vbproj"]
+
+
+def test_gomod_reads_a_go_work_or_else_the_go_mod(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    module = "module example.com/m\n\ngo 1.23\n\nrequire golang.org/x/text v0.20.0\n"
+    _write(root, _CONFIG, _config(_entry("gomod", "/"), _entry("gomod", "/tools")))
+    _write(root, "go.work", "go 1.23\n\nuse (\n\t./api // the API\n\t./cli\n)\nuse ./lib\n")
+    for folder in ("api", "cli", "lib", "tools", "extra", ""):
+        _write(root, _in_test(folder, "go.mod"), module)
+    _write(root, "empty/go.mod", "module example.com/empty\n\ngo 1.23\n")
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["extra/go.mod", "go.mod"]
+
+
+def _in_test(folder: str, name: str) -> str:
+    return f"{folder}/{name}" if folder else name

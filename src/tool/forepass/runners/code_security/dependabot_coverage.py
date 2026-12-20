@@ -62,6 +62,10 @@ either reaches the folder. It covers these ecosystems:
   watched when a watched project sits below it. A reference that names an
   MSBuild property, such as `$(Root)`, cannot be read without MSBuild, so each
   project below that root folder counts as watched.
+- `gomod`: the `go.work` of the folder and the `go.mod` of each module that
+  its `use` directives name, inside the folder. Without a `go.work`, the
+  folder's `go.mod`. A `go.mod` counts as a manifest when it has a `require`
+  directive.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
@@ -107,6 +111,10 @@ _REQUIREMENT_INCLUDE = re.compile(r"^-[rc]\s?(?P<path>.*\.(?:txt|in))", re.MULTI
 _SETUP_PY_KEYS = re.compile(r"(?:install_requires|setup_requires|tests_require)\s*=\s*\[|extras_require\s*=\s*\{")
 _SETUP_CFG_KEYS = re.compile(r"^\s*(?:install_requires|setup_requires|tests_require|extras_require)\s*=", re.MULTILINE)
 _PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
+# The use directives of a go.work, as Dependabot's GoWorkParser reads them: a block, or one path with a dot.
+_GO_USE_BLOCK = re.compile(r"^use\s+\(([^)]+)\)", re.MULTILINE)
+_GO_USE_LINE = re.compile(r"^use\s+(?!\()(\.[^\s]*)", re.MULTILINE)
+_GO_REQUIRE = re.compile(r"^require\b", re.MULTILINE)
 _NUGET_PROJECTS = (".csproj", ".vbproj", ".fsproj")
 _NUGET_ENTRY_POINTS = (".sln", ".slnx", ".proj")
 _NUGET_PROPS = "directory.packages.props"
@@ -399,6 +407,44 @@ def _nuget_reach(root: Path, named: set[str], files: list[str], entry: str) -> s
         if props:
             watched.add(props)
     return watched
+
+
+def _go_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
+    """Returns the Go files that Dependabot's Go modules fetcher reads from the named folders."""
+    present = set(files)
+    watched: set[str] = set()
+    for folder in sorted(named):
+        work = _in(folder, "go.work")
+        if work not in present:
+            if _in(folder, "go.mod") in present:
+                watched.add(_in(folder, "go.mod"))
+            continue
+        watched.add(work)
+        for path in _go_use_paths(_read_small(root / work) or ""):
+            clean = posixpath.normpath(path)
+            if not path or path.startswith("/") or "\0" in path or clean == ".." or clean.startswith("../"):
+                continue
+            module = _in(folder, "go.mod") if clean == "." else _in(folder, f"{clean}/go.mod")
+            if module in present:
+                watched.add(module)
+    return watched
+
+
+def _go_use_paths(text: str) -> list[str]:
+    """Returns the paths of a go.work's use directives, with a leading `./` removed."""
+    paths: list[str] = []
+    for block in _GO_USE_BLOCK.findall(text):
+        for line in block.splitlines():
+            path = line.split("//")[0].strip()
+            if path:
+                paths.append(re.sub(r"^\./", "", path))
+    paths.extend(re.sub(r"^\./", "", path) for path in _GO_USE_LINE.findall(text))
+    return list(dict.fromkeys(paths))
+
+
+def _go_counts(path: Path) -> bool:
+    """Returns whether a `go.mod` has a `require` directive. A `go.work` holds no dependency itself."""
+    return path.name == "go.mod" and bool(_GO_REQUIRE.search(_read_small(path) or ""))
 
 
 def _nuget_entry(relative: str) -> bool:
@@ -966,5 +1012,6 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
     Ecosystem("npm", ("npm", "bun"), _named_files("package.json"), _npm_counts, _npm_reach),
     Ecosystem("pip", ("pip", "uv"), _files_where(_python_candidate), _python_counts, _python_reach),
     Ecosystem("nuget", ("nuget",), _files_where(_nuget_candidate), _nuget_counts, _nuget_reach),
+    Ecosystem("gomod", ("gomod",), _named_files("go.mod", "go.work"), _go_counts, _go_reach),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

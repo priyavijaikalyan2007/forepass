@@ -39,8 +39,9 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
 | `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace |
 | `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
+| `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
 
-Issue #464 adds `gomod`, `gradle`, `docker-compose`, and `cargo`.
+Issue #464 adds `gradle`, `docker-compose`, and `cargo`.
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
@@ -116,6 +117,13 @@ stays unresolved. Each project below that folder then counts as watched, so
 the check reports less, never more. It does not read `global.json`,
 `dotnet-tools.json`, or file-based apps, a `.cs` file with `#:package`
 lines.
+
+### gomod
+
+A `go.mod` counts as a manifest when it has a `require` directive. Dependabot
+does not follow a `replace` directive to another module in the repository,
+so such a module needs its own entry, or a `go.work` that uses it. A `use`
+path outside the entry's folder is not read.
 
 ## Test fixtures
 

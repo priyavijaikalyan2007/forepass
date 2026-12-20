@@ -451,6 +451,22 @@ small folder, gets a finding for each other folder. Aspire shows the case.
 Its users can leave the folders out with `exclude-paths`, or with a ForePass
 suppression.
 
+#### gomod
+
+- `gomod` maps to `go_modules`. The fetcher reads the folder's `go.work` when
+  there is one, with the `go.mod` of each module that its `use` directives
+  name. Otherwise it reads the folder's `go.mod`.
+- `GoWorkParser.use_paths` reads a `use ( ... )` block, line by line without
+  `//` comments, and a one-line `use` whose path starts with a dot.
+  `valid_module_path?` refuses an absolute path and one that leaves the
+  folder.
+
+| Target | Go modules | gomod findings | Notes |
+|---|---|---|---|
+| etcd, a `go.work` | 14 | 0 | Its 3 Docker findings are in `tests/antithesis`, which no `docker` entry names |
+| terraform | 11 | 10 | Modules under `internal/`, which the root `go.mod` reaches only with `replace` |
+| cli | 4 | 3 | Three separate modules, under `.github/` and `script/` |
+
 
 ### The Maven build check
 
