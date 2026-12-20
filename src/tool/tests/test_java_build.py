@@ -12,6 +12,7 @@
 # SECURITY: Writes only under pytest's temporary folder. No container runs.
 
 import re
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -20,7 +21,7 @@ import pytest
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base
+from forepass.runners import base, exclusions
 from forepass.runners.code_security import dotnet
 from forepass.runners.code_security import java_build as jb
 
@@ -60,11 +61,23 @@ def _project(artifact: str, folder: str, packaging: str = "jar", processor: bool
 class FakeRuntime:
     """Acts out each container call on the host folder that the call mounts at /work."""
 
-    def __init__(self, *, fail: str = "", image_present: bool = True, command_exit: int = 0) -> None:
+    def __init__(
+        self,
+        *,
+        fail: str = "",
+        image_present: bool = True,
+        command_exit: int = 0,
+        gradle: bool = False,
+        plugin_error: bool = False,
+        skipped: str = "",
+    ) -> None:
         self.calls: list[list[str]] = []
         self.fail = fail
         self.image_present = image_present
         self.command_exit = command_exit
+        self.gradle = gradle
+        self.plugin_error = plugin_error
+        self.skipped = skipped
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         argv = list(args)
@@ -80,7 +93,10 @@ class FakeRuntime:
         if "effective-pom" in script:
             index = re.search(r"effective-(\d+)\.xml", script).group(1)
             projects = (
-                _project("parent", "", "pom") + _project("api", "api") + _project("impl", "impl", processor=True)
+                _project("parent", "", "pom")
+                + _project("api", "api")
+                + _project("impl", "impl", processor=True)
+                + _project("resources", "resources")
             )
             (host / "meta" / f"effective-{index}.xml").write_text(f"<projects>{projects}</projects>")
         if " compile " in script:
@@ -88,10 +104,18 @@ class FakeRuntime:
             jar = host / "m2" / "lib.jar"
             jar.write_text("jar")
             for module in ("api", "impl"):
+                if module == self.skipped:
+                    with (host / "logs" / f"build-{index}.log").open("a") as log:
+                        log.write(f"[INFO] {module} ........................ SKIPPED\n")
+                    continue
                 if module == self.fail:
-                    (host / "logs" / f"build-{index}.log").write_text(
-                        f"[ERROR] Failed to execute goal on project {module}: Could not resolve dependencies\n"
+                    line = (
+                        "[ERROR] Plugin org.example:p:1 or one of its dependencies could not be resolved"
+                        if self.plugin_error
+                        else f"[ERROR] Failed to execute goal on project {module}: Could not resolve dependencies"
                     )
+                    summary = f"[ERROR] {module} ........ FAILURE [  0.1 s]"
+                    (host / "logs" / f"build-{index}.log").write_text(f"{summary}\n{line}\n[ERROR] BUILD FAILURE\n")
                     continue
                 classes = host / "src" / module / "target" / "classes"
                 classes.mkdir(parents=True)
@@ -102,7 +126,8 @@ class FakeRuntime:
 
     def _command(self, host: Path, argv: list[str]) -> process.CommandResult:
         classpath_file = argv[-1]
-        classes = host / "src" / "impl" / "target" / "classes"
+        folder = ("build", "classes", "java", "main") if self.gradle else ("target", "classes")
+        classes = host / "src" / "impl" / Path(*folder)
         classes.mkdir(parents=True, exist_ok=True)
         (classes / "A.class").write_text("class")
         (host / "deps" / "opt").mkdir(parents=True, exist_ok=True)
@@ -290,3 +315,103 @@ class FakeRuntimeForDotnet:
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         return process.CommandResult(0, "", "")
+
+
+def test_forepass_s_goals_come_from_its_image_and_the_user_image_keeps_its_maven_opts(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    build = stage.result(context)
+    assert all("-Dmaven.repo.local.tail=/opt/forepass/m2" in script for script in _scripts(runtime))
+    assert all("MAVEN_OPTS=-Duser.home=/work/home" in call for call in runtime.calls if "-c" in call)
+    # A module with no Java source and no classes has nothing to read, so it is no module.
+    assert "resources" not in [module.folder for module in build.modules]
+    user = FakeRuntime()
+    raw = {"java_build_command": "mvn -o compile", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path / "user", raw, user)
+    stage.result(context)
+    run = next(call for call in user.calls if "-c" in call)
+    assert "HOME=/work/home" in run and not any(item.startswith("MAVEN_OPTS=") for item in run)
+
+
+def test_a_plugin_that_does_not_resolve_gives_the_first_error(tmp_path: Path) -> None:
+    stage, context = _stage(tmp_path, _GRANT, FakeRuntime(fail="impl", plugin_error=True))
+    build = stage.result(context)
+    failed = next(module for module in build.modules if not module.built)
+    assert failed.reason == "Plugin org.example:p:1 or one of its dependencies could not be resolved"
+
+
+def test_the_maven_config_setting_drops_the_mvn_files_of_the_copy(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, {**_GRANT, "java_build_maven_config": "drop"}, runtime)
+    mvn = context.target_path / ".mvn"
+    mvn.mkdir()
+    for name in ("maven.config", "jvm.config", "extensions.xml", "wrapper.properties"):
+        (mvn / name).write_text("x")
+    build = stage.result(context)
+    assert sorted(path.name for path in (build.workdir / "src" / ".mvn").iterdir()) == ["wrapper.properties"]
+    assert "removed 3 file(s)" in build.message
+    assert sorted(path.name for path in mvn.iterdir()) == ["extensions.xml", "jvm.config", "maven.config",
+                                                           "wrapper.properties"]
+    with pytest.raises(ForePassError):
+        Configuration(raw={"java_build_maven_config": "strip"}).java_build_maven_config()
+
+
+def test_the_target_build_finds_gradle_s_class_folder(tmp_path: Path) -> None:
+    raw = {"java_build_command": "gradle classes", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path, raw, FakeRuntime(gradle=True))
+    build = stage.result(context)
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert impl.built and impl.classes.parts[-4:] == ("build", "classes", "java", "main")
+
+
+def test_the_build_copy_keeps_source_folders_with_output_names(tmp_path: Path) -> None:
+    root = tmp_path / "copy-source"
+    for path in (
+        "pom.xml",
+        "target/classes/Old.class",
+        "src/main/java/ex/build/Util.java",
+        "src/main/java/ex/target/Tgt.java",
+        "tools/out/Gen.java",
+        "app/App.csproj",
+        "app/bin/App.dll",
+        "scripts/bin/run.sh",
+        "web/node_modules/x/index.js",
+        "lib/build.gradle",
+        "lib/build/classes/Old.class",
+    ):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("x")
+    copy = tmp_path / "copy"
+    shutil.copytree(root, copy, ignore=exclusions.build_copy_ignore(tmp_path / "out"))
+    kept = sorted(path.relative_to(copy).as_posix() for path in copy.rglob("*") if path.is_file())
+    assert kept == [
+        "app/App.csproj",
+        "lib/build.gradle",
+        "pom.xml",
+        "scripts/bin/run.sh",
+        "src/main/java/ex/build/Util.java",
+        "src/main/java/ex/target/Tgt.java",
+        "tools/out/Gen.java",
+    ]
+
+
+def test_the_compile_skips_plugins_that_change_no_class_file_unless_told_not_to(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    stage.result(context)
+    compile_script = next(script for script in _scripts(runtime) if " compile " in script)
+    assert all(f"-D{name}=true" in compile_script for name in jb.PLUGIN_SKIPS)
+    assert not any("-Dspotless.skip" in script for script in _scripts(runtime) if " compile " not in script)
+    kept = FakeRuntime()
+    stage, context = _stage(tmp_path / "kept", {**_GRANT, "java_build_skip_plugins": False}, kept)
+    stage.result(context)
+    assert not any(".skip=true" in script for script in _scripts(kept))
+    with pytest.raises(ForePassError):
+        Configuration(raw={"java_build_skip_plugins": "yes"}).java_build_skip_plugins()
+
+
+def test_a_module_that_maven_skipped_says_so(tmp_path: Path) -> None:
+    stage, context = _stage(tmp_path, _GRANT, FakeRuntime(skipped="impl"))
+    build = stage.result(context)
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert not impl.built and impl.reason == jb._SKIPPED_REASON

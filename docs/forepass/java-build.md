@@ -34,9 +34,17 @@ With no build, the tools that read class files skip. The run summary has a
 `java-build` row that names the settings that turn the build on.
 
 Each way builds a copy of your project in the run's scratch folder, never your
-project itself. The copy leaves out build output such as `target` and
-dependency folders such as `node_modules`. ForePass deletes the copy when the
-run ends, because it holds your source.
+project itself. ForePass deletes the copy when the run ends, because it holds
+your source. The copy leaves out:
+
+- caches and tool environments, at any depth, such as `.git`,
+  `node_modules`, `.gradle`, and `.venv`.
+- build output, only beside the build file that writes it: `target` beside a
+  `pom.xml`, `build` beside a Gradle build file, and `bin` and `obj` beside a
+  .NET project file. So the copy builds fresh.
+
+A source folder or a Java package named `build`, `target`, `out`, or `vendor`
+stays in the copy.
 
 ## Your own build
 
@@ -56,7 +64,9 @@ only the per-target file may set them. ForePass runs the command like this:
 - With no network, a read-only root, no Linux capabilities, and no new
   privileges.
 - As your own user and group, not as root. That user has no entry in the
-  image's passwd file, so `HOME` is `/work/home`.
+  image's passwd file, so `HOME` is `/work/home`. Java reads its `user.home`
+  from the passwd file, not from `HOME`, so pass `-Duser.home=/work/home` if
+  your build reads it. ForePass keeps the `MAVEN_OPTS` of your image.
 - In the copy, which ForePass mounts at `/work/src`, as the working folder.
 - With no access to your Maven settings, your local repository, or the Docker
   engine.
@@ -82,9 +92,10 @@ the image's repository is gone when the container stops. ForePass first removes
 any classpath file that your project holds already, so a stale file never reads
 as this build's output.
 
-ForePass reads a module's classes from `target/classes`. A module that wrote no
+ForePass reads a module's classes from `target/classes`, as Maven writes them,
+or from `build/classes/java/main`, as Gradle writes them. A module that wrote no
 classpath file is still checked, without its dependencies, and the summary says
-so. The command can use any build tool that writes these files, not only Maven.
+so. So the command can run Gradle too, if it writes each classpath file.
 
 ## ForePass's own build
 
@@ -100,8 +111,11 @@ ForePass runs Maven 3.10.3 on the Temurin 21 JDK in its own image,
 For each reactor root, that is each `pom.xml` that no other pom lists as a
 module, ForePass takes two steps.
 
-First, with the network, it downloads what the build needs. These are Maven
-goals that ForePass pins, and no goal of your project runs:
+First, with the network, it downloads what the build needs. This container
+sits on the container engine's default network. It runs Maven goals that
+ForePass pins, and no goal of your project runs. ForePass's image holds these
+plugins already, checked against Maven Central's checksums when the image was
+built, so no run downloads them:
 
 - `maven-help-plugin:3.6.0:effective-pom`, to read each module.
 - `maven-dependency-plugin:3.11.0:go-offline`, for the plugins and their
@@ -115,17 +129,57 @@ Maven loads the build extensions that your project declares, in
 `.mvn/extensions.xml` or in a pom, for each of these goals. That code runs with
 the network. It runs in the container, with no access to your machine.
 
+Maven also reads `.mvn/maven.config` and `.mvn/jvm.config`, as it would in your
+own build. ForePass passes no settings file of its own, but `maven.config` can
+name one with `-s`, and that file can name a mirror for each download. To build
+without these three files, set:
+
+```toml
+java_build_maven_config = "drop"
+```
+
+ForePass then removes them from each `.mvn` folder of the copy, and the summary
+says how many it removed. The default, `"keep"`, keeps them. A build that needs
+its `jvm.config`, such as for memory or module options, can fail without it.
+
 Second, with no network, Maven compiles the copy and writes each module's
 classpath. Your project's plugins and annotation processors run in this step.
+
+Some plugins download a tool or a bundle while they run, so they fail with no
+network. Spotless downloads its formatter, and the remote resources plugin
+downloads license bundles. Plugins that change no class file are not needed
+for the tools, so the compile skips them with their own skip properties:
+
+| Property | Plugin |
+|---|---|
+| `spotless.skip` | Spotless |
+| `checkstyle.skip` | Checkstyle |
+| `enforcer.skip` | Maven Enforcer |
+| `rat.skip` | Apache RAT |
+| `pmd.skip` and `cpd.skip` | Maven PMD |
+| `japicmp.skip` | japicmp |
+| `maven.javadoc.skip` | Maven Javadoc |
+| `remoteresources.skip` | Maven Remote Resources |
+
+To run them as your build does, set:
+
+```toml
+java_build_skip_plugins = false
+```
 
 A module that does not compile is skipped by the tools, and the summary gives
 Maven's reason. Two common reasons:
 
-- A dependency from a private repository. ForePass's build uses no settings
-  file, so it cannot sign in to one. Your own build, with an image that holds
-  the dependency, can build such a module.
+- A dependency from a private repository. ForePass's build has no
+  credentials, so it cannot sign in to one. Your own build, with an image that
+  holds the dependency, can build such a module.
 - A plugin that downloads a tool while it builds, such as Node.js for a
   frontend. It fails with no network.
+- A step that needs a packaged jar, such as one that unpacks a sibling
+  module's jar. ForePass compiles, and does not package.
+
+A module that depends on a module that did not compile is skipped by Maven,
+and the summary says so.
 
 ### Profiles
 
@@ -151,7 +205,7 @@ compiler plugin's `release` or `source`, or from the properties
 ## Limits
 
 - ForePass's own build reads Maven projects only. A Gradle project needs your
-  own build.
+  own build, with a command that writes each classpath file.
 - A test that starts its own containers, such as with Testcontainers, cannot
   run. No container gets the Docker engine's socket. Issue #466 tracks a
   separate engine for such tests.

@@ -124,6 +124,8 @@ This rule stops one global file from widening access to every target.
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_classpath` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_profiles` | Neutral | Global or per-target | A later layer replaces the value |
+| `java_build_maven_config` | Neutral | Global or per-target | A later layer replaces the value |
+| `java_build_skip_plugins` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -268,13 +270,20 @@ permissions, so only the per-target file sets them. `java_build_classpath`
 names the file where that command writes each module's classpath. The default
 is `forepass-classpath.txt`. `java_build_profiles` names the Maven profiles
 that ForePass's own build turns on. Unset, it turns on each profile that adds
-modules. See [The Java build](java-build.md).
+modules. `java_build_maven_config` is `"keep"`, the default, or `"drop"`, which
+removes `.mvn/maven.config`, `.mvn/jvm.config`, and `.mvn/extensions.xml` from
+the copy that ForePass's own build compiles. Any other value stops the run.
+`java_build_skip_plugins`, true by default, makes ForePass's own build skip the
+plugins that change no class file, such as Spotless and Checkstyle. Set it to
+false to run them. See [The Java build](java-build.md).
 
 ```toml
 java_build_image = "my-build:21"
 java_build_command = "mvn -o -B compile"
 java_build_classpath = "classpath.txt"
 java_build_profiles = ["extension"]
+java_build_maven_config = "drop"
+java_build_skip_plugins = false
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

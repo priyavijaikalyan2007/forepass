@@ -183,6 +183,10 @@ _SETTINGS: dict[str, SettingSpec] = {
     "java_build_classpath": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Maven profiles that ForePass's own Java build turns on. Unset, it turns on each profile that adds modules.
     "java_build_profiles": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # Whether ForePass's own Java build keeps the target's `.mvn` configuration files in its copy.
+    "java_build_maven_config": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # Whether ForePass's own Java build skips the plugins that change no class file, such as source formatters.
+    "java_build_skip_plugins": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Limits are caps or floors. The target decides its own budget, its inline
     # suppression mode, and its note categories, so the per-target file
     # replaces a global value. The seven-day rule protects the machine that
@@ -633,6 +637,25 @@ class Configuration:
         """
         return _as_profiles("java_build_profiles", self.raw.get("java_build_profiles"))
 
+    def java_build_maven_config(self) -> str:
+        """Returns "keep", the default, or "drop", for the `.mvn` files in the copy of ForePass's own Java build.
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        return _as_maven_config("java_build_maven_config", self.raw.get("java_build_maven_config", "keep"))
+
+    def java_build_skip_plugins(self) -> bool:
+        """Returns whether ForePass's own Java build skips the plugins that change no class file. The default is true.
+
+        Raises:
+            ForePassError: If the value is not a boolean.
+        """
+        value = self.raw.get("java_build_skip_plugins", True)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'java_build_skip_plugins' expects true or false.")
+        return value
+
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.
 
@@ -881,6 +904,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "java_build_image": lambda key, value: _as_java_build_image(key, value),
     "java_build_classpath": lambda key, value: _as_classpath_file(key, value),
     "java_build_profiles": lambda key, value: _as_profiles(key, value),
+    "java_build_maven_config": lambda key, value: _as_maven_config(key, value),
 }
 
 
@@ -949,6 +973,13 @@ def _as_java_build_image(key: str, value: object) -> str | None:
             f"The setting '{key}' expects the name of an image on this machine, such as \"my-build:21\"."
         )
     return value.strip()
+
+
+def _as_maven_config(key: str, value: object) -> str:
+    """Returns the value as a choice for the `.mvn` files, or raises a literate error."""
+    if value not in ("keep", "drop"):
+        raise ForePassError(f"The setting '{key}' accepts \"keep\" or \"drop\". It got '{value}'.")
+    return str(value)
 
 
 def _as_profiles(key: str, value: object) -> tuple[str, ...] | None:

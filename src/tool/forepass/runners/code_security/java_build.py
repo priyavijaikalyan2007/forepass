@@ -9,10 +9,12 @@
 # PURPOSE: Compiles a copy of a Java target once per run, for the tools that read class files.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassMavenPom]] [[ForePassConfiguration]]
 # FLOW: consumer -> JavaBuildStage.result -> copy -> target command, or Maven resolve then offline compile -> modules
-# SECURITY: The target stays read-only. Each build runs on a copy, in a hardened container, as a user that is
-#           not root. Code of the target runs only with no network. ForePass's own build opens the network
-#           only with the grant, and only for Maven goals that ForePass pins. No container gets the user's
-#           Maven settings, the user's repository, or the Docker engine's socket.
+# SECURITY: The target stays unchanged. Each build runs on a copy, in a hardened container, as a user that is
+#           not root. The target's command, plugins, and annotation processors run only with no network.
+#           ForePass's own build opens the default network only with the grant, for Maven goals that ForePass
+#           pins and bakes into its image. Maven still loads the target's build extensions and `.mvn` files
+#           for those goals, unless the setting java_build_maven_config drops the files. No container gets the
+#           user's Maven settings, the user's repository, or the Docker engine's socket.
 
 """The Java build stage, task #447, decision D42.
 
@@ -38,6 +40,11 @@ The stage takes the first path that applies:
 3. No build. The tools that read class files skip, and the message names the
    settings that turn the build on.
 
+The download goals of ForePass's own build come from its image, which holds
+them at the versions below, checked against Maven Central when the image was
+built. Maven reads them through its chained local repository, behind the
+writable repository of the run.
+
 Decision D38 mounts the target read only. A build writes, so each path builds a
 copy in the run's scratch folder instead, and the target itself stays unchanged.
 """
@@ -45,7 +52,6 @@ copy in the run's scratch folder instead, and the target itself stays unchanged.
 import os
 import re
 import shutil
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,6 +71,32 @@ HELP_PLUGIN = "org.apache.maven.plugins:maven-help-plugin:3.6.0"
 # The classpath file of ForePass's own build, in each module folder of the copy.
 _OWN_CLASSPATH = "forepass-classpath.txt"
 
+# The read-only repository in ForePass's image that holds the pinned plugins, and the options of each Maven call of
+# ForePass's own build.
+_IMAGE_REPOSITORY = "/opt/forepass/m2"
+_MAVEN = f"mvn -B -ntp -Dmaven.repo.local=/work/m2 -Dmaven.repo.local.tail={_IMAGE_REPOSITORY}"
+
+# The files of a `.mvn` folder that the setting java_build_maven_config = "drop" removes from the copy.
+_MAVEN_CONFIG_FILES = ("maven.config", "jvm.config", "extensions.xml")
+
+# The skip properties of plugins that change no class file, each read from the plugin's own descriptor. They check
+# or format source, or add license files to the output. Some download a tool or a bundle while they run, such as
+# Spotless and the remote resources plugin, so they fail with no network.
+PLUGIN_SKIPS = (
+    "spotless.skip",
+    "checkstyle.skip",
+    "enforcer.skip",
+    "rat.skip",
+    "pmd.skip",
+    "cpd.skip",
+    "japicmp.skip",
+    "maven.javadoc.skip",
+    "remoteresources.skip",
+)
+
+# The class folders that a build writes: Maven's, then Gradle's for Java.
+_CLASS_FOLDERS = ("target/classes", "build/classes/java/main")
+
 _WORK = "/work"
 _SRC = "/work/src"
 _INFO_URI = "https://maven.apache.org/"
@@ -75,10 +107,15 @@ _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FAILED_GOAL = re.compile(r"\[ERROR\] Failed to execute goal(?: .*?)? on project (?P<project>[^:\s]+): (?P<reason>.*)")
 _MAX_REASON = 400
+_SKIPPED_REASON = "Maven skipped it, because a module that it depends on did not compile."
+_SUMMARY_LINE = re.compile(r"\.{3,} (?:SUCCESS|FAILURE|SKIPPED)\b")
+_SUMMARY_ENTRY = re.compile(r"^\[\w+\] (?P<name>.*?) \.{2,} (?P<status>SUCCESS|FAILURE|SKIPPED)\b")
 
 # The environment of each build container. The user is not in the image's passwd file, and the root is read-only,
-# so the home folder points at the writable work mount.
-_ENV = {"HOME": f"{_WORK}/home", "MAVEN_OPTS": f"-Duser.home={_WORK}/home"}
+# so the home folder points at the writable work mount. Java reads its user.home from the passwd file, not from
+# HOME, so ForePass's own image gets it through MAVEN_OPTS. The user's own image keeps its own MAVEN_OPTS.
+_ENV = {"HOME": f"{_WORK}/home"}
+_OWN_ENV = {**_ENV, "MAVEN_OPTS": f"-Duser.home={_WORK}/home"}
 
 # The script of the target's own build. It runs the command in the copy, then copies each classpath entry that
 # lives outside the work mount, such as a jar in the image's own repository, into /work/deps, and writes the
@@ -239,7 +276,11 @@ class JavaBuildStage:
         # A classpath file that the target holds already would read as this build's output, so the copy drops it.
         _remove_named(workdir / "src", classpath_file)
         argv = self._argv(
-            image, workdir, ["-c", _COMMAND_SCRIPT, "forepass", command, classpath_file], network=container.NETWORK_NONE
+            image,
+            workdir,
+            ["-c", _COMMAND_SCRIPT, "forepass", command, classpath_file],
+            network=container.NETWORK_NONE,
+            env=_ENV,
         )
         result = self.command_runner.run(argv, timeout=_BUILD_TIMEOUT)
         exit_code = _marker_value(result.stdout, "@@command")
@@ -285,11 +326,15 @@ class JavaBuildStage:
         if workdir is None:
             return _none(base.RunnerStatus.FAILED, "ForePass could not copy the target to its scratch folder.")
         _remove_named(workdir / "src", _OWN_CLASSPATH)
+        dropped = 0
+        if self.config.java_build_maven_config() == "drop":
+            dropped = _drop_maven_config(workdir / "src")
         modules: list[JavaModule] = []
         failures: list[str] = []
         configured = self.config.java_build_profiles()
         profiles = list(configured) if configured is not None else _module_profiles(target, context)
         activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
+        skips = "".join(f" -D{name}=true" for name in PLUGIN_SKIPS) if self.config.java_build_skip_plugins() else ""
         for index, pom in enumerate(poms):
             effective = workdir / "meta" / f"effective-{index}.xml"
             log = workdir / "logs" / f"resolve-{index}.log"
@@ -297,16 +342,14 @@ class JavaBuildStage:
                 image,
                 workdir,
                 [
-                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
+                    f"{_MAVEN} -f {_quote(pom)}{activate}"
                     f" {HELP_PLUGIN}:effective-pom -Doutput={_WORK}/meta/effective-{index}.xml",
-                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
-                    f" {DEPENDENCY_PLUGIN}:go-offline",
+                    f"{_MAVEN} -f {_quote(pom)}{activate} {DEPENDENCY_PLUGIN}:go-offline",
                     # go-offline resolves with its own rules, which can pick other versions than the build. Maven's
                     # own resolution, before the resolve goal runs, downloads the versions that the build uses. A
                     # module that needs a sibling fails here, since the sibling is not built yet, after the
                     # download of each other artifact. So the goal fails at the end, not at the first module.
-                    f"mvn -B -ntp -fae -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
-                    f" {DEPENDENCY_PLUGIN}:resolve",
+                    f"{_MAVEN} -fae -f {_quote(pom)}{activate} {DEPENDENCY_PLUGIN}:resolve",
                 ],
                 log,
                 network=None,
@@ -321,8 +364,7 @@ class JavaBuildStage:
             if processors:
                 get_log = workdir / "logs" / f"processors-{index}.log"
                 gets = [
-                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 {DEPENDENCY_PLUGIN}:get"
-                    f" -Dartifact={_quote(item)}"
+                    f"{_MAVEN} {DEPENDENCY_PLUGIN}:get -Dartifact={_quote(item)}"
                     for item in processors
                 ]
                 fetched = self._maven(image, workdir, gets, get_log, network=None, cwd=_WORK)
@@ -333,7 +375,7 @@ class JavaBuildStage:
                 image,
                 workdir,
                 [
-                    f"mvn -B -ntp -o -fae -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate} compile"
+                    f"{_MAVEN} -o -fae -f {_quote(pom)}{activate}{skips} compile"
                     f" {DEPENDENCY_PLUGIN}:build-classpath -Dmdep.outputFile={_OWN_CLASSPATH}"
                     " -Dmdep.includeScope=compile"
                 ],
@@ -343,10 +385,15 @@ class JavaBuildStage:
             if built is not None:
                 return built
             reasons = _failure_reasons(build_log)
+            skipped = _skipped_projects(build_log)
+            first_error = _failure_line(build_log)
             for project in projects:
-                if project.packaging != "pom":
-                    modules.append(_own_module(workdir, project, reasons))
-        return _own_result(image, poms, modules, failures, workdir, profiles)
+                if project.name in skipped and project.artifact_id not in reasons:
+                    reasons[project.artifact_id] = _SKIPPED_REASON
+                module = _own_module(workdir, project, reasons, first_error) if project.packaging != "pom" else None
+                if module is not None:
+                    modules.append(module)
+        return _own_result(image, poms, modules, failures, workdir, profiles, dropped)
 
     def _maven(
         self,
@@ -362,7 +409,7 @@ class JavaBuildStage:
         script = "set -u; mkdir -p /work/home /work/meta /work/logs; cd " + cwd + "; " + "; ".join(
             f"{{ {command} ; }} >>{_WORK}/logs/{log.name} 2>&1" for command in commands
         )
-        argv = self._argv(image, workdir, ["-c", script], network=network)
+        argv = self._argv(image, workdir, ["-c", script], network=network, env=_OWN_ENV)
         timeout = _RESOLVE_TIMEOUT if network is None else _BUILD_TIMEOUT
         result = self.command_runner.run(argv, timeout=timeout)
         if result.exit_code != 0 and _image_missing(result.stderr):
@@ -381,14 +428,18 @@ class JavaBuildStage:
         shutil.rmtree(workdir, ignore_errors=True)
         try:
             workdir.mkdir(parents=True)
-            shutil.copytree(target, workdir / "src", ignore=_copy_ignore(context.layout.output_root), symlinks=True)
+            shutil.copytree(
+                target, workdir / "src", ignore=exclusions.build_copy_ignore(context.layout.output_root), symlinks=True
+            )
         except (shutil.Error, OSError):
             return None
         for name in ("home", "m2", "meta", "logs", "deps"):
             (workdir / name).mkdir(exist_ok=True)
         return workdir
 
-    def _argv(self, image: str, workdir: Path, command: list[str], *, network: str | None) -> list[str]:
+    def _argv(
+        self, image: str, workdir: Path, command: list[str], *, network: str | None, env: dict[str, str]
+    ) -> list[str]:
         return container.build_run_command(
             runtime=self.config.container_runtime(),
             image=image,
@@ -396,7 +447,7 @@ class JavaBuildStage:
             mounts=[container.Mount(source=workdir, target=_WORK, read_only=False)],
             network=network,
             workdir=_WORK,
-            env=_ENV,
+            env=env,
             # The script runs under sh, so an entry point of the image cannot wrap it.
             entrypoint="sh",
         )
@@ -442,6 +493,7 @@ class _Project:
     """One project of an effective pom."""
 
     artifact_id: str
+    name: str
     packaging: str
     directory: str
     source_directory: str
@@ -487,6 +539,7 @@ def _project(project: maven_pom.Element) -> _Project:
                 processors.append(coordinate)
     return _Project(
         artifact_id=project.text_of("artifactId"),
+        name=project.text_of("name") or project.text_of("artifactId"),
         packaging=project.text_of("packaging") or "jar",
         directory=build.text_of("directory") if build is not None else "",
         source_directory=build.text_of("sourceDirectory") if build is not None else "",
@@ -525,7 +578,9 @@ def _processor(item: maven_pom.Element, managed: dict[str, str]) -> str | None:
     return f"{group}:{artifact}:{version}" if kind == "jar" else f"{group}:{artifact}:{version}:{kind}"
 
 
-def _own_module(workdir: Path, project: _Project, reasons: dict[str, str]) -> JavaModule:
+def _own_module(
+    workdir: Path, project: _Project, reasons: dict[str, str], first_error: str = ""
+) -> JavaModule | None:
     folder = _module_folder(workdir, project)
     host = workdir / "src" / folder if folder else workdir / "src"
     output = _host(workdir, project.output_directory)
@@ -533,9 +588,13 @@ def _own_module(workdir: Path, project: _Project, reasons: dict[str, str]) -> Ja
     candidates = (_relative_source(workdir, project.source_directory), _generated(host, workdir))
     sources = tuple(relative for relative in candidates if relative and (workdir / "src" / relative).is_dir())
     if output is None or not output.is_dir() or not classpath_file.is_file():
-        reason = reasons.get(project.artifact_id) or (
-            "Maven did not compile it. A module that it depends on may have failed."
-        )
+        reason = reasons.get(project.artifact_id)
+        if reason is None and not sources:
+            # A module with no Java source, such as one of resources only, has nothing for the tools to read.
+            return None
+        # Maven names the project for most failures. A plugin that does not resolve names none, so the first
+        # error of the log stands in.
+        reason = reason or first_error or "Maven did not compile it. A module that it depends on may have failed."
         return JavaModule(folder=folder, classes=None, sources=sources, release=project.release, reason=reason)
     return JavaModule(
         folder=folder,
@@ -609,12 +668,30 @@ def _failure_reasons(log: Path) -> dict[str, str]:
     return reasons
 
 
+def _skipped_projects(log: Path) -> set[str]:
+    """Returns the name of each project that Maven's reactor summary marks as skipped."""
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return set()
+    entries = (_SUMMARY_ENTRY.match(line) for line in lines)
+    return {entry.group("name").strip() for entry in entries if entry and entry.group("status") == "SKIPPED"}
+
+
 def _failure_line(log: Path) -> str:
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return ""
-    errors = [line for line in lines if line.startswith("[ERROR]") and len(line) > 8]
+    # The reactor summary and the closing lines of a failed build are not the cause, so they are left out.
+    errors = [
+        line
+        for line in lines
+        if line.startswith("[ERROR]")
+        and len(line.strip()) > 8
+        and not _SUMMARY_LINE.search(line)
+        and "BUILD FAILURE" not in line
+    ]
     return masking.mask_secrets(errors[0][8:].strip())[:_MAX_REASON] if errors else ""
 
 
@@ -625,13 +702,16 @@ def _own_result(
     failures: list[str],
     workdir: Path,
     profiles: list[str],
+    dropped: int = 0,
 ) -> JavaBuild:
     built = [module for module in modules if module.built]
     failed = [module for module in modules if not module.built]
     parts = [
-        f"ForePass's own build in {image} downloaded what {len(poms)} Maven project(s) need, with the network,"
-        f" and compiled {len(built)} of {len(modules)} module(s) with no network."
+        f"ForePass's own build in {image} ran its download goals for {len(poms)} Maven project(s), with the"
+        f" network, and compiled {len(built)} of {len(modules)} module(s) with no network."
     ]
+    if dropped:
+        parts.append(f" It removed {dropped} file(s) of .mvn folders from the copy, as java_build_maven_config says.")
     if profiles:
         parts.append(
             f" It turned on the Maven profile(s) {', '.join(profiles[:8])}, which add modules. The setting"
@@ -661,14 +741,16 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[J
         here = Path(directory)
         if classpath_file in files:
             folders.add(here)
-        if here.name == "target" and "classes" in subdirectories:
-            folders.add(here.parent)
+        for class_folder in _CLASS_FOLDERS:
+            if (here / class_folder).is_dir():
+                folders.add(here)
         subdirectories[:] = [name for name in subdirectories if name not in (".git", "node_modules")]
     modules: list[JavaModule] = []
     for folder in sorted(folders):
         relative = folder.relative_to(src).as_posix()
         relative = "" if relative == "." else relative
-        classes = folder / "target" / "classes"
+        found = [folder / item for item in _CLASS_FOLDERS if (folder / item).is_dir()]
+        classes = found[0] if found else folder / _CLASS_FOLDERS[0]
         rewritten = folder / f"{classpath_file}.forepass"
         classpath = _classpath(workdir, rewritten) if rewritten.is_file() else ()
         candidates = (_in(relative, "src/main/java"), _generated(folder, workdir))
@@ -680,7 +762,8 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[J
         if classes.is_dir():
             modules.append(JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file()))
         else:
-            modules.append(JavaModule(relative, None, (), sources, release, "The build left no target/classes folder."))
+            reason = "The build left no target/classes or build/classes/java/main folder."
+            modules.append(JavaModule(relative, None, (), sources, release, reason))
     return modules
 
 
@@ -759,26 +842,6 @@ def _has_java(target: Path, context: base.RunnerContext) -> bool:
     return False
 
 
-def _copy_ignore(output_root: Path) -> Callable[[str, list[str]], set[str]]:
-    """Returns a copy filter that leaves out heavy folders, build output, and the output folder."""
-    resolved_root = output_root.resolve()
-
-    def ignore(directory: str, names: list[str]) -> set[str]:
-        skipped: set[str] = set()
-        for name in names:
-            if name in _SKIP_DIRS:
-                skipped.add(name)
-                continue
-            try:
-                if Path(directory, name).resolve() == resolved_root:
-                    skipped.add(name)
-            except OSError:
-                skipped.add(name)
-        return skipped
-
-    return ignore
-
-
 # Small helpers.
 
 
@@ -813,6 +876,19 @@ def _quote(value: str) -> str:
 
 def _in(folder: str, name: str) -> str:
     return f"{folder}/{name}" if folder else name
+
+
+def _drop_maven_config(root: Path) -> int:
+    """Removes the configuration files of each `.mvn` folder of the copy, and returns how many it removed."""
+    removed = 0
+    for directory, subdirectories, files in os.walk(root):
+        if Path(directory).name == ".mvn":
+            for name in _MAVEN_CONFIG_FILES:
+                if name in files:
+                    Path(directory, name).unlink(missing_ok=True)
+                    removed += 1
+        subdirectories[:] = [item for item in subdirectories if item != ".git"]
+    return removed
 
 
 def _remove_named(root: Path, name: str) -> None:

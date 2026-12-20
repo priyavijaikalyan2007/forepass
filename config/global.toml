@@ -81,6 +81,12 @@
 # per-target file sets them.
 # java_build_classpath = "forepass-classpath.txt"
 # java_build_profiles = ["extension"]
+# java_build_maven_config is "keep", the default, or "drop", which removes the
+# .mvn configuration files from the copy that ForePass's own build compiles.
+# java_build_maven_config = "keep"
+# java_build_skip_plugins is true, the default, to skip the plugins that change
+# no class file, such as Spotless, in ForePass's own build, or false to run them.
+# java_build_skip_plugins = true
 
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false

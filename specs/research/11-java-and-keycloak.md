@@ -254,6 +254,29 @@ Runs in the container settled these points:
 - The user's image keeps its repository inside the image, so ForePass copies
   each classpath entry out of the image, in the same container, after the
   command.
+- A target's `.mvn/maven.config` and `.mvn/jvm.config` take effect for each
+  goal. A planted `maven.config` named a settings file with `-s`, and Maven
+  sent each download to that file's mirror. A planted `jvm.config` with
+  `-Xmx1k` stopped the JVM. So the setting `java_build_maven_config = "drop"`
+  removes them, with `.mvn/extensions.xml`, and the default keeps them.
+- ForePass's own goals come from its image. The image build runs each goal
+  once with strict checksums, `-C`, against Maven Central. A run reads them
+  through `-Dmaven.repo.local.tail`, and with no network they resolved while
+  the run's repository stayed empty.
+- The copy first dropped `build`, `target`, `out`, `vendor`, `bin`, and `dist`
+  at any depth, and each can be a Java package or a source folder. The copy
+  now drops only caches at any depth, and each output folder beside its build
+  file. A planted module with the packages `ex.build` and `ex.target`
+  compiled. The .NET runner uses the same rule.
+- Gradle writes classes to `build/classes/java/main`. A planted Gradle layout,
+  built by the target's own command, compiled through `forepass code`.
+- Some plugins download while they run. On Maven Resolver, Spotless failed to
+  download its formatter, then the remote resources plugin failed to download
+  a license bundle. Neither changes a class file. So the compile skips the
+  plugins that change no class file, by the skip property in each plugin's own
+  descriptor, and the setting `java_build_skip_plugins = false` runs them.
+- A module that Maven skips, because a module it depends on failed, names no
+  error. The reactor summary marks it, and the stage says so.
 
 Decision D38 mounts the target read only. A build writes, so each path of the
 stage builds a copy in the run's scratch folder instead.
@@ -263,7 +286,10 @@ stage builds a copy in the run's scratch folder instead.
 | A planted reactor | Two modules, a sibling dependency, and AutoService | 2 of 2, by each path |
 | keycloak-restrict-client-auth | One Keycloak extension | 1 of 1 |
 | spring-petclinic | One Spring Boot module | 1 of 1 |
-| keycloak-quickstarts | Five reactor roots and four module profiles | 14 of 17. The other 3 download Node.js while they build |
+| keycloak-quickstarts | Five reactor roots and four module profiles | 14 of 17. The other 3 download Node.js while they build. One root names a parent pom that no repository holds, so Maven could not read it, and its modules are not counted |
+| scoold | One Spring Boot module | 1 of 1 |
+| commons-lang | One module | 1 of 1 |
+| maven-resolver | 28 modules | 24 of 28. One unpacks sibling jars, which needs a packaged jar, and three depend on it |
 
 ### Keycloak checks
 
@@ -1138,7 +1164,7 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 | # | Question | Options | Proposal |
 |---|---|---|---|
 | Q12 | Who builds the Java code for the class file tools? | B1, B2, or B3, from the section "The build" | Decided: B3, by the user on 18 December 2026. Decision D42 records it |
-| Q13 | Which JDK image does ForePass pin for its own build under B3? | An OpenJDK build from a Docker official image: `eclipse-temurin:21-jdk-noble`, `amazoncorretto:21`, or `sapmachine:21-jdk-ubuntu`. Or the Docker official image `maven`. The image `openjdk` is deprecated | Decided: `eclipse-temurin:21-jdk-noble`, by the user on 19 December 2026. ForePass pins it by digest. The current digest is eligible on 23 December 2026 |
+| Q13 | Which JDK image does ForePass pin for its own build under B3? | An OpenJDK build from a Docker official image: `eclipse-temurin:21-jdk-noble`, `amazoncorretto:21`, or `sapmachine:21-jdk-ubuntu`. Or the Docker official image `maven`. The image `openjdk` is deprecated | Decided: `eclipse-temurin:21-jdk-noble`, by the user on 19 December 2026. ForePass pins it by digest. On 20 December 2026 the user made an exception to the seven-day rule, and ForePass pinned the digest of 16 December 2026, `sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138` |
 | Q14 | Which Java code tools run? | SpotBugs with Find Security Bugs, Error Prone, PMD's "errorprone", "multithreading", "security", "bestpractices", and "performance" categories, ForePass's Opengrep rules for Java and Keycloak, and Infer | Decided by the user on 19 December 2026: All except Infer, which is a Task under Epic #47, category 4, since its main check is for data races and its release has no Linux build for arm64. Noise is measured on the sample before each Task closes |
 | Q15 | When does NullAway run? | N1: on when the code has JSpecify or `@Nullable` annotations, off otherwise. N2: a setting that names the packages, off by default | Decided by the user on 19 December 2026: N1, with the setting of N2 to turn it on for unannotated code |
 | Q16 | How does the FreeMarker check know the output format? | F1: HTML in a Keycloak theme folder, FreeMarker's own rule for `.ftlh` and `.ftlx`, and a setting for other `.ftl` files. F2: a setting only | Decided by the user on 19 December 2026: F1 |

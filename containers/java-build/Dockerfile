@@ -41,10 +41,28 @@ RUN set -eu; \
     ln -s /opt/maven/bin/mvn /usr/local/bin/mvn; \
     rm -rf /tmp/*
 
+# The Maven goals that ForePass runs itself, held in a read-only repository so that no run downloads them. A
+# throwaway project runs each goal once, which downloads the plugin and what it needs from Maven Central. The
+# strict checksum option, -C, fails the build on a checksum that does not match. Maven's default lifecycle
+# plugins for this version come with them. ForePass reads this repository through Maven's chained local
+# repository, -Dmaven.repo.local.tail, behind the writable repository of each run.
+RUN set -eu; \
+    mkdir -p /tmp/p; \
+    printf '%s' '<project><modelVersion>4.0.0</modelVersion><groupId>forepass</groupId><artifactId>bake</artifactId><version>1</version></project>' > /tmp/p/pom.xml; \
+    cd /tmp/p; \
+    m="mvn -B -ntp -C -Duser.home=/tmp -Dmaven.repo.local=/opt/forepass/m2"; \
+    dep="org.apache.maven.plugins:maven-dependency-plugin:3.11.0"; \
+    ${m} org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput=/tmp/effective.xml; \
+    ${m} "${dep}:go-offline"; \
+    ${m} "${dep}:resolve"; \
+    ${m} "${dep}:build-classpath" -Dmdep.outputFile=/tmp/classpath.txt; \
+    ${m} "${dep}:get" -Dartifact=org.apache.maven.plugins:maven-help-plugin:3.6.0; \
+    rm -rf /opt/forepass/m2/.locks /tmp/*; \
+    chmod -R a+rX /opt/forepass
+
 # The build runs as the host user, who has no entry in the passwd file, on a
 # read-only root. So the home folder and the local repository point at the
 # writable work mount, which the runner sets per run.
-ENV MAVEN_HOME=/opt/maven \
-    MAVEN_OPTS="-Duser.home=/work/home"
+ENV MAVEN_HOME=/opt/maven
 
 RUN mvn --version

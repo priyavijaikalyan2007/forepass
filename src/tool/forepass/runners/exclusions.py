@@ -20,6 +20,8 @@ shared set of patterns and builds the form each tool needs.
 """
 
 import re
+from collections.abc import Callable
+from pathlib import Path
 
 # Directory names that hold no first-party source. A scan skips them by default.
 DEFAULT_EXCLUDE_DIRS: tuple[str, ...] = (
@@ -104,6 +106,63 @@ DIGEST_LINE_PATTERNS: tuple[str, ...] = (
     # A checksum check, such as echo "<hex>  file" | sha256sum -c.
     r"(?i)\bsha(?:1|224|256|384|512)sum\b",
 )
+
+
+# The folders that a build copy leaves out at any depth: caches and tool environments, which no build reads.
+# A name such as `build`, `target`, `out`, or `vendor` can be a source folder or a Java package, so a build copy
+# keeps it, except for the output folders below.
+BUILD_COPY_SKIP_DIRS = frozenset(
+    {
+        ".forepass",
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        ".tox",
+        "__pycache__",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".gradle",
+        ".next",
+        ".nuxt",
+        ".cache",
+    }
+)
+
+# The output folders that a build copy leaves out only beside the build file that writes them, so the copy
+# builds fresh: Maven's `target`, Gradle's `build`, and the `bin` and `obj` of a .NET project.
+_BUILD_OUTPUTS: dict[str, Callable[[list[str]], bool]] = {
+    "target": lambda names: "pom.xml" in names,
+    "build": lambda names: "build.gradle" in names or "build.gradle.kts" in names,
+    "bin": lambda names: any(name.lower().endswith((".csproj", ".vbproj", ".fsproj")) for name in names),
+    "obj": lambda names: any(name.lower().endswith((".csproj", ".vbproj", ".fsproj")) for name in names),
+}
+
+
+def build_copy_ignore(output_root: Path) -> Callable[[str, list[str]], set[str]]:
+    """Returns a `shutil.copytree` filter for a copy of a target that a build runs on.
+
+    The filter leaves out caches and tool environments at any depth, each build output folder beside the build
+    file that writes it, and ForePass's output folder, under any name the user picks. Leaving that folder out by
+    its resolved path stops the copy from recursing into its own destination.
+    """
+    resolved_root = output_root.resolve()
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        skipped: set[str] = set()
+        for name in names:
+            beside = _BUILD_OUTPUTS.get(name)
+            if name in BUILD_COPY_SKIP_DIRS or (beside is not None and beside(names)):
+                skipped.add(name)
+                continue
+            try:
+                if Path(directory, name).resolve() == resolved_root:
+                    skipped.add(name)
+            except OSError:
+                skipped.add(name)
+        return skipped
+
+    return ignore
 
 
 def default_patterns() -> list[str]:

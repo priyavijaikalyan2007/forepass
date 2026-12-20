@@ -219,7 +219,7 @@ class DotnetRunner:
         src = workdir / "src"
         workdir.mkdir(parents=True, exist_ok=True)
         try:
-            shutil.copytree(target, src, ignore=self._copy_ignore(output_root), symlinks=True)
+            shutil.copytree(target, src, ignore=exclusions.build_copy_ignore(output_root), symlinks=True)
         except (shutil.Error, OSError):
             return False
         (workdir / "out").mkdir(parents=True, exist_ok=True)
@@ -230,30 +230,6 @@ class DotnetRunner:
         if global_json.is_file():
             global_json.unlink()
         return True
-
-    def _copy_ignore(self, output_root: Path):
-        """Builds a copytree ignore that skips heavy dirs and the output folder.
-
-        The output folder can sit inside the target, under any name the user
-        picks. Skipping it by resolved path, not only by a default name, stops
-        the copy from recursing into its own destination.
-        """
-        resolved_root = output_root.resolve()
-
-        def ignore(directory: str, names: list[str]) -> set[str]:
-            skipped: set[str] = set()
-            for name in names:
-                if name in _SKIP_DIRS:
-                    skipped.add(name)
-                    continue
-                try:
-                    if Path(directory, name).resolve() == resolved_root:
-                        skipped.add(name)
-                except OSError:
-                    skipped.add(name)
-            return skipped
-
-        return ignore
 
     def _invoke(
         self,
