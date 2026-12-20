@@ -646,12 +646,14 @@ class Configuration:
         return _as_maven_config("java_build_maven_config", self.raw.get("java_build_maven_config", "keep"))
 
     def java_build_skip_plugins(self) -> bool:
-        """Returns whether ForePass's own Java build skips the plugins that change no class file. The default is true.
+        """Returns whether ForePass's own Java build skips the plugins that change no class file. The default is false.
+
+        The user decided on 20 December 2026 that the build runs each plugin of the pom by default.
 
         Raises:
             ForePassError: If the value is not a boolean.
         """
-        value = self.raw.get("java_build_skip_plugins", True)
+        value = self.raw.get("java_build_skip_plugins", False)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'java_build_skip_plugins' expects true or false.")
         return value

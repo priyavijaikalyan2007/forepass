@@ -148,8 +148,15 @@ classpath. Your project's plugins and annotation processors run in this step.
 
 Some plugins download a tool or a bundle while they run, so they fail with no
 network. Spotless downloads its formatter, and the remote resources plugin
-downloads license bundles. Plugins that change no class file are not needed
-for the tools, so the compile skips them with their own skip properties:
+downloads license bundles. By default the compile runs each plugin, as your
+build does. These plugins change no class file, so the tools do not need them.
+To skip them, by their own skip properties, set:
+
+```toml
+java_build_skip_plugins = true
+```
+
+The setting skips these plugins:
 
 | Property | Plugin |
 |---|---|
@@ -162,12 +169,6 @@ for the tools, so the compile skips them with their own skip properties:
 | `maven.javadoc.skip` | Maven Javadoc |
 | `remoteresources.skip` | Maven Remote Resources |
 
-To run them as your build does, set:
-
-```toml
-java_build_skip_plugins = false
-```
-
 A module that does not compile is skipped by the tools, and the summary gives
 Maven's reason. Two common reasons:
 
@@ -176,6 +177,9 @@ Maven's reason. Two common reasons:
   holds the dependency, can build such a module.
 - A plugin that downloads a tool while it builds, such as Node.js for a
   frontend. It fails with no network.
+- A plugin that downloads while it runs, such as Spotless. The setting
+  `java_build_skip_plugins = true` skips the plugins that change no class
+  file.
 - A step that needs a packaged jar, such as one that unpacks a sibling
   module's jar. ForePass compiles, and does not package.
 
@@ -191,8 +195,13 @@ another profile of that pom. So ForePass names each `activeByDefault` profile
 too, and they stay on. The summary names the profiles.
 
 The setting `java_build_profiles` names the profiles to turn on instead. List
-your `activeByDefault` profiles in it too, if you list any other profile. An
-empty list turns on only the profiles that Maven turns on by itself.
+your `activeByDefault` profiles in it too, if you list any other profile. To
+turn the profiles off, and build as a plain `mvn` build does, set an empty
+list:
+
+```toml
+java_build_profiles = []
+```
 
 ```toml
 java_build_profiles = ["extension"]

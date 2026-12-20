@@ -273,9 +273,9 @@ that ForePass's own build turns on. Unset, it turns on each profile that adds
 modules. `java_build_maven_config` is `"keep"`, the default, or `"drop"`, which
 removes `.mvn/maven.config`, `.mvn/jvm.config`, and `.mvn/extensions.xml` from
 the copy that ForePass's own build compiles. Any other value stops the run.
-`java_build_skip_plugins`, true by default, makes ForePass's own build skip the
-plugins that change no class file, such as Spotless and Checkstyle. Set it to
-false to run them. See [The Java build](java-build.md).
+`java_build_skip_plugins`, false by default, makes ForePass's own build skip
+the plugins that change no class file, such as Spotless and Checkstyle, when
+set to true. See [The Java build](java-build.md).
 
 ```toml
 java_build_image = "my-build:21"
@@ -283,7 +283,7 @@ java_build_command = "mvn -o -B compile"
 java_build_classpath = "classpath.txt"
 java_build_profiles = ["extension"]
 java_build_maven_config = "drop"
-java_build_skip_plugins = false
+java_build_skip_plugins = true
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

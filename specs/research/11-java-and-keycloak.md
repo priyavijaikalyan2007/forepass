@@ -272,9 +272,11 @@ Runs in the container settled these points:
   built by the target's own command, compiled through `forepass code`.
 - Some plugins download while they run. On Maven Resolver, Spotless failed to
   download its formatter, then the remote resources plugin failed to download
-  a license bundle. Neither changes a class file. So the compile skips the
-  plugins that change no class file, by the skip property in each plugin's own
-  descriptor, and the setting `java_build_skip_plugins = false` runs them.
+  a license bundle. Neither changes a class file. The setting
+  `java_build_skip_plugins = true` skips the plugins that change no class
+  file, by the skip property in each plugin's own descriptor. The user decided
+  on 20 December 2026 that the default runs them, as the pom says, and that
+  ForePass turns on the profiles that add modules by default.
 - A module that Maven skips, because a module it depends on failed, names no
   error. The reactor summary marks it, and the stage says so.
 - `-P` turns off a pom's `activeByDefault` profiles. A planted pom whose
@@ -306,7 +308,7 @@ stage builds a copy in the run's scratch folder instead.
 | keycloak-quickstarts | Five reactor roots and four module profiles | 14 of 17. The other 3 download Node.js while they build. One root names a parent pom that no repository holds, so Maven could not read it, and its modules are not counted |
 | scoold | One Spring Boot module | 1 of 1 |
 | commons-lang | One module | 1 of 1 |
-| maven-resolver | 28 modules | 24 of 28. One unpacks sibling jars, which needs a packaged jar, and three depend on it |
+| maven-resolver | 28 modules | 0 of 28 by default, since Spotless downloads its formatter. 24 of 28 with `java_build_skip_plugins = true`. One unpacks sibling jars, which needs a packaged jar, and three depend on it |
 
 ### Keycloak checks
 

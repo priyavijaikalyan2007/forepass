@@ -395,15 +395,15 @@ def test_the_build_copy_keeps_source_folders_with_output_names(tmp_path: Path) -
     ]
 
 
-def test_the_compile_skips_plugins_that_change_no_class_file_unless_told_not_to(tmp_path: Path) -> None:
+def test_the_compile_runs_each_plugin_unless_the_setting_skips_them(tmp_path: Path) -> None:
     runtime = FakeRuntime()
-    stage, context = _stage(tmp_path, _GRANT, runtime)
+    stage, context = _stage(tmp_path, {**_GRANT, "java_build_skip_plugins": True}, runtime)
     stage.result(context)
     compile_script = next(script for script in _scripts(runtime) if " compile " in script)
     assert all(f"-D{name}=true" in compile_script for name in jb.PLUGIN_SKIPS)
     assert not any("-Dspotless.skip" in script for script in _scripts(runtime) if " compile " not in script)
     kept = FakeRuntime()
-    stage, context = _stage(tmp_path / "kept", {**_GRANT, "java_build_skip_plugins": False}, kept)
+    stage, context = _stage(tmp_path / "kept", _GRANT, kept)
     stage.result(context)
     assert not any(".skip=true" in script for script in _scripts(kept))
     with pytest.raises(ForePassError):
@@ -452,3 +452,23 @@ def test_profiles_that_add_modules_keep_the_default_profiles_on(tmp_path: Path) 
         "<activeByDefault>true</activeByDefault></activation></profile></profiles></project>"
     )
     assert jb._module_profiles(root, context) == []
+
+
+def test_a_failed_parent_pom_and_the_skip_setting_are_named(tmp_path: Path) -> None:
+    runtime = FakeRuntime(fail="impl")
+    original = runtime.run
+
+    def run(args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        result = original(args, timeout=timeout)
+        script = args[list(args).index("-c") + 1] if "-c" in args else ""
+        if " compile " in script:
+            log = next(Path(item.rsplit(":/work:rw", 1)[0]) for item in args if item.endswith(":/work:rw"))
+            with (log / "logs" / "build-0.log").open("a") as handle:
+                handle.write("[ERROR] Failed to execute goal x:y:1:apply (default) on project parent: boom\n")
+        return result
+
+    runtime.run = run
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    build = stage.result(context)
+    assert "The parent pom(s) failed first: parent: boom." in build.message
+    assert "java_build_skip_plugins = true" in build.message

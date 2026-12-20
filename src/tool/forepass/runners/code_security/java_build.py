@@ -49,6 +49,7 @@ Decision D38 mounts the target read only. A build writes, so each path builds a
 copy in the run's scratch folder instead, and the target itself stays unchanged.
 """
 
+import dataclasses
 import os
 import re
 import shutil
@@ -331,6 +332,7 @@ class JavaBuildStage:
             dropped = _drop_maven_config(workdir / "src")
         modules: list[JavaModule] = []
         failures: list[str] = []
+        parents: list[str] = []
         configured = self.config.java_build_profiles()
         profiles = list(configured) if configured is not None else _module_profiles(target, context)
         activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
@@ -388,12 +390,23 @@ class JavaBuildStage:
             skipped = _skipped_projects(build_log)
             first_error = _failure_line(build_log)
             for project in projects:
+                if project.packaging == "pom" and project.artifact_id in reasons:
+                    parents.append(f"{project.artifact_id}: {reasons[project.artifact_id]}")
                 if project.name in skipped and project.artifact_id not in reasons:
                     reasons[project.artifact_id] = _SKIPPED_REASON
                 module = _own_module(workdir, project, reasons, first_error) if project.packaging != "pom" else None
                 if module is not None:
                     modules.append(module)
-        return _own_result(image, poms, modules, failures, workdir, profiles, dropped)
+        result = _own_result(image, poms, modules, failures, workdir, profiles, dropped)
+        notes = ""
+        if parents:
+            notes += f" The parent pom(s) failed first: {'; '.join(parents[:2])}."
+        if any(not module.built for module in modules) and not self.config.java_build_skip_plugins():
+            notes += (
+                " A plugin that downloads while it runs, such as Spotless, fails with no network. The setting"
+                " java_build_skip_plugins = true skips the plugins that change no class file."
+            )
+        return dataclasses.replace(result, message=result.message + notes) if notes else result
 
     def _maven(
         self,
