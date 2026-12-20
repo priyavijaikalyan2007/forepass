@@ -119,6 +119,7 @@ This rule stops one global file from widening access to every target.
 | `velocity_macros` | Neutral | Global or per-target | The lists join |
 | `velocity_escapers` | Neutral | Global or per-target | The lists join |
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
+| `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -222,6 +223,16 @@ rule for unescaped references. It is empty by default, so the rule is off.
 velocity_macros = ["springMessage"]
 velocity_escapers = ["html.escape"]
 velocity_html_templates = ["src/main/resources/templates/**/*.vm"]
+```
+
+The setting `maven_test_fixtures` makes the Maven build check read the Maven
+files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
+there, so the default, false, skips them. Set it when a build runs those
+projects, such as the integration tests of `maven-invoker-plugin`. See
+[Maven build files](maven-build.md).
+
+```toml
+maven_test_fixtures = true
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

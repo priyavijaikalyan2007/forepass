@@ -170,7 +170,7 @@ def run_code_track(
     registry.register(JavaServicesRunner())
     registry.register(KeycloakVersionRunner())
     registry.register(DependabotCoverageRunner())
-    registry.register(MavenBuildRunner())
+    registry.register(MavenBuildRunner(config=resolved_config))
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(VelocityTemplateRunner(config=resolved_config))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

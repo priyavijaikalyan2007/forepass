@@ -61,6 +61,10 @@
 # velocity_escapers = []
 # velocity_html_templates = []
 
+# The Maven setting. maven_test_fixtures makes the Maven build check read the
+# Maven files in src/test and src/it, which it skips by default.
+# maven_test_fixtures = false
+
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 

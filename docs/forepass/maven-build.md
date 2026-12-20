@@ -36,8 +36,10 @@ The check reads:
   CI files, Dockerfiles, and other configuration files
 
 It skips the files under `src/test` and `src/it`. Maven's standard directory
-layout keeps test fixtures and integration test projects there, and the build
-does not use their poms.
+layout keeps test fixtures and integration test projects there. When a build
+runs those projects, such as with `maven-invoker-plugin`, set
+`maven_test_fixtures = true` to read them too. See
+[Configuration](configuration.md#settings).
 
 ## Versions that move
 

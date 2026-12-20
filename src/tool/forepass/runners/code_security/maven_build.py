@@ -45,7 +45,7 @@ It reads the target's Maven files without Maven, and reports:
   build.
 
 It skips the files in `src/test` and `src/it`, which Maven's standard layout
-keeps for test fixtures.
+keeps for test fixtures, unless the setting `maven_test_fixtures` is true.
 """
 
 import os
@@ -55,6 +55,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from forepass.core import sarif
+from forepass.core.configuration import Configuration
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import java_properties, maven_pom
 from forepass.runners.code_security.maven_pom import Element
@@ -128,6 +129,14 @@ class Report:
 class MavenBuildRunner:
     """Checks the target's Maven build files in-process."""
 
+    def __init__(self, config: Configuration | None = None) -> None:
+        """Creates the runner.
+
+        Args:
+            config: The resolved configuration, for the setting maven_test_fixtures.
+        """
+        self._config = config
+
     @property
     def name(self) -> str:
         """Returns the unique runner name, which is the tool identifier."""
@@ -142,7 +151,8 @@ class MavenBuildRunner:
         """Reads the target's Maven files and returns the findings."""
         root = context.target_path.resolve()
         every = _walk(root, context.scope)
-        files = [relative for relative in every if not _FIXTURE.search(relative)]
+        fixtures_read = self._config.maven_test_fixtures() if self._config else False
+        files = every if fixtures_read else [relative for relative in every if not _FIXTURE.search(relative)]
         poms = [relative for relative in files if relative.rsplit("/", 1)[-1] == "pom.xml"]
         maven_files = [relative for relative in files if _is_maven_file(relative)]
         if not poms and not maven_files:
@@ -162,8 +172,11 @@ class MavenBuildRunner:
                 " the plugin version rule skipped them."
             )
         fixtures = sum(1 for relative in every if _FIXTURE.search(relative) and _is_maven_file(relative))
-        if fixtures:
-            message += f" It skipped {fixtures} Maven file(s) in `src/test` and `src/it`, which are test fixtures."
+        if fixtures and not fixtures_read:
+            message += (
+                f" It skipped {fixtures} Maven file(s) in `src/test` and `src/it`, which are test fixtures. The"
+                " setting maven_test_fixtures reads them."
+            )
         if report.unreadable:
             message += f" It could not read {len(report.unreadable)} Maven file(s), which are over 2 MB or not XML."
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)

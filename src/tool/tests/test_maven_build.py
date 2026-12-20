@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 
 from forepass.core import output_layout
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import maven_build as mb
@@ -400,6 +402,22 @@ def test_a_settings_profile_turns_tls_off_only_through_the_resolver(tmp_path: Pa
     found = _found(tmp_path, root)
     assert [rule for rule, _, _ in found] == [mb.RULE_TLS_OFF]
     assert "aether.transport.https.securityMode.internal" in found[0][2]
+
+
+def test_the_setting_reads_the_test_fixtures(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, "pom.xml", _pom(""))
+    _write(root, "it/src/it/range/pom.xml", _pom(f"<dependencies>{_dependency('[1,2)')}</dependencies>"))
+    config = Configuration(raw={"maven_test_fixtures": True})
+    context = base.RunnerContext(
+        target_path=root, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="r")
+    )
+    result = mb.MavenBuildRunner(config=config).run(context)
+    rows = result.sarif["runs"][0]["results"]
+    assert [row["ruleId"] for row in rows] == [mb.RULE_UNPINNED]
+    assert "skipped" not in result.message
+    with pytest.raises(ForePassError):
+        Configuration(raw={"maven_test_fixtures": "yes"}).maven_test_fixtures()
 
 
 def test_the_runner_skips_a_target_without_maven_files(tmp_path: Path) -> None:

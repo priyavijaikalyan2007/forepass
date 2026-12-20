@@ -155,6 +155,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "velocity_macros": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_escapers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_html_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
+    "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -307,6 +309,19 @@ class Configuration:
         value = self.raw.get("scan_ignored_files", False)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'scan_ignored_files' expects true or false.")
+        return value
+
+    def maven_test_fixtures(self) -> bool:
+        """Returns whether the Maven build check reads the Maven files in `src/test` and `src/it`.
+
+        Maven's standard layout keeps test fixtures there. The default is false.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("maven_test_fixtures", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'maven_test_fixtures' expects true or false.")
         return value
 
     def sql_dialect(self) -> str:
