@@ -223,37 +223,39 @@ unknown until it runs. Q15 asks the user how to turn it on.
 
 Task #447 built the stage on 20 December 2026. The user pinned
 `eclipse-temurin:21-jdk-noble` at its 16 December digest, an exception to the
-seven-day rule, and approved Apache Maven 3.10.3 for ForePass's own build.
+seven-day rule. The user also approved Apache Maven 3.10.3 for ForePass's own
+build.
 ForePass's image checks Maven by SHA-512 and requires a PGP signature by key
 `88BE34F94BDB2B5357044E2E3A387D43964143E3`. That key signed 3.10.3, and it is
 in the Apache Maven KEYS file.
 
 Runs in the container settled these points:
 
-- `dependency:go-offline` leaves out each annotation processor of the
-  compiler plugin, since a processor path is plugin configuration, not a
-  dependency. A planted project that uses AutoService failed its offline
-  compile until ForePass read the processor paths from the effective pom and
+- `dependency:go-offline` omits each annotation processor of the compiler
+  plugin, because a processor path is plugin configuration, not a dependency.
+  A planted project that uses AutoService failed its offline compile. It
+  compiled after ForePass read the processor paths from the effective pom, and
   fetched each one with `dependency:get`.
 - `go-offline` resolves with its own rules. On the Keycloak quickstarts it
   downloaded the poms of the versions that the build uses, such as
-  `opentelemetry-context` 1.62.0, and the jars of other versions. Maven's own
+  `opentelemetry-context` 1.62.0. But it downloaded the jars of other
+  versions. Maven's own
   resolution, before `dependency:resolve` runs, downloads the build's
   versions. A module that needs a sibling fails that goal, because the sibling
   is not built yet. It fails after the download of each other artifact, so the
   goal runs with `-fae`.
 - `go-offline` does not try to download a sibling, so the planted reactor
   passed it.
-- The Keycloak quickstarts add most modules in profiles that a property turns
-  on. A plain build skipped them, so ForePass turns on each profile that adds
-  modules, and the setting `java_build_profiles` names others.
+- The Keycloak quickstarts add most modules in profiles that a property
+  activates. A plain build skipped them. So ForePass activates each profile
+  that adds modules, and the setting `java_build_profiles` names others.
 - Maven's resolver writes lock files into the local repository even offline,
   so a read-only repository in the user's image failed. Maven's chained local
   repository, `-Dmaven.repo.local.tail`, reads that one behind a writable
   `/work/m2`.
-- The user's image keeps its repository inside the image, so ForePass copies
-  each classpath entry out of the image, in the same container, after the
-  command.
+- The user's image keeps its repository inside the image. So, after the
+  command, ForePass copies each classpath entry out of the image, in the same
+  container.
 - A target's `.mvn/maven.config` and `.mvn/jvm.config` take effect for each
   goal. A planted `maven.config` named a settings file with `-s`, and Maven
   sent each download to that file's mirror. A planted `jvm.config` with
@@ -274,12 +276,12 @@ Runs in the container settled these points:
   download its formatter, then the remote resources plugin failed to download
   a license bundle. Neither changes a class file. The setting
   `java_build_skip_plugins = true` skips the plugins that change no class
-  file, by the skip property in each plugin's own descriptor. The user decided
-  on 20 December 2026 that the default runs them, as the pom says, and that
-  ForePass turns on the profiles that add modules by default.
+  file, by the skip property in each plugin's own descriptor.
+- On 20 December 2026 the user decided two defaults. The build runs each
+  plugin, as the pom says. ForePass activates the profiles that add modules.
 - A module that Maven skips, because a module it depends on failed, names no
   error. The reactor summary marks it, and the stage says so.
-- `-P` turns off a pom's `activeByDefault` profiles. A planted pom whose
+- `-P` deactivates a pom's `activeByDefault` profiles. A planted pom whose
   default profile adds a dependency compiled with no `-P` and with
   `-P more,defaults`, and failed with `-P more`. So ForePass names each
   `activeByDefault` profile beside the profiles that add modules.
@@ -313,9 +315,9 @@ stage builds a copy in the run's scratch folder instead.
 #### The interface check, #452
 
 The services check reads class files once the build stage compiles a module.
-ForePass reads the header of each class file in-process, after section 4.1 of
-the Java Virtual Machine Specification: the constant pool, the class, its
-superclass, and its interfaces. A class of the Java platform cannot implement
+ForePass reads the header of each class file in-process. Section 4.1 of the
+Java Virtual Machine Specification gives the layout. The header holds the
+constant pool, the class, its superclass, and its interfaces. A class of the Java platform cannot implement
 a Keycloak interface, so the walk needs none of the platform's classes. A
 supertype in no jar of the classpath leaves the line unchecked.
 
@@ -916,24 +918,25 @@ signature, whose key is in Apache's FreeMarker `KEYS` file. A small Java
 program constructs each `Template` from its text, which parses it, and renders
 nothing. A parse loads no imported template.
 
-Each template is parsed in the output format of Q16: HTML in a Keycloak theme,
-FreeMarker's rule for `.ftlh` and `.ftlx`, and the setting
-`freemarker_output_format` for another `.ftl`. Its default, "auto", parses
-with FreeMarker's default format and then as HTML, and the run names each
-template that needed HTML.
+The parse uses the output format of Q16. A template of a Keycloak theme is
+HTML. FreeMarker's rule applies to `.ftlh` and `.ftlx`. The setting
+`freemarker_output_format` names the format of another `.ftl`. Its default,
+"auto", parses with FreeMarker's default format and then as HTML. The run
+names each template that needed HTML.
 
 The first run on Keycloak's source named 36 of its own templates as outside a
 Keycloak theme. Keycloak's `base` email, login, and account themes have no
-`theme.properties` in `themes/src/main/resources`, and its
-`keycloak-themes.json` names them. A second folder, `resources-community`,
-holds a `theme.properties` for the same themes. The context kept one folder
-for each theme name and type, so the second was lost. It now keeps each
-folder. It joins the keys of two folders of one theme only within one
-module, since `resources` and `resources-community` go into one jar. Two
-modules may never be deployed together. The FreeMarker pattern check shares that
-context, so it found three more true defects in the `base` login theme: the
-key `languages`, which no bundle defines, and two `advancedMsg(...)!`
-defaults.
+`theme.properties` in `themes/src/main/resources`. Its `keycloak-themes.json`
+names them. A second folder, `resources-community`, holds a
+`theme.properties` for the same themes. The context kept one folder for each
+theme name and type, so it lost the second folder.
+
+The context now keeps each folder. It joins the keys of two folders of one
+theme only within one module, because `resources` and `resources-community`
+go into one jar. Two modules may never be deployed together. The FreeMarker
+pattern check uses the same context. So it found three more true defects in
+the `base` login theme. The theme names the key `languages`, which no bundle
+defines, and has two `advancedMsg(...)!` defaults.
 
 | Target | Templates | Syntax errors |
 |---|---|---|
@@ -1177,8 +1180,8 @@ interface. Two factories of the OID4VC code are neither registered nor created.
 One factory is registered in code by Keycloak's build step, with its class
 literal, which the check cannot see. That one is the only false positive.
 
-The interface check, and a line that names a class of a dependency, came on
-20 December 2026, once the build stage (#447) compiled the target. The section
+The interface check and the check of a dependency class came on 20 December
+2026. They need the build stage (#447), which then compiled the target. The section
 on the build stage records them.
 
 ## Cloud Run service file

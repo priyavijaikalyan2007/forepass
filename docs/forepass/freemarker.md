@@ -59,14 +59,14 @@ freemarker_sanitizers = ["sanitizeHtml"]
 
 The lists of the global and per-target files join.
 
-## Escaping turned off
+## Escaping disabled
 
-These turn escaping off in any template:
+These disable escaping in any template:
 
 - `<#noautoesc>`, or `<#noAutoEsc>`, for its block
 - `<#ftl auto_esc=false>`, or `autoEsc=false`, for the whole template
 
-In a template that writes HTML, these turn it off too:
+In a template that writes HTML, these disable escaping too:
 
 - `<#ftl output_format="plainText">` or `"undefined"`, for the whole template
 - an `<#outputformat "plainText">` or `"undefined"` block that writes a value

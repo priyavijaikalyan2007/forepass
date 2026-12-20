@@ -274,18 +274,23 @@ dependabot_thin_coverage = "each"
 ```
 
 The Java build settings choose how ForePass compiles your Java code for the
-tools that read class files. `java_build_command` and `java_build_image` run
-your own build command in your own image, with no network. They are
-permissions, so only the per-target file sets them. `java_build_classpath`
-names the file where that command writes each module's classpath. The default
-is `forepass-classpath.txt`. `java_build_profiles` names the Maven profiles
-that ForePass's own build turns on. Unset, it turns on each profile that adds
-modules. `java_build_maven_config` is `"keep"`, the default, or `"drop"`, which
-removes `.mvn/maven.config`, `.mvn/jvm.config`, and `.mvn/extensions.xml` from
-the copy that ForePass's own build compiles. Any other value stops the run.
-`java_build_skip_plugins`, false by default, makes ForePass's own build skip
-the plugins that change no class file, such as Spotless and Checkstyle, when
-set to true. See [The Java build](java-build.md).
+tools that read class files. See [The Java build](java-build.md).
+
+- `java_build_command` and `java_build_image` run your own build command in
+  your own image, with no network. They are permissions, so only the
+  per-target file sets them.
+- `java_build_classpath` names the file where that command writes each
+  module's classpath. The default is `forepass-classpath.txt`.
+- `java_build_profiles` names the Maven profiles that ForePass's own build
+  activates. When it is not set, the build activates each profile that adds
+  modules.
+- `java_build_maven_config` is `"keep"`, the default, or `"drop"`. The value
+  `"drop"` removes `.mvn/maven.config`, `.mvn/jvm.config`, and
+  `.mvn/extensions.xml` from the copy that ForePass's own build compiles. Any
+  other value stops the run.
+- `java_build_skip_plugins` is false by default. When it is true, ForePass's
+  own build skips the plugins that change no class file, such as Spotless and
+  Checkstyle.
 
 ```toml
 java_build_image = "my-build:21"

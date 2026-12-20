@@ -15,7 +15,7 @@ Created: 2026
 
 ### Added
 
-- The FreeMarker parse checks each `.ftl`, `.ftlh`, and `.ftlx` template with FreeMarker 2.3.35, in the output format that its application sets, and reports `freemarker.syntax-error` (#454). The setting `freemarker_output_format` names the format for a `.ftl` file outside a Keycloak theme.
+- The FreeMarker parse uses FreeMarker 2.3.35 to parse each `.ftl`, `.ftlh`, and `.ftlx` template (#454). It uses the output format that the application sets, and reports `freemarker.syntax-error`. The setting `freemarker_output_format` names the format for a `.ftl` file outside a Keycloak theme.
 
 ### Fixed
 
@@ -34,8 +34,10 @@ Created: 2026
 - The Dependabot coverage check covers `gradle`, with subprojects, included builds, version catalogs, and script plugins. Its fixture folders now include documentation snippets and Gradle test source sets (#464).
 - The Dependabot coverage check covers `docker-compose` (#464).
 - The Dependabot coverage check covers `cargo`, with workspace members (#464).
-- The services check reads the class files of the Java build. It reports a services line whose class neither implements nor extends the service, `java-services.provider-not-subtype`, and checks a line that names a class of a dependency jar (#452).
-- The Java build stage compiles a copy of a Java target once per run, for the tools that read class files (#447). It runs the target's own command in the target's own image with no network, when `java_build_command` and `java_build_image` are set. Else, with the grant `network = { maven = "resolve" }`, ForePass's own image, `forepass/java-build:3.10.3`, downloads with pinned Maven goals, then compiles with no network. The settings `java_build_classpath`, `java_build_profiles`, `java_build_maven_config`, and `java_build_skip_plugins` are new. The .NET runner's copy now keeps a source folder named `build`, `out`, or `vendor`, and leaves out `bin` and `obj` only beside a project file.
+- The services check reads the class files of the Java build (#452). A services line whose class neither implements nor extends the service is `java-services.provider-not-subtype`. The check also reads a line that names a class of a dependency jar.
+- The Java build stage compiles a copy of a Java target once per run, for the tools that read class files (#447). When `java_build_command` and `java_build_image` are set, it runs the target's own command in the target's own image, with no network. Otherwise, the grant `network = { maven = "resolve" }` lets ForePass's own image, `forepass/java-build:3.10.3`, download with pinned Maven goals. That image then compiles with no network.
+- The settings `java_build_classpath`, `java_build_profiles`, `java_build_maven_config`, and `java_build_skip_plugins` are new (#447).
+- The .NET runner's copy now keeps a source folder named `build`, `out`, or `vendor`. It omits `bin` and `obj` only beside a project file (#447).
 - The Dependabot coverage check reports one note for an ecosystem whose entries watch under a quarter of its folders, with at least 20 unwatched. The setting `dependabot_thin_coverage = "each"` reports each folder instead (#465).
 - The Velocity template check reads each `.vm` and `.vtl` file, inside ForePass. It reports a macro call that no template defines, `#evaluate` or the Velocity Tools `$render.eval` on a value, and a reference that reaches Java reflection, such as `.getClass()`, or a member of the Velocity Tools `$class`. A rule for unescaped references in HTML is off until the setting `velocity_html_templates` names your HTML templates. It reads the custom directives of the target's Java code. The settings `velocity_macros` and `velocity_escapers` name macros and escaping methods from outside the target. See `docs/forepass/velocity.md` (#455).
 

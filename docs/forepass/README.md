@@ -86,17 +86,16 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Cloud Run service files](cloud-run.md): secrets, images, the service
   account, public access, instances, and Keycloak settings in a Cloud Run
   service file, checked inside ForePass.
-- [Java services files and Keycloak providers](java-services.md):
-  `META-INF/services` lines that do not load, classes that do not implement
-  their service, Keycloak factories with no line or a shared id, and Keycloak
-  dependencies outside the `provided` scope, checked inside ForePass with the
-  class files of the Java build.
+- [Java services files and Keycloak providers](java-services.md): the
+  checks of `META-INF/services` lines, Keycloak factories, and Keycloak
+  dependencies, inside ForePass. They read the class files of the Java build
+  when it ran.
 - [Keycloak versions](keycloak-version.md): a Keycloak version behind its
   supported release, and a provider built against another version than its
   base image, checked inside ForePass against pinned release data.
-- [FreeMarker templates](freemarker.md): escaping turned off, `?no_esc`
+- [FreeMarker templates](freemarker.md): disabled escaping, `?no_esc`
   without a sanitizer, dangerous built-ins, and Keycloak message keys,
-  checked inside ForePass, and a parse with FreeMarker itself.
+  checked inside ForePass. A parse with FreeMarker itself finds syntax errors.
 - [Velocity templates](velocity.md): macro calls that no template defines,
   `#evaluate` on a value, reflection, and, when you turn it on, unescaped
   references in HTML, checked inside ForePass.
@@ -104,8 +103,8 @@ finished runs. This page and the pages below grow as each tool is integrated.
   version, plain HTTP, TLS and checksum checks turned off, and build
   extensions, checked inside ForePass.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
-  code for the tools that read class files, with your own build command or
-  its own Maven build.
+  code for the tools that read class files. It uses your build command or its
+  own Maven build.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,

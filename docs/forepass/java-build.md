@@ -31,17 +31,18 @@ ForePass takes the first way that applies.
 | No build | Neither is set | None |
 
 With no build, the tools that read class files skip. The run summary has a
-`java-build` row that names the settings that turn the build on.
+`java-build` row that names the settings that start the build.
 
 Each way builds a copy of your project in the run's scratch folder, never your
 project itself. ForePass deletes the copy when the run ends, because it holds
-your source. The copy leaves out:
+your source. The copy omits these folders:
 
 - caches and tool environments, at any depth, such as `.git`,
   `node_modules`, `.gradle`, and `.venv`.
-- build output, only beside the build file that writes it: `target` beside a
-  `pom.xml`, `build` beside a Gradle build file, and `bin` and `obj` beside a
-  .NET project file. So the copy builds fresh.
+- build output, but only beside the build file that writes it. These are
+  `target` beside a `pom.xml`, and `build` beside a Gradle build file. They
+  are also `bin` and `obj` beside a .NET project file. So the copy builds
+  from clean folders.
 
 A source folder or a Java package named `build`, `target`, `out`, or `vendor`
 stays in the copy.
@@ -87,8 +88,9 @@ java_build_classpath = "classpath.txt"
 ```
 
 The file holds paths separated by `:` or by line breaks. After the command,
-ForePass copies each jar and folder of each classpath out of the image, since
-the image's repository is gone when the container stops. ForePass first removes
+ForePass copies each jar and folder of each classpath out of the image. It
+must copy them, because the image's repository is gone when the container
+stops. ForePass first removes
 any classpath file that your project holds already, so a stale file never reads
 as this build's output.
 
@@ -124,7 +126,7 @@ SHA-256 in the Dockerfile:
 - `maven-dependency-plugin:3.11.0:resolve`, for the dependencies, with
   Maven's own resolution, so the versions match the build's.
 - `maven-dependency-plugin:3.11.0:get`, for each annotation processor of the
-  compiler plugin, which `go-offline` leaves out.
+  compiler plugin, which `go-offline` omits.
 
 Maven loads the build extensions that your project declares, in
 `.mvn/extensions.xml` or in a pom, for each of these goals. That code runs with
@@ -188,16 +190,16 @@ and the summary says so.
 
 ### Profiles
 
-A project can add modules only in a profile, such as one that a property turns
-on. ForePass turns on each profile that adds modules, so it compiles all of
-your code. Maven turns off a pom's `activeByDefault` profiles when `-P` turns on
-another profile of that pom. So ForePass names each `activeByDefault` profile
-too, and they stay on. The summary names the profiles.
+A project can add modules only in a profile, such as one that a property
+activates. ForePass activates each profile that adds modules, so it compiles
+all of your code. When `-P` activates a profile of a pom, Maven deactivates
+the `activeByDefault` profiles of that pom. So ForePass names each
+`activeByDefault` profile too, and those profiles stay active. The summary
+names the profiles.
 
-The setting `java_build_profiles` names the profiles to turn on instead. List
-your `activeByDefault` profiles in it too, if you list any other profile. To
-turn the profiles off, and build as a plain `mvn` build does, set an empty
-list:
+The setting `java_build_profiles` names the profiles to activate instead. If
+you list any profile, list your `activeByDefault` profiles too. To build as a
+plain `mvn` build does, with no added profile, set an empty list:
 
 ```toml
 java_build_profiles = []
@@ -214,7 +216,8 @@ A test fixture pom, under `src/test` or `src/it`, is not a reactor root.
 Your command, plugins, and annotation processors run with the work folder
 writable, so they can leave a link to a file of your machine. ForePass reads a
 log, a classpath file, or a class folder only when it is no link and resolves
-inside the work folder. A classpath entry that resolves outside it is left out.
+inside the work folder. ForePass omits a classpath entry that resolves
+outside the work folder.
 
 ## Which checks read the build
 

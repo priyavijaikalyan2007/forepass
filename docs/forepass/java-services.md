@@ -38,7 +38,7 @@ leaves them alone.
 
 A file under `src/test`, a folder whose name starts with `src/test`, `src/it`,
 or a folder whose name starts with `src/integration` belongs to the tests. The
-jar does not hold it. The check leaves out the folders it always leaves out,
+jar does not hold it. The check omits the folders that ForePass always omits,
 such as `target`, and the paths of the
 [scan scope](configuration.md#the-scan-scope).
 
@@ -80,12 +80,12 @@ it could not check.
 
 ## Class files of the build
 
-When the [Java build](java-build.md) compiled the module that holds a services
-file, the check reads the class files of that module and of its compile
-classpath. That includes `provided` dependencies, such as Keycloak's own jars.
-It leaves out `runtime` dependencies. It reads only the header of each class
-file: its name, its superclass, its interfaces, and its access flags. It runs
-no class.
+The check can read class files when the [Java build](java-build.md) compiled
+the module that holds a services file. It reads the class files of that
+module and of its compile classpath. The compile classpath includes `provided`
+dependencies, such as Keycloak's own jars, but not `runtime` dependencies.
+The check reads only the header of each class file: its name, its
+superclass, its interfaces, and its access flags. It runs no class.
 
 The module is the nearest one whose folder holds the services file. When that
 module did not compile, the check does not read its lines against another
@@ -95,16 +95,16 @@ module's classes.
   superclasses and interfaces, is `java-services.provider-not-subtype`. Java's
   `ServiceLoader` fails with `ServiceConfigurationError: Provider ... not a
   subtype`.
-- A line that names a class of a dependency jar is checked now. A class in
-  neither the module's classes nor its classpath is
-  `java-services.missing-provider-class`. It stays a warning, because the
-  server can supply a class at run time that the module does not depend on,
-  and a `runtime` dependency is not on the compile classpath.
+- The check now reads a line that names a class of a dependency jar. A class
+  in neither the module's classes nor its classpath is
+  `java-services.missing-provider-class`. This finding stays a warning for
+  two reasons. The server can supply a class at run time that the module
+  does not depend on. A `runtime` dependency is not on the compile classpath.
 - A dependency class that is an interface, an abstract class, or not public is
   `java-services.unloadable-provider`.
-- A class that the sources do not declare, but the build holds, is read from
-  its class file. A class that a build step generates is one. So the source
-  check's warning gives way to the class check.
+- The build can hold a class that the sources do not declare, such as a class
+  that a build step generates. The check reads such a class from its class
+  file, and the class check replaces the warning of the source check.
 
 The check reports a class as missing only when it could read everything:
 
@@ -122,7 +122,7 @@ runner's note counts the lines that it checked against the class files, and
 the lines that it could not check that way.
 
 Without a build, the check reads no class file, and its note says so. The
-`java-build` row of the summary names the settings that turn the build on.
+`java-build` row of the summary names the settings that start the build.
 
 ## Factories with no services line
 
@@ -214,7 +214,7 @@ and their profiles.
   `unpack-dependencies`, which can put them in Keycloak's `providers` folder
 
 Otherwise it is a note, because the build does not bundle today. A plugin in
-`<pluginManagement>` alone turns nothing on, so it does not count. When a
+`<pluginManagement>` alone runs no goal, so it does not count. When a
 parent pom lies outside the target, the check cannot see its plugins, so the
 finding is a warning.
 
@@ -258,9 +258,10 @@ files, and 189 `pom.xml` files, in about 9 seconds. It reported 4 findings:
 
 ## What it does not check
 
-- Without the [Java build](java-build.md): whether a class implements the
-  interface that its services file names, and a line that names a class of a
-  dependency jar.
+- Whether a class implements the interface that its services file names,
+  when the [Java build](java-build.md) did not compile its module.
+- A line that names a class of a dependency jar, when the Java build did not
+  compile its module.
 - Whether a class from a jar has a public constructor with no parameters.
 - Whether a nested class from a jar is `static`. A class file's own access
   flags do not say so, and the check reads only the header.
