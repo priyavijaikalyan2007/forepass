@@ -42,8 +42,7 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
 | `gradle` | The folder's build and settings files, each subproject that the settings `include`, `buildSrc` and each `includeBuild`, in turn, the folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
 | `docker-compose` | Each file in the folder whose name matches Dependabot's pattern, such as `compose.yaml`, `docker-compose.yml`, or `docker-compose.prod.yaml`. Dependabot does not read subfolders |
-
-Issue #464 adds `cargo`.
+| `cargo` | The folder's `Cargo.toml` and the `Cargo.toml` of each member of its `[workspace]`, less `exclude` |
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
@@ -148,6 +147,19 @@ A Compose file counts as a manifest when a service under `services` names an
 ecosystem reads Dockerfiles only, so a Compose file needs a
 `docker-compose` entry.
 
+### cargo
+
+A `Cargo.toml` counts as a manifest when `[dependencies]`,
+`[dev-dependencies]`, `[build-dependencies]`, a target's tables, or
+`[workspace.dependencies]` lists a crate. A member glob such as `crates/*`
+matches the folders one level under `crates`.
+
+A crate that the workspace reaches only as a path dependency is not watched.
+Cargo makes it a workspace member, but Dependabot fetches it as a support
+file and does not parse it. List it in `members` to have it updated. A
+`[workspace]` with no `members` key is the exception: Dependabot then reads
+its path dependencies as members.
+
 ## Test fixtures
 
 The check does not report a manifest in a test fixture folder:
@@ -213,7 +225,9 @@ To leave a folder out for Dependabot too, use `exclude-paths` in the entry.
 
 ## What it does not check
 
-- An ecosystem other than those above
+- An ecosystem other than those above, such as `pre-commit`,
+  `rust-toolchain`, `dotnet-sdk`, `gitsubmodule`, or `mix`. An entry for one
+  of them is ignored.
 - A folder that only a `target-branch` entry watches. The check reads each
   entry as if it watched the default branch.
 - Renovate's settings

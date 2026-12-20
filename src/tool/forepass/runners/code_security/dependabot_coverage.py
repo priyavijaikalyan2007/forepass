@@ -76,6 +76,11 @@ either reaches the folder. It covers these ecosystems:
   pattern, such as `compose.yaml`, `docker-compose.yml`, or
   `docker-compose.prod.yaml`. Dependabot does not read subfolders. A file
   counts as a manifest when a service names an `image`.
+- `cargo`: the folder's `Cargo.toml` and the `Cargo.toml` of each member of
+  its `[workspace]`, less `exclude`. A workspace with no `members` reads its
+  path dependencies instead. Other path dependencies are support files, so
+  they are not watched. A `Cargo.toml` counts as a manifest when a
+  dependency table lists a crate.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
@@ -128,6 +133,7 @@ _GO_USE_LINE = re.compile(r"^use\s+(?!\()(\.[^\s]*)", re.MULTILINE)
 _GO_REQUIRE = re.compile(r"^require\b", re.MULTILINE)
 # Dependabot's Compose file name pattern, which it searches for anywhere in a name, in any case.
 _COMPOSE_NAME = re.compile(r"(docker-)?compose(-\w+)?(?:\.[\w-]+)?\.ya?ml", re.IGNORECASE)
+_CARGO_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 _GRADLE_BUILD = ("build.gradle", "build.gradle.kts")
 _GRADLE_SETTINGS = ("settings.gradle", "settings.gradle.kts")
 # Dependabot's SettingsFileParser: a function call and its arguments, and a projectDir override.
@@ -582,6 +588,83 @@ def _gradle_counts(path: Path) -> bool:
             isinstance(document.get(key), dict) and document[key] for key in ("libraries", "plugins")
         )
     return bool(_GRADLE_DEPENDENCIES.search(_read_small(path) or ""))
+
+
+def _cargo_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
+    """Returns the `Cargo.toml` files that Dependabot's cargo fetcher reads, and does not mark as support files."""
+    present = set(files)
+    folders = sorted({_folder_of(relative) for relative in files})
+    watched: set[str] = set()
+    for folder in sorted(named):
+        manifest = _in(folder, "Cargo.toml")
+        if manifest not in present:
+            continue
+        watched.add(manifest)
+        document = _read_toml(root / manifest)
+        workspace = document.get("workspace") if isinstance(document, dict) else None
+        if not isinstance(workspace, dict):
+            continue
+        if "members" not in workspace:
+            members = _cargo_path_dependencies(document)
+        else:
+            members = []
+            for pattern in [item for item in workspace.get("members") or [] if isinstance(item, str)]:
+                members += _cargo_members(folder, pattern, folders) if "*" in pattern else [pattern]
+            excluded = {posixpath.normpath(item) for item in workspace.get("exclude") or [] if isinstance(item, str)}
+            members = [member for member in members if posixpath.normpath(member) not in excluded]
+        for member in members:
+            target = posixpath.normpath(_in(folder, f"{member}/Cargo.toml"))
+            if target in present:
+                watched.add(target)
+    return watched
+
+
+def _cargo_members(folder: str, pattern: str, folders: list[str]) -> list[str]:
+    """Expands a workspace member glob as Dependabot does: the folders one level under its base, by fnmatch.
+
+    Dependabot calls `File.fnmatch` without `FNM_PATHNAME`, so `*` also matches `/`.
+    """
+    pattern = posixpath.normpath(pattern)
+    base = re.sub(r"(?<=/)[^/]*$", "", pattern.split("*")[0]).rstrip("/")
+    regex = re.compile(
+        "".join("[^\0]*" if char == "*" else "." if char == "?" else re.escape(char) for char in pattern)
+    )
+    found = []
+    for candidate in folders:
+        inside = _below(candidate, folder) if folder else candidate
+        if inside is None or _folder_of(inside) != base or not regex.fullmatch(inside):
+            continue
+        found.append(inside)
+    return found
+
+
+def _cargo_tables(document: dict) -> list[dict]:
+    """Returns a manifest's dependency tables: its own, each target's, and `[workspace.dependencies]`."""
+    tables = [document.get(name) for name in _CARGO_TABLES]
+    workspace = document.get("workspace")
+    if isinstance(workspace, dict):
+        tables.append(workspace.get("dependencies"))
+    targets = document.get("target")
+    for target in targets.values() if isinstance(targets, dict) else []:
+        if isinstance(target, dict):
+            tables += [target.get(name) for name in _CARGO_TABLES]
+    return [table for table in tables if isinstance(table, dict)]
+
+
+def _cargo_path_dependencies(document: dict) -> list[str]:
+    """Returns the `path` of each dependency in a manifest's dependency tables, as the cargo fetcher reads them."""
+    return [
+        details["path"]
+        for table in _cargo_tables(document)
+        for details in table.values()
+        if isinstance(details, dict) and isinstance(details.get("path"), str)
+    ]
+
+
+def _cargo_counts(path: Path) -> bool:
+    """Returns whether a `Cargo.toml` lists a crate in a dependency table, also of a target or the workspace."""
+    document = _read_toml(path)
+    return isinstance(document, dict) and any(_cargo_tables(document))
 
 
 def _compose_counts(path: Path) -> bool:
@@ -1172,5 +1255,6 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
         _compose_counts,
         _docker_reach,
     ),
+    Ecosystem("cargo", ("cargo",), _named_files("Cargo.toml"), _cargo_counts, _cargo_reach),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

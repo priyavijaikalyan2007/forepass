@@ -421,3 +421,19 @@ def test_docker_compose_reads_the_folder_only_and_needs_an_image(tmp_path: Path)
     _write(root, "notes/composer.yml", service)
     found = sorted(uri for _, uri, _ in _results(tmp_path, root))
     assert found == ["deploy/docker-compose.yml"]
+
+
+def test_cargo_reads_workspace_members_but_not_path_dependencies(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    crate = '[package]\nname = "c"\n\n[dependencies]\nserde = "1"\n'
+    workspace = (
+        '[workspace]\nmembers = ["crates/*", "tool"]\nexclude = ["crates/skip"]\n\n'
+        '[workspace.dependencies]\nserde = "1"\n\n[dependencies]\nlocal = { path = "vendored/local" }\n'
+    )
+    _write(root, _CONFIG, _config(_entry("cargo", "/")))
+    _write(root, "Cargo.toml", workspace)
+    for folder in ("crates/a", "crates/skip", "crates/a/inner", "tool", "vendored/local"):
+        _write(root, f"{folder}/Cargo.toml", crate)
+    _write(root, "empty/Cargo.toml", '[package]\nname = "e"\n')
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["crates/a/inner/Cargo.toml", "crates/skip/Cargo.toml", "vendored/local/Cargo.toml"]

@@ -510,6 +510,26 @@ in `Test`, such as `src/integTest`.
 | authentik, 8 folders listed | 11 | 2 | `lifecycle/container` and `.github/actions/setup`, in no entry |
 | paperless-ngx | 8 | 0 | |
 
+#### cargo
+
+- The cargo fetcher reads the folder's `Cargo.toml`. From a `[workspace]`, it
+  reads each member, less `exclude`. A glob member expands over the folders
+  one level under its base, with `File.fnmatch` and no `FNM_PATHNAME`. A
+  `[workspace]` with no `members` key reads its path dependencies instead.
+- `fetch_workspace_files` marks a file as support unless the named folder's
+  `Cargo.toml` fetched it. `fetch_path_dependency_files` marks each path
+  dependency as support. The parser's `manifest_files` rejects support files,
+  so Dependabot does not update them.
+- Cargo makes a path dependency inside the workspace an implicit member.
+  Dependabot does not, so such a crate is unwatched.
+
+| Target | cargo manifests | cargo findings | Notes |
+|---|---|---|---|
+| bat | 1 | 0 | Notes for `docker`, `pip`, and `gomod`, with no entry |
+| helix | 14 | 0 | |
+| nushell | 48 | 4 | Crates reached only as path dependencies, such as `crates/nu-glob`, and two `fuzz` crates |
+| pydantic, `/pydantic-core/` | 1 | 0 | |
+
 
 ### The Maven build check
 
