@@ -96,7 +96,7 @@ finished runs. This page and the pages below grow as each tool is integrated.
   base image, checked inside ForePass against pinned release data.
 - [FreeMarker templates](freemarker.md): escaping turned off, `?no_esc`
   without a sanitizer, dangerous built-ins, and Keycloak message keys,
-  checked inside ForePass.
+  checked inside ForePass, and a parse with FreeMarker itself.
 - [Velocity templates](velocity.md): macro calls that no template defines,
   `#evaluate` on a value, reflection, and, when you turn it on, unescaped
   references in HTML, checked inside ForePass.

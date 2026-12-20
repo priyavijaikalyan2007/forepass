@@ -11,6 +11,16 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-21
+
+### Added
+
+- The FreeMarker parse checks each `.ftl`, `.ftlh`, and `.ftlx` template with FreeMarker 2.3.35, in the output format that its application sets, and reports `freemarker.syntax-error` (#454). The setting `freemarker_output_format` names the format for a `.ftl` file outside a Keycloak theme.
+
+### Fixed
+
+- The FreeMarker checks keep each folder of a Keycloak theme. A theme that `keycloak-themes.json` names was lost when another folder held the same theme with a `theme.properties` file (#454).
+
 ## 2026-12-20
 
 ### Added

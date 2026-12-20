@@ -52,6 +52,10 @@
 # The FreeMarker setting. freemarker_sanitizers names the functions whose result
 # may pass to ?no_esc, besides Keycloak's kcSanitize.
 # freemarker_sanitizers = []
+# freemarker_output_format names the output format of the FreeMarker parse for a
+# .ftl file outside a Keycloak theme: "auto", the default, or a format name such
+# as "HTML" or "XML".
+# freemarker_output_format = "auto"
 
 # The Velocity settings. velocity_macros names the macros and directives that
 # come from outside the target. velocity_escapers names your escaping methods,

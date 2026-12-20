@@ -50,6 +50,7 @@ from forepass.runners.code_security.compose import ComposeRunner
 from forepass.runners.code_security.dclint import DclintRunner
 from forepass.runners.code_security.dependabot_coverage import DependabotCoverageRunner
 from forepass.runners.code_security.djlint import DjlintRunner
+from forepass.runners.code_security.freemarker_parse import FreeMarkerParseRunner
 from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.java_properties import JavaPropertiesRunner
 from forepass.runners.code_security.java_services import JavaServicesRunner
@@ -176,6 +177,7 @@ def run_code_track(
     registry.register(JavaBuildRunner(java_build))
     registry.register(JavaServicesRunner(build=java_build))
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
+    registry.register(FreeMarkerParseRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(VelocityTemplateRunner(config=resolved_config))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

@@ -116,6 +116,7 @@ This rule stops one global file from widening access to every target.
 | `message_format_files` | Neutral | Global or per-target | The lists join |
 | `keycloak_themes` | Neutral | Global or per-target | The lists join |
 | `freemarker_sanitizers` | Neutral | Global or per-target | The lists join |
+| `freemarker_output_format` | Neutral | Global or per-target | A later layer replaces the value |
 | `velocity_macros` | Neutral | Global or per-target | The lists join |
 | `velocity_escapers` | Neutral | Global or per-target | The lists join |
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
@@ -218,6 +219,15 @@ application whose result may pass to `?no_esc`, besides Keycloak's
 
 ```toml
 freemarker_sanitizers = ["sanitizeHtml"]
+```
+
+The setting `freemarker_output_format` names the output format of your
+application, for the FreeMarker parse of a `.ftl` file outside a Keycloak
+theme. Its default, `"auto"`, tries FreeMarker's default format and then HTML.
+See [FreeMarker templates](freemarker.md#the-output-format).
+
+```toml
+freemarker_output_format = "HTML"
 ```
 
 The three Velocity settings describe your Velocity templates. See

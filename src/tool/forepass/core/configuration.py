@@ -154,6 +154,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "keycloak_themes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The FreeMarker setting names the target's sanitizer functions, so the lists join.
     "freemarker_sanitizers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The output format that the FreeMarker parse uses for a .ftl file outside a Keycloak theme.
+    "freemarker_output_format": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Velocity settings name the target's own macros and escapers, and its HTML templates, so the lists join.
     "velocity_macros": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_escapers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
@@ -507,6 +509,18 @@ class Configuration:
                     f' "sanitizeHtml". It got {name!r}.'
                 )
         return frozenset(names)
+
+    def freemarker_output_format(self) -> str:
+        """Returns the output format of the FreeMarker parse for a `.ftl` file outside a Keycloak theme.
+
+        "auto", the default, parses with FreeMarker's own default format, "undefined", and then as HTML. A template
+        that parses only as HTML uses a markup built-in, such as `?no_esc`, so its application sets a markup format.
+        A FreeMarker format name, such as "HTML" or "XML", names the application's format.
+
+        Raises:
+            ForePassError: If the value is neither "auto" nor a format name that the parse knows.
+        """
+        return _as_freemarker_format("freemarker_output_format", self.raw.get("freemarker_output_format", "auto"))
 
     def velocity_macros(self) -> frozenset[str]:
         """Returns the Velocity macros and directives that come from outside the target, such as from a jar."""
@@ -902,6 +916,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
     "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
+    "freemarker_output_format": lambda key, value: _as_freemarker_format(key, value),
     "java_build_command": lambda key, value: _as_java_build_command(key, value),
     "java_build_image": lambda key, value: _as_java_build_image(key, value),
     "java_build_classpath": lambda key, value: _as_classpath_file(key, value),
@@ -1006,6 +1021,19 @@ def _as_thin_coverage(key: str, value: object) -> str:
     """Returns the value as a thin coverage choice, or raises a literate error."""
     if value not in ("note", "each"):
         raise ForePassError(f"The setting '{key}' accepts \"note\" or \"each\". It got '{value}'.")
+    return str(value)
+
+
+FREEMARKER_OUTPUT_FORMATS = ("auto", "HTML", "XHTML", "XML", "RTF", "plainText", "undefined")
+
+
+def _as_freemarker_format(key: str, value: object) -> str:
+    """Returns the value as a FreeMarker output format choice, or raises a literate error."""
+    if value not in FREEMARKER_OUTPUT_FORMATS:
+        raise ForePassError(
+            f"The setting '{key}' accepts {', '.join(repr(item) for item in FREEMARKER_OUTPUT_FORMATS)}."
+            f" It got {value!r}."
+        )
     return str(value)
 
 

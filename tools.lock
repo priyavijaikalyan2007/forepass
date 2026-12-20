@@ -68,6 +68,14 @@ source = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9c
 # builds it from containers/jinja/Dockerfile. Jinja is BSD-3-Clause, and its one
 # dependency, MarkupSafe 3.0.4, is BSD-3-Clause, so class A. Version 3.1.6 was
 # released on 5 March 2025.
+# The FreeMarker parse runs FreeMarker 2.3.35, the version that Keycloak 26.8.3 uses, in a self-built image on
+# the approved Temurin 21 base. containers/freemarker/build.sh builds it.
+[tools.freemarker]
+version = "2.3.35"
+digest = "self-built"
+license_class = "A"
+source = "forepass/freemarker:2.3.35"
+
 [tools.jinja]
 version = "3.1.6"
 digest = "self-built"

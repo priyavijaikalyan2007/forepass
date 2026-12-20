@@ -900,12 +900,45 @@ The runs:
 - The Keycloak 26.8.3 source, 139 templates: three findings, all true. The
   `keycloak.v2` login theme names the key `languages`, which no bundle
   defines, so a select box shows "languages" as its label. Two
-  `advancedMsg(...)!` defaults never apply.
+  `advancedMsg(...)!` defaults never apply. After the theme folder fix of the
+  parse, below, the `base` login theme gives the same three.
 - The Keycloak quickstarts: none.
 - A public extension: one key that its bundle defines only with a prefix.
 - The sample identity provider: no false positive.
 
-The parse waits for the Java build stage (#447), so #454 stays open. The data
+#### The parse
+
+The parse came on 21 December 2026. It needs Java and FreeMarker, not the
+target's build, so it runs in its own image on the approved Temurin base. The
+image checks FreeMarker 2.3.35 against its SHA-256 and against Daniel Dekany's
+signature, whose key is in Apache's FreeMarker `KEYS` file. A small Java
+program constructs each `Template` from its text, which parses it, and renders
+nothing. A parse loads no imported template.
+
+Each template is parsed in the output format of Q16: HTML in a Keycloak theme,
+FreeMarker's rule for `.ftlh` and `.ftlx`, and the setting
+`freemarker_output_format` for another `.ftl`. Its default, "auto", parses
+with FreeMarker's default format and then as HTML, and the run names each
+template that needed HTML.
+
+The first run on Keycloak's source named 36 of its own templates as outside a
+Keycloak theme. Keycloak's `base` email, login, and account themes have no
+`theme.properties` in `themes/src/main/resources`, and its
+`keycloak-themes.json` names them. A second folder, `resources-community`,
+holds a `theme.properties` for the same themes. The context kept one folder
+for each theme name and type, so the second was lost. It now keeps each
+folder, and the keys of both. The FreeMarker pattern check shares that
+context, so it found three more true defects in the `base` login theme: the
+key `languages`, which no bundle defines, and two `advancedMsg(...)!`
+defaults.
+
+| Target | Templates | Syntax errors |
+|---|---|---|
+| Planted: an unclosed `#if` in a theme, an unclosed `#list`, and `?no_esc` in a plain `.ftl` | 4 | 2. The plain `.ftl` parses as HTML under "auto", and fails under "undefined" |
+| Keycloak 26.8.3, its themes and services resources | 126 | 0 |
+| keycloak-quickstarts | 4 | 0 |
+
+The examples gave no false positive. The data
 model names, such as `msg`, `url`, and `realm`, come from the application. So
 the Jinja check for unknown names does not carry over.
 

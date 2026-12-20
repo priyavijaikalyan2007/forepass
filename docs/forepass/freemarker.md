@@ -12,8 +12,9 @@ Created: 2026
 # FreeMarker templates
 
 ForePass reads each FreeMarker template, `.ftl`, `.ftlh`, or `.ftlx`, as text.
-It runs no template and no Java. Keycloak themes are FreeMarker templates, so
-two rules read Keycloak's message bundles too.
+It runs no template. Keycloak themes are FreeMarker templates, so two rules
+read Keycloak's message bundles too. A second check parses each template with
+FreeMarker itself, in a container. See [The parse](#the-parse).
 
 | Rule | What it finds | Level | Category |
 |---|---|---|---|
@@ -22,6 +23,7 @@ two rules read Keycloak's message bundles too.
 | `freemarker-template.dangerous-builtin` | `?interpret`, `?eval`, `?new`, or `?api` | Warning | 1, row T01-27 |
 | `freemarker-template.msg-default-never-used` | `msg(...)!` or `msg(...)??` in a Keycloak template | Warning | 19, row T19-01 |
 | `freemarker-template.unknown-message-key` | `msg("key")` with a key that no bundle defines, in a Keycloak template | Warning | 19, row T19-01 |
+| `freemarker.syntax-error` | A template that FreeMarker 2.3.35 cannot parse, in its application's output format | Error | 19, row T19-01 |
 
 The check reads only the FreeMarker code of a template: its interpolations,
 such as `${...}`, and its tags, such as `<#if ...>` and `<@macro ...>`. It
@@ -171,6 +173,63 @@ release, a missing key is a note. Its message names the target's versions, and
 the runner's note in `summary.md` says so too. The check reads the versions as
 the [Keycloak version check](keycloak-version.md) does.
 
+## The parse
+
+The `freemarker` check parses each template with FreeMarker 2.3.35, the
+version that Keycloak 26.8.3 uses. A template that does not parse fails when
+your application loads it. The finding names the line, the column, and
+FreeMarker's own message, such as "You have an unclosed #if".
+
+The parse runs in the image `forepass/freemarker:2.3.35`, with no network and
+as a user that is not root. ForePass sends the text of each template in a
+request file, and mounts no part of your repository. It deletes the request
+after the run. The parse renders no template, and it does not load the
+templates that an `<#import>` or `<#include>` names.
+
+### The output format
+
+FreeMarker parses a template in an output format, and the format changes what
+parses. `?no_esc` and `<#noautoesc>` parse only in a markup format, such as
+HTML. So the parse uses the format that your application sets:
+
+| Template | Format |
+|---|---|
+| In a Keycloak theme, or in a provider's `theme-resources/templates` | HTML, which Keycloak sets for each template |
+| A `.ftlh` file | HTML, from its name |
+| A `.ftlx` file | XML, from its name |
+| Another `.ftl` file | The setting `freemarker_output_format` |
+
+A Keycloak theme is a folder with a `theme.properties` file, a folder beside
+one, or a theme that a jar's `META-INF/keycloak-themes.json` file names.
+
+FreeMarker reads the format from the file name only when the application sets
+its "incompatible improvements" to 2.3.24 or later. Keycloak sets 2.3.32, and
+the parse uses that value.
+
+The setting's default, `"auto"`, parses with FreeMarker's own default format,
+`undefined`, and then as HTML. A template that parses only as HTML uses a
+markup built-in, so its application must set a markup format. The run's note
+names those templates. To name your application's format, set:
+
+```toml
+freemarker_output_format = "HTML"
+```
+
+The setting takes `"auto"`, `"HTML"`, `"XHTML"`, `"XML"`, `"RTF"`,
+`"plainText"`, or `"undefined"`.
+
+### Build the image
+
+The image builds on the Temurin 21 image, pinned by digest. FreeMarker comes
+from Maven Central. The build checks the jar's SHA-256, and its signature
+against Daniel Dekany's key from Apache's FreeMarker `KEYS` file.
+
+```bash
+containers/freemarker/build.sh
+```
+
+Without the image, the summary says the check skipped, and names the script.
+
 ## Comments
 
 A FreeMarker comment holds a [ForePass comment](configuration.md#the-forepass-comment).
@@ -183,8 +242,10 @@ Put it on the line above the finding:
 
 ## What it does not check
 
-- A template that does not parse. That needs FreeMarker and Java, and it comes
-  with the Java build stage (#447).
+- A template that an `<#import>` or `<#include>` names, but no folder holds.
+  The parse loads no other template.
+- A name that the data model of your application does not hold, such as a
+  misspelled `realm.nmae`. It fails only when the page renders.
 - A value inside a `JavaScript` block that is not written with `?c` or
   `?js_string`
 - A key that a template builds at run time, such as `msg(field.label)`

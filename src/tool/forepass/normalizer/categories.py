@@ -634,7 +634,7 @@ class CategoryMap:
                 return _SUPPLY_CHAIN
             # A style rule that the target turned on in its dclint settings.
             return _GUIDE_CONFORMANCE if rule_id.startswith("dclint.") else None
-        if tool_name in ("jinja", "nunjucks", "handlebars", "ejs-lint"):
+        if tool_name in ("jinja", "nunjucks", "handlebars", "ejs-lint", "freemarker"):
             # Row T19-01: a template that does not compile, or a name that fails when it renders.
             return _LOGIC
         if tool_name == "java-properties":

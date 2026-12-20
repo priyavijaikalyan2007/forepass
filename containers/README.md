@@ -69,4 +69,5 @@ a registry under the same name.
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
 | java-build | `java-build/` | `forepass/java-build:3.10.3` |
+| freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

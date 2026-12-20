@@ -65,6 +65,7 @@ RULE_UNKNOWN_KEY = RULE_PREFIX + "unknown-message-key"
 
 _INFO_URI = "https://freemarker.apache.org/docs/dgui_misc_autoescaping.html"
 _SUFFIXES = (".ftl", ".ftlh", ".ftlx")
+SUFFIXES = _SUFFIXES
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 DEFAULT_SANITIZERS = frozenset({"kcSanitize"})
 # The output formats of FreeMarker that write text without escaping, where markup is expected. JavaScript,
@@ -95,7 +96,9 @@ class Context:
     """What the message key rule knows about the target.
 
     Attributes:
-        themes: The target's themes, by (type, name), with their folder and their keys.
+        themes: The target's themes, by (type, name), with their first folder and the keys of all their folders.
+        folders: Each theme folder of the target, with its (type, name). Two folders can hold one theme, such as
+            one with a `theme.properties` file and one that a `keycloak-themes.json` file names.
         descriptors: The parent and import of each target theme, by (type, name).
         shared: The keys of the target's `theme-resources` bundles and its realms' localization texts.
         extra: The theme names of the setting `keycloak_themes`, whose keys are out of sight.
@@ -103,6 +106,7 @@ class Context:
     """
 
     themes: dict[tuple[str, str], tuple[str, set[str]]] = field(default_factory=dict)
+    folders: dict[str, tuple[str, str]] = field(default_factory=dict)
     versions: frozenset[str] = frozenset()
     descriptors: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
     shared: set[str] = field(default_factory=set)
@@ -209,7 +213,7 @@ def is_html(relative: str, known: Context | None) -> bool | None:
     if "theme-resources/templates/" in relative:
         # A provider's email templates follow the email theme's folders: text in `text/`, HTML in `html/`.
         return not relative.split("theme-resources/templates/", 1)[1].startswith("text/")
-    for (theme_type, _), (path, _) in (known.themes.items() if known is not None else []):
+    for path, (theme_type, _) in (known.folders.items() if known is not None else []):
         if relative.startswith(path + "/"):
             if theme_type in _HTML_THEME_TYPES:
                 return True
@@ -222,7 +226,7 @@ def is_html(relative: str, known: Context | None) -> bool | None:
 def is_keycloak_template(relative: str, known: Context) -> bool:
     """Returns whether a template belongs to a Keycloak theme of the target or to a provider's theme-resources."""
     return "theme-resources/templates/" in relative or any(
-        relative.startswith(path + "/") for path, _ in known.themes.values()
+        relative.startswith(path + "/") for path in known.folders
     )
 
 
@@ -554,18 +558,25 @@ def build_context(root: Path, scope: ScanScope, files: list[str], extra: frozens
     folders.extend(java_properties.find_theme_folders(root, scope, properties))
     for folder in folders:
         key = (folder.theme_type, folder.name)
-        if key in context.themes:
+        if folder.path in context.folders:
             continue
+        context.folders[folder.path] = key
         keys: set[str] = set()
         for relative in properties:
             if relative.startswith(folder.path + "/messages/messages"):
                 keys.update(_bundle_keys(root / relative))
-        context.themes[key] = (folder.path, keys)
+        if key in context.themes:
+            # A second folder of one theme adds its keys, so a key of either folder counts.
+            context.themes[key][1].update(keys)
+        else:
+            context.themes[key] = (folder.path, keys)
         descriptor = root / folder.path / "theme.properties"
         values = {}
         if descriptor.is_file():
             parsed = _parse_properties(descriptor)
             values = {entry.key: entry.value for entry in parsed.entries} if parsed else {}
+        if any(context.descriptors.get(key, ("", ""))):
+            continue
         context.descriptors[key] = (values.get("parent", ""), values.get("import", ""))
     for relative in properties:
         if "theme-resources/messages/messages" in relative:
@@ -579,9 +590,10 @@ def build_context(root: Path, scope: ScanScope, files: list[str], extra: frozens
 def _keys_for(relative: str, known: Context) -> set[str] | None:
     """Returns the keys that a template may name, or None when the check cannot tell them."""
     owner = None
-    for key, (path, _) in known.themes.items():
-        if relative.startswith(path + "/") and (owner is None or len(path) > len(known.themes[owner][0])):
-            owner = key
+    owner_path = ""
+    for path, key in known.folders.items():
+        if relative.startswith(path + "/") and (owner is None or len(path) > len(owner_path)):
+            owner, owner_path = key, path
     if owner is not None:
         return _theme_keys(owner, known)
     if "theme-resources/templates/" in relative:
@@ -713,3 +725,7 @@ def _read(path: Path) -> str | None:
         return None
     return data.decode("utf-8", errors="replace")
 
+
+def walk(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each file of the target that the scan scope keeps, relative to the root. The FreeMarker parse uses it."""
+    return _walk(root, scope)
