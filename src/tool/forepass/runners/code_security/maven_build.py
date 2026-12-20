@@ -76,6 +76,7 @@ _DEFAULT_PLUGIN_GROUP = "org.apache.maven.plugins"
 # Maven's mirror selector counts these hosts as local, so its HTTP blocker leaves them alone.
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 _HTTP_BLOCKER = "maven-default-http-blocker"
+_HTTP_EXTERNAL = "external:http:*"
 _WRAPPER = ".mvn/wrapper/maven-wrapper.properties"
 _EXTENSIONS = ".mvn/extensions.xml"
 # A timestamped snapshot, such as 1.0-20260101.120000-3, names one exact build.
@@ -301,9 +302,11 @@ def _version(
         return
     value = resolved[0]
     kind = version_kind(value)
-    group = element.text_of("groupId") or (_DEFAULT_PLUGIN_GROUP if what in ("plugin",) else "")
-    artifact = element.text_of("artifactId")
-    if kind is None or (group, artifact) in own:
+    if kind is None:
+        return
+    group = _resolved(element.text_of("groupId"), defined) or (_DEFAULT_PLUGIN_GROUP if what == "plugin" else "")
+    artifact = _resolved(element.text_of("artifactId"), defined)
+    if (group, artifact) in own:
         return
     reason = {
         "range": "is a range, so each build can resolve a different version",
@@ -319,6 +322,12 @@ def _version(
         " version that no one reviewed. Pin one exact release version.",
         f"{what}:{group}:{artifact}",
     )
+
+
+def _resolved(value: str, defined: dict[str, maven_pom.Property]) -> str:
+    """Returns a value with its `${name}` references resolved, or the value as written when one stays open."""
+    resolved = maven_pom.resolve(value, defined) if value else None
+    return resolved[0] if resolved else value
 
 
 def _extension(
@@ -410,16 +419,23 @@ def _is_plain_http(url: str) -> bool:
 def _check_plugin_versions(
     report: Report, relative: str, pom: Element, chain: list[tuple[Path, Element]]
 ) -> None:
-    """Reports a build plugin of this pom that no pom of its chain gives a version, as Maven's model builder does."""
+    """Reports a build plugin of this pom that no pom of its chain gives a version, as Maven's model builder does.
+
+    Maven checks the model after it adds the active profiles. ForePass cannot tell which profiles are active, so
+    a version in any profile counts, and the plugins of a profile that is active by default are checked too.
+    """
     versioned: set[str] = set()
     for _, ancestor in chain:
-        build = ancestor.child("build")
-        for plugin in _plugins(build):
-            if plugin.text_of("version"):
-                versioned.add(_plugin_key(plugin))
-    build = pom.child("build")
-    block = build.child("plugins") if build is not None else None
-    for plugin in block.children_named("plugin") if block is not None else []:
+        for container in [ancestor, *_profiles(ancestor)]:
+            for plugin in _plugins(container.child("build")):
+                if plugin.text_of("version"):
+                    versioned.add(_plugin_key(plugin))
+    checked = []
+    for container in [pom, *(profile for profile in _profiles(pom) if _active_by_default(profile))]:
+        build = container.child("build")
+        block = build.child("plugins") if build is not None else None
+        checked.extend(block.children_named("plugin") if block is not None else [])
+    for plugin in checked:
         key = _plugin_key(plugin)
         if plugin.text_of("version") or key in versioned:
             continue
@@ -432,6 +448,12 @@ def _check_plugin_versions(
             " Give the plugin a version, here or in `<pluginManagement>`.",
             key,
         )
+
+
+def _active_by_default(profile: Element) -> bool:
+    """Says whether a profile has `<activeByDefault>true</activeByDefault>`."""
+    activation = profile.child("activation")
+    return activation is not None and activation.text_of("activeByDefault").strip() == "true"
 
 
 def _plugin_key(plugin: Element) -> str:
@@ -447,14 +469,17 @@ def _check_settings(report: Report, root: Path, relative: str) -> None:
     mirrors = settings.child("mirrors")
     for mirror in mirrors.children_named("mirror") if mirrors is not None else []:
         name = mirror.text_of("id") or mirror.text_of("url")
-        if name == _HTTP_BLOCKER and mirror.text_of("blocked").strip() == "false":
+        # Maven merges the mirrors of its settings files by id, so this id replaces the blocker of Maven's own
+        # settings. Unless it still blocks `external:http:*`, it turns the block off.
+        blocks = mirror.text_of("blocked").strip() == "true" and mirror.text_of("mirrorOf").strip() == _HTTP_EXTERNAL
+        if name == _HTTP_BLOCKER and not blocks:
             report.add(
                 RULE_PLAIN_HTTP,
                 relative,
                 mirror.line,
-                f"The mirror `{_HTTP_BLOCKER}` is set to `<blocked>false</blocked>`, which turns off Maven's block of"
-                " repositories over plain HTTP. Anyone on the network path can then change what the build"
-                " downloads. Remove this mirror, and move each repository to HTTPS.",
+                f"The mirror `{_HTTP_BLOCKER}` is redefined so that it no longer blocks `{_HTTP_EXTERNAL}`. This"
+                " turns off Maven's block of repositories over plain HTTP. Anyone on the network path can then"
+                " change what the build downloads. Remove this mirror, and move each repository to HTTPS.",
                 _HTTP_BLOCKER,
             )
             continue
@@ -509,7 +534,13 @@ def _check_tls(report: Report, root: Path, relative: str) -> None:
     text = _read_text(root / relative)
     if text is None or ("maven.wagon.http.ssl" not in text and "https.securityMode" not in text):
         return
+    name_only = relative.rsplit("/", 1)[-1].lower()
+    # A settings file sets properties through its profiles. They reach the resolver's configuration, but only
+    # `-D` options become the system properties where Wagon reads its switches.
+    in_settings = "settings" in name_only and name_only.endswith(".xml")
     for match in _TLS_OFF.finditer(text):
+        if in_settings and match.group("mode") is None:
+            continue
         name = match.group("name") or match.group("mode")
         report.add(
             RULE_TLS_OFF,

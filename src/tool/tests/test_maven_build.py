@@ -331,6 +331,77 @@ def test_test_fixtures_and_a_blocked_mirror_are_skipped(tmp_path: Path) -> None:
     assert "skipped 2 Maven file(s) in `src/test` and `src/it`" in result.message
 
 
+def test_profiles_count_as_maven_counts_active_ones(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    plugin = "<plugin><groupId>org.x</groupId><artifactId>{}</artifactId>{}</plugin>"
+    body = (
+        "<build><plugins>\n"
+        f"{plugin.format('managed-in-profile', '')}\n"
+        "</plugins></build>\n<profiles>\n"
+        "<profile><id>jdk</id><activation><jdk>[17,)</jdk></activation><build><pluginManagement><plugins>"
+        f"{plugin.format('managed-in-profile', '<version>1</version>')}"
+        "</plugins></pluginManagement></build></profile>\n"
+        "<profile><id>on</id><activation><activeByDefault>true</activeByDefault></activation><build><plugins>\n"
+        f"{plugin.format('default-profile', '')}\n"
+        "</plugins></build></profile>\n"
+        f"<profile><id>off</id><build><plugins>{plugin.format('inactive-profile', '')}</plugins></build></profile>\n"
+        "</profiles>"
+    )
+    _write(root, "pom.xml", _pom(body))
+    found = _found(tmp_path, root)
+    assert [rule for rule, _, _ in found] == [mb.RULE_PLUGIN_VERSION]
+    assert "default-profile" in found[0][2]
+
+
+def test_a_redefined_http_blocker_is_reported(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(
+        root,
+        "settings.xml",
+        "<settings><mirrors>\n"
+        "<mirror><id>maven-default-http-blocker</id><mirrorOf>external:dummy:*</mirrorOf>"
+        "<url>http://0.0.0.0/</url><blocked>true</blocked></mirror>\n"
+        "</mirrors></settings>\n",
+    )
+    found = _found(tmp_path, root)
+    assert [rule for rule, _, _ in found] == [mb.RULE_PLAIN_HTTP]
+    assert "external:dummy:*" in found[0][2]
+
+
+def test_a_sibling_snapshot_written_with_properties_is_not_reported(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(
+        root,
+        "pom.xml",
+        f"{_HEAD}<groupId>com.acme</groupId><artifactId>app</artifactId><version>2.0-SNAPSHOT</version>\n"
+        "<packaging>pom</packaging><modules><module>a</module></modules>\n<dependencyManagement><dependencies>\n"
+        f"{_dependency('${project.version}', 'core', '${project.groupId}')}\n"
+        "</dependencies></dependencyManagement>\n</project>\n",
+    )
+    _write(
+        root,
+        "core/pom.xml",
+        f"{_HEAD}<parent><groupId>com.acme</groupId><artifactId>app</artifactId><version>2.0-SNAPSHOT</version>"
+        "</parent>\n<artifactId>core</artifactId>\n</project>\n",
+    )
+    assert _results(tmp_path, root) == []
+
+
+def test_a_settings_profile_turns_tls_off_only_through_the_resolver(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(
+        root,
+        ".mvn/settings.xml",
+        "<settings><profiles><profile><id>ci</id><properties>\n"
+        "<aether.transport.https.securityMode.internal>insecure</aether.transport.https.securityMode.internal>\n"
+        "<maven.wagon.http.ssl.insecure>true</maven.wagon.http.ssl.insecure>\n"
+        "</properties></profile></profiles></settings>\n",
+    )
+    found = _found(tmp_path, root)
+    assert [rule for rule, _, _ in found] == [mb.RULE_TLS_OFF]
+    assert "aether.transport.https.securityMode.internal" in found[0][2]
+
+
 def test_the_runner_skips_a_target_without_maven_files(tmp_path: Path) -> None:
     root = tmp_path / "target"
     _write(root, "README.md", "# Nothing\n")

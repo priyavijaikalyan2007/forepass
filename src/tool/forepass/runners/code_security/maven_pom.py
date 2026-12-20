@@ -253,8 +253,8 @@ _MAX_RESOLVE_DEPTH = 10
 def properties(chain: list[tuple[Path, Element]]) -> dict[str, Property]:
     """Returns the properties of a pom chain. The nearest pom wins, as in Maven.
 
-    It holds each `<properties>` entry, and `project.version`, `project.groupId`, and
-    `project.parent.version` of the nearest pom.
+    It holds each `<properties>` entry, and `project.version`, `project.groupId`,
+    `project.artifactId`, and `project.parent.version` of the nearest pom.
     """
     found: dict[str, Property] = {}
     for path, project in chain:
@@ -269,6 +269,12 @@ def properties(chain: list[tuple[Path, Element]]) -> dict[str, Property]:
     if parent is not None and parent.child("version") is not None:
         node = parent.child("version")
         found.setdefault("project.parent.version", Property(node.text, path, node.line))
+    group = nearest.child("groupId") or (parent.child("groupId") if parent is not None else None)
+    if group is not None:
+        found.setdefault("project.groupId", Property(group.text, path, group.line))
+    artifact = nearest.child("artifactId")
+    if artifact is not None:
+        found.setdefault("project.artifactId", Property(artifact.text, path, artifact.line))
     return found
 
 

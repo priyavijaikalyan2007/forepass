@@ -413,7 +413,7 @@ Category 12 has two parts. The first part holds the checks that protect ForePass
 | T13-12 | Weakness that makes a denial-of-service attack cheap: an expensive operation without authentication, a size limit, or a rate limit | CWE-770 | Runtime probe | L2 | Live | Step 3. Partly checkable with the profile `read-only` |
 | T13-13 | Operation that accepts a token without the role or permission that the operation requires | CWE-285 | Runtime probe | L3 | Live | Authorization matrix (custom runner), with a token for each role |
 | T13-14 | TLS endpoint without a hybrid post-quantum key exchange. Reported as an inventory, not as a defect | CWE-327 | Runtime probe | L1 | Live | testssl.sh. Step 3 confirms support |
-| T13-15 | Service file that lets anyone on the internet call the service, such as Cloud Run ingress `all` with the invoker IAM check off and no IAP. Reported as a note, because a public site is public by design | CWE-284 | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
+| T13-15 | Service file that lets anyone on the internet call the service, such as Cloud Run ingress `all` with the invoker IAM check off and no IAP. Reported as a note, because a public site is public by design | CWE-284 | Configuration query | L3 | Code | The Cloud Run check. Added on 19 December 2026 |
 
 ### Category 14: cloud posture
 
@@ -445,8 +445,8 @@ The user decided that ForePass writes the missing GCP checks as a separate threa
 | T15-05 | User from an outside domain with access to the project | CWE-284 | Configuration query | L2 | Cloud | Prowler, Steampipe query |
 | T15-06 | Package registry or domain registrar account without multi-factor authentication | CWE-308 | None | Not checkable | None | Manual check. See the brief, section "Rules for publishing packages" |
 | T15-07 | Identity-provider client that permits more grant types, redirect addresses, or scopes than its siblings | CWE-284 | Configuration query, outlier check | L2 | Code, cloud | Custom, on a realm export. Partly checkable. Review. From H-08 |
-| T15-08 | Identity provider whose deployed configuration keeps a bootstrap administrator after the first start, such as Keycloak's `KC_BOOTSTRAP_ADMIN_PASSWORD` | None | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
-| T15-09 | Identity provider deployed with a development setting: Keycloak `start-dev`, `hostname-strict` false with no hostname, or a debug root log level | CWE-489 | Configuration query | L1 | Code | The Cloud Run check. Added on 19 December 2026 |
+| T15-08 | Identity provider whose deployed configuration keeps a bootstrap administrator after the first start, such as Keycloak's `KC_BOOTSTRAP_ADMIN_PASSWORD` | None | Configuration query | L3 | Code | The Cloud Run check. Added on 19 December 2026 |
+| T15-09 | Identity provider deployed with a development setting: Keycloak `start-dev`, `hostname-strict` false with no hostname, or a debug root log level | CWE-489 | Configuration query | L3 | Code | The Cloud Run check. Added on 19 December 2026 |
 
 Rows T13-15, T15-08, and T15-09 were added on 19 December 2026, when ForePass began to check Cloud Run service files (#457). The user chose ForePass's own code for these file checks, Q18 of research step 11. No row held a public service in a file, a bootstrap administrator, or a development setting of an identity provider. The same check reports to rows T01-07, T02-04, T14-08, and T16-08.
 
@@ -526,7 +526,7 @@ Rows T02-18 and T19-03 were added on 19 December 2026, when ForePass began to ch
 
 Rows T02-19, T02-20, and T19-04 were added on 19 December 2026, when ForePass began to check Keycloak versions and Dependabot coverage (#453). Q19 and Q20 of research step 11 decided these checks.
 
-Rows T02-21 and T02-22 were added on 20 December 2026, when ForePass began to check Maven build files (#463). The same change moved rows T02-18, T02-19, T02-20, T19-03, and T19-04 from L1 to L3. Only a custom ForePass check covers each, which the level table calls L3.
+Rows T02-21 and T02-22 were added on 20 December 2026, when ForePass began to check Maven build files (#463). The same change moved rows T02-18, T02-19, T02-20, T13-15, T15-08, T15-09, T19-03, and T19-04 from L1 to L3. Only a custom ForePass check covers each, which the level table calls L3.
 
 ## Cross-track issues
 
@@ -988,9 +988,9 @@ The first table counts the guide rules in each group by the columns "Check" and 
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 89 | 41 |
+| L1 | 86 | 41 |
 | L2 | 81 | 129 |
-| L3 | 46 | 27 |
+| L3 | 49 | 27 |
 | P | 4 | 0 |
 | Not checkable | 1 | 15 |
 

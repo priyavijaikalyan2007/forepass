@@ -365,19 +365,30 @@ Maven 3.10.0 on the host was the oracle. On a planted three-level project, it
 warned about three plugins and one `LATEST` dependency. The check gave the
 same four findings, at the same files and lines.
 
-| Target | Poms | Findings | Notes |
+| Target | Poms read | Findings | Notes |
 |---|---|---|---|
-| Keycloak 26.8.3 | 189 | 11 | 2 plugins without a version, true by Maven's rule. 8 extension notes. 1 wrapper note |
-| Keycloak quickstarts | 20 | 5 | Plugins without a version, true. One module imports a Spring Boot BOM, which manages no plugin |
+| Keycloak 26.8.3 | 189 | 10 | 1 plugin without a version. 8 extension notes. 1 wrapper note |
+| Keycloak quickstarts | 20 | 2 | 2 plugins without a version. One module imports a Spring Boot BOM, which manages no plugin |
 | Two public Keycloak extensions | 2 | 1 | A dependency with the range `[0.66,)` |
-| Maven 3.10.3 | 383 | 0 | Its 266 findings in test fixtures led to the `src/test` and `src/it` skip |
+| Maven 3.10.3 | 17 | 0 | It skipped 381 Maven files in test fixtures, which held 266 findings |
 | Maven Wagon 3.5.3 | 18 | 0 | Its 4 TLS findings were test system properties in poms, which led to the pom skip |
-| Maven Resolver, Wrapper, Velocity, Velocity Tools | 68 | 0 | |
+| Maven Resolver 2.0.27, Maven Wrapper 3.3.4, Velocity, Velocity Tools | 49 | 0 | |
+| Maven Surefire and Maven Resolver, default branches at a `-SNAPSHOT` version | 48 | 0 | 109 sibling or snapshot versions of their own modules, each left out |
 | spring-petclinic, a parent from a repository | 1 | 1 | A wrapper note. The plugin rule skipped the pom |
 | Apache Commons Lang, a snapshot version | 1 | 0 | |
 | The sample identity provider | 1 | 0 | |
 
-Four faults came out of these runs, and are fixed:
+Each of the 3 plugin findings was checked by hand. No pom of its chain names
+the plugin with a version, in its build or in a profile. Maven was not run in
+these clones, because a build extension runs code.
+
+Maven 3.10.0 with `-Pextra` warned about a versionless plugin in the profile
+`extra`, and without it did not. So Maven checks the plugins of active
+profiles. ForePass cannot tell which profiles are active, so a version in any
+profile counts, and the plugins of a profile that is active by default are
+checked.
+
+Eight faults came out of these runs and the review, and are fixed:
 
 - Maven's own source holds 266 findings in test fixtures, poms that test
   ranges, plain HTTP, and plugin rules on purpose. The check now skips
@@ -387,8 +398,19 @@ Four faults came out of these runs, and are fixed:
 - Wagon's poms pass TLS switches to the system properties of their tests. A
   pom's properties reach neither the resolver nor a system property, so the
   TLS rule now skips poms.
+- Wagon reads its switches with `System.getProperty`, and only `-D` options
+  become system properties. In a settings file, the TLS rule now reports only
+  the resolver's switch.
 - One Keycloak pom declares an extension plugin twice, in
   `<pluginManagement>` and in `<plugins>`. It now gets one note.
+- The plugin rule read no profile. It now counts a version in any profile,
+  which left out 4 findings, and checks a profile that is active by default.
+- Maven merges settings mirrors by id. A mirror named
+  `maven-default-http-blocker` that blocks a pattern other than
+  `external:http:*` replaces Maven's blocker, and is now reported.
+- A sibling written as `${project.groupId}` was not known as the target's
+  own module. The rule now resolves a groupId and an artifactId through the
+  pom's properties.
 
 Dependency-Check needs the NVD data. A download needs the network, and the NVD
 asks for an API key. osv-scanner needs the OSV data. Both follow the network

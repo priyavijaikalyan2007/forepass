@@ -73,8 +73,12 @@ warns:
 When a parent comes from a repository, such as `spring-boot-starter-parent`,
 that parent may manage the version, and ForePass cannot see it. The rule then
 skips the pom, and the runner's note in `summary.md` counts the poms it
-skipped. Plugins in a profile are not checked, as in Maven, which checks only
-the profiles that are active.
+skipped.
+
+Maven checks the build after it adds the active profiles. ForePass cannot
+tell which profiles are active, so a version in any profile of the chain
+counts, and the plugins of a profile with `<activeByDefault>true</activeByDefault>`
+are checked too. A plugin in another profile is not checked.
 
 ## Plain HTTP
 
@@ -90,8 +94,11 @@ The rule reports `http://` URLs in:
 - the mirrors and profile repositories of a settings file
 - `distributionUrl` and `wrapperUrl` of the Maven wrapper
 
-It also reports a settings file that sets `maven-default-http-blocker` to
-`<blocked>false</blocked>`. `localhost` and `127.0.0.1` are exempt, as in
+It also reports a settings file that redefines `maven-default-http-blocker`
+so that it no longer blocks `external:http:*`. Maven merges the mirrors of
+its settings files by id, so a mirror with that id replaces Maven's own
+blocker, whether it sets `<blocked>false</blocked>` or blocks some other
+pattern. `localhost` and `127.0.0.1` are exempt, as in
 Maven. A mirror with `<blocked>true</blocked>` downloads nothing, so it is
 exempt too.
 
@@ -103,15 +110,19 @@ These properties make Maven accept any certificate:
 |---|---|
 | `aether.connector.https.securityMode=insecure` | Maven 3.9 and its resolver 1.9 |
 | `aether.transport.https.securityMode=insecure` | Maven 3.10 and later, with resolver 2 |
-| `maven.wagon.http.ssl.insecure=true` | The Wagon transport |
-| `maven.wagon.http.ssl.allowall=true` | The Wagon transport |
-| `maven.wagon.http.ssl.ignore.validity.dates=true` | The Wagon transport |
+| `maven.wagon.http.ssl.insecure=true` | The Wagon transport, as a system property |
+| `maven.wagon.http.ssl.allowall=true` | The Wagon transport, as a system property |
+| `maven.wagon.http.ssl.ignore.validity.dates=true` | The Wagon transport, as a system property |
 
-The resolver's property may end in a repository id. Maven reads these from
-`-D` options, `.mvn/maven.config`, `.mvn/jvm.config`, and the properties of a
-settings profile. A pom's own `<properties>` reach none of these, so the rule
-does not read poms. A pom that passes one of these to a plugin, such as to the
-system properties of its tests, configures only that plugin.
+The resolver's property may end in a repository id. Maven reads it from `-D`
+options, `.mvn/maven.config`, and the properties of a settings profile. Wagon
+reads its switches as system properties, which only `-D` options set, in a
+command, `.mvn/maven.config`, or `.mvn/jvm.config`. So in a settings file the
+rule reports only the resolver's property.
+
+A pom's own `<properties>` reach neither the resolver nor a system property,
+so the rule does not read poms. A pom that passes one of these to a plugin,
+such as to the system properties of its tests, configures only that plugin.
 
 ## Checksums
 
