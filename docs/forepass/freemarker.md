@@ -164,8 +164,8 @@ python3 scripts/refresh_keycloak_theme_messages.py ~/src/keycloak-26.8.3 26.8.3
 
 Review the diff, run the tests, and commit it.
 
-The keys of the built-in themes change between releases. Between 26.7.5 and
-26.8.3, 30 keys of the `base` login theme changed. So when the target's
+The keys of the built-in themes change between releases. Keycloak 26.8.3
+adds 30 keys to the `base` login theme that 26.6.4 does not have. So when the target's
 `pom.xml` files and base images name Keycloak versions, and none is the pinned
 release, a missing key is a note. Its message names the target's versions, and
 the runner's note in `summary.md` says so too. The check reads the versions as

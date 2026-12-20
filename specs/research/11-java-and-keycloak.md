@@ -407,8 +407,8 @@ The message keys of Keycloak's built-in themes are pinned, with the parent and
 the import of each theme. The admin console's `keycloak.v2` theme is pinned
 without its 4,270 keys, which serve its React code.
 
-The keys change between releases: 30 keys of the `base` login theme differ
-between 26.7.5 and 26.8.3. So when the target names Keycloak versions and none
+The keys change between releases: Keycloak 26.8.3 adds 30 keys to the `base`
+login theme that 26.6.4 does not have. So when the target names Keycloak versions and none
 is the pinned release, a missing key is a note that names those versions.
 
 The first pattern scan read the whole file, so inline JavaScript such as
