@@ -133,10 +133,14 @@ class DotnetRunner:
             honor = base.honors_tool_comments(context)
             return self._scan(locked, target, build_targets, workdir, output_root, honor_in_source=honor)
         finally:
-            # Remove the whole scratch directory, not only this runner's folder,
-            # so an empty scratch is not left in the run history. The copy can
-            # hold target source, so a leftover is both clutter and a leak.
-            shutil.rmtree(workdir.parent, ignore_errors=True)
+            # Remove this runner's folder, then the scratch folder when it is empty, so an empty scratch is not
+            # left in the run history. Another stage, such as the Java build, can still be using the scratch
+            # folder. The copy can hold target source, so a leftover is both clutter and a leak.
+            shutil.rmtree(workdir, ignore_errors=True)
+            try:
+                workdir.parent.rmdir()
+            except OSError:
+                pass
 
     def _scan(
         self,

@@ -1,0 +1,292 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: ee03aa8d-e23a-48fc-aeb6-b2d53496464b
+# Created: 2026
+
+# COMPONENT: ForePassJavaBuildTests
+# PURPOSE: Tests the Java build stage on planted targets, with a fake container runtime.
+# RELATES: [[ForePassJavaBuild]]
+# FLOW: pytest -> planted poms -> JavaBuildStage with a fake runtime that acts on the work mount -> modules
+# SECURITY: Writes only under pytest's temporary folder. No container runs.
+
+import re
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base
+from forepass.runners.code_security import dotnet
+from forepass.runners.code_security import java_build as jb
+
+_LOCK = tool_lock.loads(
+    '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
+    'license_class = "A"\nsource = "forepass/java-build:3.10.3"\n'
+)
+_GRANT = {"network": {"maven": "resolve"}}
+
+_PARENT = """<project><modelVersion>4.0.0</modelVersion><groupId>ex</groupId><artifactId>parent</artifactId>
+<version>1</version><packaging>pom</packaging><modules><module>api</module><module>impl</module></modules>
+<profiles><profile><id>extra</id><modules><module>extra</module></modules></profile></profiles></project>
+"""
+_CHILD = "<project><parent><groupId>ex</groupId><artifactId>parent</artifactId><version>1</version></parent>"
+
+
+def _project(artifact: str, folder: str, packaging: str = "jar", processor: bool = False) -> str:
+    base_folder = f"/work/src/{folder}" if folder else "/work/src"
+    config = ""
+    if processor:
+        config = (
+            "<plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><release>17</release>"
+            "<annotationProcessorPaths><path><groupId>com.google.auto.service</groupId>"
+            "<artifactId>auto-service</artifactId></path></annotationProcessorPaths></configuration></plugin></plugins>"
+        )
+    return (
+        f"<project><artifactId>{artifact}</artifactId><packaging>{packaging}</packaging>"
+        "<dependencyManagement><dependencies><dependency><groupId>com.google.auto.service</groupId>"
+        "<artifactId>auto-service</artifactId><version>1.1.1</version></dependency></dependencies>"
+        "</dependencyManagement>"
+        f"<build><directory>{base_folder}/target</directory><sourceDirectory>{base_folder}/src/main/java"
+        f"</sourceDirectory><outputDirectory>{base_folder}/target/classes</outputDirectory>{config}</build>"
+        "</project>"
+    )
+
+
+class FakeRuntime:
+    """Acts out each container call on the host folder that the call mounts at /work."""
+
+    def __init__(self, *, fail: str = "", image_present: bool = True, command_exit: int = 0) -> None:
+        self.calls: list[list[str]] = []
+        self.fail = fail
+        self.image_present = image_present
+        self.command_exit = command_exit
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        argv = list(args)
+        self.calls.append(argv)
+        if argv[1:3] == ["image", "inspect"]:
+            present = self.image_present
+            return process.CommandResult(0 if present else 1, "sha256:abc\n" if present else "", "")
+        mount = next(item for item in argv if item.endswith(":/work:rw"))
+        host = Path(mount.rsplit(":/work:rw", 1)[0])
+        script = argv[argv.index("-c") + 1]
+        if "@@command" in script:
+            return self._command(host, argv)
+        if "effective-pom" in script:
+            index = re.search(r"effective-(\d+)\.xml", script).group(1)
+            projects = (
+                _project("parent", "", "pom") + _project("api", "api") + _project("impl", "impl", processor=True)
+            )
+            (host / "meta" / f"effective-{index}.xml").write_text(f"<projects>{projects}</projects>")
+        if " compile " in script:
+            index = re.search(r"build-(\d+)\.log", script).group(1)
+            jar = host / "m2" / "lib.jar"
+            jar.write_text("jar")
+            for module in ("api", "impl"):
+                if module == self.fail:
+                    (host / "logs" / f"build-{index}.log").write_text(
+                        f"[ERROR] Failed to execute goal on project {module}: Could not resolve dependencies\n"
+                    )
+                    continue
+                classes = host / "src" / module / "target" / "classes"
+                classes.mkdir(parents=True)
+                (classes / "A.class").write_text("class")
+                entries = "/work/src/api/target/classes:/work/m2/lib.jar" if module == "impl" else ""
+                (host / "src" / module / "forepass-classpath.txt").write_text(entries)
+        return process.CommandResult(0, "", "")
+
+    def _command(self, host: Path, argv: list[str]) -> process.CommandResult:
+        classpath_file = argv[-1]
+        classes = host / "src" / "impl" / "target" / "classes"
+        classes.mkdir(parents=True, exist_ok=True)
+        (classes / "A.class").write_text("class")
+        (host / "deps" / "opt").mkdir(parents=True, exist_ok=True)
+        (host / "deps" / "opt" / "lib.jar").write_text("jar")
+        (host / "src" / "impl" / f"{classpath_file}.forepass").write_text("/work/deps/opt/lib.jar\n")
+        return process.CommandResult(0, f"@@command\t{self.command_exit}\n", "")
+
+
+def _target(tmp_path: Path) -> Path:
+    root = tmp_path / "target"
+    for path, text in {
+        "pom.xml": _PARENT,
+        "api/pom.xml": _CHILD + "<artifactId>api</artifactId></project>",
+        "impl/pom.xml": _CHILD + "<artifactId>impl</artifactId><properties><maven.compiler.release>17"
+        "</maven.compiler.release></properties></project>",
+        "extra/pom.xml": _CHILD + "<artifactId>extra</artifactId></project>",
+        "api/src/main/java/ex/Api.java": "package ex; public interface Api {}\n",
+        "impl/src/main/java/ex/Impl.java": "package ex; public class Impl implements Api {}\n",
+        "impl/src/test/resources/fixture/pom.xml": "<project><artifactId>fixture</artifactId></project>",
+        "impl/forepass-classpath.txt": "/stale/entry.jar",
+    }.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+    return root
+
+
+def _stage(tmp_path: Path, raw: dict, runtime: FakeRuntime) -> tuple[jb.JavaBuildStage, base.RunnerContext]:
+    stage = jb.JavaBuildStage(lock=_LOCK, config=Configuration(raw=raw), command_runner=runtime)
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    return stage, base.RunnerContext(target_path=_target(tmp_path), layout=layout)
+
+
+def _scripts(runtime: FakeRuntime) -> list[str]:
+    return [call[call.index("-c") + 1] for call in runtime.calls if "-c" in call]
+
+
+def test_without_java_the_stage_skips(tmp_path: Path) -> None:
+    root = tmp_path / "plain"
+    root.mkdir()
+    (root / "README.md").write_text("hello\n")
+    stage = jb.JavaBuildStage(lock=_LOCK, config=Configuration(raw=_GRANT), command_runner=FakeRuntime())
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    build = stage.result(base.RunnerContext(target_path=root, layout=layout))
+    assert build.status is base.RunnerStatus.SKIPPED and "no Java code" in build.message
+
+
+@pytest.mark.parametrize(
+    ("raw", "words"),
+    [
+        ({}, ("java_build_command", "java_build_image", 'network = { maven = "resolve" }')),
+        ({"java_build_command": "mvn -o compile"}, ("java_build_image is not set",)),
+        ({"java_build_image": "my-build:21"}, ("java_build_command is not set",)),
+    ],
+)
+def test_without_a_build_setting_the_stage_names_the_settings(tmp_path: Path, raw: dict, words: tuple) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = stage.result(context)
+    assert build.status is base.RunnerStatus.SKIPPED
+    assert all(word in build.message for word in words), build.message
+    assert runtime.calls == []
+
+
+def test_forepass_builds_each_module_with_the_network_only_to_download(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    build = stage.result(context)
+    assert build.status is base.RunnerStatus.RAN, build.message
+    assert [module.folder for module in build.built_modules] == ["api", "impl"]
+    impl = build.built_modules[1]
+    assert impl.release == "17"
+    assert [path.name for path in impl.classpath] == ["classes", "lib.jar"]
+    assert build.container_path(impl.classpath[1]) == "/work/m2/lib.jar"
+    assert impl.sources == ("impl/src/main/java",)
+    runs = [call for call in runtime.calls if "-c" in call]
+    # The download runs on the default network, and the compile runs with none.
+    for call in runs:
+        script = call[call.index("-c") + 1]
+        assert ("--network" in call) == (" compile " in script), script
+        assert call[call.index("--network") + 1] == "none" if "--network" in call else True
+        assert "--read-only" in call and "--entrypoint" in call
+    scripts = _scripts(runtime)
+    assert any(":go-offline" in script for script in scripts) and any(":resolve" in script for script in scripts)
+    assert any("-Dartifact='com.google.auto.service:auto-service:1.1.1'" in script for script in scripts)
+    # The pom that a profile adds is no reactor root, and its profile is turned on. A fixture pom is no root.
+    assert all("-f 'pom.xml' -P 'extra'" in script for script in scripts if "-f " in script)
+    assert not any("fixture" in script for script in scripts)
+    assert "extra" in build.message
+
+
+def test_a_module_that_fails_keeps_maven_s_reason(tmp_path: Path) -> None:
+    stage, context = _stage(tmp_path, _GRANT, FakeRuntime(fail="impl"))
+    build = stage.result(context)
+    failed = [module for module in build.modules if not module.built]
+    assert [module.folder for module in failed] == ["impl"]
+    assert failed[0].reason == "Could not resolve dependencies"
+    assert "1 module(s) did not compile" in build.message and "private repository" in build.message
+
+
+def test_the_profiles_setting_replaces_the_profiles_that_add_modules(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, {**_GRANT, "java_build_profiles": []}, runtime)
+    stage.result(context)
+    assert not any(" -P " in script for script in _scripts(runtime))
+
+
+def test_the_stage_builds_once_and_its_copy_goes_at_cleanup(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    first = stage.result(context)
+    calls = len(runtime.calls)
+    assert stage.result(context) is first and len(runtime.calls) == calls
+    assert first.workdir is not None and first.workdir.is_dir()
+    # The stale classpath file of the target does not reach the copy's result.
+    assert not (first.workdir / "src" / "impl" / "forepass-classpath.txt").read_text().startswith("/stale")
+    stage.cleanup()
+    assert not first.workdir.exists() and not first.workdir.parent.exists()
+
+
+def test_the_target_build_runs_offline_and_copies_its_jars(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    raw = {"java_build_command": "mvn -o compile", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = stage.result(context)
+    assert build.path == "command" and build.status is base.RunnerStatus.RAN, build.message
+    run = next(call for call in runtime.calls if "-c" in call)
+    assert run[run.index("--network") + 1] == "none" and "my-build:21" in run
+    assert run[-2:] == ["mvn -o compile", "forepass-classpath.txt"]
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert impl.built and [path.name for path in impl.classpath] == ["lib.jar"] and impl.release == "17"
+    # The stale classpath file of the target was removed before the command ran.
+    assert not (build.workdir / "src" / "impl" / "forepass-classpath.txt").exists()
+
+
+def test_the_target_build_never_pulls_its_image(tmp_path: Path) -> None:
+    runtime = FakeRuntime(image_present=False)
+    raw = {"java_build_command": "mvn -o compile", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = stage.result(context)
+    assert build.status is base.RunnerStatus.SKIPPED and "never pulls" in build.message
+    assert all(call[1:3] == ["image", "inspect"] for call in runtime.calls)
+
+
+def test_the_runner_reports_the_build(tmp_path: Path) -> None:
+    stage, context = _stage(tmp_path, _GRANT, FakeRuntime())
+    result = jb.JavaBuildRunner(stage).run(context)
+    assert result.status is base.RunnerStatus.RAN and result.sarif["runs"][0]["results"] == []
+    assert "compiled 2 of 2 module(s)" in result.message
+
+
+@pytest.mark.parametrize(
+    ("raw", "getter"),
+    [
+        ({"java_build_command": ""}, "java_build_command"),
+        ({"java_build_image": "Not An Image"}, "java_build_image"),
+        ({"java_build_classpath": "target/cp.txt"}, "java_build_classpath"),
+        ({"java_build_profiles": "extra"}, "java_build_profiles"),
+        ({"java_build_profiles": ["bad id"]}, "java_build_profiles"),
+    ],
+)
+def test_a_bad_build_setting_is_refused(raw: dict, getter: str) -> None:
+    with pytest.raises(ForePassError):
+        getattr(Configuration(raw=raw), getter)()
+
+
+def test_the_dotnet_runner_leaves_another_scratch_folder(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    other = layout.run_dir / "scratch" / jb.TOOL_ID
+    other.mkdir(parents=True)
+    target = tmp_path / "net"
+    (target / "App").mkdir(parents=True)
+    (target / "App" / "App.csproj").write_text("<Project />")
+    config = Configuration(raw={"network": {"dotnet": "restore"}})
+    lock = tool_lock.loads(
+        '[tools.dotnet]\nversion = "10.0"\ndigest = "self-built"\n'
+        'license_class = "A"\nsource = "forepass/dotnet:10.0"\n'
+    )
+    runner = dotnet.DotnetRunner(lock=lock, config=config, command_runner=FakeRuntimeForDotnet())
+    runner.run(base.RunnerContext(target_path=target, layout=layout))
+    assert other.is_dir()
+
+
+class FakeRuntimeForDotnet:
+    """Answers each .NET container call with success and no output."""
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        return process.CommandResult(0, "", "")

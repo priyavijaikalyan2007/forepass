@@ -74,6 +74,14 @@
 # "each" to report each unwatched folder.
 # dependabot_thin_coverage = "note"
 
+# java_build_classpath names the file where a target's own Java build command
+# writes each module's classpath. java_build_profiles names the Maven profiles
+# that ForePass's own build turns on. Unset, it turns on each profile that adds
+# modules. java_build_command and java_build_image are permissions, so only a
+# per-target file sets them.
+# java_build_classpath = "forepass-classpath.txt"
+# java_build_profiles = ["extension"]
+
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 

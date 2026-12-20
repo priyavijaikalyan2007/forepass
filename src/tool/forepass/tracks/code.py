@@ -43,6 +43,7 @@ from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.freemarker_template import FreeMarkerTemplateRunner
 from forepass.runners.code_security.velocity_template import VelocityTemplateRunner
+from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
 from forepass.runners.code_security.maven_build import MavenBuildRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
 from forepass.runners.code_security.compose import ComposeRunner
@@ -171,6 +172,9 @@ def run_code_track(
     registry.register(KeycloakVersionRunner())
     registry.register(DependabotCoverageRunner(config=resolved_config))
     registry.register(MavenBuildRunner(config=resolved_config))
+    # The Java build runs once, when its first consumer or its own summary row asks for it.
+    java_build = JavaBuildStage(lock=resolved_lock, config=resolved_config, command_runner=runner)
+    registry.register(JavaBuildRunner(java_build))
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(VelocityTemplateRunner(config=resolved_config))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
@@ -185,14 +189,18 @@ def run_code_track(
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
     out_of_scope = 0
-    for name in registry.names():
-        emit(name)
-        # A tool can still report a path in the scope's exclusions, such as an
-        # ignored file, so the track drops each such finding for every runner.
-        result = registry.get(name).run(context)
-        filtered, dropped = scope.filter_sarif(result.sarif)
-        out_of_scope += dropped
-        results.append(dataclasses.replace(result, sarif=filtered))
+    try:
+        for name in registry.names():
+            emit(name)
+            # A tool can still report a path in the scope's exclusions, such as an
+            # ignored file, so the track drops each such finding for every runner.
+            result = registry.get(name).run(context)
+            filtered, dropped = scope.filter_sarif(result.sarif)
+            out_of_scope += dropped
+            results.append(dataclasses.replace(result, sarif=filtered))
+    finally:
+        # The copy of the build holds the target's source, so it never outlives the track.
+        java_build.cleanup()
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
     # A finding of an earlier run in a path now out of the scope is not fixed,

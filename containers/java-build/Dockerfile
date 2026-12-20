@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 7122f450-0f15-4bae-b799-5a10c5af3d5e
+# Created: 2026
+
+# The image of ForePass's own Java build (#447, decision D42). It adds Apache
+# Maven to the pinned Temurin JDK. ForePass uses Maven to download a target's
+# dependencies, with the network grant, and then to compile a copy of the
+# target with no network.
+#
+# The base image is pinned by digest. The user approved this digest on
+# 20 December 2026, four days after its build, as an exception to the
+# seven-day rule. Maven is pinned by version and SHA-512, and its PGP signature
+# must come from the release key checked in beside this file. That key is the
+# one that signed Maven 3.10.3, and it is in the Apache Maven KEYS file.
+
+FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+
+ARG MAVEN_VERSION=3.10.3
+ARG MAVEN_SHA512=7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff
+ARG MAVEN_KEY=88BE34F94BDB2B5357044E2E3A387D43964143E3
+
+COPY maven-release-key.asc /tmp/maven-release-key.asc
+
+RUN set -eu; \
+    base="https://repo1.maven.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}"; \
+    file="apache-maven-${MAVEN_VERSION}-bin.tar.gz"; \
+    cd /tmp; \
+    curl -fsSL --proto '=https' -o "${file}" "${base}/${file}"; \
+    curl -fsSL --proto '=https' -o "${file}.asc" "${base}/${file}.asc"; \
+    echo "${MAVEN_SHA512}  ${file}" | sha512sum -c -; \
+    export GNUPGHOME=/tmp/gnupg; \
+    mkdir -m 700 "${GNUPGHOME}"; \
+    gpg --batch --quiet --import /tmp/maven-release-key.asc; \
+    gpg --batch --status-fd 1 --verify "${file}.asc" "${file}" > /tmp/verify.status; \
+    grep -q "^\[GNUPG:\] VALIDSIG ${MAVEN_KEY} " /tmp/verify.status; \
+    mkdir -p /opt/maven; \
+    tar -xzf "${file}" -C /opt/maven --strip-components=1; \
+    ln -s /opt/maven/bin/mvn /usr/local/bin/mvn; \
+    rm -rf /tmp/*
+
+# The build runs as the host user, who has no entry in the passwd file, on a
+# read-only root. So the home folder and the local repository point at the
+# writable work mount, which the runner sets per run.
+ENV MAVEN_HOME=/opt/maven \
+    MAVEN_OPTS="-Duser.home=/work/home"
+
+RUN mvn --version

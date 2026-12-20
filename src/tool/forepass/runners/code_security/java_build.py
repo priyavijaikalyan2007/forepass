@@ -1,0 +1,829 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: edd3edec-3f64-4a1d-9b2d-1ab9ac4fd6a1
+# Created: 2026
+
+# COMPONENT: ForePassJavaBuild
+# PURPOSE: Compiles a copy of a Java target once per run, for the tools that read class files.
+# RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassMavenPom]] [[ForePassConfiguration]]
+# FLOW: consumer -> JavaBuildStage.result -> copy -> target command, or Maven resolve then offline compile -> modules
+# SECURITY: The target stays read-only. Each build runs on a copy, in a hardened container, as a user that is
+#           not root. Code of the target runs only with no network. ForePass's own build opens the network
+#           only with the grant, and only for Maven goals that ForePass pins. No container gets the user's
+#           Maven settings, the user's repository, or the Docker engine's socket.
+
+"""The Java build stage, task #447, decision D42.
+
+SpotBugs reads class files. Error Prone and NullAway run inside javac with the
+target's classpath. The interface check of the services runner reads class
+files too. So these tools need the target compiled. This stage compiles a copy
+of the target once per run, and each consumer asks it for the result. The
+runners run in name order, so the stage builds when the first consumer asks.
+
+The stage takes the first path that applies:
+
+1. The target's own build. The per-target settings `java_build_command` and
+   `java_build_image` name a shell command and an image on this machine. The
+   command runs in that image, on a copy, with no network. It writes each
+   module's classpath to the file that `java_build_classpath` names. ForePass
+   then copies each jar of each classpath out of the image.
+2. ForePass's own build, with the grant `network = { maven = "resolve" }`. In
+   its pinned image, Maven first downloads what each reactor needs, with the
+   network: the dependencies and plugins, through `dependency:go-offline`, and
+   each annotation processor of the compiler plugin, which `go-offline` leaves
+   out. Then Maven compiles the copy with no network, and writes each module's
+   classpath.
+3. No build. The tools that read class files skip, and the message names the
+   settings that turn the build on.
+
+Decision D38 mounts the target read only. A build writes, so each path builds a
+copy in the run's scratch folder instead, and the target itself stays unchanged.
+"""
+
+import os
+import re
+import shutil
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base, exclusions
+from forepass.runners.code_security import maven_pom
+
+TOOL_ID = "java-build"
+NETWORK_GRANT = "maven"
+
+# The Maven plugins that ForePass invokes itself, each pinned to a release at least seven days old.
+DEPENDENCY_PLUGIN = "org.apache.maven.plugins:maven-dependency-plugin:3.11.0"
+HELP_PLUGIN = "org.apache.maven.plugins:maven-help-plugin:3.6.0"
+
+# The classpath file of ForePass's own build, in each module folder of the copy.
+_OWN_CLASSPATH = "forepass-classpath.txt"
+
+_WORK = "/work"
+_SRC = "/work/src"
+_INFO_URI = "https://maven.apache.org/"
+_RESOLVE_TIMEOUT = 3600.0
+_BUILD_TIMEOUT = 3600.0
+_FIXTURE = re.compile(r"(^|/)src/(?:test|it)/")
+_SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
+_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
+_FAILED_GOAL = re.compile(r"\[ERROR\] Failed to execute goal(?: .*?)? on project (?P<project>[^:\s]+): (?P<reason>.*)")
+_MAX_REASON = 400
+
+# The environment of each build container. The user is not in the image's passwd file, and the root is read-only,
+# so the home folder points at the writable work mount.
+_ENV = {"HOME": f"{_WORK}/home", "MAVEN_OPTS": f"-Duser.home={_WORK}/home"}
+
+# The script of the target's own build. It runs the command in the copy, then copies each classpath entry that
+# lives outside the work mount, such as a jar in the image's own repository, into /work/deps, and writes the
+# rewritten classpath beside each classpath file. Its arguments are the command and the classpath file name.
+_COMMAND_SCRIPT = r"""
+set -u
+mkdir -p /work/home /work/deps /work/logs
+(cd /work/src && sh -c "$1") </dev/null >/work/logs/command.log 2>&1
+printf '@@command\t%s\n' "$?"
+find /work/src -name "$2" -type f | while IFS= read -r file; do
+  folder=$(dirname "$file")
+  tr ':' '\n' <"$file" | while IFS= read -r entry || [ -n "$entry" ]; do
+    case "$entry" in
+      "") ;;
+      /work/*) printf '%s\n' "$entry" ;;
+      /*) if [ -e "$entry" ]; then
+            copy="/work/deps$entry"
+            mkdir -p "$(dirname "$copy")" && cp -R "$entry" "$copy" 2>/dev/null && printf '%s\n' "$copy"
+          fi ;;
+      *) printf '%s\n' "$folder/$entry" ;;
+    esac
+  done >"$file.forepass"
+done
+exit 0
+"""
+
+
+@dataclass(frozen=True)
+class JavaModule:
+    """One compiled module of the target.
+
+    Attributes:
+        folder: The module folder, relative to the target root, "" for the root.
+        classes: The host path of the compiled classes in the copy, or None when the module did not compile.
+        classpath: The host paths of the jars and class folders that the module compiles against.
+        sources: The source folders, relative to the target root.
+        release: The Java release that the module compiles for, such as "17", or None when unknown.
+        reason: Why the module did not compile, or "" when it did.
+        classpath_known: Whether the build wrote the module's classpath. An empty classpath is known.
+    """
+
+    folder: str
+    classes: Path | None
+    classpath: tuple[Path, ...] = ()
+    sources: tuple[str, ...] = ()
+    release: str | None = None
+    reason: str = ""
+    classpath_known: bool = True
+
+    @property
+    def built(self) -> bool:
+        """Returns whether the module compiled."""
+        return self.classes is not None
+
+
+@dataclass(frozen=True)
+class JavaBuild:
+    """The outcome of the stage.
+
+    Attributes:
+        path: "command" for the target's own build, "forepass" for ForePass's own build, or "none".
+        status: The status that the stage reports in the summary.
+        message: The literate summary of the build.
+        modules: The modules, compiled or not.
+        workdir: The host folder that holds the copy, the classes, and the jars, or None when nothing was built.
+            A consumer mounts it at `/work`, and `container_path` gives each path inside that mount.
+    """
+
+    path: str
+    status: base.RunnerStatus
+    message: str
+    modules: tuple[JavaModule, ...] = ()
+    workdir: Path | None = None
+
+    @property
+    def built_modules(self) -> tuple[JavaModule, ...]:
+        """Returns the modules that compiled."""
+        return tuple(module for module in self.modules if module.built)
+
+    def container_path(self, host: Path) -> str:
+        """Returns where a host path under the work folder appears in a container that mounts it at /work."""
+        if self.workdir is None:
+            raise ForePassError("The Java build has no work folder, so it has no container path.")
+        return f"{_WORK}/{host.relative_to(self.workdir).as_posix()}"
+
+
+@dataclass
+class JavaBuildStage:
+    """Builds the Java code of a target once per run, and hands the result to each consumer."""
+
+    lock: tool_lock.ToolLock
+    config: Configuration
+    command_runner: process.CommandRunner
+    _result: JavaBuild | None = field(default=None, init=False)
+    _workdir: Path | None = field(default=None, init=False)
+
+    def result(self, context: base.RunnerContext) -> JavaBuild:
+        """Returns the build of the target, building it on the first call."""
+        if self._result is None:
+            try:
+                self._result = self._build(context)
+            except process.CommandNotFoundError as error:
+                self._result = _none(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
+            except process.CommandTimeoutError as error:
+                self._result = _none(base.RunnerStatus.FAILED, f"The Java build did not finish in time: {error}")
+        return self._result
+
+    def cleanup(self) -> None:
+        """Removes the copy, the classes, and the jars, which can hold the target's source."""
+        if self._workdir is not None:
+            shutil.rmtree(self._workdir, ignore_errors=True)
+            _remove_if_empty(self._workdir.parent)
+
+    def _build(self, context: base.RunnerContext) -> JavaBuild:
+        target = context.target_path.resolve()
+        command = self.config.java_build_command()
+        image = self.config.java_build_image()
+        poms = _reactor_roots(target, context)
+        if command is None and image is None and not poms and not _has_java(target, context):
+            return _none(base.RunnerStatus.SKIPPED, "The target has no Java code, so ForePass did not build it.")
+        if (command is None) != (image is None):
+            missing = "java_build_image" if image is None else "java_build_command"
+            return _none(
+                base.RunnerStatus.SKIPPED,
+                f"The target's own Java build needs both java_build_command and java_build_image, and {missing}"
+                " is not set, so ForePass did not build the Java code.",
+            )
+        if command is not None and image is not None:
+            return self._target_build(context, target, command, image)
+        if not self.config.network_granted(NETWORK_GRANT):
+            return _none(
+                base.RunnerStatus.SKIPPED,
+                "ForePass did not build the Java code, so the tools that read class files do not run. To build it,"
+                " set java_build_command and java_build_image in the per-target forepass.toml, or grant ForePass's"
+                ' own Maven build with network = { maven = "resolve" }.',
+            )
+        if not poms:
+            return _none(
+                base.RunnerStatus.SKIPPED,
+                "ForePass's own build reads a pom.xml, and the target has none. Set java_build_command and"
+                " java_build_image to run the target's own build.",
+            )
+        return self._own_build(context, target, poms)
+
+    # The target's own build.
+
+    def _target_build(self, context: base.RunnerContext, target: Path, command: str, image: str) -> JavaBuild:
+        if not self._image_present(image):
+            return _none(
+                base.RunnerStatus.SKIPPED,
+                f"The image {image}, which java_build_image names, is not on this machine, and ForePass never"
+                " pulls it. Pull or build it yourself.",
+            )
+        workdir = self._prepare(context, target)
+        if workdir is None:
+            return _none(base.RunnerStatus.FAILED, "ForePass could not copy the target to its scratch folder.")
+        classpath_file = self.config.java_build_classpath()
+        # A classpath file that the target holds already would read as this build's output, so the copy drops it.
+        _remove_named(workdir / "src", classpath_file)
+        argv = self._argv(
+            image, workdir, ["-c", _COMMAND_SCRIPT, "forepass", command, classpath_file], network=container.NETWORK_NONE
+        )
+        result = self.command_runner.run(argv, timeout=_BUILD_TIMEOUT)
+        exit_code = _marker_value(result.stdout, "@@command")
+        log = _tail(workdir / "logs" / "command.log")
+        modules = _command_modules(target, workdir, classpath_file)
+        built = [module for module in modules if module.built]
+        code_text = "did not report an exit code" if exit_code is None else f"ended with exit code {exit_code}"
+        if not built:
+            detail = f" Its output ends: {log}" if log else ""
+            return JavaBuild(
+                "command",
+                base.RunnerStatus.FAILED,
+                f"The target's build command ran in {image} and {code_text}. It left no compiled module, so the"
+                f" tools that read class files do not run.{detail}",
+                tuple(modules),
+                workdir,
+            )
+        without_classpath = sum(1 for module in built if not module.classpath_known)
+        note = (
+            f" {without_classpath} module(s) wrote no {classpath_file}, so the tools read them without their"
+            " dependencies."
+            if without_classpath
+            else ""
+        )
+        return JavaBuild(
+            "command",
+            base.RunnerStatus.RAN,
+            f"The target's build command ran in {image}, with no network, and {code_text}. It compiled"
+            f" {len(built)} module(s).{note}",
+            tuple(modules),
+            workdir,
+        )
+
+    # ForePass's own build.
+
+    def _own_build(self, context: base.RunnerContext, target: Path, poms: list[str]) -> JavaBuild:
+        try:
+            locked = self.lock.get(TOOL_ID)
+        except ForePassError as error:
+            return _none(base.RunnerStatus.SKIPPED, f"The Java build image is not pinned in tools.lock: {error}")
+        image = locked.source or locked.digest
+        workdir = self._prepare(context, target)
+        if workdir is None:
+            return _none(base.RunnerStatus.FAILED, "ForePass could not copy the target to its scratch folder.")
+        _remove_named(workdir / "src", _OWN_CLASSPATH)
+        modules: list[JavaModule] = []
+        failures: list[str] = []
+        configured = self.config.java_build_profiles()
+        profiles = list(configured) if configured is not None else _module_profiles(target, context)
+        activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
+        for index, pom in enumerate(poms):
+            effective = workdir / "meta" / f"effective-{index}.xml"
+            log = workdir / "logs" / f"resolve-{index}.log"
+            resolve = self._maven(
+                image,
+                workdir,
+                [
+                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
+                    f" {HELP_PLUGIN}:effective-pom -Doutput={_WORK}/meta/effective-{index}.xml",
+                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
+                    f" {DEPENDENCY_PLUGIN}:go-offline",
+                    # go-offline resolves with its own rules, which can pick other versions than the build. Maven's
+                    # own resolution, before the resolve goal runs, downloads the versions that the build uses. A
+                    # module that needs a sibling fails here, since the sibling is not built yet, after the
+                    # download of each other artifact. So the goal fails at the end, not at the first module.
+                    f"mvn -B -ntp -fae -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate}"
+                    f" {DEPENDENCY_PLUGIN}:resolve",
+                ],
+                log,
+                network=None,
+            )
+            if resolve is not None:
+                return resolve
+            projects = _effective_projects(effective)
+            if not projects:
+                failures.append(f"{pom}: {_failure_line(log) or 'Maven could not read the project'}")
+                continue
+            processors = sorted({coordinate for project in projects for coordinate in project.processors})
+            if processors:
+                get_log = workdir / "logs" / f"processors-{index}.log"
+                gets = [
+                    f"mvn -B -ntp -Dmaven.repo.local={_WORK}/m2 {DEPENDENCY_PLUGIN}:get"
+                    f" -Dartifact={_quote(item)}"
+                    for item in processors
+                ]
+                fetched = self._maven(image, workdir, gets, get_log, network=None, cwd=_WORK)
+                if fetched is not None:
+                    return fetched
+            build_log = workdir / "logs" / f"build-{index}.log"
+            built = self._maven(
+                image,
+                workdir,
+                [
+                    f"mvn -B -ntp -o -fae -Dmaven.repo.local={_WORK}/m2 -f {_quote(pom)}{activate} compile"
+                    f" {DEPENDENCY_PLUGIN}:build-classpath -Dmdep.outputFile={_OWN_CLASSPATH}"
+                    " -Dmdep.includeScope=compile"
+                ],
+                build_log,
+                network=container.NETWORK_NONE,
+            )
+            if built is not None:
+                return built
+            reasons = _failure_reasons(build_log)
+            for project in projects:
+                if project.packaging != "pom":
+                    modules.append(_own_module(workdir, project, reasons))
+        return _own_result(image, poms, modules, failures, workdir, profiles)
+
+    def _maven(
+        self,
+        image: str,
+        workdir: Path,
+        commands: list[str],
+        log: Path,
+        *,
+        network: str | None,
+        cwd: str = _SRC,
+    ) -> JavaBuild | None:
+        """Runs Maven commands in one container, with their output in a log. Returns a result only to stop."""
+        script = "set -u; mkdir -p /work/home /work/meta /work/logs; cd " + cwd + "; " + "; ".join(
+            f"{{ {command} ; }} >>{_WORK}/logs/{log.name} 2>&1" for command in commands
+        )
+        argv = self._argv(image, workdir, ["-c", script], network=network)
+        timeout = _RESOLVE_TIMEOUT if network is None else _BUILD_TIMEOUT
+        result = self.command_runner.run(argv, timeout=timeout)
+        if result.exit_code != 0 and _image_missing(result.stderr):
+            return _none(
+                base.RunnerStatus.SKIPPED,
+                f"The Java build image {image} is not built. Build it with containers/java-build/build.sh.",
+            )
+        return None
+
+    # Shared parts.
+
+    def _prepare(self, context: base.RunnerContext, target: Path) -> Path | None:
+        """Copies the target to a fresh scratch folder, with the folders that the build needs."""
+        workdir = context.layout.run_dir / "scratch" / TOOL_ID
+        self._workdir = workdir
+        shutil.rmtree(workdir, ignore_errors=True)
+        try:
+            workdir.mkdir(parents=True)
+            shutil.copytree(target, workdir / "src", ignore=_copy_ignore(context.layout.output_root), symlinks=True)
+        except (shutil.Error, OSError):
+            return None
+        for name in ("home", "m2", "meta", "logs", "deps"):
+            (workdir / name).mkdir(exist_ok=True)
+        return workdir
+
+    def _argv(self, image: str, workdir: Path, command: list[str], *, network: str | None) -> list[str]:
+        return container.build_run_command(
+            runtime=self.config.container_runtime(),
+            image=image,
+            command=command,
+            mounts=[container.Mount(source=workdir, target=_WORK, read_only=False)],
+            network=network,
+            workdir=_WORK,
+            env=_ENV,
+            # The script runs under sh, so an entry point of the image cannot wrap it.
+            entrypoint="sh",
+        )
+
+    def _image_present(self, image: str) -> bool:
+        argv = [self.config.container_runtime(), "image", "inspect", "--format", "{{.Id}}", image]
+        try:
+            result = self.command_runner.run(argv, timeout=60.0)
+        except (process.CommandNotFoundError, process.CommandTimeoutError):
+            return False
+        return result.exit_code == 0 and bool(result.stdout.strip())
+
+
+class JavaBuildRunner:
+    """Reports the Java build stage in the run summary. It has no findings of its own."""
+
+    def __init__(self, stage: JavaBuildStage) -> None:
+        self._stage = stage
+
+    @property
+    def name(self) -> str:
+        """Returns the unique runner name."""
+        return TOOL_ID
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the tool identifier."""
+        return TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Builds the target, or reads the build that a consumer started, and reports it."""
+        build = self._stage.result(context)
+        ran = build.status is base.RunnerStatus.RAN
+        log = sarif.build_log(TOOL_ID, [], information_uri=_INFO_URI) if ran else None
+        return base.RunnerResult(tool_id=TOOL_ID, status=build.status, sarif=log, message=build.message)
+
+
+# The modules of ForePass's own build.
+
+
+@dataclass(frozen=True)
+class _Project:
+    """One project of an effective pom."""
+
+    artifact_id: str
+    packaging: str
+    directory: str
+    source_directory: str
+    output_directory: str
+    release: str | None
+    processors: tuple[str, ...]
+
+
+def _effective_projects(path: Path) -> list[_Project]:
+    """Returns the projects of an effective pom that Maven's help plugin wrote, or [] when it is missing."""
+    try:
+        root = maven_pom.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, maven_pom.PomError):
+        return []
+    projects = list(root.children_named("project")) if root.tag == "projects" else [root]
+    return [_project(project) for project in projects if project.tag == "project"]
+
+
+def _project(project: maven_pom.Element) -> _Project:
+    build = project.child("build")
+    properties = project.child("properties")
+    compiler = _compiler_plugin(build)
+    configurations = []
+    if compiler is not None:
+        configurations.append(compiler.child("configuration"))
+        executions = compiler.child("executions")
+        for execution in executions.children_named("execution") if executions is not None else []:
+            configurations.append(execution.child("configuration"))
+    release = None
+    for configuration in configurations:
+        if configuration is not None and (configuration.text_of("release") or configuration.text_of("source")):
+            release = configuration.text_of("release") or configuration.text_of("source")
+            break
+    if release is None and properties is not None:
+        release = properties.text_of("maven.compiler.release") or properties.text_of("maven.compiler.source") or None
+    managed = _managed_versions(project)
+    processors: list[str] = []
+    for configuration in configurations:
+        paths = configuration.child("annotationProcessorPaths") if configuration is not None else None
+        for item in paths.children_named("path") if paths is not None else []:
+            coordinate = _processor(item, managed)
+            if coordinate:
+                processors.append(coordinate)
+    return _Project(
+        artifact_id=project.text_of("artifactId"),
+        packaging=project.text_of("packaging") or "jar",
+        directory=build.text_of("directory") if build is not None else "",
+        source_directory=build.text_of("sourceDirectory") if build is not None else "",
+        output_directory=build.text_of("outputDirectory") if build is not None else "",
+        release=release or None,
+        processors=tuple(processors),
+    )
+
+
+def _compiler_plugin(build: maven_pom.Element | None) -> maven_pom.Element | None:
+    plugins = build.child("plugins") if build is not None else None
+    for plugin in plugins.children_named("plugin") if plugins is not None else []:
+        if plugin.text_of("artifactId") == "maven-compiler-plugin":
+            return plugin
+    return None
+
+
+def _managed_versions(project: maven_pom.Element) -> dict[str, str]:
+    managed = project.path("dependencyManagement", "dependencies")
+    versions: dict[str, str] = {}
+    for dependency in managed.children_named("dependency") if managed is not None else []:
+        key = f"{dependency.text_of('groupId')}:{dependency.text_of('artifactId')}"
+        versions.setdefault(key, dependency.text_of("version"))
+    return versions
+
+
+def _processor(item: maven_pom.Element, managed: dict[str, str]) -> str | None:
+    """Returns a processor path as "group:artifact:version[:type[:classifier]]", or None when it is incomplete."""
+    group, artifact = item.text_of("groupId"), item.text_of("artifactId")
+    version = item.text_of("version") or managed.get(f"{group}:{artifact}", "")
+    if not (group and artifact and version) or "${" in version:
+        return None
+    kind, classifier = item.text_of("type") or "jar", item.text_of("classifier")
+    if classifier:
+        return f"{group}:{artifact}:{version}:{kind}:{classifier}"
+    return f"{group}:{artifact}:{version}" if kind == "jar" else f"{group}:{artifact}:{version}:{kind}"
+
+
+def _own_module(workdir: Path, project: _Project, reasons: dict[str, str]) -> JavaModule:
+    folder = _module_folder(workdir, project)
+    host = workdir / "src" / folder if folder else workdir / "src"
+    output = _host(workdir, project.output_directory)
+    classpath_file = host / _OWN_CLASSPATH
+    candidates = (_relative_source(workdir, project.source_directory), _generated(host, workdir))
+    sources = tuple(relative for relative in candidates if relative and (workdir / "src" / relative).is_dir())
+    if output is None or not output.is_dir() or not classpath_file.is_file():
+        reason = reasons.get(project.artifact_id) or (
+            "Maven did not compile it. A module that it depends on may have failed."
+        )
+        return JavaModule(folder=folder, classes=None, sources=sources, release=project.release, reason=reason)
+    return JavaModule(
+        folder=folder,
+        classes=output,
+        classpath=_classpath(workdir, classpath_file),
+        sources=sources,
+        release=project.release,
+    )
+
+
+def _module_folder(workdir: Path, project: _Project) -> str:
+    """Returns the module folder, relative to the copy, from the project's build folder."""
+    directory = _host(workdir, project.directory)
+    base_folder = directory.parent if directory is not None else None
+    if base_folder is None:
+        return ""
+    try:
+        relative = base_folder.relative_to(workdir / "src").as_posix()
+    except ValueError:
+        return ""
+    return "" if relative == "." else relative
+
+
+def _host(workdir: Path, container_path: str) -> Path | None:
+    """Returns the host path of a path under /work, or None for any other path."""
+    if not container_path.startswith(_WORK + "/"):
+        return None
+    return workdir / container_path[len(_WORK) + 1:]
+
+
+def _relative_source(workdir: Path, source_directory: str) -> str:
+    host = _host(workdir, source_directory)
+    if host is None:
+        return ""
+    try:
+        return host.relative_to(workdir / "src").as_posix()
+    except ValueError:
+        return ""
+
+
+def _generated(module: Path, workdir: Path) -> str:
+    generated = module / "target" / "generated-sources" / "annotations"
+    if not generated.is_dir():
+        return ""
+    return generated.relative_to(workdir / "src").as_posix()
+
+
+def _classpath(workdir: Path, classpath_file: Path) -> tuple[Path, ...]:
+    """Returns the host paths of a classpath file's entries that sit under /work."""
+    try:
+        text = classpath_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ()
+    entries = [entry.strip() for entry in re.split(r"[:\n]", text) if entry.strip()]
+    paths = [_host(workdir, entry) for entry in entries]
+    return tuple(path for path in paths if path is not None and path.exists())
+
+
+def _failure_reasons(log: Path) -> dict[str, str]:
+    """Returns, for each project that failed, the reason in Maven's log."""
+    reasons: dict[str, str] = {}
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return reasons
+    for line in lines:
+        match = _FAILED_GOAL.search(line)
+        if match:
+            reason = masking.mask_secrets(match.group("reason").strip())[:_MAX_REASON]
+            reasons.setdefault(match.group("project"), reason)
+    return reasons
+
+
+def _failure_line(log: Path) -> str:
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    errors = [line for line in lines if line.startswith("[ERROR]") and len(line) > 8]
+    return masking.mask_secrets(errors[0][8:].strip())[:_MAX_REASON] if errors else ""
+
+
+def _own_result(
+    image: str,
+    poms: list[str],
+    modules: list[JavaModule],
+    failures: list[str],
+    workdir: Path,
+    profiles: list[str],
+) -> JavaBuild:
+    built = [module for module in modules if module.built]
+    failed = [module for module in modules if not module.built]
+    parts = [
+        f"ForePass's own build in {image} downloaded what {len(poms)} Maven project(s) need, with the network,"
+        f" and compiled {len(built)} of {len(modules)} module(s) with no network."
+    ]
+    if profiles:
+        parts.append(
+            f" It turned on the Maven profile(s) {', '.join(profiles[:8])}, which add modules. The setting"
+            " java_build_profiles names others."
+        )
+    if failed:
+        shown = "; ".join(f"/{module.folder or ''}: {module.reason}" for module in failed[:3])
+        parts.append(
+            f" {len(failed)} module(s) did not compile, so the tools that read class files skip them: {shown}."
+            " A dependency from a private repository cannot download. The target's own build, with"
+            " java_build_command and java_build_image, can build such a module."
+        )
+    if failures:
+        parts.append(f" Maven could not read {len(failures)} project(s): {'; '.join(failures[:3])}.")
+    status = base.RunnerStatus.RAN if built else base.RunnerStatus.FAILED
+    return JavaBuild("forepass", status, "".join(parts), tuple(modules), workdir)
+
+
+# The modules of the target's own build.
+
+
+def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[JavaModule]:
+    """Returns a module for each folder of the copy with compiled classes or a classpath file."""
+    src = workdir / "src"
+    folders: set[Path] = set()
+    for directory, subdirectories, files in os.walk(src):
+        here = Path(directory)
+        if classpath_file in files:
+            folders.add(here)
+        if here.name == "target" and "classes" in subdirectories:
+            folders.add(here.parent)
+        subdirectories[:] = [name for name in subdirectories if name not in (".git", "node_modules")]
+    modules: list[JavaModule] = []
+    for folder in sorted(folders):
+        relative = folder.relative_to(src).as_posix()
+        relative = "" if relative == "." else relative
+        classes = folder / "target" / "classes"
+        rewritten = folder / f"{classpath_file}.forepass"
+        classpath = _classpath(workdir, rewritten) if rewritten.is_file() else ()
+        candidates = (_in(relative, "src/main/java"), _generated(folder, workdir))
+        sources = tuple(item for item in candidates if item and (src / item).is_dir())
+        if not classes.is_dir() and not sources:
+            # A folder with a classpath file and no Java code, such as an aggregator pom, is not a module to check.
+            continue
+        release = _pom_release(target / relative / "pom.xml" if relative else target / "pom.xml", target)
+        if classes.is_dir():
+            modules.append(JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file()))
+        else:
+            modules.append(JavaModule(relative, None, (), sources, release, "The build left no target/classes folder."))
+    return modules
+
+
+def _pom_release(pom: Path, root: Path) -> str | None:
+    """Returns the release that a pom's properties set, through its parents, or None."""
+    if not pom.is_file():
+        return None
+    try:
+        chain, _ = maven_pom.parent_chain(root, pom, maven_pom.read(pom))
+    except maven_pom.PomError:
+        return None
+    defined = maven_pom.properties(chain)
+    for key in ("maven.compiler.release", "maven.compiler.source"):
+        if key in defined:
+            resolved = maven_pom.resolve(defined[key].value, defined)
+            if resolved is not None and "${" not in resolved[0]:
+                return resolved[0]
+    return None
+
+
+# The reactor roots and the copy.
+
+
+def _reactor_roots(target: Path, context: base.RunnerContext) -> list[str]:
+    """Returns each pom that no other pom lists as a module, leaving out test fixtures."""
+    poms = [pom for pom in maven_pom.pom_files(target, context.scope) if not _FIXTURE.search(pom)]
+    listed: set[str] = set()
+    for pom in poms:
+        try:
+            project = maven_pom.read(target / pom)
+        except maven_pom.PomError:
+            continue
+        folder = Path(pom).parent
+        groups = [project.child("modules")]
+        profiles = project.child("profiles")
+        for profile in profiles.children_named("profile") if profiles is not None else []:
+            groups.append(profile.child("modules"))
+        for group in groups:
+            for module in group.children_named("module") if group is not None else []:
+                name = module.text.strip() if module.text else ""
+                if not name:
+                    continue
+                path = Path(os.path.normpath(folder / name))
+                listed.add((path if name.endswith(".xml") else path / "pom.xml").as_posix())
+    return [pom for pom in poms if pom not in listed]
+
+
+def _module_profiles(target: Path, context: base.RunnerContext) -> list[str]:
+    """Returns the id of each profile that adds modules, in any pom outside the test fixtures, sorted."""
+    ids: set[str] = set()
+    for pom in maven_pom.pom_files(target, context.scope):
+        if _FIXTURE.search(pom):
+            continue
+        try:
+            project = maven_pom.read(target / pom)
+        except maven_pom.PomError:
+            continue
+        profiles = project.child("profiles")
+        for profile in profiles.children_named("profile") if profiles is not None else []:
+            modules = profile.child("modules")
+            if modules is not None and any(True for _ in modules.children_named("module")) and profile.text_of("id"):
+                ids.add(profile.text_of("id"))
+    return sorted(ids)
+
+
+def _has_java(target: Path, context: base.RunnerContext) -> bool:
+    for directory, subdirectories, files in os.walk(target):
+        relative = Path(directory).relative_to(target)
+        subdirectories[:] = [
+            name
+            for name in subdirectories
+            if name not in _SKIP_DIRS and not context.scope.excludes((relative / name).as_posix())
+        ]
+        if any(name.endswith(".java") for name in files):
+            return True
+    return False
+
+
+def _copy_ignore(output_root: Path) -> Callable[[str, list[str]], set[str]]:
+    """Returns a copy filter that leaves out heavy folders, build output, and the output folder."""
+    resolved_root = output_root.resolve()
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        skipped: set[str] = set()
+        for name in names:
+            if name in _SKIP_DIRS:
+                skipped.add(name)
+                continue
+            try:
+                if Path(directory, name).resolve() == resolved_root:
+                    skipped.add(name)
+            except OSError:
+                skipped.add(name)
+        return skipped
+
+    return ignore
+
+
+# Small helpers.
+
+
+def _none(status: base.RunnerStatus, message: str) -> JavaBuild:
+    return JavaBuild("none", status, message)
+
+
+def _marker_value(stdout: str, marker: str) -> str | None:
+    for line in stdout.splitlines():
+        if line.startswith(marker + "\t"):
+            return line.split("\t", 1)[1].strip()
+    return None
+
+
+def _tail(path: Path) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return masking.mask_secrets(" ".join(text[-600:].split()))
+
+
+def _image_missing(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+
+
+def _quote(value: str) -> str:
+    """Quotes a value for the shell."""
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def _in(folder: str, name: str) -> str:
+    return f"{folder}/{name}" if folder else name
+
+
+def _remove_named(root: Path, name: str) -> None:
+    """Removes each file with a name under a folder of the copy."""
+    for directory, _subdirectories, files in os.walk(root):
+        if name in files:
+            Path(directory, name).unlink(missing_ok=True)
+
+
+def _remove_if_empty(folder: Path) -> None:
+    try:
+        folder.rmdir()
+    except OSError:
+        pass

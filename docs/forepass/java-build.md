@@ -1,0 +1,158 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: d191fb2b-bbe3-4b25-9310-def5e9328a7d
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for the Java build stage and its settings. -->
+
+# The Java build
+
+Some Java tools read compiled code, not source. SpotBugs reads class files.
+Error Prone and NullAway run inside the Java compiler, with your project's
+classpath. ForePass's check of `META-INF/services` lines reads class files to
+confirm that each provider implements its interface. So ForePass compiles a
+copy of your Java code once per run, and these tools read that build.
+
+The tools that read source still run without a build. Examples are PMD,
+Opengrep, and ForePass's own checks of Maven, services, and template files.
+
+## The three ways to build
+
+ForePass takes the first way that applies.
+
+| Way | When | Network |
+|---|---|---|
+| Your own build | The per-target settings `java_build_command` and `java_build_image` are both set | None |
+| ForePass's own build | The per-target grant `network = { maven = "resolve" }` is set, and the project has a `pom.xml` | For the download only |
+| No build | Neither is set | None |
+
+With no build, the tools that read class files skip. The run summary has a
+`java-build` row that names the settings that turn the build on.
+
+Each way builds a copy of your project in the run's scratch folder, never your
+project itself. The copy leaves out build output such as `target` and
+dependency folders such as `node_modules`. ForePass deletes the copy when the
+run ends, because it holds your source.
+
+## Your own build
+
+Name a shell command and an image on your machine, in the per-target
+`forepass.toml`:
+
+```toml
+java_build_image = "my-build:21"
+java_build_command = "mvn -o -B -ntp -Dmaven.repo.local=/work/m2 -Dmaven.repo.local.tail=/opt/m2 compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile=forepass-classpath.txt -Dmdep.includeScope=compile"
+```
+
+Both settings are permissions, because the command runs your project's code. So
+only the per-target file may set them. ForePass runs the command like this:
+
+- In the image that `java_build_image` names. ForePass never pulls it, so pull
+  or build it yourself first.
+- With no network, a read-only root, no Linux capabilities, and no new
+  privileges.
+- As your own user and group, not as root. That user has no entry in the
+  image's passwd file, so `HOME` is `/work/home`.
+- In the copy, which ForePass mounts at `/work/src`, as the working folder.
+- With no access to your Maven settings, your local repository, or the Docker
+  engine.
+
+Since the command runs with no network, the image must hold your dependencies
+already. Keep them in a folder that any user can read, such as `/opt/m2`. Then
+pass that folder as `-Dmaven.repo.local.tail`, as in the example. Maven writes
+lock files into its local repository even when it works offline, so the
+writable `-Dmaven.repo.local=/work/m2` must come first. That is Maven's chained
+local repository, from Maven 3.9 on.
+
+The command writes each module's classpath to a file in the module folder. By
+default the file is `forepass-classpath.txt`. The setting `java_build_classpath`
+names another file:
+
+```toml
+java_build_classpath = "classpath.txt"
+```
+
+The file holds paths separated by `:` or by line breaks. After the command,
+ForePass copies each jar and folder of each classpath out of the image, since
+the image's repository is gone when the container stops. ForePass first removes
+any classpath file that your project holds already, so a stale file never reads
+as this build's output.
+
+ForePass reads a module's classes from `target/classes`. A module that wrote no
+classpath file is still checked, without its dependencies, and the summary says
+so. The command can use any build tool that writes these files, not only Maven.
+
+## ForePass's own build
+
+With the grant, ForePass builds a Maven project itself:
+
+```toml
+[network]
+maven = "resolve"
+```
+
+ForePass runs Maven 3.10.3 on the Temurin 21 JDK in its own image,
+`forepass/java-build:3.10.3`. Build it with `containers/java-build/build.sh`.
+For each reactor root, that is each `pom.xml` that no other pom lists as a
+module, ForePass takes two steps.
+
+First, with the network, it downloads what the build needs. These are Maven
+goals that ForePass pins, and no goal of your project runs:
+
+- `maven-help-plugin:3.6.0:effective-pom`, to read each module.
+- `maven-dependency-plugin:3.11.0:go-offline`, for the plugins and their
+  dependencies.
+- `maven-dependency-plugin:3.11.0:resolve`, for the dependencies, with
+  Maven's own resolution, so the versions match the build's.
+- `maven-dependency-plugin:3.11.0:get`, for each annotation processor of the
+  compiler plugin, which `go-offline` leaves out.
+
+Maven loads the build extensions that your project declares, in
+`.mvn/extensions.xml` or in a pom, for each of these goals. That code runs with
+the network. It runs in the container, with no access to your machine.
+
+Second, with no network, Maven compiles the copy and writes each module's
+classpath. Your project's plugins and annotation processors run in this step.
+
+A module that does not compile is skipped by the tools, and the summary gives
+Maven's reason. Two common reasons:
+
+- A dependency from a private repository. ForePass's build uses no settings
+  file, so it cannot sign in to one. Your own build, with an image that holds
+  the dependency, can build such a module.
+- A plugin that downloads a tool while it builds, such as Node.js for a
+  frontend. It fails with no network.
+
+### Profiles
+
+A project can add modules only in a profile, such as one that a property turns
+on. ForePass turns on each profile that adds modules, so it compiles all of
+your code. The summary names those profiles. The setting `java_build_profiles`
+names the profiles to turn on instead. An empty list turns on only the profiles
+that Maven turns on by itself.
+
+```toml
+java_build_profiles = ["extension"]
+```
+
+A test fixture pom, under `src/test` or `src/it`, is not a reactor root.
+
+## What ForePass reads from the build
+
+For each module, ForePass records its folder, its class files, its classpath,
+its source folders, and its Java release. ForePass reads the release from the
+compiler plugin's `release` or `source`, or from the properties
+`maven.compiler.release` and `maven.compiler.source`.
+
+## Limits
+
+- ForePass's own build reads Maven projects only. A Gradle project needs your
+  own build.
+- A test that starts its own containers, such as with Testcontainers, cannot
+  run. No container gets the Docker engine's socket. Issue #466 tracks a
+  separate engine for such tests.
+- ForePass compiles the main code, not the tests.

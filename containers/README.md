@@ -68,4 +68,5 @@ a registry under the same name.
 | template-js | `template-js/` | `forepass/template-js:1.0.0` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
+| java-build | `java-build/` | `forepass/java-build:3.10.3` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

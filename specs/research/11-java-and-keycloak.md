@@ -219,6 +219,52 @@ NullAway needs a setting. It requires exactly one of `AnnotatedPackages` or
 value may be null. The sample has no nullness annotation, so its noise is
 unknown until it runs. Q15 asks the user how to turn it on.
 
+#### The build stage, #447
+
+Task #447 built the stage on 20 December 2026. The user pinned
+`eclipse-temurin:21-jdk-noble` at its 16 December digest, an exception to the
+seven-day rule, and approved Apache Maven 3.10.3 for ForePass's own build.
+ForePass's image checks Maven by SHA-512 and requires a PGP signature by key
+`88BE34F94BDB2B5357044E2E3A387D43964143E3`. That key signed 3.10.3, and it is
+in the Apache Maven KEYS file.
+
+Runs in the container settled these points:
+
+- `dependency:go-offline` leaves out each annotation processor of the
+  compiler plugin, since a processor path is plugin configuration, not a
+  dependency. A planted project that uses AutoService failed its offline
+  compile until ForePass read the processor paths from the effective pom and
+  fetched each one with `dependency:get`.
+- `go-offline` resolves with its own rules. On the Keycloak quickstarts it
+  downloaded the poms of the versions that the build uses, such as
+  `opentelemetry-context` 1.62.0, and the jars of other versions. Maven's own
+  resolution, before `dependency:resolve` runs, downloads the build's
+  versions. A module that needs a sibling fails that goal, because the sibling
+  is not built yet. It fails after the download of each other artifact, so the
+  goal runs with `-fae`.
+- `go-offline` does not try to download a sibling, so the planted reactor
+  passed it.
+- The Keycloak quickstarts add most modules in profiles that a property turns
+  on. A plain build skipped them, so ForePass turns on each profile that adds
+  modules, and the setting `java_build_profiles` names others.
+- Maven's resolver writes lock files into the local repository even offline,
+  so a read-only repository in the user's image failed. Maven's chained local
+  repository, `-Dmaven.repo.local.tail`, reads that one behind a writable
+  `/work/m2`.
+- The user's image keeps its repository inside the image, so ForePass copies
+  each classpath entry out of the image, in the same container, after the
+  command.
+
+Decision D38 mounts the target read only. A build writes, so each path of the
+stage builds a copy in the run's scratch folder instead.
+
+| Project | Shape | Modules compiled |
+|---|---|---|
+| A planted reactor | Two modules, a sibling dependency, and AutoService | 2 of 2, by each path |
+| keycloak-restrict-client-auth | One Keycloak extension | 1 of 1 |
+| spring-petclinic | One Spring Boot module | 1 of 1 |
+| keycloak-quickstarts | Five reactor roots and four module profiles | 14 of 17. The other 3 download Node.js while they build |
+
 ### Keycloak checks
 
 Keycloak is a framework, as ASP.NET is for C#. No tool found here has rules for

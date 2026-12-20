@@ -85,6 +85,9 @@ _VELOCITY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 _VELOCITY_ESCAPER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}\.[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 # An image reference: a name with an optional tag and an optional digest.
+# The file where a target's own Java build command writes each module's classpath, in the module folder.
+DEFAULT_CLASSPATH_FILE = "forepass-classpath.txt"
+
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
 
 # The longest pattern that the setting `exclude_patterns` accepts.
@@ -172,6 +175,14 @@ _SETTINGS: dict[str, SettingSpec] = {
     # repository, so only the per-target file may set them.
     "sql_schema_order": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "sql_schema_command": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    # The Java build settings run the target's own build command, in an image that the user names, per decision
+    # D42. The command runs the target's code, so only the per-target file may set them.
+    "java_build_command": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    "java_build_image": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    # The name of the file, in each module folder, where the target's build command writes the module's classpath.
+    "java_build_classpath": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The Maven profiles that ForePass's own Java build turns on. Unset, it turns on each profile that adds modules.
+    "java_build_profiles": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Limits are caps or floors. The target decides its own budget, its inline
     # suppression mode, and its note categories, so the per-target file
     # replaces a global value. The seven-day rule protects the machine that
@@ -588,6 +599,40 @@ class Configuration:
             )
         return value.strip()
 
+    def java_build_command(self) -> str | None:
+        """Returns the target's own Java build command, or None when unset.
+
+        Raises:
+            ForePassError: If the value is not a non-empty string.
+        """
+        return _as_java_build_command("java_build_command", self.raw.get("java_build_command"))
+
+    def java_build_image(self) -> str | None:
+        """Returns the image that the target's own Java build command runs in, or None when unset.
+
+        Raises:
+            ForePassError: If the value is not an image reference.
+        """
+        return _as_java_build_image("java_build_image", self.raw.get("java_build_image"))
+
+    def java_build_classpath(self) -> str:
+        """Returns the file name where the target's build command writes each module's classpath.
+
+        The default is "forepass-classpath.txt", in each module folder.
+
+        Raises:
+            ForePassError: If the value is not a plain file name.
+        """
+        return _as_classpath_file("java_build_classpath", self.raw.get("java_build_classpath", DEFAULT_CLASSPATH_FILE))
+
+    def java_build_profiles(self) -> tuple[str, ...] | None:
+        """Returns the Maven profiles that ForePass's own Java build turns on, or None for each that adds modules.
+
+        Raises:
+            ForePassError: If the value is not a list of profile ids.
+        """
+        return _as_profiles("java_build_profiles", self.raw.get("java_build_profiles"))
+
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.
 
@@ -832,6 +877,10 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
     "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
+    "java_build_command": lambda key, value: _as_java_build_command(key, value),
+    "java_build_image": lambda key, value: _as_java_build_image(key, value),
+    "java_build_classpath": lambda key, value: _as_classpath_file(key, value),
+    "java_build_profiles": lambda key, value: _as_profiles(key, value),
 }
 
 
@@ -877,6 +926,47 @@ def _as_compose_hardening(key: str, value: object) -> str:
             f"The setting '{key}' accepts \"advice\" or \"required\", per decision D39. It got '{value}'."
         )
     return str(value)
+
+
+def _as_java_build_command(key: str, value: object) -> str | None:
+    """Returns the value as a shell command, or raises a literate error."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        raise ForePassError(
+            f"The setting '{key}' expects a shell command, such as"
+            ' "mvn -o -B compile dependency:build-classpath -Dmdep.outputFile=forepass-classpath.txt".'
+        )
+    return value.strip()
+
+
+def _as_java_build_image(key: str, value: object) -> str | None:
+    """Returns the value as an image reference, or raises a literate error."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _IMAGE_REFERENCE.fullmatch(value.strip()):
+        raise ForePassError(
+            f"The setting '{key}' expects the name of an image on this machine, such as \"my-build:21\"."
+        )
+    return value.strip()
+
+
+def _as_profiles(key: str, value: object) -> tuple[str, ...] | None:
+    """Returns the value as a tuple of Maven profile ids, or raises a literate error."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", item) for item in value
+    ):
+        raise ForePassError(f"The setting '{key}' expects a list of Maven profile ids, such as [\"extension\"].")
+    return tuple(value)
+
+
+def _as_classpath_file(key: str, value: object) -> str:
+    """Returns the value as a plain file name, or raises a literate error."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", value) or value in (".", ".."):
+        raise ForePassError(f"The setting '{key}' expects a file name with no folder, such as \"classpath.txt\".")
+    return value
 
 
 def _as_thin_coverage(key: str, value: object) -> str:

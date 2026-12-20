@@ -182,6 +182,16 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/eslint:10.16.0"
 
+# ForePass's own Java build (#447). ForePass builds it from
+# containers/java-build/Dockerfile: the Temurin 21 JDK, pinned by digest, with
+# Apache Maven 3.10.3, checked by SHA-512 and its PGP signature. Temurin is
+# GPL-2.0 with the Classpath Exception, and Maven is Apache-2.0.
+[tools.java-build]
+version = "3.10.3"
+digest = "self-built"
+license_class = "A"
+source = "forepass/java-build:3.10.3"
+
 # The .NET code-security runner. ForePass builds it from
 # containers/dotnet/Dockerfile. The version is the .NET SDK line pinned by the
 # base image digest in that Dockerfile. The analyzers are pinned by exact

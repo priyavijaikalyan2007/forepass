@@ -122,6 +122,8 @@ This rule stops one global file from widening access to every target.
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
+| `java_build_classpath` | Neutral | Global or per-target | A later layer replaces the value |
+| `java_build_profiles` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -129,6 +131,8 @@ This rule stops one global file from widening access to every target.
 | `test_tenants` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_order` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_command` | Permission | Per-target only | A later layer replaces the value |
+| `java_build_command` | Permission | Per-target only | A later layer replaces the value |
+| `java_build_image` | Permission | Per-target only | A later layer replaces the value |
 | `budget` | Limit | Global or per-target | The per-target value replaces the global value |
 | `request_rate` | Limit (ceiling) | Global or per-target | The run uses the lowest value any layer sets |
 | `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
@@ -255,6 +259,22 @@ the run. See [Dependabot coverage](dependabot-coverage.md#thinly-watched-ecosyst
 
 ```toml
 dependabot_thin_coverage = "each"
+```
+
+The Java build settings choose how ForePass compiles your Java code for the
+tools that read class files. `java_build_command` and `java_build_image` run
+your own build command in your own image, with no network. They are
+permissions, so only the per-target file sets them. `java_build_classpath`
+names the file where that command writes each module's classpath. The default
+is `forepass-classpath.txt`. `java_build_profiles` names the Maven profiles
+that ForePass's own build turns on. Unset, it turns on each profile that adds
+modules. See [The Java build](java-build.md).
+
+```toml
+java_build_image = "my-build:21"
+java_build_command = "mvn -o -B compile"
+java_build_classpath = "classpath.txt"
+java_build_profiles = ["extension"]
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a
@@ -558,6 +578,15 @@ dotnet = "restore"
 With the permission, the .NET runner restores with the network once, then builds
 the target offline with the network off. Without it, the .NET runner skips and
 the report records why.
+
+ForePass's own Java build works the same way. The grant `maven = "resolve"`
+lets it download a Maven project's dependencies, then it compiles a copy with
+the network off. See [The Java build](java-build.md).
+
+```toml
+[network]
+maven = "resolve"
+```
 
 ## Examples
 

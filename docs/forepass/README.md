@@ -102,6 +102,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Maven build files](maven-build.md): moving versions, plugins without a
   version, plain HTTP, TLS and checksum checks turned off, and build
   extensions, checked inside ForePass.
+- [The Java build](java-build.md): how ForePass compiles a copy of your Java
+  code for the tools that read class files, with your own build command or
+  its own Maven build.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,
