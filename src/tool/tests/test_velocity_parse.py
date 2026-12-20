@@ -140,7 +140,7 @@ def test_a_placeholder_error_names_the_substituted_setting_and_the_setting_makes
     template = "#foreach ($u in $ctx.result.data.${UsersTable})\n#end\n"
     _write(root, {"mapping-templates/a.vtl": template, "plain/b.vtl": template})
     lines = "\n".join(
-        json.dumps({"rule": "syntax-error", "file": name, "line": 1, "column": 34, "message": "Lexical error"})
+        json.dumps({"rule": "syntax-error", "file": name, "line": 1, "column": 34, "message": "Lexical error at"})
         for name in ("mapping-templates/a.vtl", "plain/b.vtl")
     )
     result = _run(tmp_path, root, _FakeCommandRunner(lines))
@@ -152,6 +152,18 @@ def test_a_placeholder_error_names_the_substituted_setting_and_the_setting_makes
         (vp.RULE_SYNTAX, "mapping-templates/a.vtl", 1, "note"),
         (vp.RULE_SYNTAX, "plain/b.vtl", 1, "error"),
     ]
+
+
+def test_the_placeholder_hint_needs_a_lexical_error_after_a_dot(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, {"a.vm": "${name} #if(\n", "b.vm": "$a.${B} #if(\n"})
+    lines = "\n".join(
+        json.dumps({"rule": "syntax-error", "file": name, "line": 1, "column": 9, "message": 'Encountered "<EOF>"'})
+        for name in ("a.vm", "b.vm")
+    )
+    result = _run(tmp_path, root, _FakeCommandRunner(lines))
+    assert not any("velocity_substituted_templates" in row["message"]["text"]
+                   for row in result.sarif["runs"][0]["results"])
 
 
 def test_skipped_unread_and_newline_paths_are_named(tmp_path: Path) -> None:

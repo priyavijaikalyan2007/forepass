@@ -53,8 +53,9 @@ _INPUT_NAME = "velocity-parse.txt"
 _TIMEOUT_SECONDS = 900.0
 # A directive name that the parser takes as an argument. The check refuses any other name.
 _DIRECTIVE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
-# A placeholder that a deployment tool can replace, such as ${UsersTable}.
-_PLACEHOLDER = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+# A placeholder that a deployment tool can replace, such as ${UsersTable}, straight after a dot. Velocity's lexer
+# rejects it there, while ${name} elsewhere is Velocity's own formal notation.
+_PLACEHOLDER = re.compile(r"\.\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
 def encode(texts: dict[str, str]) -> str:
@@ -171,7 +172,8 @@ class VelocityParseRunner:
         if left:
             message += (
                 f" It could not parse {len(left)} template(s), which are over 2 MB, not UTF-8, a link, nested too"
-                f" deeply, or named with a line break: {', '.join(repr(item) for item in left[:3])}."
+                f" deeply, named with a line break, or a failure of the parser itself:"
+                f" {', '.join(repr(item) for item in left[:3])}."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
@@ -182,7 +184,7 @@ def _syntax_finding(record: dict, text: str, substituted: bool) -> sarif.Finding
 
     A syntax error in a template that a deployment tool fills in is a note, because Velocity reads the filled-in
     template, not the file. The message adds a hint when the error is at an `#end`, which an unknown block
-    directive gives, or on a line with a `${Name}` placeholder.
+    directive gives, or when it is a lexical error on a line with a `.${Name}` placeholder.
     """
     path = str(record["file"])
     line = templates.line_of(record)
@@ -204,7 +206,7 @@ def _syntax_finding(record: dict, text: str, substituted: bool) -> sarif.Finding
                 " If the #end closes a directive that the application adds, name it in the setting"
                 " velocity_block_directives."
             )
-        elif 0 < line <= len(lines) and _PLACEHOLDER.search(lines[line - 1]):
+        elif "Lexical error" in detail and 0 < line <= len(lines) and _PLACEHOLDER.search(lines[line - 1]):
             message += (
                 " If a deployment tool replaces the ${...} placeholders before Velocity reads the template, name the"
                 " template in the setting velocity_substituted_templates."

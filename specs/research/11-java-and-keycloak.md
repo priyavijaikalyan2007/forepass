@@ -1155,8 +1155,8 @@ The syntax errors of the public trees:
 - One public AppSync repository: four `.vtl` files with a placeholder that
   the Serverless Framework's AppSync plugin replaces, such as
   `${UsersTable}`. The setting `velocity_substituted_templates` makes them
-  notes. The finding names the setting when the error line has a
-  placeholder.
+  notes. The finding names the setting for a lexical error on a line with
+  a placeholder straight after a dot.
 - Velocity Tools, Maven Surefire, Maven Resolver, Commons Lang, FitNesse, and
   Scoold: none
 

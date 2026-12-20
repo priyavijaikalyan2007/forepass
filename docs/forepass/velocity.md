@@ -212,9 +212,9 @@ AWS AppSync plugin of the Serverless Framework is one example, with
 placeholders such as `${UsersTable}`. A placeholder in some places is not valid
 Velocity, so the file does not parse.
 
-When the error is on a line with a placeholder, the finding says so. Name such
-templates in the setting `velocity_substituted_templates`, with globs relative
-to the target root:
+When Velocity reports a lexical error on a line with a placeholder straight
+after a dot, the finding names the setting. Name such templates in the setting
+`velocity_substituted_templates`, with globs relative to the target root:
 
 ```toml
 velocity_substituted_templates = ["mapping-templates/**/*.vtl"]

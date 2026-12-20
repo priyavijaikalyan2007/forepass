@@ -39,7 +39,7 @@ It reads each `.vm` and `.vtl` file as text, without Velocity, and reports:
   `velocity_html_templates`, which names the HTML templates.
 
 The Velocity parse, in `velocity_parse`, parses each template with Velocity
-itself, and runs these rules on the items of Velocity's own parse tree.
+itself, and reports each template that does not parse. These rules stay here.
 """
 
 import bisect
@@ -289,7 +289,10 @@ def check_scanned(
 
 
 def is_appsync(relative: str, text: str) -> bool:
-    """Returns whether a template is an AWS AppSync resolver template: a `.vtl` file, or one that uses `$util`."""
+    """Returns whether a template looks like an AWS AppSync resolver template.
+
+    That is a `.vtl` file, or one that uses `$util`, `$ctx`, or `$context`.
+    """
     return relative.lower().endswith(".vtl") or _APPSYNC_MARK.search(text) is not None
 
 

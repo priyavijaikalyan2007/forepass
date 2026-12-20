@@ -137,8 +137,8 @@ def test_the_freemarker_image(tmp_path: Path) -> None:
     assert "parsed 3" in result.message and "app/a.ftl" in result.message
 
 
-# Velocity counts a tab as a move to the next multiple of 8 columns. A block directive of the application parses only
-# with its stub, and a lexical error reports its own line.
+# A block directive of the application parses only with its stub, a #foreach keeps its #else, and a lexical error
+# reports its own line.
 def test_the_velocity_image(tmp_path: Path) -> None:
     target = tmp_path / "v"
     for name, text in {
