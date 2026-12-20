@@ -262,3 +262,45 @@ def test_test_fixture_folders_are_left_out_unless_the_setting_reads_them(tmp_pat
     config = Configuration(raw={"dependabot_test_fixtures": True})
     result = dc.DependabotCoverageRunner(config=config).run(context)
     assert len(result.sarif["runs"][0]["results"]) == 4
+
+
+def test_pip_reads_the_folder_one_level_down_and_includes(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("pip", "/")))
+    _write(root, "requirements.txt", "-r requirements/base.txt\n-c ../constraints/requirements-pins.txt\nflask==3.0\n")
+    _write(root, "requirements/base.txt", "requests==2.32\n")
+    _write(root, "requirements/dev-requirements.txt", "pytest==8.0\n")
+    _write(root, "requirements/nested/deep-requirements.txt", "black==24.0\n")
+    _write(root, "requirements/ci.txt", "tox==4.0\n")
+    _write(root, "pyproject.toml", "[project]\nname = 'x'\ndependencies = ['attrs']\n")
+    _write(root, "lib/pyproject.toml", "[build-system]\nrequires = ['setuptools']\n")
+    _write(root, "tools/setup.py", "setup(install_requires=['click'])\n")
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["requirements/nested/deep-requirements.txt", "tools/setup.py"]
+
+
+def test_a_uv_entry_reads_its_workspace_members_and_a_pip_entry_does_not(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    workspace = "[project]\nname = 'w'\ndependencies = ['a']\n[tool.uv.workspace]\nmembers = ['packages/*', 'svc']\n"
+    member = "[project]\nname = 'm'\ndependencies = ['b']\n"
+    _write(root, "pyproject.toml", workspace)
+    for folder in ("packages/one", "packages/one/inner", "svc"):
+        _write(root, f"{folder}/pyproject.toml", member)
+    _write(root, _CONFIG, _config(_entry("uv", "/")))
+    assert sorted(uri for _, uri, _ in _results(tmp_path, root)) == ["packages/one/inner/pyproject.toml"]
+    _write(root, _CONFIG, _config(_entry("pip", "/")))
+    assert len(_results(tmp_path, root)) == 3
+
+
+def test_python_files_without_dependencies_are_not_manifests(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("pip", "/app")))
+    _write(root, "app/requirements.txt", "flask==3.0\n")
+    tool_only = "[tool.ruff]\nline-length = 120\n[tool.poetry.dependencies]\npython = '^3.12'\n"
+    _write(root, "tool/pyproject.toml", tool_only)
+    _write(root, "docs/requirements.txt", "# none yet\n-r ../app/requirements.txt\n")
+    _write(root, "pkg/setup.cfg", "[metadata]\nname = x\n")
+    _write(root, "notes/Pipfile", "[packages]\n")
+    assert _results(tmp_path, root) == []
+    _write(root, "poetry/pyproject.toml", "[tool.poetry.group.dev.dependencies]\npytest = '^8'\n")
+    assert [uri for _, uri, _ in _results(tmp_path, root)] == ["poetry/pyproject.toml"]

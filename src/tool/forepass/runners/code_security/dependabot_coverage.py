@@ -47,6 +47,11 @@ either reaches the folder. It covers these ecosystems:
   not watched. A `package.json` counts as a manifest when `dependencies`,
   `devDependencies`, or `optionalDependencies` holds a package, the sections
   that Dependabot's parser reads.
+- `pip` and `uv`: the folder's `pyproject.toml`, `setup.py`, `setup.cfg`,
+  `Pipfile`, and requirement files, the requirement files of each folder one
+  level down, and the files that a requirement file includes with `-r` or
+  `-c`, in turn. A `uv` entry also reads the members of the folder's uv
+  workspace. A path dependency is a support file, so it is not watched.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
@@ -58,6 +63,7 @@ It does not report a manifest in a test fixture folder: one named `fixtures`,
 
 import json
 import os
+import tomllib
 import posixpath
 import re
 from collections.abc import Callable, Iterator
@@ -85,6 +91,12 @@ _MAX_FILE_BYTES = 1024 * 1024
 _WORKFLOWS = ".github/workflows"
 _MAX_MODULE_DEPTH = 50
 _NPM_DEPENDENCY_KEYS = ("dependencies", "devDependencies", "optionalDependencies")
+# A requirement file includes another with `-r` or constrains with `-c`, as Dependabot's Python fetcher reads it.
+_REQUIREMENT_INCLUDE = re.compile(r"^-[rc]\s?(?P<path>.*\.(?:txt|in))", re.MULTILINE)
+# The setup.py keys that Dependabot's setup file parser reads.
+_SETUP_PY_KEYS = re.compile(r"(?:install_requires|setup_requires|tests_require)\s*=\s*\[|extras_require\s*=\s*\{")
+_SETUP_CFG_KEYS = re.compile(r"^\s*(?:install_requires|setup_requires|tests_require|extras_require)\s*=", re.MULTILINE)
+_PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
 # Test fixture folders: the common names, Go's `testdata`, which the go tool ignores, and Maven's test folders.
 _FIXTURE = re.compile(r"(?:^|/)(?:fixtures|__fixtures__|testdata|src/test|src/it)/")
 
@@ -218,8 +230,15 @@ def check(
                 findings.append(_no_entry(root, config, ecosystem, manifests))
             continue
         folders = {_folder_of(relative) for relative in files} | {""}
-        named = {folder for folder in folders for entry in own if any(_matches(p, folder) for p in entry.patterns)}
-        watched = ecosystem.reach(root, named, files)
+        watched: set[str] = set()
+        for name in sorted({entry.ecosystem for entry in own}):
+            named = {
+                folder
+                for folder in folders
+                for entry in own
+                if entry.ecosystem == name and any(_matches(p, folder) for p in entry.patterns)
+            }
+            watched |= ecosystem.reach(root, named, files, name)
         reported: set[str] = set()
         for relative in manifests:
             folder = _folder_of(relative)
@@ -230,7 +249,7 @@ def check(
     return findings
 
 
-def _maven_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+def _maven_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
     """Returns the poms that Dependabot's Maven fetcher reads from the named folders."""
     watched: set[str] = set()
     for folder in sorted(named):
@@ -242,12 +261,12 @@ def _maven_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
     return watched
 
 
-def _docker_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+def _docker_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
     """Returns the Dockerfiles of the named folders. Dependabot does not read subfolders."""
     return {relative for relative in files if _folder_of(relative) in named}
 
 
-def _actions_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+def _actions_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
     """Returns the workflows that an entry reads: `.github/workflows` for the root, else the named folder."""
     return {
         relative
@@ -256,7 +275,7 @@ def _actions_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
     }
 
 
-def _npm_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
+def _npm_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
     """Returns the `package.json` files that Dependabot's npm and bun fetchers read from the named folders.
 
     Each named folder's `package.json` is read, with the packages of its workspaces. Path dependencies are
@@ -278,6 +297,122 @@ def _npm_reach(root: Path, named: set[str], files: list[str]) -> set[str]:
                 if _in(member, "package.json") in present:
                     watched.add(_in(member, "package.json"))
     return watched
+
+
+def _python_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
+    """Returns the Python files that Dependabot's pip or uv fetcher reads from the named folders.
+
+    It reads each named folder's files, the requirement files one level down, the files that a requirement file
+    includes with `-r` or `-c`, in turn, and, for a `uv` entry, the `pyproject.toml` of each workspace member.
+    """
+    present = set(files)
+    folders = sorted({_folder_of(relative) for relative in files})
+    watched: set[str] = set()
+    for relative in files:
+        folder = _folder_of(relative)
+        parent = _folder_of(folder) if folder else None
+        if folder in named or (parent in named and _is_requirement_file(relative) and folder != parent):
+            watched.add(relative)
+    queue = [relative for relative in sorted(watched) if _is_requirement_file(relative)]
+    while queue:
+        relative = queue.pop()
+        text = _read_small(root / relative) or ""
+        for match in _REQUIREMENT_INCLUDE.finditer(text):
+            target = posixpath.normpath(posixpath.join(_folder_of(relative), match.group("path").strip()))
+            if target in present and target not in watched:
+                watched.add(target)
+                queue.append(target)
+    if entry == "uv":
+        for folder in sorted(named):
+            document = _read_toml(root / _in(folder, "pyproject.toml"))
+            for pattern in _uv_members(document):
+                for member in _uv_member_folders(folder, pattern, folders):
+                    if _in(member, "pyproject.toml") in present:
+                        watched.add(_in(member, "pyproject.toml"))
+    return watched
+
+
+def _uv_members(document: object) -> list[str]:
+    """Returns the `members` of a pyproject's `[tool.uv.workspace]`."""
+    tool = document.get("tool") if isinstance(document, dict) else None
+    uv = tool.get("uv") if isinstance(tool, dict) else None
+    workspace = uv.get("workspace") if isinstance(uv, dict) else None
+    members = workspace.get("members") if isinstance(workspace, dict) else None
+    return [item for item in members if isinstance(item, str)] if isinstance(members, list) else []
+
+
+def _uv_member_folders(folder: str, pattern: str, folders: list[str]) -> list[str]:
+    """Returns the folders that a uv workspace member pattern names, as Dependabot's uv fetcher expands it.
+
+    A pattern without `*` names one folder. A glob matches with `File.fnmatch` and `FNM_PATHNAME` against the
+    folders one level under the part of the pattern before its first `*`.
+    """
+    pattern = re.sub(r"^\./", "", pattern.strip())
+    if not pattern:
+        return []
+    if "*" not in pattern:
+        target = posixpath.normpath(posixpath.join(folder, pattern)) if folder else posixpath.normpath(pattern)
+        return [] if target == ".." or target.startswith("../") else [target]
+    base = re.sub(r"(?<=/)[^/]*$", "", pattern.split("*")[0]).rstrip("/")
+    regex = _fnmatch(pattern)
+    found = []
+    for candidate in folders:
+        inside = _below(candidate, folder)
+        if inside is None or _folder_of(inside) != base or not regex.fullmatch(inside):
+            continue
+        found.append(candidate)
+    return found
+
+
+def _is_requirement_file(relative: str) -> bool:
+    """Returns whether a file is a requirement file by its path, as Dependabot's Python fetcher accepts it.
+
+    Dependabot accepts a `.txt` or `.in` file whose path holds "requirements", such as `requirements/base.txt`.
+    It also accepts one whose every line parses as a requirement, which this check leaves to an include.
+    """
+    return relative.endswith((".txt", ".in")) and "requirements" in relative
+
+
+def _python_candidate(relative: str) -> bool:
+    """Returns whether a file is one that Dependabot's Python fetchers read."""
+    return relative.rsplit("/", 1)[-1] in _PYTHON_NAMES or _is_requirement_file(relative)
+
+
+def _python_counts(path: Path) -> bool:
+    """Returns whether a Python manifest lists a dependency in a part that Dependabot's parser reads."""
+    name = path.name
+    if name.endswith((".txt", ".in")):
+        text = _read_small(path) or ""
+        return any(line.strip() and not line.strip().startswith(("#", "-")) for line in text.splitlines())
+    if name == "setup.py":
+        return bool(_SETUP_PY_KEYS.search(_read_small(path) or ""))
+    if name == "setup.cfg":
+        return bool(_SETUP_CFG_KEYS.search(_read_small(path) or ""))
+    document = _read_toml(path)
+    if not isinstance(document, dict):
+        return False
+    if name == "Pipfile":
+        return any(isinstance(document.get(key), dict) and document[key] for key in ("packages", "dev-packages"))
+    project = document.get("project") if isinstance(document.get("project"), dict) else {}
+    if project.get("dependencies") or project.get("optional-dependencies") or document.get("dependency-groups"):
+        return True
+    tool = document.get("tool") if isinstance(document.get("tool"), dict) else {}
+    poetry = tool.get("poetry") if isinstance(tool.get("poetry"), dict) else {}
+    sections = [poetry.get("dependencies"), poetry.get("dev-dependencies")]
+    groups = poetry.get("group") if isinstance(poetry.get("group"), dict) else {}
+    sections += [group.get("dependencies") for group in groups.values() if isinstance(group, dict)]
+    return any(isinstance(section, dict) and set(section) - {"python"} for section in sections)
+
+
+def _read_toml(path: Path) -> object:
+    """Returns a TOML file's content, or None when it is absent, too large, or not TOML."""
+    text = _read_small(path)
+    if text is None:
+        return None
+    try:
+        return tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError):
+        return None
 
 
 def _npm_workspaces(path: Path) -> list[str]:
@@ -417,6 +552,11 @@ def _read_small(path: Path) -> str | None:
 def _named_files(*names: str) -> Callable[[Path, ScanScope], list[str]]:
     """Returns a finder for the files with one of these names, outside the folders that ForePass leaves out."""
     wanted = frozenset(names)
+    return _files_where(lambda relative: relative.rsplit("/", 1)[-1] in wanted)
+
+
+def _files_where(accept: Callable[[str], bool]) -> Callable[[Path, ScanScope], list[str]]:
+    """Returns a finder for the files whose relative path passes a test, outside the folders that ForePass skips."""
 
     def find(root: Path, scope: ScanScope) -> list[str]:
         found: list[str] = []
@@ -427,8 +567,10 @@ def _named_files(*names: str) -> Callable[[Path, ScanScope], list[str]]:
                 for name in subdirectories
                 if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
             )
-            for name in sorted(wanted.intersection(files)):
+            for name in sorted(files):
                 relative = (relative_dir / name).as_posix()
+                if not accept(relative):
+                    continue
                 path = Path(directory) / name
                 if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
                     found.append(relative)
@@ -643,14 +785,15 @@ class Ecosystem:
         entries: The package-ecosystem names whose entries read these manifests.
         find: Returns the files that the fetcher can read, relative to the target root.
         counts: Says whether a file holds dependencies to update, so that an unwatched one is a finding.
-        reach: Returns the files that the entries read, from the target root, the named folders, and the files.
+        reach: Returns the files that the entries of one package-ecosystem name read, from the target root, the
+            folders that they name, the ecosystem's files, and that name.
     """
 
     name: str
     entries: tuple[str, ...]
     find: Callable[[Path, ScanScope], list[str]]
     counts: Callable[[Path], bool]
-    reach: Callable[[Path, set[str], list[str]], set[str]]
+    reach: Callable[[Path, set[str], list[str], str], set[str]]
 
 
 ECOSYSTEMS: tuple[Ecosystem, ...] = (
@@ -658,5 +801,6 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
     Ecosystem("docker", ("docker",), hadolint.dockerfiles, _always, _docker_reach),
     Ecosystem("github-actions", ("github-actions",), _workflows, _always, _actions_reach),
     Ecosystem("npm", ("npm", "bun"), _named_files("package.json"), _npm_counts, _npm_reach),
+    Ecosystem("pip", ("pip", "uv"), _files_where(_python_candidate), _python_counts, _python_reach),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

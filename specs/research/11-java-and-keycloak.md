@@ -386,6 +386,40 @@ The check leaves out manifests in test fixture folders, named `fixtures`,
 Before the fixture rule, backstage gave 10 more findings and fluentui 1, each
 in a `__fixtures__` folder, and undici 1 in `test/fixtures`.
 
+#### pip and uv
+
+- `pip` maps to the Python fetcher, and `uv` to its own. Both build on the
+  shared Python fetcher, so they form one family.
+- The shared fetcher reads the folder's `.txt` and `.in` files that are
+  requirement files, and those of each folder one level down. A file is a
+  requirement file when its path holds `requirements`, or when every line
+  parses as a requirement. ForePass takes the first test, and reaches the
+  second kind through includes.
+- It follows `-r` and `-c` includes, in turn, with
+  `^-r\s?(?<path>.*\.(?:txt|in))` and the same for `-c`. They are not support
+  files, so Dependabot updates them.
+- Path dependencies, from requirement files, a `Pipfile`, Poetry, or
+  `[tool.uv.sources]`, are fetched as support files.
+- The uv fetcher reads `[tool.uv.workspace] members`. A glob matches with
+  `File.fnmatch` against the folders one level under its base. The member
+  `pyproject.toml` files are support files, but the uv parser reads their
+  dependencies as workspace members. So they are watched, for a `uv` entry
+  only.
+- The parser reads `project.dependencies`, `project.optional-dependencies`,
+  `build-system.requires`, `dependency-groups`, and Poetry's dependency
+  sections, and the setup file parser reads four keys of `setup.py`.
+  ForePass leaves out `build-system.requires`, which nearly every
+  `pyproject.toml` has.
+
+| Target | pip manifests | Findings | Notes |
+|---|---|---|---|
+| httpx | 2 | 0 | |
+| fastapi, a `uv` entry | 1 | 0 | |
+| poetry | 1 | 0 | Its other 107 Python files are test fixtures or have no dependency |
+| superset | 12 | 5 | A note for `docker`. `superset-core`, an editable path dependency. Three files that no entry reaches |
+| requests | 3 | 1 | A note: no `pip` or `uv` entry |
+| pydantic | 4 | 1 | A note: no `pip` or `uv` entry |
+
 
 ### The Maven build check
 

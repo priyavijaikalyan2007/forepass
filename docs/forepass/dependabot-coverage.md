@@ -37,13 +37,13 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `docker` | Each file in the folder whose name holds `dockerfile` or `containerfile`, in any case. Dependabot does not read subfolders |
 | `github-actions` | The workflows in `.github/workflows`, when an entry names the root folder, `/` |
 | `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
+| `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace |
 
-Issue #464 adds `pip`, `uv`, `nuget`, `gomod`, `gradle`, `docker-compose`, and
-`cargo`.
+Issue #464 adds `nuget`, `gomod`, `gradle`, `docker-compose`, and `cargo`.
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
-watched.
+watched. The same holds for `pip` and `uv`.
 
 ### npm and bun
 
@@ -69,6 +69,30 @@ dependencies.
 Dependabot reads `pnpm-workspace.yaml` only when the project uses pnpm. The
 check reads it whenever it is in the folder, so it may count a folder as
 watched where Dependabot would not.
+
+### pip and uv
+
+A requirement file is a `.txt` or `.in` file whose path, below the entry's
+folder, holds `requirements`, such as `requirements-dev.txt` or
+`requirements/base.txt`. A file with another name counts when a requirement
+file includes it. A Python file counts as a manifest when it lists a
+dependency in a part that Dependabot's parser reads:
+
+| File | Parts |
+|---|---|
+| A requirement file | A line that is not blank, a comment, or an option such as `-r` |
+| `pyproject.toml` | `project.dependencies`, `project.optional-dependencies`, `dependency-groups`, and Poetry's dependencies, other than `python` |
+| `setup.py` | `install_requires`, `setup_requires`, `tests_require`, or `extras_require` |
+| `setup.cfg` | The same keys |
+| `Pipfile` | `packages` or `dev-packages` |
+
+A `pyproject.toml` with only `build-system.requires` is not a manifest,
+although Dependabot reads that part too. Nearly every `pyproject.toml` has
+one, and it seldom pins a version.
+
+A path dependency, such as `-e ./core` in a requirement file, is not
+watched. Dependabot fetches it as a support file, and does not update its
+dependencies.
 
 ## Test fixtures
 
