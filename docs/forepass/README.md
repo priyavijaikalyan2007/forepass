@@ -87,9 +87,10 @@ finished runs. This page and the pages below grow as each tool is integrated.
   account, public access, instances, and Keycloak settings in a Cloud Run
   service file, checked inside ForePass.
 - [Java services files and Keycloak providers](java-services.md):
-  `META-INF/services` lines that do not load, Keycloak factories with no line
-  or a shared id, and Keycloak dependencies outside the `provided` scope,
-  checked inside ForePass.
+  `META-INF/services` lines that do not load, classes that do not implement
+  their service, Keycloak factories with no line or a shared id, and Keycloak
+  dependencies outside the `provided` scope, checked inside ForePass with the
+  class files of the Java build.
 - [Keycloak versions](keycloak-version.md): a Keycloak version behind its
   supported release, and a provider built against another version than its
   base image, checked inside ForePass against pinned release data.

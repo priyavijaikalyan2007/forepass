@@ -216,6 +216,15 @@ writable, so they can leave a link to a file of your machine. ForePass reads a
 log, a classpath file, or a class folder only when it is no link and resolves
 inside the work folder. A classpath entry that resolves outside it is left out.
 
+## Which checks read the build
+
+- [Java services files and Keycloak providers](java-services.md): whether
+  each registered class implements its service, and lines that name a class of
+  a dependency jar.
+
+More tools, such as SpotBugs and Error Prone, read the build as they are
+added.
+
 ## What ForePass reads from the build
 
 For each module, ForePass records its folder, its class files, its classpath,

@@ -15,8 +15,9 @@ Java's `ServiceLoader` reads each `META-INF/services/<interface>` file of a
 jar, and creates each class that a line names. Keycloak finds its provider
 factories this way. A defect there shows only when Keycloak starts: a factory
 never loads, or Keycloak fails. The ForePass services check reads the Java
-sources, the services files, and each `pom.xml` inside ForePass. It compiles
-nothing, and it runs no tool and no container.
+sources, the services files, and each `pom.xml` inside ForePass. When the
+[Java build](java-build.md) compiled your code, it reads the class files too.
+The check itself runs no tool and no container.
 
 | Rule | What it finds | Level | Category |
 |---|---|---|---|
@@ -25,6 +26,7 @@ nothing, and it runs no tool and no container.
 | `java-services.unregistered-keycloak-factory` | A Keycloak provider factory that no services file names | Warning | 19, row T19-03 |
 | `java-services.duplicate-keycloak-id` | Two factories of one SPI in one module whose `getId()` returns the same id | Warning | 19, row T19-03 |
 | `java-services.keycloak-not-provided` | A dependency on an artifact that the Keycloak server ships, outside the `provided` scope | Warning when the build bundles dependencies, else a note | 2, row T02-18 |
+| `java-services.provider-not-subtype` | A services line whose class neither implements nor extends the service, as the class files show | Error | 19, row T19-03 |
 
 ## Which files
 
@@ -75,6 +77,34 @@ target shows that the class should be its own:
 A package that holds Kotlin, Groovy, or Scala sources is not checked, because
 the check reads only Java. The runner's note in `summary.md` counts the lines
 it could not check.
+
+## Class files of the build
+
+When the [Java build](java-build.md) compiled the module that holds a services
+file, the check reads the class files of that module and of its compile
+classpath. That includes `provided` dependencies, such as Keycloak's own jars.
+It reads only the header of each class file: its name, its superclass, and its
+interfaces. It runs no class.
+
+- A line whose class neither implements nor extends the service, through its
+  superclasses and interfaces, is `java-services.provider-not-subtype`. Java's
+  `ServiceLoader` fails with `ServiceConfigurationError: Provider ... not a
+  subtype`.
+- A line that names a class of a dependency jar is checked now. A class in
+  neither the module's classes nor its classpath is
+  `java-services.missing-provider-class`. It stays a warning, because the
+  server can supply a class at run time that the module does not depend on.
+- A dependency class that is an interface, an abstract class, or not public is
+  `java-services.unloadable-provider`.
+
+A class of the Java platform cannot implement a Keycloak interface, so the
+walk does not need the platform's own classes. When a supertype is in no jar
+of the classpath, the check cannot tell, and does not report the line. The
+runner's note counts the lines that it checked against the class files, and
+the lines that it could not check that way.
+
+Without a build, the check reads no class file, and its note says so. The
+`java-build` row of the summary names the settings that turn the build on.
 
 ## Factories with no services line
 
@@ -210,10 +240,10 @@ files, and 189 `pom.xml` files, in about 9 seconds. It reported 4 findings:
 
 ## What it does not check
 
-- A class that does not implement the interface that its services file names.
-  That needs the class files of the build.
-- A line that names a class of a dependency jar. That needs the build's
-  classpath.
+- Without the [Java build](java-build.md): whether a class implements the
+  interface that its services file names, and a line that names a class of a
+  dependency jar.
+- Whether a class from a jar has a public constructor with no parameters.
 - A factory that the target registers in code by its class literal.
 - The scope of a dependency in a Maven profile.
 - A Gradle build file.

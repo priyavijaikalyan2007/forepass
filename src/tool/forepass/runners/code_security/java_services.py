@@ -8,9 +8,11 @@
 # COMPONENT: ForePassJavaServicesCheck
 # PURPOSE: Checks Java META-INF/services files and Keycloak provider registrations, in-process.
 # RELATES: [[ForePassRunner]] [[ForePassJavaSource]] [[ForePassMavenPom]] [[ForePassKeycloakSpiData]]
-# FLOW: code track -> JavaServicesRunner.run -> read Java sources, services files, and pom.xml -> SARIF
-# SECURITY: Reads the target without changing it, in-process. It compiles and runs nothing, and it
-#           refuses a pom.xml with a DOCTYPE.
+#          [[ForePassJavaBuild]] [[ForePassJavaClasses]]
+# FLOW: code track -> JavaServicesRunner.run -> read Java sources, services files, and pom.xml, and the class
+#       files of the Java build when it ran -> SARIF
+# SECURITY: Reads the target without changing it, in-process. It runs nothing itself, and it refuses a pom.xml
+#           with a DOCTYPE. It reads class files only inside the Java build's work folder.
 
 """The Java services file and Keycloak provider check.
 
@@ -37,9 +39,13 @@ because another framework may read its own with other rules. It reports:
   artifact that the Keycloak server ships, outside the `provided` scope. It is
   a warning when the build bundles or copies dependencies, and a note when it
   does not.
+- `java-services.provider-not-subtype`, an error: a services line whose class,
+  as its class files show, neither implements nor extends the service. Java's
+  ServiceLoader fails with "Provider ... not a subtype".
 
-A line that names a class of a dependency jar is not checked, because that
-needs the build's classpath.
+The last check reads class files, so it needs the Java build stage (#447). It
+reads the module's own classes and its compile classpath. With the build, a
+line that names a class of a dependency jar is checked too.
 """
 
 import os
@@ -50,7 +56,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.runners import base, exclusions
-from forepass.runners.code_security import java_source, keycloak_spi, maven_pom
+from forepass.runners.code_security import java_build, java_classes, java_source, keycloak_spi, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "java-services"
@@ -60,6 +66,7 @@ RULE_MISSING = RULE_PREFIX + "missing-provider-class"
 RULE_UNREGISTERED = RULE_PREFIX + "unregistered-keycloak-factory"
 RULE_DUPLICATE_ID = RULE_PREFIX + "duplicate-keycloak-id"
 RULE_NOT_PROVIDED = RULE_PREFIX + "keycloak-not-provided"
+RULE_NOT_SUBTYPE = RULE_PREFIX + "provider-not-subtype"
 
 _INFO_URI = "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ServiceLoader.html"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -202,6 +209,9 @@ class Index:
 class JavaServicesRunner:
     """Checks the target's services files and Keycloak providers in-process."""
 
+    def __init__(self, build: "java_build.JavaBuildStage | None" = None) -> None:
+        self._build = build
+
     @property
     def name(self) -> str:
         """Returns the unique runner name, which is the tool identifier."""
@@ -227,14 +237,28 @@ class JavaServicesRunner:
                     " run."
                 ),
             )
-        report = check(root, project)
+        build = self._build.result(context) if self._build is not None else None
+        report = check(root, project, build)
         message = (
             f"The services check read {len(project.services)} services line(s), {len(project.sources)} Java"
             f" file(s), and {len(project.poms)} pom.xml file(s), and reported {len(report.findings)} finding(s)."
         )
-        if report.unchecked:
+        built = build is not None and bool(build.built_modules)
+        if report.unchecked and not built:
             message += (
                 f" {report.unchecked} line(s) name a class of a dependency, which needs the build's classpath."
+            )
+        if built:
+            message += f" It checked {report.class_checked} line(s) against the class files of the Java build."
+            if report.class_unchecked:
+                message += (
+                    f" It could not check {report.class_unchecked} line(s) that way, because no compiled module"
+                    " holds the services file, or a supertype is in no jar of the classpath."
+                )
+        elif project.services:
+            message += (
+                " It did not read class files, so not whether each provider implements its service, because the"
+                " Java build compiled no module. The java-build row says why."
             )
         if report.skipped_poms:
             message += f" It could not read {report.skipped_poms} pom.xml file(s)."
@@ -257,6 +281,8 @@ class Report:
     findings: list[sarif.Finding] = field(default_factory=list)
     unchecked: int = 0
     skipped_poms: int = 0
+    class_checked: int = 0
+    class_unchecked: int = 0
 
 
 def load(root: Path, scope: ScanScope) -> Project:
@@ -292,12 +318,12 @@ def load(root: Path, scope: ScanScope) -> Project:
     return project
 
 
-def check(root: Path, project: Project) -> Report:
-    """Runs each check on what `load` read."""
+def check(root: Path, project: Project, build: "java_build.JavaBuild | None" = None) -> Report:
+    """Runs each check on what `load` read, and on the class files of the Java build when it compiled."""
     index = Index(project.sources)
     report = Report()
     registered = _registrations(index, project)
-    report.findings.extend(_services_findings(index, project, report))
+    report.findings.extend(_services_findings(index, project, report, build))
     report.findings.extend(_unregistered_findings(index, registered))
     report.findings.extend(_duplicate_findings(index, registered))
     report.findings.extend(_scope_findings(root, project, registered, report))
@@ -338,18 +364,23 @@ def _registrations(index: Index, project: Project) -> dict[str, list[tuple[str, 
     return registered
 
 
-def _services_findings(index: Index, project: Project, report: Report) -> list[sarif.Finding]:
+def _services_findings(
+    index: Index, project: Project, report: Report, build: "java_build.JavaBuild | None" = None
+) -> list[sarif.Finding]:
     """Returns a finding for each services line that ServiceLoader cannot load."""
     findings = []
+    classes = _ModuleClasses(build)
     for line in project.services:
         if not line.interface.startswith(_KEYCLOAK_GROUP + "."):
             # Another framework may read its services files with its own loader and its own rules.
             continue
         problem = _line_problem(index, project, line)
-        if problem is None:
-            continue
-        if problem == "":
-            report.unchecked += 1
+        if problem is None or problem == "":
+            if problem == "":
+                report.unchecked += 1
+            finding = classes.check(line, from_source=problem is None, report=report)
+            if finding is not None:
+                findings.append(finding)
             continue
         missing = problem.startswith("names no class")
         rule = RULE_MISSING if missing else RULE_UNLOADABLE
@@ -368,6 +399,97 @@ def _services_findings(index: Index, project: Project, report: Report) -> list[s
             )
         )
     return findings
+
+
+class _ModuleClasses:
+    """Checks services lines against the class files of the module that holds each services file."""
+
+    def __init__(self, build: "java_build.JavaBuild | None") -> None:
+        self._build = build
+        self._indexes: dict[str, java_classes.ClassIndex] = {}
+
+    def check(self, line: ServicesLine, *, from_source: bool, report: Report) -> sarif.Finding | None:
+        """Returns a finding for a line whose class files show it cannot load, or None.
+
+        A line whose class the sources declare is checked for its supertypes only. A line whose class the
+        sources do not declare is checked for the class itself too, in the module's classes and its classpath.
+        """
+        index = self._index(line.path)
+        if index is None or not _BINARY_NAME.match(line.provider):
+            report.class_unchecked += 1
+            return None
+        provider = java_classes.internal(line.provider)
+        header = index.header(provider)
+        if header is None:
+            if from_source:
+                report.class_unchecked += 1
+                return None
+            report.class_checked += 1
+            return _class_finding(
+                RULE_MISSING,
+                line,
+                "names no class of the module's build or of its compile classpath. A class that the server"
+                " supplies at run time, and the module does not depend on, can cause it.",
+                "warning",
+            )
+        if not from_source and header.is_abstract:
+            report.class_checked += 1
+            return _class_finding(
+                RULE_UNLOADABLE, line, "names an interface or an abstract class, as its class file shows.", "error"
+            )
+        if not from_source and not header.is_public:
+            report.class_checked += 1
+            return _class_finding(
+                RULE_UNLOADABLE, line, "names a class that is not public, as its class file shows.", "error"
+            )
+        subtype = index.is_subtype(provider, java_classes.internal(line.interface))
+        if subtype is None:
+            report.class_unchecked += 1
+            return None
+        report.class_checked += 1
+        if subtype:
+            return None
+        return _class_finding(
+            RULE_NOT_SUBTYPE,
+            line,
+            f"names a class that neither implements nor extends {line.interface}, as the class files of the build"
+            " show. ServiceLoader fails with ServiceConfigurationError: Provider ... not a subtype.",
+            "error",
+        )
+
+    def _index(self, services_path: str) -> java_classes.ClassIndex | None:
+        """Returns the class index of the compiled module whose folder holds a services file, or None."""
+        build = self._build
+        if build is None or build.workdir is None:
+            return None
+        modules = [
+            module
+            for module in build.built_modules
+            if not module.folder or services_path.startswith(module.folder + "/")
+        ]
+        if not modules:
+            return None
+        module = max(modules, key=lambda item: len(item.folder))
+        if module.folder not in self._indexes:
+            roots = [path for path in (module.classes, *module.classpath) if path is not None]
+            self._indexes[module.folder] = java_classes.ClassIndex(roots, within=build.workdir)
+        return self._indexes[module.folder]
+
+
+def _class_finding(rule: str, line: ServicesLine, problem: str, level: str) -> sarif.Finding:
+    """Returns a finding of a services line that the class files show cannot load."""
+    tail = "" if rule == RULE_NOT_SUBTYPE else (
+        " ServiceLoader then fails with ServiceConfigurationError, and Keycloak does not catch it where it loads"
+        " providers."
+    )
+    return sarif.Finding(
+        rule_id=rule,
+        message=f"The line '{line.provider}' {problem}{tail}",
+        uri=line.path,
+        start_line=line.line,
+        level=level,
+        fingerprint_key=f"{rule}:{line.interface}:{line.provider}",
+    )
 
 
 def _line_problem(index: Index, project: Project, line: ServicesLine) -> str | None:

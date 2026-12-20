@@ -310,6 +310,28 @@ stage builds a copy in the run's scratch folder instead.
 | commons-lang | One module | 1 of 1 |
 | maven-resolver | 28 modules | 0 of 28 by default, since Spotless downloads its formatter. 24 of 28 with `java_build_skip_plugins = true`. One unpacks sibling jars, which needs a packaged jar, and three depend on it |
 
+#### The interface check, #452
+
+The services check reads class files once the build stage compiles a module.
+ForePass reads the header of each class file in-process, after section 4.1 of
+the Java Virtual Machine Specification: the constant pool, the class, its
+superclass, and its interfaces. A class of the Java platform cannot implement
+a Keycloak interface, so the walk needs none of the platform's classes. A
+supertype in no jar of the classpath leaves the line unchecked.
+
+A planted extension, built against Keycloak 26.8.3's jars, had four lines in
+one services file. The check reported the class that implements nothing as
+`provider-not-subtype`, and the class that no jar holds as
+`missing-provider-class`. It passed the correct factory and a factory from
+`keycloak-services`.
+
+| Target | Services lines | Checked against class files | New findings |
+|---|---|---|---|
+| keycloak-restrict-client-auth | 9, of which 6 name a Keycloak service | 6 | 0 |
+| keycloak-quickstarts | 14 | 14 | 0 |
+
+The examples gave no false positive.
+
 ### Keycloak checks
 
 Keycloak is a framework, as ASP.NET is for C#. No tool found here has rules for
