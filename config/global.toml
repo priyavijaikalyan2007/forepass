@@ -49,6 +49,10 @@
 # message_format_files = ["src/main/resources/i18n/*.properties"]
 # keycloak_themes = []
 
+# The FreeMarker setting. freemarker_sanitizers names the functions whose result
+# may pass to ?no_esc, besides Keycloak's kcSanitize.
+# freemarker_sanitizers = []
+
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 

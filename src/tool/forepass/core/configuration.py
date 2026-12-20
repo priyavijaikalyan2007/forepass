@@ -77,6 +77,8 @@ TEMPLATE_ENGINES = ("jinja", "nunjucks", "handlebars", "ejs")
 _TEMPLATE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 # A Keycloak theme name is a folder name, such as "keycloak.v2".
 _THEME_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
+# A FreeMarker function name: a letter or underscore, then letters, digits, or underscores.
+_FREEMARKER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # An image reference: a name with an optional tag and an optional digest.
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
@@ -143,6 +145,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     # The Java properties settings describe the target's message bundles and Keycloak themes.
     "message_format_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "keycloak_themes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The FreeMarker setting names the target's sanitizer functions, so the lists join.
+    "freemarker_sanitizers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -417,6 +421,20 @@ class Configuration:
                 raise ForePassError(
                     "The setting 'keycloak_themes' expects a list of theme names, each letters, digits, dots,"
                     f' hyphens, or underscores, such as "acme.v2". It got {name!r}.'
+                )
+        return frozenset(names)
+
+    def freemarker_sanitizers(self) -> frozenset[str]:
+        """Returns the FreeMarker functions, besides kcSanitize, whose result may pass to `?no_esc`."""
+        value = self.raw.get("freemarker_sanitizers")
+        if value is None:
+            return frozenset()
+        names = _as_list("freemarker_sanitizers", value)
+        for name in names:
+            if not isinstance(name, str) or not _FREEMARKER_NAME.fullmatch(name):
+                raise ForePassError(
+                    "The setting 'freemarker_sanitizers' expects a list of FreeMarker function names, such as"
+                    f' "sanitizeHtml". It got {name!r}.'
                 )
         return frozenset(names)
 
@@ -709,6 +727,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "template_tests": lambda config: config.template_tests(),
     "message_format_files": lambda config: config.message_format_files(),
     "keycloak_themes": lambda config: config.keycloak_themes(),
+    "freemarker_sanitizers": lambda config: config.freemarker_sanitizers(),
 }
 
 

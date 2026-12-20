@@ -115,6 +115,7 @@ This rule stops one global file from widening access to every target.
 | `template_tests` | Neutral | Global or per-target | The lists join |
 | `message_format_files` | Neutral | Global or per-target | The lists join |
 | `keycloak_themes` | Neutral | Global or per-target | The lists join |
+| `freemarker_sanitizers` | Neutral | Global or per-target | The lists join |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -197,6 +198,14 @@ that come from another jar. See [Java properties files](java-properties.md).
 ```toml
 message_format_files = ["src/main/resources/i18n/*.properties"]
 keycloak_themes = ["vendor.v2"]
+```
+
+The setting `freemarker_sanitizers` names the FreeMarker functions of your
+application whose result may pass to `?no_esc`, besides Keycloak's
+`kcSanitize`. See [FreeMarker templates](freemarker.md).
+
+```toml
+freemarker_sanitizers = ["sanitizeHtml"]
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

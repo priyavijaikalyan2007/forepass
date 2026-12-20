@@ -386,7 +386,46 @@ Keycloak's value, and not at 2.3.0.
 | `msg("key")!"fallback"`, whose fallback never shows | 19 | A pattern check. Keycloak's `msg` returns the key itself when the key is missing, in `MessageFormatterMethod`, so `!` never applies |
 
 The pattern checks read the template text. FreeMarker's parse tree is not a
-public API, so ForePass does not walk it as it walks a Jinja tree. The data
+public API, so ForePass does not walk it as it walks a Jinja tree.
+
+Task #454 built the pattern checks and the message key check in-process. Its
+runs changed three rules:
+
+- Keycloak's own templates turn escaping off on purpose in two ways. Its text
+  emails set the `plainText` output format, and its login pages switch to the
+  `JavaScript` format inside `<script>` blocks, where its strings go through
+  `?c`. So a `plainText` or `undefined` format counts only in a template that
+  writes HTML, and only when its block writes a value outside an `<#assign>`
+  capture. The `JavaScript`, `JSON`, and `CSS` formats do not count.
+- `advancedMsg` also never returns a missing value, so the default rule reads
+  it too.
+- Keycloak adds the `theme-resources/messages` bundles of each provider to
+  every theme, in `DefaultThemeManager`. A realm's localization texts add keys
+  too. So the key check reads both, and a realm export in the target.
+
+The message keys of Keycloak's built-in themes are pinned, with the parent and
+the import of each theme. The admin console's `keycloak.v2` theme is pinned
+without its 4,270 keys, which serve its React code.
+
+The keys change between releases: 30 keys of the `base` login theme differ
+between 26.7.5 and 26.8.3. So when the target names Keycloak versions and none
+is the pinned release, a missing key is a note that names those versions.
+
+The first pattern scan read the whole file, so inline JavaScript such as
+`t ? new Date(t) : null` read as `?new`. The check now reads only the
+FreeMarker code: interpolations and tags.
+
+The runs:
+
+- The Keycloak 26.8.3 source, 139 templates: three findings, all true. The
+  `keycloak.v2` login theme names the key `languages`, which no bundle
+  defines, so a select box shows "languages" as its label. Two
+  `advancedMsg(...)!` defaults never apply.
+- The Keycloak quickstarts: none.
+- A public extension: one key that its bundle defines only with a prefix.
+- The sample identity provider: no false positive.
+
+The parse waits for the Java build stage (#447), so #454 stays open. The data
 model names, such as `msg`, `url`, and `realm`, come from the application. So
 the Jinja check for unknown names does not carry over.
 

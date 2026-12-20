@@ -93,6 +93,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [Keycloak versions](keycloak-version.md): a Keycloak version behind its
   supported release, and a provider built against another version than its
   base image, checked inside ForePass against pinned release data.
+- [FreeMarker templates](freemarker.md): escaping turned off, `?no_esc`
+  without a sanitizer, dangerous built-ins, and Keycloak message keys,
+  checked inside ForePass.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,

@@ -45,6 +45,7 @@ from pathlib import Path
 from forepass.core import sarif
 from forepass.runners import base
 from forepass.runners.code_security import hadolint, keycloak_releases, keycloak_spi, maven_pom
+from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "keycloak-version"
 RULE_PREFIX = "keycloak-version."
@@ -167,6 +168,16 @@ class KeycloakVersionRunner:
             message += f" The release data is {age} days old, so a newer Keycloak release may be missing from it."
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+
+
+def target_versions(root: Path, scope: ScanScope) -> frozenset[str]:
+    """Returns the exact Keycloak versions that the target's poms and base images name."""
+    scan = Scan()
+    for relative in maven_pom.pom_files(root, scope):
+        _read_pom(root, relative, scan)
+    for relative in hadolint.dockerfiles(root, scope):
+        _read_dockerfile(root, relative, scan)
+    return frozenset(sighting.version for sighting in scan.sightings if _VERSION.match(sighting.version))
 
 
 def check(sightings: list[Sighting]) -> list[sarif.Finding]:

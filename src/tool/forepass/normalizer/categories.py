@@ -648,6 +648,12 @@ class CategoryMap:
             # line that Java cannot load or whose class is missing, an unregistered factory, and two factories
             # with one id.
             return _SUPPLY_CHAIN if rule_id == "java-services.keycloak-not-provided" else _LOGIC
+        if tool_name == "freemarker-template":
+            # Rows T01-02 and T01-27 for escaping turned off and built-ins that run text. Row T19-01 for a msg
+            # default that never shows and a message key that no bundle defines.
+            if rule_id in ("freemarker-template.msg-default-never-used", "freemarker-template.unknown-message-key"):
+                return _LOGIC
+            return _CODE_SECURITY
         if tool_name == "keycloak-version":
             # Row T02-19 for a Keycloak version behind its supported release. Row T19-04 for a provider built
             # against another Keycloak version than the base image runs.
