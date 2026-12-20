@@ -420,6 +420,37 @@ in a `__fixtures__` folder, and undici 1 in `test/fixtures`.
 | requests | 3 | 1 | A note: no `pip` or `uv` entry |
 | pydantic | 4 | 1 | A note: no `pip` or `uv` entry |
 
+#### nuget
+
+- dependabot-core has no Ruby fetcher for `nuget`. Discovery runs in the .NET
+  helper, `nuget/helpers/lib/NuGetUpdater`.
+- `RunWorker` first calls `EntryPointFinder.FindRootDirectoriesAsync`. It maps
+  each `.sln`, `.slnx`, and `.proj` file of the repository to the projects
+  that it lists, and walks each project of a named folder up to the top of its
+  chain. That folder replaces the named one. A folder with no project walks
+  its own entry points, and one with neither stays.
+- `DiscoveryWorker.FindEntryPoints` takes the `.sln`, `.slnx`, `.proj`,
+  `.csproj`, `.fsproj`, and `.vbproj` files of each root folder.
+  `ExpandEntryPointsIntoProjectsAsync` expands solutions to their projects,
+  and `.proj` files to their `ProjectFile` and `ProjectReference` items.
+- `SdkProjectDiscovery` builds with the `ResolveProjectReferences` target, so
+  the projects that a project references are discovered too.
+- MSBuild resolves properties such as `$(RepoRoot)` that a text reader cannot.
+  ForePass then counts each project below that root folder as watched.
+
+| Target | NuGet manifests | NuGet findings | Notes |
+|---|---|---|---|
+| Polly | 19 | 8 | `samples/` has its own `Samples.slnx`, which `Polly.slnx` at the root does not list |
+| eShop | 26 | 0 | |
+| kiota-dotnet, `directories: "**/*"` | 18 | 0 | |
+| semantic-kernel | 139 | 15 | Projects that `SK-dotnet.slnx` does not list and no project references |
+| aspire | 301 | 275 | Its one `nuget` entry names a scripts folder with no project. Aspire updates its .NET packages another way |
+
+A repository that updates an ecosystem another way, and keeps one entry for a
+small folder, gets a finding for each other folder. Aspire shows the case.
+Its users can leave the folders out with `exclude-paths`, or with a ForePass
+suppression.
+
 
 ### The Maven build check
 

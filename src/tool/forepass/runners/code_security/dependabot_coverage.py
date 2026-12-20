@@ -52,6 +52,16 @@ either reaches the folder. It covers these ecosystems:
   level down, and the files that a requirement file includes with `-r` or
   `-c`, in turn. A `uv` entry also reads the members of the folder's uv
   workspace. A path dependency is a support file, so it is not watched.
+- `nuget`: Dependabot first moves each named folder to the folders of the
+  solutions and `.proj` files that hold its projects, in turn. From each such
+  folder it reads the solutions, `.proj` files, and project files there, the
+  projects that they list, and the projects that those reference with
+  `<ProjectReference>`, in turn. A project counts as a manifest when it has a
+  `<PackageReference>` or a `packages.config` beside it. A
+  `Directory.Packages.props` counts when it has a `<PackageVersion>`, and is
+  watched when a watched project sits below it. A reference that names an
+  MSBuild property, such as `$(Root)`, cannot be read without MSBuild, so each
+  project below that root folder counts as watched.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
@@ -97,6 +107,14 @@ _REQUIREMENT_INCLUDE = re.compile(r"^-[rc]\s?(?P<path>.*\.(?:txt|in))", re.MULTI
 _SETUP_PY_KEYS = re.compile(r"(?:install_requires|setup_requires|tests_require)\s*=\s*\[|extras_require\s*=\s*\{")
 _SETUP_CFG_KEYS = re.compile(r"^\s*(?:install_requires|setup_requires|tests_require|extras_require)\s*=", re.MULTILINE)
 _PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
+_NUGET_PROJECTS = (".csproj", ".vbproj", ".fsproj")
+_NUGET_ENTRY_POINTS = (".sln", ".slnx", ".proj")
+_NUGET_PROPS = "directory.packages.props"
+# A project line of a .sln file: Project("{type}") = "name", "path", "{id}".
+_SLN_PROJECT = re.compile(r'^Project\("\{[^}]*\}"\)\s*=\s*"[^"]*"\s*,\s*"([^"]+)"', re.MULTILINE)
+_SLNX_PROJECT = re.compile(r"<Project\b[^>]*?\bPath\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
+_MSBUILD_ITEM = re.compile(r"<(ProjectFile|ProjectReference)\b[^>]*?\bInclude\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
+_PROJECT_REFERENCE = re.compile(r"<ProjectReference\b[^>]*?\bInclude\s*=\s*\"([^\"]+)\"", re.IGNORECASE)
 # Test fixture folders: the common names, Go's `testdata`, which the go tool ignores, and Maven's test folders.
 _FIXTURE = re.compile(r"(?:^|/)(?:fixtures|__fixtures__|testdata|src/test|src/it)/")
 
@@ -330,6 +348,151 @@ def _python_reach(root: Path, named: set[str], files: list[str], entry: str) -> 
                     if _in(member, "pyproject.toml") in present:
                         watched.add(_in(member, "pyproject.toml"))
     return watched
+
+
+def _nuget_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
+    """Returns the NuGet files that Dependabot's NuGet discovery reads from the named folders.
+
+    Paths match without regard to case, as Dependabot resolves them on a case-sensitive file system.
+    """
+    by_lower = {relative.lower(): relative for relative in files}
+    # Dependabot maps the children of solutions and `.proj` files only, not a project's own references.
+    children = {
+        relative: _nuget_children(root, relative, by_lower) for relative in files if _nuget_entry_point(relative)
+    }
+    parents: dict[str, set[str]] = {}
+    for parent, (found, _) in children.items():
+        for child in found:
+            parents.setdefault(child, set()).add(parent)
+    roots: set[str] = set()
+    for folder in named:
+        here = [relative for relative in files if _folder_of(relative) == folder]
+        starts = [relative for relative in here if relative.lower().endswith(_NUGET_PROJECTS)]
+        starts = starts or [relative for relative in here if _nuget_entry_point(relative)]
+        if not starts:
+            roots.add(folder)
+        for start in starts:
+            roots |= {_folder_of(top) for top in _walk_to_roots(start, parents)}
+    watched: set[str] = set()
+    open_roots: set[str] = set()
+    for folder in sorted(roots):
+        queue = [relative for relative in files if _folder_of(relative) == folder and _nuget_entry(relative)]
+        seen: set[str] = set()
+        while queue:
+            current = queue.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            found, unresolved = _nuget_children(root, current, by_lower)
+            if unresolved:
+                open_roots.add(folder)
+            queue.extend(found)
+            if current.lower().endswith(_NUGET_PROJECTS):
+                watched.add(current)
+    for folder in open_roots:
+        watched |= {relative for relative in files if _below(relative, folder) is not None or not folder}
+    for project in sorted(watched):
+        config = by_lower.get(_in(_folder_of(project), "packages.config").lower())
+        if config:
+            watched.add(config)
+        props = _nearest_props(project, by_lower)
+        if props:
+            watched.add(props)
+    return watched
+
+
+def _nuget_entry(relative: str) -> bool:
+    """Returns whether a file is a solution, a `.proj` file, or a project, whose references the check follows."""
+    return relative.lower().endswith(_NUGET_ENTRY_POINTS + _NUGET_PROJECTS)
+
+
+def _nuget_entry_point(relative: str) -> bool:
+    """Returns whether a file is a solution or a `.proj` file, and not a project such as a `.csproj`."""
+    lower = relative.lower()
+    return lower.endswith(_NUGET_ENTRY_POINTS) and not lower.endswith(_NUGET_PROJECTS)
+
+
+def _nuget_children(root: Path, relative: str, by_lower: dict[str, str]) -> tuple[list[str], bool]:
+    """Returns the files that a solution, `.proj` file, or project lists, and whether one could not be resolved.
+
+    A solution lists its projects. A `.proj` file lists `ProjectFile` and `ProjectReference` items. A project
+    lists its `ProjectReference` items. A path with an MSBuild property cannot be resolved without MSBuild.
+    """
+    text = _read_small(root / relative) or ""
+    lower = relative.lower()
+    if lower.endswith(".sln"):
+        paths = _SLN_PROJECT.findall(text)
+    elif lower.endswith(".slnx"):
+        paths = _SLNX_PROJECT.findall(text)
+    elif lower.endswith(".proj") and not lower.endswith(_NUGET_PROJECTS):
+        paths = [item for _, include in _MSBUILD_ITEM.findall(text) for item in include.split(";")]
+    else:
+        paths = [item for include in _PROJECT_REFERENCE.findall(text) for item in include.split(";")]
+    found: list[str] = []
+    unresolved = False
+    folder = _folder_of(relative)
+    for path in paths:
+        path = path.strip().replace("\\", "/")
+        if not path:
+            continue
+        if "$(" in path or "@(" in path:
+            unresolved = True
+            continue
+        joined = posixpath.normpath(posixpath.join(folder, path) if folder else path)
+        if "*" in joined:
+            regex = _fnmatch(joined.replace("**/", "\0").replace("\0", "**/"))
+            found.extend(by_lower[key] for key in by_lower if regex.fullmatch(by_lower[key]))
+        elif joined.lower() in by_lower:
+            found.append(by_lower[joined.lower()])
+    return found, unresolved
+
+
+def _walk_to_roots(start: str, parents: dict[str, set[str]]) -> set[str]:
+    """Returns the files at the top of a file's chain of parents, or the file itself when it has none."""
+    roots: set[str] = set()
+    seen: set[str] = set()
+    queue = [start]
+    while queue:
+        current = queue.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        above = parents.get(current)
+        if above:
+            queue.extend(above)
+        else:
+            roots.add(current)
+    return roots
+
+
+def _nearest_props(project: str, by_lower: dict[str, str]) -> str | None:
+    """Returns the `Directory.Packages.props` that MSBuild imports for a project: the nearest one above it."""
+    folder = _folder_of(project)
+    while True:
+        found = by_lower.get(_in(folder, _NUGET_PROPS))
+        if found:
+            return found
+        if not folder:
+            return None
+        folder = _folder_of(folder)
+
+
+def _nuget_candidate(relative: str) -> bool:
+    """Returns whether a file is one that NuGet discovery reads."""
+    lower = relative.lower()
+    name = lower.rsplit("/", 1)[-1]
+    return lower.endswith(_NUGET_ENTRY_POINTS + _NUGET_PROJECTS) or name in ("packages.config", _NUGET_PROPS)
+
+
+def _nuget_counts(path: Path) -> bool:
+    """Returns whether a NuGet file names a package: a project or `packages.config`, or central package versions."""
+    lower = path.name.lower()
+    text = _read_small(path) or ""
+    if lower.endswith(_NUGET_PROJECTS):
+        return "<packagereference" in text.lower() or (path.parent / "packages.config").is_file()
+    if lower == _NUGET_PROPS:
+        return "<packageversion" in text.lower()
+    return False
 
 
 def _uv_members(document: object) -> list[str]:
@@ -802,5 +965,6 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
     Ecosystem("github-actions", ("github-actions",), _workflows, _always, _actions_reach),
     Ecosystem("npm", ("npm", "bun"), _named_files("package.json"), _npm_counts, _npm_reach),
     Ecosystem("pip", ("pip", "uv"), _files_where(_python_candidate), _python_counts, _python_reach),
+    Ecosystem("nuget", ("nuget",), _files_where(_nuget_candidate), _nuget_counts, _nuget_reach),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)

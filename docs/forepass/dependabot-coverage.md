@@ -38,8 +38,9 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `github-actions` | The workflows in `.github/workflows`, when an entry names the root folder, `/` |
 | `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
 | `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace |
+| `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
 
-Issue #464 adds `nuget`, `gomod`, `gradle`, `docker-compose`, and `cargo`.
+Issue #464 adds `gomod`, `gradle`, `docker-compose`, and `cargo`.
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
@@ -93,6 +94,28 @@ one, and it seldom pins a version.
 A path dependency, such as `-e ./core` in a requirement file, is not
 watched. Dependabot fetches it as a support file, and does not update its
 dependencies.
+
+### nuget
+
+Dependabot first moves each named folder up to the solutions that hold its
+projects. An entry for `/src/App`, whose project is in `All.sln` at the root,
+reads every project of `All.sln`. From each such folder, it reads:
+
+- each `.sln`, `.slnx`, and `.proj` file there, and the projects that they
+  list
+- each `.csproj`, `.vbproj`, and `.fsproj` file there
+- each project that those reference with `<ProjectReference>`, in turn
+
+A project counts as a manifest when it has a `<PackageReference>`, or a
+`packages.config` beside it. A `Directory.Packages.props` counts when it has a
+`<PackageVersion>`, and is watched when a watched project sits below it.
+
+Dependabot evaluates projects with MSBuild. ForePass reads them as text, so a
+reference with an MSBuild property, such as `$(RepoRoot)/lib/Lib.csproj`,
+stays unresolved. Each project below that folder then counts as watched, so
+the check reports less, never more. It does not read `global.json`,
+`dotnet-tools.json`, or file-based apps, a `.cs` file with `#:package`
+lines.
 
 ## Test fixtures
 

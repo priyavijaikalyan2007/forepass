@@ -304,3 +304,46 @@ def test_python_files_without_dependencies_are_not_manifests(tmp_path: Path) -> 
     assert _results(tmp_path, root) == []
     _write(root, "poetry/pyproject.toml", "[tool.poetry.group.dev.dependencies]\npytest = '^8'\n")
     assert [uri for _, uri, _ in _results(tmp_path, root)] == ["poetry/pyproject.toml"]
+
+
+_CSPROJ = '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup>{}</ItemGroup>\n</Project>\n'
+_PACKAGE = '<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />'
+
+
+def _csproj(*references: str, package: bool = True) -> str:
+    items = (_PACKAGE if package else "") + "".join(f'<ProjectReference Include="{item}" />' for item in references)
+    return _CSPROJ.format(items)
+
+
+def test_nuget_moves_a_project_folder_to_its_solution_and_follows_references(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("nuget", "/src/App")))
+    sln = (
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "src\\App\\App.csproj", "{1}"\nEndProject\n'
+        'Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Folder", "Folder", "{2}"\nEndProject\n'
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "tests\\Tests.csproj", "{3}"\nEndProject\n'
+    )
+    _write(root, "All.sln", sln)
+    _write(root, "src/App/App.csproj", _csproj("..\\Lib\\lib.csproj"))
+    _write(root, "src/Lib/Lib.csproj", _csproj())
+    _write(root, "tests/Tests.csproj", _csproj())
+    props = '<Project><ItemGroup><PackageVersion Include="X" Version="1" /></ItemGroup></Project>\n'
+    _write(root, "Directory.Packages.props", props)
+    _write(root, "tools/Tool.csproj", _csproj())
+    _write(root, "legacy/Old.csproj", _csproj(package=False))
+    _write(root, "legacy/packages.config", '<packages><package id="X" version="1" /></packages>\n')
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["legacy/Old.csproj", "tools/Tool.csproj"]
+
+
+def test_nuget_reads_slnx_and_proj_and_trusts_an_msbuild_property(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, _CONFIG, _config(_entry("nuget", "/eng"), _entry("nuget", "/web")))
+    proj = '<Project><ItemGroup><ProjectFile Include="../svc/Svc.fsproj" /></ItemGroup></Project>\n'
+    _write(root, "eng/all.proj", proj)
+    _write(root, "svc/Svc.fsproj", _csproj())
+    _write(root, "web/Web.slnx", '<Solution><Project Path="Site/Site.csproj" /></Solution>\n')
+    _write(root, "web/Site/Site.csproj", _csproj("$(RepoRoot)/shared/Shared.csproj"))
+    _write(root, "web/shared/Shared.csproj", _csproj())
+    _write(root, "other/Other.vbproj", _csproj())
+    assert sorted(uri for _, uri, _ in _results(tmp_path, root)) == ["other/Other.vbproj"]
