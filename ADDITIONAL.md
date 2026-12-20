@@ -39,6 +39,9 @@ People edit TOML. Outputs and data exchange use JSON. Define each structure once
 Before pulling a container image, present its publisher, repository, digest, and any signature or attestation to the user. Wait for approval.
 Never run a container as root. Run each one with a user that is not root and the restrictions that the brief sets.
 A scanned tool version must be at least seven days old, as the brief's supply-chain rules require.
+The user made one exception on 20 December 2026. ForePass pins `eclipse-temurin:21-jdk-noble` at digest `sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138`, built on 16 December 2026, four days before that pin.
+On 20 December 2026 the user approved one set of self-built images for the Java work of #445. Each image builds on that Temurin image. Each downloads its tool from Maven Central or the tool's GitHub releases, pinned by version and checksum, at least seven days old. The set is SpotBugs with Find Security Bugs, PMD, Error Prone, NullAway, FreeMarker, Velocity, PIT, JaCoCo, Jazzer, and Infer.
+Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026.
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
 Run each test tool, such as BATS, in a container. Do not install a test tool on the host.
 When the Docker engine stops responding, an agent may restart it, with `orb restart docker` or by restarting OrbStack.
