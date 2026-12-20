@@ -200,7 +200,11 @@ HTML. So the parse uses the format that your application sets:
 | Another `.ftl` file | The setting `freemarker_output_format` |
 
 A Keycloak theme is a folder with a `theme.properties` file, a folder beside
-one, or a theme that a jar's `META-INF/keycloak-themes.json` file names.
+one, or a theme that a jar's `META-INF/keycloak-themes.json` file names. Two
+folders of one module can hold one theme, such as `src/main/resources` and
+`src/main/resources-community` in Keycloak's own source. They go into one jar,
+so the message key rule reads the keys of both. Two modules that each hold a
+theme of one name keep their own keys.
 
 FreeMarker reads the format from the file name only when the application sets
 its "incompatible improvements" to 2.3.24 or later. Keycloak sets 2.3.32, and
@@ -244,6 +248,11 @@ Put it on the line above the finding:
 
 - A template that an `<#import>` or `<#include>` names, but no folder holds.
   The parse loads no other template.
+- A square-bracket template, `[#if ...]`, whose application sets that syntax
+  in its configuration. The parse uses FreeMarker's default angle-bracket
+  syntax, so it reads such a template as text, and finds no error in it. A
+  template that starts with `[#ftl]` switches the syntax itself, and the parse
+  reads it. The same holds for the `[=...]` interpolation syntax.
 - A name that the data model of your application does not hold, such as a
   misspelled `realm.nmae`. It fails only when the page renders.
 - A value inside a `JavaScript` block that is not written with `?c` or

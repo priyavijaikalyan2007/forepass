@@ -9,11 +9,12 @@
 
 Each test runs a runner, its real request, and its image on a few templates,
 so a change to a request that the image's script does not read fails here.
-The tests run only with FOREPASS_IMAGE_TESTS=1 and the three images built:
+The tests run only with FOREPASS_IMAGE_TESTS=1 and the four images built:
 
     containers/jinja/build.sh
     containers/template-js/build.sh
     containers/djlint/build.sh
+    containers/freemarker/build.sh
     FOREPASS_IMAGE_TESTS=1 .venv/bin/python -m pytest src/tool/tests/test_template_images.py
 
 The templates are strings here, not files in the repository, so a scan of
@@ -28,7 +29,7 @@ import pytest
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.runners import base, scan_scope
-from forepass.runners.code_security import djlint, jinja, template_js
+from forepass.runners.code_security import djlint, freemarker_parse, jinja, template_js
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
@@ -108,3 +109,29 @@ def test_the_djlint_image(tmp_path: Path) -> None:
         ("djlint.T038", "crossed.njk", 2): "error",
         ("djlint.T038", "unclosed.hbs", 1): "error",
     }
+
+
+# The request frames each template by its length in bytes, so non-ASCII text before a template must not shift it.
+def test_the_freemarker_image(tmp_path: Path) -> None:
+    target = tmp_path / "f"
+    for name, text in {
+        "themes/acme/login/theme.properties": "parent=keycloak.v2\n",
+        "themes/acme/login/login.ftl": "é ü ${kcSanitize(msg('a'))?no_esc}\n",
+        "app/a.ftl": "<p>€ ${x?no_esc}</p>\n",
+        "app/b.ftl": "ok\n<#list xs as x>${x}\n",
+        "app/c.ftlx": "<a>${x}</a>\n",
+    }.items():
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_text(text, encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout, scope=scan_scope.ScanScope())
+    runner = freemarker_parse.FreeMarkerParseRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner())
+    result = runner.run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = [
+        (item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+         item["locations"][0]["physicalLocation"]["region"]["startLine"])
+        for item in result.sarif["runs"][0]["results"]
+    ]
+    assert found == [("freemarker.syntax-error", "app/b.ftl", 2)]
+    assert "parsed 3" in result.message and "app/a.ftl" in result.message

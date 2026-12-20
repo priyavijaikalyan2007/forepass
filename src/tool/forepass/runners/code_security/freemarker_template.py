@@ -38,8 +38,8 @@ and reports:
   `theme-resources`, a realm's localization texts, or Keycloak's built-in
   themes defines. Keycloak then shows the key itself.
 
-The parse of each template, which needs FreeMarker and Java, comes with the
-build stage.
+The FreeMarker parse, in `freemarker_parse`, parses each template with
+FreeMarker itself, in a container.
 """
 
 import json
@@ -99,6 +99,8 @@ class Context:
         themes: The target's themes, by (type, name), with their first folder and the keys of all their folders.
         folders: Each theme folder of the target, with its (type, name). Two folders can hold one theme, such as
             one with a `theme.properties` file and one that a `keycloak-themes.json` file names.
+        folder_keys: The keys of each theme folder, with those of the other folders of its theme in its module.
+            Two resource folders of one module, such as `resources` and `resources-community`, go into one jar.
         descriptors: The parent and import of each target theme, by (type, name).
         shared: The keys of the target's `theme-resources` bundles and its realms' localization texts.
         extra: The theme names of the setting `keycloak_themes`, whose keys are out of sight.
@@ -107,6 +109,7 @@ class Context:
 
     themes: dict[tuple[str, str], tuple[str, set[str]]] = field(default_factory=dict)
     folders: dict[str, tuple[str, str]] = field(default_factory=dict)
+    folder_keys: dict[str, set[str]] = field(default_factory=dict)
     versions: frozenset[str] = frozenset()
     descriptors: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
     shared: set[str] = field(default_factory=set)
@@ -565,8 +568,14 @@ def build_context(root: Path, scope: ScanScope, files: list[str], extra: frozens
         for relative in properties:
             if relative.startswith(folder.path + "/messages/messages"):
                 keys.update(_bundle_keys(root / relative))
+        context.folder_keys[folder.path] = set(keys)
+        for other, other_key in context.folders.items():
+            module = _module_root(folder.path)
+            if other != folder.path and other_key == key and module is not None and _module_root(other) == module:
+                context.folder_keys[other].update(keys)
+                context.folder_keys[folder.path].update(context.folder_keys[other])
         if key in context.themes:
-            # A second folder of one theme adds its keys, so a key of either folder counts.
+            # A theme that a parent names may be in either folder, so its keys join for that lookup.
             context.themes[key][1].update(keys)
         else:
             context.themes[key] = (folder.path, keys)
@@ -595,7 +604,7 @@ def _keys_for(relative: str, known: Context) -> set[str] | None:
         if relative.startswith(path + "/") and (owner is None or len(path) > len(owner_path)):
             owner, owner_path = key, path
     if owner is not None:
-        return _theme_keys(owner, known)
+        return _theme_keys(owner, known, own=known.folder_keys.get(owner_path))
     if "theme-resources/templates/" in relative:
         # A provider's template renders in the active theme of its type: Keycloak's or one of the target's.
         # Its email templates sit in `html/` and `text/`, as in an email theme. The others are login pages.
@@ -611,13 +620,18 @@ def _keys_for(relative: str, known: Context) -> set[str] | None:
     return None
 
 
-def _theme_keys(start: tuple[str, str], known: Context, depth: int = 0) -> set[str] | None:
-    """Returns the keys of a theme, its parents, and its imports, or None when one of them is out of sight."""
+def _theme_keys(
+    start: tuple[str, str], known: Context, depth: int = 0, own: set[str] | None = None
+) -> set[str] | None:
+    """Returns the keys of a theme, its parents, and its imports, or None when one of them is out of sight.
+
+    `own` holds the keys of the template's own theme folder, in place of the keys of every folder of the theme.
+    """
     if depth > 20:
         return None
     theme_type, name = start
     if start in known.themes:
-        keys = set(known.themes[start][1]) | known.shared
+        keys = set(known.themes[start][1] if own is None else own) | known.shared
         parent, imported = known.descriptors.get(start, ("", ""))
     elif start in keycloak_theme_messages.THEMES:
         parent, imported, pinned = keycloak_theme_messages.THEMES[start]
@@ -634,6 +648,13 @@ def _theme_keys(start: tuple[str, str], known: Context, depth: int = 0) -> set[s
             return None
         keys.update(more)
     return keys
+
+
+def _module_root(path: str) -> str | None:
+    """Returns the module folder of a path under `src/main/`, or None for a path outside that layout."""
+    if path.startswith("src/main/"):
+        return ""
+    return path.split("/src/main/", 1)[0] if "/src/main/" in path else None
 
 
 def _references(theme_type: str, parent: str, imported: str) -> Iterator[tuple[str, str]]:

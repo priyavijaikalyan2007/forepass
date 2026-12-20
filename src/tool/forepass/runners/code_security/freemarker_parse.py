@@ -116,7 +116,8 @@ class FreeMarkerParseRunner:
         known = freemarker_template.build_context(root, context.scope, files, self._config.keycloak_themes())
         requests, unread = [], []
         for relative in paths:
-            text = _read(root / relative)
+            # A path with a line break or a tab would break the request's header line.
+            text = None if "\n" in relative or "\r" in relative or "\t" in relative else _read(root / relative)
             if text is None:
                 unread.append(relative)
                 continue
@@ -162,8 +163,8 @@ class FreeMarkerParseRunner:
             request.path for request in requests if request.formats == _AUTO and parsed.get(request.path) == "HTML"
         )
         message = (
-            f"FreeMarker {FREEMARKER_VERSION} parsed {len(output.checked)} template(s) and reported {len(findings)}"
-            " syntax error(s)."
+            f"The FreeMarker parse read {len(paths)} template(s). FreeMarker {FREEMARKER_VERSION} parsed"
+            f" {len(output.checked)} and reported {len(findings)} syntax error(s)."
         )
         if auto_html:
             message += (
@@ -174,8 +175,8 @@ class FreeMarkerParseRunner:
         skipped = sorted(set(output.skipped)) + unread
         if skipped:
             message += (
-                f" It could not parse {len(skipped)} template(s), which are over 2 MB, not UTF-8, a link, or nested"
-                f" too deeply: {', '.join(skipped[:3])}."
+                f" It could not parse {len(skipped)} template(s), which are over 2 MB, not UTF-8, a link, nested"
+                f" too deeply, or named with a line break: {', '.join(repr(item) for item in skipped[:3])}."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)

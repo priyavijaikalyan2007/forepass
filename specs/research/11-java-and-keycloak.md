@@ -901,7 +901,8 @@ The runs:
   `keycloak.v2` login theme names the key `languages`, which no bundle
   defines, so a select box shows "languages" as its label. Two
   `advancedMsg(...)!` defaults never apply. After the theme folder fix of the
-  parse, below, the `base` login theme gives the same three.
+  parse, below, the same 139 templates give six findings: the `base` login
+  theme has the same three.
 - The Keycloak quickstarts: none.
 - A public extension: one key that its bundle defines only with a prefix.
 - The sample identity provider: no false positive.
@@ -927,7 +928,9 @@ Keycloak theme. Keycloak's `base` email, login, and account themes have no
 `keycloak-themes.json` names them. A second folder, `resources-community`,
 holds a `theme.properties` for the same themes. The context kept one folder
 for each theme name and type, so the second was lost. It now keeps each
-folder, and the keys of both. The FreeMarker pattern check shares that
+folder. It joins the keys of two folders of one theme only within one
+module, since `resources` and `resources-community` go into one jar. Two
+modules may never be deployed together. The FreeMarker pattern check shares that
 context, so it found three more true defects in the `base` login theme: the
 key `languages`, which no bundle defines, and two `advancedMsg(...)!`
 defaults.
@@ -935,10 +938,19 @@ defaults.
 | Target | Templates | Syntax errors |
 |---|---|---|
 | Planted: an unclosed `#if` in a theme, an unclosed `#list`, and `?no_esc` in a plain `.ftl` | 4 | 2. The plain `.ftl` parses as HTML under "auto", and fails under "undefined" |
-| Keycloak 26.8.3, its themes and services resources | 126 | 0 |
+| Keycloak 26.8.3, its whole tree | 139 | 0 |
 | keycloak-quickstarts | 4 | 0 |
+| Apache OFBiz, a public application that sets no output format | 149 | 0. Each parsed in "undefined" |
+| FreeMarker 2.3.35's own templates | 199 | 1, a planted error of its exception tests, `${%@#$test}`. Four test files are not UTF-8 by design, so the parse skipped them |
 
-The examples gave no false positive. The data
+The examples gave no false positive. After the theme fix, the pattern check
+gave the same results on the quickstarts, the public extension, and the sample
+identity provider. On OFBiz it gave none.
+
+A planted square-bracket template with no `[#ftl]` header parsed as text, so
+an unclosed `[#if]` gave no error. With the header, the parse found it. An
+application can set the square-bracket syntax in its configuration, which the
+parse does not read. The docs say so. The data
 model names, such as `msg`, `url`, and `realm`, come from the application. So
 the Jinja check for unknown names does not carry over.
 

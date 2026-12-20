@@ -168,14 +168,45 @@ def test_the_syntax_error_is_row_t19_01() -> None:
 def test_the_pattern_check_reads_both_folders_of_one_theme(tmp_path: Path) -> None:
     root = tmp_path / "target"
     _write(root, {
-        "a/theme/acme/login/theme.properties": "parent=base\n",
-        "a/theme/acme/login/messages/messages_en.properties": "one=One\n",
-        "b/META-INF/keycloak-themes.json": json.dumps({"themes": [{"name": "acme", "types": ["login"]}]}),
-        "b/theme/acme/login/messages/messages_en.properties": "two=Two\n",
-        "b/theme/acme/login/page.ftl": '${msg("one")} ${msg("two")} ${msg("three")}\n',
+        # One module, two resource folders, one jar: Keycloak's own source has this layout.
+        "m/src/main/resources-community/theme/acme/login/theme.properties": "parent=base\n",
+        "m/src/main/resources-community/theme/acme/login/messages/messages_en.properties": "one=One\n",
+        "m/src/main/resources/META-INF/keycloak-themes.json": json.dumps(
+            {"themes": [{"name": "acme", "types": ["login"]}]}
+        ),
+        "m/src/main/resources/theme/acme/login/messages/messages_en.properties": "two=Two\n",
+        "m/src/main/resources/theme/acme/login/page.ftl": '${msg("one")} ${msg("two")} ${msg("three")}\n',
     })
     files = ft.walk(root, scan_scope.ScanScope())
     known = ft.build_context(root, scan_scope.ScanScope(), files, frozenset())
-    assert ft.is_keycloak_template("b/theme/acme/login/page.ftl", known)
-    keys = ft._keys_for("b/theme/acme/login/page.ftl", known)
+    page = "m/src/main/resources/theme/acme/login/page.ftl"
+    assert ft.is_keycloak_template(page, known)
+    keys = ft._keys_for(page, known)
     assert keys is not None and {"one", "two"} <= keys and "three" not in keys
+
+
+def test_two_modules_with_one_theme_name_keep_their_own_keys(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, {
+        "one/src/main/resources/theme/acme/login/theme.properties": "parent=base\n",
+        "one/src/main/resources/theme/acme/login/messages/messages_en.properties": "first=First\n",
+        "one/src/main/resources/theme/acme/login/page.ftl": "x\n",
+        "two/src/main/resources/theme/acme/login/theme.properties": "parent=base\n",
+        "two/src/main/resources/theme/acme/login/messages/messages_en.properties": "second=Second\n",
+        "two/src/main/resources/theme/acme/login/page.ftl": "x\n",
+    })
+    files = ft.walk(root, scan_scope.ScanScope())
+    known = ft.build_context(root, scan_scope.ScanScope(), files, frozenset())
+    one = ft._keys_for("one/src/main/resources/theme/acme/login/page.ftl", known)
+    two = ft._keys_for("two/src/main/resources/theme/acme/login/page.ftl", known)
+    assert one is not None and two is not None
+    assert "first" in one and "second" not in one and "second" in two and "first" not in two
+
+
+def test_a_path_with_a_newline_is_left_out_of_the_request(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    _write(root, {"a.ftl": "x\n", "b\nc.ftl": "y\n"})
+    runner = _FakeCommandRunner('{"checked": true, "file": "a.ftl", "format": "undefined"}\n')
+    result = _run(tmp_path, root, runner)
+    assert list(_headers(runner.request)) == ["a.ftl"]
+    assert "read 2 template(s)" in result.message and "could not parse 1" in result.message
