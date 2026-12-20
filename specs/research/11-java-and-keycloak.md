@@ -494,6 +494,22 @@ in `Test`, such as `src/integTest`.
 | RxJava | 1 | 0 | |
 | gradle | 305 | 275 | Its settings declare subprojects with a custom `subproject` function, which Dependabot does not read. 1,133 more manifests are fixtures |
 
+#### docker-compose
+
+- `docker-compose` maps to `docker_compose`, whose fetcher lives in the
+  `docker` folder of dependabot-core. It reads the files of the named folder,
+  not its subfolders, whose name matches
+  `(docker-)?compose(-[\w]+)?(?>\.[\w-]+)?\.ya?ml` with `match?`, so
+  anywhere in the name, in any case.
+- The Docker fetcher reads no YAML, so the two are separate ecosystems.
+- The Compose parser reads the `image` of each service under `services`.
+
+| Target | Compose manifests | Compose findings | Notes |
+|---|---|---|---|
+| getsentry/self-hosted | 2 | 1 | A test Compose file in `_integration-test` |
+| authentik, 8 folders listed | 11 | 2 | `lifecycle/container` and `.github/actions/setup`, in no entry |
+| paperless-ngx | 8 | 0 | |
+
 
 ### The Maven build check
 

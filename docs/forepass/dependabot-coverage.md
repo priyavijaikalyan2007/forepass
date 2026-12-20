@@ -41,8 +41,9 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
 | `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
 | `gradle` | The folder's build and settings files, each subproject that the settings `include`, `buildSrc` and each `includeBuild`, in turn, the folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
+| `docker-compose` | Each file in the folder whose name matches Dependabot's pattern, such as `compose.yaml`, `docker-compose.yml`, or `docker-compose.prod.yaml`. Dependabot does not read subfolders |
 
-Issue #464 adds `docker-compose` and `cargo`.
+Issue #464 adds `cargo`.
 
 Some ecosystems read the same manifests. An `npm` entry and a `bun` entry both
 read `package.json`, so a folder that an entry of either one reaches is
@@ -139,6 +140,13 @@ such as `build.gradle.kts`, as Dependabot looks for that name only.
 When an `include` argument is code, such as `include it.name` in a loop,
 ForePass cannot read it without Gradle. Each build file below that folder
 then counts as watched.
+
+### docker-compose
+
+A Compose file counts as a manifest when a service under `services` names an
+`image`. A service with only `build` has no image to update. The `docker`
+ecosystem reads Dockerfiles only, so a Compose file needs a
+`docker-compose` entry.
 
 ## Test fixtures
 

@@ -22,6 +22,7 @@ Created: 2026
 - The Dependabot coverage check covers `nuget`, with solutions, `.proj` files, project references, and central package versions (#464).
 - The Dependabot coverage check covers `gomod`, with Go workspaces (#464).
 - The Dependabot coverage check covers `gradle`, with subprojects, included builds, version catalogs, and script plugins. Its fixture folders now include documentation snippets and Gradle test source sets (#464).
+- The Dependabot coverage check covers `docker-compose` (#464).
 - The Velocity template check reads each `.vm` and `.vtl` file, inside ForePass. It reports a macro call that no template defines, `#evaluate` or the Velocity Tools `$render.eval` on a value, and a reference that reaches Java reflection, such as `.getClass()`, or a member of the Velocity Tools `$class`. A rule for unescaped references in HTML is off until the setting `velocity_html_templates` names your HTML templates. It reads the custom directives of the target's Java code. The settings `velocity_macros` and `velocity_escapers` name macros and escaping methods from outside the target. See `docs/forepass/velocity.md` (#455).
 
 ## 2026-12-19

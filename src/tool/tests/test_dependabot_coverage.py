@@ -408,3 +408,16 @@ def test_gradle_trusts_a_computed_include(tmp_path: Path) -> None:
     _write(root, "build.gradle", "dependencies { implementation 'a:b:1' }\n")
     _write(root, "modules/one/build.gradle", "dependencies { implementation 'a:b:1' }\n")
     assert _results(tmp_path, root) == []
+
+
+def test_docker_compose_reads_the_folder_only_and_needs_an_image(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    service = "services:\n  web:\n    image: nginx:1.27\n"
+    _write(root, _CONFIG, _config(_entry("docker-compose", "/")))
+    _write(root, "compose.yaml", service)
+    _write(root, "Docker-Compose.Prod.YML", service)
+    _write(root, "deploy/docker-compose.yml", service)
+    _write(root, "dev/compose.yaml", "services:\n  app:\n    build: .\n")
+    _write(root, "notes/composer.yml", service)
+    found = sorted(uri for _, uri, _ in _results(tmp_path, root))
+    assert found == ["deploy/docker-compose.yml"]

@@ -72,6 +72,10 @@ either reaches the folder. It covers these ecosystems:
   from` scripts whose name holds `dependencies`. A settings file that builds
   an `include` argument in code cannot be read without Gradle, so each build
   file below that folder counts as watched.
+- `docker-compose`: each file of the folder whose name matches Dependabot's
+  pattern, such as `compose.yaml`, `docker-compose.yml`, or
+  `docker-compose.prod.yaml`. Dependabot does not read subfolders. A file
+  counts as a manifest when a service names an `image`.
 
 `directories` takes globs, `*` for one folder level and `**` for any depth.
 `exclude-paths` leaves files out on purpose, so the check does not report them.
@@ -122,6 +126,8 @@ _PYTHON_NAMES = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile")
 _GO_USE_BLOCK = re.compile(r"^use\s+\(([^)]+)\)", re.MULTILINE)
 _GO_USE_LINE = re.compile(r"^use\s+(?!\()(\.[^\s]*)", re.MULTILINE)
 _GO_REQUIRE = re.compile(r"^require\b", re.MULTILINE)
+# Dependabot's Compose file name pattern, which it searches for anywhere in a name, in any case.
+_COMPOSE_NAME = re.compile(r"(docker-)?compose(-\w+)?(?:\.[\w-]+)?\.ya?ml", re.IGNORECASE)
 _GRADLE_BUILD = ("build.gradle", "build.gradle.kts")
 _GRADLE_SETTINGS = ("settings.gradle", "settings.gradle.kts")
 # Dependabot's SettingsFileParser: a function call and its arguments, and a projectDir override.
@@ -307,7 +313,7 @@ def _maven_reach(root: Path, named: set[str], files: list[str], entry: str) -> s
 
 
 def _docker_reach(root: Path, named: set[str], files: list[str], entry: str) -> set[str]:
-    """Returns the Dockerfiles of the named folders. Dependabot does not read subfolders."""
+    """Returns the Dockerfiles or Compose files of the named folders. Dependabot does not read subfolders."""
     return {relative for relative in files if _folder_of(relative) in named}
 
 
@@ -576,6 +582,15 @@ def _gradle_counts(path: Path) -> bool:
             isinstance(document.get(key), dict) and document[key] for key in ("libraries", "plugins")
         )
     return bool(_GRADLE_DEPENDENCIES.search(_read_small(path) or ""))
+
+
+def _compose_counts(path: Path) -> bool:
+    """Returns whether a Compose file has a service with an `image`, which Dependabot's Compose parser reads."""
+    document = _read_yaml(path)
+    services = document.get("services") if isinstance(document, dict) else None
+    return isinstance(services, dict) and any(
+        isinstance(service, dict) and isinstance(service.get("image"), str) for service in services.values()
+    )
 
 
 def _go_counts(path: Path) -> bool:
@@ -1150,5 +1165,12 @@ ECOSYSTEMS: tuple[Ecosystem, ...] = (
     Ecosystem("nuget", ("nuget",), _files_where(_nuget_candidate), _nuget_counts, _nuget_reach),
     Ecosystem("gomod", ("gomod",), _named_files("go.mod", "go.work"), _go_counts, _go_reach),
     Ecosystem("gradle", ("gradle",), _files_where(_gradle_candidate), _gradle_counts, _gradle_reach),
+    Ecosystem(
+        "docker-compose",
+        ("docker-compose",),
+        _files_where(lambda relative: bool(_COMPOSE_NAME.search(relative.rsplit("/", 1)[-1]))),
+        _compose_counts,
+        _docker_reach,
+    ),
 )
 _KNOWN_ENTRIES = frozenset(name for ecosystem in ECOSYSTEMS for name in ecosystem.entries)
