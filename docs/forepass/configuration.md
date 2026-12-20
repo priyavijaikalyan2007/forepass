@@ -117,6 +117,8 @@ This rule stops one global file from widening access to every target.
 | `velocity_macros` | Neutral | Global or per-target | The lists join |
 | `velocity_escapers` | Neutral | Global or per-target | The lists join |
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
+| `velocity_block_directives` | Neutral | Global or per-target | The lists join |
+| `velocity_substituted_templates` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -223,17 +225,28 @@ See [FreeMarker templates](freemarker.md#the-output-format).
 freemarker_output_format = "HTML"
 ```
 
-The three Velocity settings describe your Velocity templates. See
-[Velocity templates](velocity.md). `velocity_macros` names the macros and
-directives that come from outside the target. `velocity_escapers` names your
-own escaping methods, besides `$esc.html` and `$esc.xml`.
-`velocity_html_templates` names the templates that write HTML, and enables the
-rule for unescaped references. It is empty by default, so the rule is off.
+The five Velocity settings describe your Velocity templates. See
+[Velocity templates](velocity.md).
+
+- `velocity_macros` names the macros and directives that come from outside
+  the target.
+- `velocity_escapers` names your own escaping methods, besides `$esc.html`
+  and `$esc.xml`.
+- `velocity_html_templates` names the templates that write HTML, and enables
+  the rule for unescaped references. It is empty by default, so the rule is
+  off.
+- `velocity_block_directives` names the directives with a body and an `#end`
+  that the target's Java code does not define. The Velocity parse needs them.
+- `velocity_substituted_templates` names the templates that a deployment tool
+  fills in before Velocity reads them. A syntax error in one of them is a
+  note. It is empty by default.
 
 ```toml
 velocity_macros = ["springMessage"]
 velocity_escapers = ["html.escape"]
 velocity_html_templates = ["src/main/resources/templates/**/*.vm"]
+velocity_block_directives = ["traverse"]
+velocity_substituted_templates = ["mapping-templates/**/*.vtl"]
 ```
 
 The setting `maven_test_fixtures` makes the Maven build check read the Maven

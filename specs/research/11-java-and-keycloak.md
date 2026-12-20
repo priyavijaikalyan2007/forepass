@@ -158,7 +158,7 @@ step covers it. "Other track" names the track that covers it.
 | 16, resilience | Gap. Opengrep rules for timeouts on outbound calls are not written | Not applicable | Not applicable | Not applicable | Custom note: one instance |
 | 17, data integrity | Not applicable. The sample's extensions hold no database code | Not applicable | Not applicable | Not applicable | Not applicable |
 | 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. A code check of the template text for rows T18-04 and T18-06 is a gap | Not applicable | Not applicable |
-| 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway, Keycloak checks | Custom: the Keycloak version matches the Dockerfile | The parse checks, the Velocity walk, and the message key checks | Custom checks | Not applicable |
+| 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway, Keycloak checks | Custom: the Keycloak version matches the Dockerfile | The parse checks, the Velocity check, and the message key checks | Custom checks | Not applicable |
 
 The custom checks of categories 2, 14, 15, and 19 fit existing rows of the
 taxonomy, except three. The Keycloak version match, the message key checks, and
@@ -1110,6 +1110,56 @@ Three engine tests of escapes and broken syntax still differ:
 - `$provider{.Title` gives Velocity one more reference than the scanner.
 - `#\$${foo1}` gives the scanner one reference that Velocity does not list.
 
+### The parse, with Task #455
+
+Task #455 parses each template with Velocity 2.5 on 21 December 2026, in the
+image `forepass/velocity:2.5`. The image checks each of its three jars by
+SHA-256 and by a PGP signature:
+
+| Jar | Signer | Where the key comes from |
+|---|---|---|
+| Velocity 2.5 | Claude Brisson | Apache Velocity's KEYS file |
+| commons-lang3 3.20.0 | Gary Gregory | Apache Commons' KEYS file |
+| slf4j-api 2.0.20 | Ceki Gülcü | keys.openpgp.org, which lists only a confirmed address. The same key signed slf4j-api 2.0.17 |
+
+The parse uses a new engine for each template. It registers a stub directive
+for each custom directive that the target's Java code defines, with its type.
+A block directive needs its stub, or its `#end` is a syntax error. FitNesse
+showed this: its 61 templates gave two errors without the stubs and none with
+them. Velocity's own source defines the built-in directives as Java classes,
+so they keep Velocity's own classes. A stub of `#foreach` loses its `#else`,
+which gave three false errors before the fix.
+
+Q23 asked whether the walk of Velocity's tree should run the four rules too. A
+walk program printed each directive and reference of the tree, and the four
+rules ran on it. The run covered the eight public trees and 28 planted
+templates, with the HTML rule enabled and disabled:
+
+| Measure | Result |
+|---|---|
+| Templates that Velocity parsed | 423: 395 public and 28 planted |
+| Findings of both | 60 with the HTML rule disabled, and 3,501 with it enabled |
+| Findings of the walk only | 0, in both modes |
+| Findings of the scanner only | 2, each a reference in a double-quoted string |
+
+Velocity parses a double-quoted string only when it initializes the template,
+so the walk cannot see inside it. The first walk run had 9 findings of its
+own, and each was a fault of the walk program. It read a hyphen as part of a
+name, and missed the old `$\!foo` escape. So the parse ships without the
+walk, and reports only the syntax error.
+
+The syntax errors of the public trees:
+
+- Velocity's source: one, `parseexception/badtemplate.vm`, which its tests
+  plant
+- One public AppSync repository: four `.vtl` files with a placeholder that
+  the Serverless Framework's AppSync plugin replaces, such as
+  `${UsersTable}`. The setting `velocity_substituted_templates` makes them
+  notes. The finding names the setting when the error line has a
+  placeholder.
+- Velocity Tools, Maven Surefire, Maven Resolver, Commons Lang, FitNesse, and
+  Scoold: none
+
 ## Java properties files
 
 Keycloak formats each message with `java.text.MessageFormat`, in
@@ -1273,7 +1323,7 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 | Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | Decided by the user on 19 December 2026: D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
 | Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | Decided by the user on 19 December 2026: T1. Each needs a test run or fuzz targets, beyond the build |
 | Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | Decided by the user on 19 December 2026: A1 now. A2 as a later Task, after a noise run on the sample templates |
-| Q23 | When the Velocity parse lands, does its tree walk rerun the three walk checks, or does the parse add only the syntax error? | W1: run both and merge, per D40. W2: keep the Python rules and add only the syntax error | Decided by the user on 20 December 2026: W1 if the walk proves more effective. With #447, both run on the public corpus, and the walk stays when it finds what the scanner misses |
+| Q23 | When the Velocity parse lands, does its tree walk rerun the three walk checks, or does the parse add only the syntax error? | W1: run both and merge, per D40. W2: keep the Python rules and add only the syntax error | Decided by the user on 20 December 2026: W1 if the walk proves more effective. With #447, both run on the public corpus, and the walk stays when it finds what the scanner misses. Settled on 21 December 2026 as W2: the walk found nothing that the scanner missed on 423 parsed templates. See "The parse, with Task #455" |
 
 ## Tasks
 

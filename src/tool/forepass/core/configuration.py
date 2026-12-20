@@ -160,6 +160,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "velocity_macros": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_escapers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_html_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "velocity_block_directives": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
@@ -550,6 +552,35 @@ class Configuration:
                 )
         return frozenset(names)
 
+    def velocity_block_directives(self) -> frozenset[str]:
+        """Returns the Velocity directives with a body and an `#end` that the target's Java source does not define.
+
+        A directive from a jar, or one in Kotlin or Groovy, is an example. The Velocity parse must know each block
+        directive, or it reports the `#end` of the directive as a syntax error.
+        """
+        value = self.raw.get("velocity_block_directives")
+        if value is None:
+            return frozenset()
+        names = _as_list("velocity_block_directives", value)
+        for name in names:
+            if not isinstance(name, str) or not _VELOCITY_NAME.fullmatch(name):
+                raise ForePassError(
+                    "The setting 'velocity_block_directives' expects a list of directive names, each a letter or an"
+                    f' underscore and then letters, digits, or underscores, such as "traverse". It got {name!r}.'
+                )
+        return frozenset(names)
+
+    def velocity_substituted_templates(self) -> tuple[str, ...]:
+        """Returns the globs of the Velocity templates that a deployment tool fills in before Velocity reads them.
+
+        The Velocity parse reports a syntax error in one of them as a note, not an error, because the template that
+        Velocity reads differs from the file. The list is empty by default.
+
+        Raises:
+            ForePassError: If an entry is not a glob relative to the target root.
+        """
+        return self._velocity_globs("velocity_substituted_templates", "mapping-templates/**/*.vtl")
+
     def velocity_html_templates(self) -> tuple[str, ...]:
         """Returns the globs of the Velocity templates whose output is HTML, for the unescaped reference rule.
 
@@ -559,11 +590,19 @@ class Configuration:
         Raises:
             ForePassError: If an entry is not a glob relative to the target root.
         """
-        value = self.raw.get("velocity_html_templates")
+        return self._velocity_globs("velocity_html_templates", "src/main/resources/templates/**/*.vm")
+
+    def _velocity_globs(self, key: str, example: str) -> tuple[str, ...]:
+        """Returns a setting's list of globs relative to the target root.
+
+        Raises:
+            ForePassError: If an entry is not a glob relative to the target root.
+        """
+        value = self.raw.get(key)
         if value is None:
             return ()
         globs = []
-        for glob in _as_list("velocity_html_templates", value):
+        for glob in _as_list(key, value):
             if (
                 not isinstance(glob, str)
                 or not glob.strip()
@@ -573,8 +612,8 @@ class Configuration:
                 or ".." in glob.split("/")
             ):
                 raise ForePassError(
-                    "The setting 'velocity_html_templates' expects a list of globs relative to the target root,"
-                    f' such as "src/main/resources/templates/**/*.vm". It got {glob!r}.'
+                    f"The setting '{key}' expects a list of globs relative to the target root,"
+                    f' such as "{example}". It got {glob!r}.'
                 )
             globs.append(glob.strip())
         return tuple(globs)
@@ -937,6 +976,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "velocity_macros": lambda config: config.velocity_macros(),
     "velocity_escapers": lambda config: config.velocity_escapers(),
     "velocity_html_templates": lambda config: config.velocity_html_templates(),
+    "velocity_block_directives": lambda config: config.velocity_block_directives(),
+    "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 
 

@@ -15,6 +15,9 @@ Created: 2026
 
 ### Added
 
+- The Velocity parse uses Velocity 2.5 to parse each `.vm` and `.vtl` template (#455). It reports `velocity.syntax-error`. It registers each custom directive of the target's Java code, so a template that uses one parses as it does in the application.
+- The settings `velocity_block_directives` and `velocity_substituted_templates` are new (#455).
+
 - The FreeMarker parse uses FreeMarker 2.3.35 to parse each `.ftl`, `.ftlh`, and `.ftlx` template (#454). It uses the output format that the application sets, and reports `freemarker.syntax-error`. The setting `freemarker_output_format` names the format for a `.ftl` file outside a Keycloak theme.
 
 ### Fixed

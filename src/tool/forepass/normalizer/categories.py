@@ -658,6 +658,9 @@ class CategoryMap:
             # Row T02-02 for a moving version and a plugin without a version, T02-21 for plain HTTP and TLS checks
             # turned off, T02-13 for ignored checksums and an unchecked wrapper download, and T02-22 for an extension.
             return _SUPPLY_CHAIN
+        if tool_name == "velocity":
+            # Row T19-01: a template that Velocity cannot parse.
+            return _LOGIC if rule_id == "velocity.syntax-error" else None
         if tool_name == "velocity-template":
             # Rows T01-27 and T01-02 for #evaluate, reflection, and an unescaped reference. Row T19-01 for a macro
             # call that no template defines.

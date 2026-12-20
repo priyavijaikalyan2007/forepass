@@ -60,10 +60,16 @@
 # The Velocity settings. velocity_macros names the macros and directives that
 # come from outside the target. velocity_escapers names your escaping methods,
 # besides $esc.html and $esc.xml. velocity_html_templates names the templates
-# that write HTML, and turns on the rule for unescaped references.
+# that write HTML, and enables the rule for unescaped references.
+# velocity_block_directives names the directives with a body and an #end that
+# the target's Java code does not define, for the Velocity parse.
+# velocity_substituted_templates names the templates that a deployment tool
+# fills in. A syntax error in one of them is a note.
 # velocity_macros = []
 # velocity_escapers = []
 # velocity_html_templates = []
+# velocity_block_directives = []
+# velocity_substituted_templates = []
 
 # The Maven setting. maven_test_fixtures makes the Maven build check read the
 # Maven files in src/test and src/it, which it skips by default.

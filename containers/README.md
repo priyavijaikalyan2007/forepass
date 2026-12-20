@@ -26,8 +26,8 @@ build.
 The .NET image is different. It pins the analyzers by version and fetches them
 from NuGet during the build, so the build needs the network once. The build then
 compiles a stub project through the same injection path a scan uses. This proves
-the analyzers load on the pinned SDK, and it fails the build if one cannot, so a
-gap is caught at build time rather than during a scan.
+that the analyzers load on the pinned SDK. The build fails if one cannot, so a
+gap shows at build time, not during a scan.
 
 The plpgsql_check image is different too. It builds onto a PostgreSQL image
 that you choose, so the check runs on the same version and extensions as your
@@ -47,8 +47,8 @@ the build, so the build needs the network once:
 
 Set `FOREPASS_CONTAINER_RUNTIME=podman` to build with Podman instead of Docker.
 
-A runner whose self-built image is not present reports a skip with a hint to run
-the build script, so the run continues and the report records it. ForePass runs
+A runner whose self-built image is not present reports a skip, with a hint to
+run the build script. The run continues, and the report records it. ForePass runs
 a self-built image with `--pull never`, so a missing image is never fetched from
 a registry under the same name.
 
@@ -70,4 +70,5 @@ a registry under the same name.
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
 | java-build | `java-build/` | `forepass/java-build:3.10.3` |
 | freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
+| velocity | `velocity/` | `forepass/velocity:2.5` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

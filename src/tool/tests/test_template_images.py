@@ -29,7 +29,7 @@ import pytest
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.runners import base, scan_scope
-from forepass.runners.code_security import djlint, freemarker_parse, jinja, template_js
+from forepass.runners.code_security import djlint, freemarker_parse, jinja, template_js, velocity_parse
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
@@ -135,3 +135,34 @@ def test_the_freemarker_image(tmp_path: Path) -> None:
     ]
     assert found == [("freemarker.syntax-error", "app/b.ftl", 2)]
     assert "parsed 3" in result.message and "app/a.ftl" in result.message
+
+
+# Velocity counts a tab as a move to the next multiple of 8 columns. A block directive of the application parses only
+# with its stub, and a lexical error reports its own line.
+def test_the_velocity_image(tmp_path: Path) -> None:
+    target = tmp_path / "v"
+    for name, text in {
+        "a.vm": "é ü ${x}\n#foreach($i in [])x#{else}y#end\n",
+        "b.vm": "ok\n\t\t#if($a)\n",
+        "c.vm": "#traverse($items)\n$item\n#end\n",
+        "d.vtl": "a\nb\n#foreach ($u in $ctx.result.data.${UsersTable})\n#end\n",
+        "src/T.java": (
+            "import org.apache.velocity.runtime.directive.Directive;\n"
+            'public class T extends Directive { public String getName() { return "traverse"; }\n'
+            "  public int getType() { return BLOCK; } }\n"
+        ),
+    }.items():
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_text(text, encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout, scope=scan_scope.ScanScope())
+    runner = velocity_parse.VelocityParseRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner())
+    result = runner.run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = [
+        (item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+         item["locations"][0]["physicalLocation"]["region"]["startLine"])
+        for item in result.sarif["runs"][0]["results"]
+    ]
+    assert found == [("velocity.syntax-error", "b.vm", 3), ("velocity.syntax-error", "d.vtl", 3)]
+    assert "parsed 2" in result.message and "registered 1 custom directive" in result.message

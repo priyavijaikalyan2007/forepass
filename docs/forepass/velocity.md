@@ -11,11 +11,17 @@ Created: 2026
 
 # Velocity templates
 
-ForePass reads each Velocity template, `.vm` or `.vtl`, as text. It runs no
-template and no Java. It follows the grammar of Velocity 2.5.
+ForePass checks each Velocity template, `.vm` or `.vtl`, in two ways:
+
+- The check reads each template as text, with the grammar of Velocity 2.5.
+- The parse runs Velocity 2.5 itself, in a container, to find templates that
+  do not parse.
+
+Neither runs a template or the application's Java code.
 
 | Rule | What it finds | Level | Category |
 |---|---|---|---|
+| `velocity.syntax-error` | A template that Velocity 2.5 cannot parse | Error | 19, row T19-01 |
 | `velocity-template.undefined-macro` | A call of a macro that no template of the target defines | Warning | 19, row T19-01 |
 | `velocity-template.evaluate-value` | `#evaluate`, `$render.eval`, or `$render.recurse` on a value | Warning | 1, row T01-27 |
 | `velocity-template.reflection` | A member of `$class`, or a reference that reaches Java reflection | Warning | 1, row T01-27 |
@@ -152,14 +158,109 @@ velocity_escapers = ["html.escape"]
 
 An application can also escape each value for the whole engine, with
 Velocity's `EscapeHtmlReference` event handler. In that case, leave the rule
-off. The rule can be on while a file of the target names `EscapeHtmlReference`. The file can be Java, Kotlin, Groovy, properties, XML, or YAML. The runner's note then names that file.
+off. If the rule is on while a file of the target names `EscapeHtmlReference`,
+the runner's note names that file. The file can be Java, Kotlin, Groovy,
+properties, XML, or YAML.
 
-The lists of the global and per-target files join for all three settings.
+The lists of the global and per-target files join for all five Velocity
+settings.
+
+## The parse
+
+The parse runs Velocity 2.5 on each template, in a container with no network.
+It only parses. It renders no template and loads no other template.
+
+A template that does not parse is `velocity.syntax-error`, an error. Velocity
+then fails to load the template, with its default parser settings. The finding
+gives Velocity's message, with the line and column of the error. A block that
+is never closed, such as an `#if` without its `#end`, gives an error at the end
+of the file.
+
+The parse uses a new Velocity engine for each template. So a macro of one
+template never changes how another template parses.
+
+### Custom directives
+
+An application can add its own directives in Java. A block directive has a
+body and an `#end`. Velocity cannot parse a template that uses one unless it
+knows the directive. Without it, the `#end` is an error.
+
+So the parse registers each custom directive of the target's Java code, with
+its type. That is a class in a file that imports
+`org.apache.velocity.runtime.directive`, whose `getName()` returns the name as
+a string. Its `getType()` returns `BLOCK` or `LINE`.
+
+The parse cannot read every directive:
+
+- a directive in a jar, or in Kotlin or Groovy
+- a name or type that comes from a constant
+
+A directive whose type the parse cannot read counts as a line directive. The
+runner's note names it. Name each block directive that the parse cannot read
+in the setting `velocity_block_directives`:
+
+```toml
+velocity_block_directives = ["traverse"]
+```
+
+The check also counts these names as known macros.
+
+### Templates that a deployment tool fills in
+
+Some tools replace placeholders in a template before Velocity reads it. The
+AWS AppSync plugin of the Serverless Framework is one example, with
+placeholders such as `${UsersTable}`. A placeholder in some places is not valid
+Velocity, so the file does not parse.
+
+When the error is on a line with a placeholder, the finding says so. Name such
+templates in the setting `velocity_substituted_templates`, with globs relative
+to the target root:
+
+```toml
+velocity_substituted_templates = ["mapping-templates/**/*.vtl"]
+```
+
+A syntax error in one of them is then a note. The list is empty by default,
+because ForePass checks the file as you wrote it.
+
+### What the parse reads
+
+The parse reads templates that are UTF-8 and up to 2 MB. It omits a link and a
+path with a line break or a tab. The runner's note names each template that it
+could not parse.
+
+### Why the parse does not run the other rules
+
+Velocity's parse tree could also feed the four rules of the check. ForePass
+tried this on 423 templates that Velocity parsed: 395 public and 28 planted.
+The tree found no issue that the check missed, with the HTML rule enabled and
+disabled. The check found two more, each a reference inside a double-quoted
+string. Velocity parses such a string only when it initializes the template.
+So the parse reports only syntax errors.
+
+### Build the image
+
+The parse runs the image `forepass/velocity:2.5`, which ForePass builds from
+its own Dockerfile:
+
+```bash
+containers/velocity/build.sh
+```
+
+The image is the Eclipse Temurin 21 image, pinned by digest. The build
+downloads three jars from Maven Central, Velocity 2.5, commons-lang3 3.20.0,
+and slf4j-api 2.0.20, and checks each one:
+
+- its SHA-256
+- its PGP signature, against a pinned key of its release manager
+
+Without the image, the parse is skipped, and the runner's note says how to
+build it.
 
 ## Comments
 
 A Velocity comment holds a [ForePass comment](configuration.md#the-forepass-comment).
-Put it on the line above the finding:
+Put it on the line of the finding, or on the line above it:
 
 ```velocity
 ## forepass:ignore velocity-template.undefined-macro -- a jar defines the footer macro
@@ -168,8 +269,10 @@ Put it on the line above the finding:
 
 ## What it does not check
 
-- A template that does not parse. That needs Velocity and Java, and it comes
-  with the Java build stage (#447).
+- A template that parses but fails when it renders, such as a call of a
+  method that does not exist
+- A template that parses only with settings other than Velocity's defaults,
+  such as hyphens in names
 - A macro call with a space before its `(`, or a macro call without
   parentheses
 - A value that a template escapes with a method of its own data model. Name

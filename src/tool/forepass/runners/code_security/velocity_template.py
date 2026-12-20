@@ -38,8 +38,8 @@ It reads each `.vm` and `.vtl` file as text, without Velocity, and reports:
   report nearly every line. The user turns it on with the setting
   `velocity_html_templates`, which names the HTML templates.
 
-The parse of each template, which needs Velocity and Java, comes with the build
-stage.
+The Velocity parse, in `velocity_parse`, parses each template with Velocity
+itself, and runs these rules on the items of Velocity's own parse tree.
 """
 
 import bisect
@@ -64,6 +64,7 @@ RULE_UNESCAPED = RULE_PREFIX + "unescaped-reference"
 
 _INFO_URI = "https://velocity.apache.org/engine/2.5/user-guide.html"
 _SUFFIXES = (".vm", ".vtl")
+SUFFIXES = _SUFFIXES
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 # The directives of Velocity 2.5: five in its grammar, and eight in its `directive.properties` file.
 DIRECTIVES = frozenset(
@@ -111,6 +112,8 @@ _LITERAL_VALUE = re.compile(r"\s*(?:'[^']*'|\"[^\"$#]*\"|-?\d+(?:\.\d+)?|true|fa
 # A custom directive class of the target's Java code, and the name that its getName() returns.
 _DIRECTIVE_IMPORT = "org.apache.velocity.runtime.directive"
 _GET_NAME = re.compile(r"\bString\s+getName\s*\(\s*\)\s*\{\s*return\s*\"([A-Za-z_@][A-Za-z0-9_]*)\"\s*;")
+# A custom directive's `getType()` returns BLOCK, for a directive with a body and an `#end`, or LINE.
+_GET_TYPE = re.compile(r"\bint\s+getType\s*\(\s*\)\s*\{\s*return\s+(?:\w+\.)?(BLOCK|LINE)\s*;")
 # The files where an application sets up its Velocity engine, such as its event handlers.
 _CONFIG_SUFFIXES = (".java", ".kt", ".groovy", ".properties", ".xml", ".yaml", ".yml")
 _FOREACH_TARGET = re.compile(r"\s*\$!?\{?([A-Za-z_][A-Za-z0-9_]*)\}?\s+in\b")
@@ -187,7 +190,9 @@ class VelocityTemplateRunner:
                 sarif=None,
                 message="The target has no Velocity template, so the Velocity check did not run.",
             )
-        extra = self._config.velocity_macros() if self._config else frozenset()
+        extra = (
+            self._config.velocity_macros() | self._config.velocity_block_directives() if self._config else frozenset()
+        )
         escapers = DEFAULT_ESCAPERS | (self._config.velocity_escapers() if self._config else frozenset())
         html_globs = self._config.velocity_html_templates() if self._config else ()
         html_patterns = [glob_pattern(glob) for glob in html_globs]
@@ -267,7 +272,7 @@ def check_scanned(
 ) -> list[sarif.Finding]:
     """Returns the findings of one scanned template."""
     finder = _Finder(relative, code)
-    appsync = relative.lower().endswith(".vtl") or _APPSYNC_MARK.search(code) is not None
+    appsync = is_appsync(relative, code)
     known = macros | DIRECTIVES | (_APPSYNC_DIRECTIVES if appsync else frozenset())
     for directive in directives:
         finder.macro_call(directive, known)
@@ -281,6 +286,11 @@ def check_scanned(
         for reference in references:
             finder.unescaped(reference, escapers, safe)
     return finder.findings
+
+
+def is_appsync(relative: str, text: str) -> bool:
+    """Returns whether a template is an AWS AppSync resolver template: a `.vtl` file, or one that uses `$util`."""
+    return relative.lower().endswith(".vtl") or _APPSYNC_MARK.search(text) is not None
 
 
 def blank(text: str) -> str:
@@ -502,13 +512,24 @@ def java_directives(root: Path, java_files: list[str]) -> frozenset[str]:
     A custom directive is a Java class that extends a Velocity directive class, and its `getName()` returns the
     name. The check reads each Java file that imports `org.apache.velocity.runtime.directive`.
     """
-    names: set[str] = set()
+    return frozenset(java_directive_types(root, java_files))
+
+
+def java_directive_types(root: Path, java_files: list[str]) -> dict[str, str]:
+    """Returns each custom directive of the target's Java code, with its type: "BLOCK" or "LINE".
+
+    A file usually holds one directive class. When its `getType()` names no type that the check can read, the
+    type is "", and the caller decides.
+    """
+    types: dict[str, str] = {}
     for relative in java_files:
         text = _read(root / relative)
         if text is None or _DIRECTIVE_IMPORT not in text:
             continue
-        names.update(_GET_NAME.findall(text))
-    return frozenset(names)
+        found = _GET_TYPE.findall(text)
+        for name in _GET_NAME.findall(text):
+            types.setdefault(name, found[0] if len(found) == 1 else "")
+    return types
 
 
 def global_escaping(root: Path, files: list[str]) -> str | None:
@@ -832,3 +853,8 @@ def _read(path: Path) -> str | None:
     if b"\x00" in data[:8192]:
         return None
     return data.decode("utf-8", errors="replace")
+
+
+def walk(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each file of the target that the scan scope keeps, relative to the root. The Velocity parse uses it."""
+    return _walk(root, scope)

@@ -100,7 +100,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
   checked inside ForePass. A parse with FreeMarker itself finds syntax errors.
 - [Velocity templates](velocity.md): macro calls that no template defines,
   `#evaluate` on a value, reflection, and, when you enable it, unescaped
-  references in HTML, checked inside ForePass.
+  references in HTML, checked inside ForePass. A parse with Velocity itself
+  finds syntax errors.
 - [Maven build files](maven-build.md): moving versions, plugins without a
   version, plain HTTP, TLS and checksum checks disabled, and build
   extensions, checked inside ForePass.
