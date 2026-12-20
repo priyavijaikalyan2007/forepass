@@ -80,6 +80,7 @@ Issue text follows the same rule. Delete and repost a comment instead of editing
 ## User documentation
 
 Write the user-facing documentation in `docs/` as each piece is built, in the same change.
+Write each page of `docs/` in the style of [the language guide](<instructions/LANGUAGE.md>). Before each commit that changes a page, run `scripts/check_language.py --since HEAD` on it, and fix each problem that it reports. The user asked for this on 21 December 2026.
 Give each tool that ForePass runs its own page, and keep the ForePass pages current: the overview, configuration, run outputs, and each command.
 Write each page for a reader outside this repository. The pages will be published on the outcrop.us site.
 
