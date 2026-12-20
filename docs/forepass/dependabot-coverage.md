@@ -196,9 +196,8 @@ The finding lands in the first manifest of the folder:
 
 - in a `pom.xml`, on the `<project>` line. A comment can sit between the XML
   declaration and that line.
-- in a Dockerfile or a workflow, on the first line that is not blank and not a
-  comment
-- in a `package.json`, on line 1
+- in any other manifest, on the first line that is not blank and does not
+  start with `#`. In a `package.json`, that is line 1.
 
 ## Comments
 
@@ -209,6 +208,21 @@ above the finding. In a `pom.xml`, the words after the rule are the reason:
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- forepass:ignore dependabot-coverage.unwatched-folder this sample module is never deployed -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
+```
+
+In another file, put the comment at the top, in the file's comment syntax,
+with the reason after `--`. The comment drops the finding on its own line and
+on the line below, so it works whether the finding lands on the comment or
+under it:
+
+```toml
+# forepass:ignore dependabot-coverage.unwatched-folder -- this crate is an example
+[package]
+```
+
+```go
+// forepass:ignore dependabot-coverage.unwatched-folder -- this module is a local tool
+module example.com/tool
 ```
 
 JSON holds no comment. To leave out a folder with a `package.json`, use

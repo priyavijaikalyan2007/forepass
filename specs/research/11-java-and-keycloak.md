@@ -309,7 +309,7 @@ So the Keycloak version check carries this case. Task #453 built it:
 | A repository, mirror, or wrapper download over plain HTTP, or TLS checks turned off, row T02-21 | 2 | The Maven build check, #463 |
 | A repository that ignores checksums, or a wrapper with no checksum, row T02-13 | 2 | The Maven build check, #463 |
 | A build extension, which runs code in each build, row T02-22 | 2 | The Maven build check, a note, #463 |
-| A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453. More ecosystems, #464 |
+| A manifest folder that Dependabot does not watch, row T02-20 | 2 | The Dependabot coverage check, #453, with eleven ecosystems since #464 |
 
 The version mismatch is in category 19 alone. A provider built against
 another Keycloak version can fail when Keycloak loads it, because Keycloak
@@ -529,6 +529,14 @@ in `Test`, such as `src/integTest`.
 | helix | 14 | 0 | |
 | nushell | 48 | 4 | Crates reached only as path dependencies, such as `crates/nu-glob`, and two `fuzz` crates |
 | pydantic, `/pydantic-core/` | 1 | 0 | |
+
+#### The examples
+
+The examples gave no false positive.
+
+An end-to-end run dropped a finding in a `go.mod` and one in a `Cargo.toml`
+with a ForePass comment at the top of each, and one in a `package.json` with
+a suppression in `forepass.toml`.
 
 
 ### The Maven build check
