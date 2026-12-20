@@ -31,9 +31,7 @@ Dependabot file, and not one finding for each folder.
 
 A project that updates an ecosystem another way often keeps one entry for a
 small folder. Each other folder would then get its own warning, by the
-hundred in a large repository. So when an ecosystem's entries watch under a
-quarter of its manifest folders, and at least 20 folders are unwatched, the
-check reports one note at the `updates` key in their place. The note gives
+hundred in a large repository. An ecosystem is thinly watched when its entries watch under a quarter of its manifest folders, and at least 20 folders are unwatched. For such an ecosystem, the check reports one note at the `updates` key in their place. The note gives
 both counts and a few of the folders.
 
 | Entries watch | Unwatched folders | Result |
@@ -43,8 +41,8 @@ both counts and a few of the folders.
 | 1 of 11 folders | 10 | A warning for each folder, as fewer than 20 are unwatched |
 | 104 of 139 folders | 35 | A warning for each folder, as most folders are watched |
 
-The counts leave out the folders that `exclude-paths` or the fixture rule
-leaves out. The cut is a judgment, from the runs on public projects in
+The counts omit the folders that `exclude-paths` or the fixture rule
+omits. The cut is a judgment, from the runs on public projects in
 research step 11.
 
 To report each folder instead, set
@@ -56,7 +54,7 @@ dependabot_thin_coverage = "each"
 
 To have Dependabot update the folders, add them to the `directories` of an
 entry. An entry's `exclude-paths` reaches only folders below its own, so it
-cannot leave out a sibling folder.
+cannot omit a sibling folder.
 
 A ForePass comment in a manifest, or a suppression for its path, silences
 the warning for that folder only. Once the folders become one note, they do
@@ -89,10 +87,10 @@ dependabot-core commit f34ccb4 of 19 December 2026:
 | `docker` | Each file in the folder whose name holds `dockerfile` or `containerfile`, in any case. Dependabot does not read subfolders |
 | `github-actions` | The workflows in `.github/workflows`, when an entry names the root folder, `/` |
 | `npm` and `bun` | The folder's `package.json`, and the packages of its workspaces: `workspaces` in `package.json`, `packages` in `lerna.json`, and `packages` in `pnpm-workspace.yaml` |
-| `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files, the requirement files one folder down, and each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace, less `exclude` |
-| `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects, the projects that they list, and each project that those reference, in turn |
+| `pip` and `uv` | The folder's `pyproject.toml`, `setup.py`, `setup.cfg`, `Pipfile`, and requirement files. The requirement files one folder down. Each file that a requirement file includes with `-r` or `-c`. A `uv` entry also reads the members of the folder's uv workspace, less `exclude` |
+| `nuget` | The solutions, `.proj` files, and projects of the folder, or of the folder of each solution that holds its projects. The projects that they list. Each project that those projects reference, in turn |
 | `gomod` | The folder's `go.work` and the `go.mod` of each module that its `use` directives name. Without a `go.work`, the folder's `go.mod` |
-| `gradle` | The folder's build and settings files, each subproject that the settings `include`, `buildSrc` and each `includeBuild`, in turn, the folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
+| `gradle` | The folder's build and settings files. Each subproject that the settings `include`. `buildSrc` and each `includeBuild`, in turn. The folder's version catalogs, and its `apply from` scripts whose name holds `dependencies` |
 | `docker-compose` | Each file in the folder whose name matches Dependabot's pattern, such as `compose.yaml`, `docker-compose.yml`, or `docker-compose.prod.yaml`. Dependabot does not read subfolders |
 | `cargo` | The folder's `Cargo.toml` and the `Cargo.toml` of each member of its `[workspace]`, less `exclude` |
 
@@ -173,17 +171,15 @@ lines.
 
 ### gomod
 
-A `go.mod` counts as a manifest when it has a `require` directive. Dependabot
-does not follow a `replace` directive to another module in the repository,
-so such a module needs its own entry, or a `go.work` that uses it. A `use`
+A `go.mod` counts as a manifest when it has a `require` directive. Dependabot does not follow a `replace` directive to another module in the repository. So such a module needs its own entry, or a `go.work` that uses it. A `use`
 path outside the entry's folder is not read.
 
 ### gradle
 
-A build file counts as a manifest when it pins a version itself: a
-`"group:name:version"` string, a `version` in a map, or a plugin with a
-`version`. A build file that names only projects and catalog aliases, such
-as `api(libs.guava)`, has nothing to update. Dependabot updates the catalog. A version catalog counts when it has `libraries` or
+A build file counts as a manifest when it pins a version itself. It can pin a `"group:name:version"` string, a `version` in a map, or a plugin with a `version`. A build file that names only projects and catalog aliases, such
+as `api(libs.guava)`, has nothing to update. Dependabot updates the catalog.
+
+A version catalog counts when it has `libraries` or
 `plugins`. Dependabot reads subprojects only from `include` calls with
 quoted names, and a `projectDir` override. A settings file that names
 subprojects another way, such as a custom function, leaves them unwatched.
@@ -226,7 +222,7 @@ The check does not report a manifest in a test fixture folder:
 
 Such a manifest exists for a test or a document, and an update pull request
 for it would only be noise. The runner's note in `summary.md` counts the manifests that
-it left out. To report them too, set
+it omitted. To report them too, set
 [`dependabot_test_fixtures = true`](configuration.md#settings).
 
 ## Entries
@@ -242,7 +238,7 @@ trailing `/` does not matter. `directories` takes globs:
 
 An entry's `exclude-paths` leaves files and folders out on purpose. They are
 relative to the entry's folder. The check does not report a manifest that an
-entry leaves out.
+entry omits.
 
 ## Where the finding lands
 
@@ -267,9 +263,7 @@ above the finding. In a `pom.xml`, the words after the rule are the reason:
 ```
 
 In another file, put the comment at the top, in the file's comment syntax,
-with the reason after `--`. The comment drops the finding on its own line and
-on the line below, so it works whether the finding lands on the comment or
-under it:
+with the reason after `--`. The comment drops the finding on its own line and on the line below. So it works when the finding lands on the comment and when it lands under it:
 
 ```toml
 # forepass:ignore dependabot-coverage.unwatched-folder -- this crate is an example
@@ -281,8 +275,8 @@ under it:
 module example.com/tool
 ```
 
-JSON holds no comment. To leave out a folder with a `package.json`, use
-`exclude-paths` in the entry, which leaves it out for Dependabot too, or a
+JSON holds no comment. To omit a folder with a `package.json`, use
+`exclude-paths` in the entry, which omits it for Dependabot too, or a
 [suppression](configuration.md) in ForePass's settings:
 
 ```toml

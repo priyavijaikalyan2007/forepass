@@ -20,7 +20,7 @@ build, and no network call.
 | `maven-build.unpinned-version` | A version range, `LATEST`, `RELEASE`, or a `-SNAPSHOT` of an artifact that you do not build | Warning | 2, row T02-02 |
 | `maven-build.plugin-without-version` | A build plugin that no pom of its parent chain gives a version | Warning | 2, row T02-02 |
 | `maven-build.plain-http` | A repository, mirror, deploy target, or wrapper download over `http://` | Warning | 2, row T02-21 |
-| `maven-build.tls-check-off` | A Maven property that turns off TLS certificate checks | Warning | 2, row T02-21 |
+| `maven-build.tls-check-off` | A Maven property that disables TLS certificate checks | Warning | 2, row T02-21 |
 | `maven-build.checksums-ignored` | A repository with `checksumPolicy` set to `ignore` | Warning | 2, row T02-13 |
 | `maven-build.wrapper-without-checksum` | A Maven wrapper with no `distributionSha256Sum` | Note | 2, row T02-13 |
 | `maven-build.build-extension` | A build extension | Note | 2, row T02-22 |
@@ -55,10 +55,10 @@ runs those projects, such as with `maven-invoker-plugin`, set
 The rule reads dependencies, managed dependencies, the parent, plugins, plugin
 dependencies, and extensions, in the pom and in each of its profiles. It
 resolves `${...}` properties through the parent chain. A version that it cannot
-resolve is left out.
+resolve is omitted.
 
 A `-SNAPSHOT` of a module of your own repository is normal during
-development, so the rule leaves it out. It knows your modules by the groupId
+development, so the rule omits it. It knows your modules by the groupId
 and artifactId of each `pom.xml`.
 
 ## Plugins without a version
@@ -77,10 +77,7 @@ that parent may manage the version, and ForePass cannot see it. The rule then
 skips the pom, and the runner's note in `summary.md` counts the poms it
 skipped.
 
-Maven checks the build after it adds the active profiles. ForePass cannot
-tell which profiles are active, so a version in any profile of the chain
-counts, and the plugins of a profile with `<activeByDefault>true</activeByDefault>`
-are checked too. A plugin in another profile is not checked.
+Maven checks the build after it adds the active profiles. ForePass cannot tell which profiles are active, so a version in any profile of the chain counts. ForePass also checks the plugins of a profile with `<activeByDefault>true</activeByDefault>`. A plugin in another profile is not checked.
 
 ## Plain HTTP
 
@@ -97,14 +94,11 @@ The rule reports `http://` URLs in:
 - `distributionUrl` and `wrapperUrl` of the Maven wrapper
 
 It also reports a settings file that redefines `maven-default-http-blocker`
-so that it no longer blocks `external:http:*`. Maven merges the mirrors of
-its settings files by id, so a mirror with that id replaces Maven's own
-blocker, whether it sets `<blocked>false</blocked>` or blocks some other
-pattern. `localhost` and `127.0.0.1` are exempt, as in
+so that it no longer blocks `external:http:*`. Maven merges the mirrors of its settings files by id. So a mirror with that id replaces Maven's own blocker, whether it sets `<blocked>false</blocked>` or blocks some other pattern. `localhost` and `127.0.0.1` are exempt, as in
 Maven. A mirror with `<blocked>true</blocked>` downloads nothing, so it is
 exempt too.
 
-## TLS checks turned off
+## TLS checks disabled
 
 These properties make Maven accept any certificate:
 

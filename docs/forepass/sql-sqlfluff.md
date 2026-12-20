@@ -11,9 +11,7 @@ Created: 2026
 
 # SQL with SQLFluff
 
-SQLFluff checks SQL. ForePass runs it for queries that do not do what they read
-as, such as `WHERE deleted_at = NULL`, which is never true, or
-`LIMIT 1` with no `ORDER BY`, which returns an arbitrary row. These findings
+SQLFluff checks SQL. ForePass runs it for queries that do not do what they read as. An example is `WHERE deleted_at = NULL`, which is never true. Another is `LIMIT 1` with no `ORDER BY`, which returns an arbitrary row. These findings
 are in category 19, "Logic correctness".
 
 SQLFluff's other rules check layout, case, naming, and style. ForePass does
@@ -63,9 +61,9 @@ Each rule was listed from the pinned image, and kept after the noise run.
 | ST03 | A common table expression that the query never uses | Note, category 6 |
 
 A finding's rule takes the form `sqlfluff.AM09`. RF07 is off in SQLFluff by
-default, and ForePass turns it on.
+default, and ForePass enables it.
 
-The noise run left out three rules that the research had listed. RF01, a
+The noise run omitted three rules that the research had listed. RF01, a
 reference to a table that is not in `FROM`, flagged a valid correlated
 subquery. AL08, a column alias used twice, flagged `INSERT ... SELECT a.id,
 b.id`. ST08 flagged `count(DISTINCT (a, b))`. None of them found a defect.
@@ -90,9 +88,7 @@ ForePass writes a copy of each such file beside the copied SQL, with only:
 
 - `dialect`.
 - The `placeholder` templater, with a `param_style` that SQLFluff knows, such
-  as `colon` for `:name`, and the value of each named parameter. SQLFluff takes
-  the templater only from the folder where it runs, so ForePass takes it only
-  from the target root's settings, as SQLFluff does when you run it there. A
+  as `colon` for `:name`, and the value of each named parameter. SQLFluff takes the templater only from the folder where it runs. So ForePass takes it only from the target root's settings, as SQLFluff does when you run it there. A
   custom `param_regex` is dropped, because one that does not compile stops
   SQLFluff.
 

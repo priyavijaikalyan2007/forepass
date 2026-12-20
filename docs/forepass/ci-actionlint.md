@@ -13,9 +13,7 @@ Created: 2026
 
 actionlint checks GitHub Actions workflows. It reads what a workflow means, not
 only its syntax. ForePass runs it to find a workflow that does not do what it
-reads as. Examples include an `if:` that is always true, a job that needs a job
-that does not exist, a cron line that cannot match, or an input that an action
-does not have. These findings are in category 19, "Logic correctness".
+reads as. Examples are an `if:` that is always true, and a job that needs a job that does not exist. Other examples are a cron line that cannot match, and an input that an action does not have. These findings are in category 19, "Logic correctness".
 
 actionlint also runs two tools on the scripts inside a workflow:
 
@@ -59,7 +57,7 @@ says so.
 
 | Finding | Rule | Category |
 |---|---|---|
-| A workflow that does not do what it reads as: a syntax error, a wrong expression type, an `if:` that is constant, a missing or cyclic `needs`, a repeated matrix value or step ID, a bad glob or cron line, an unknown action input, an unknown runner label | `actionlint.<kind>`, such as `actionlint.if-cond` | 19 |
+| A workflow that does not do what it reads as. Examples are a syntax error, a wrong expression type, an `if:` that is constant, and a missing or cyclic `needs`. Others are a repeated matrix value or step ID, a bad glob or cron line, an unknown action input, and an unknown runner label | `actionlint.<kind>`, such as `actionlint.if-cond` | 19 |
 | Untrusted input, such as a pull request title, placed into a script, which allows script injection | `actionlint.untrusted-input` | 1 |
 | A password written into a workflow | `actionlint.credentials` | 1 |
 | A deprecated workflow command, such as `::set-output` | `actionlint.deprecated-commands` | 6, row T06-09 |
@@ -67,18 +65,17 @@ says so.
 | Any other pyflakes result, such as an undefined name | `actionlint.pyflakes` | 19 |
 | A ShellCheck result | `shellcheck.SC<code>`, such as `shellcheck.SC2066` | As for a shell script |
 
-Each finding is an error, except three kinds. A deprecated command and an
-unused Python name are warnings, and in category 6 each is a note by default,
-as [Configuration](configuration.md) describes for the setting
-`note_categories`. A ShellCheck result keeps the ShellCheck level, and a result
+Each finding is an error, except three kinds. A deprecated command and an unused Python name are warnings. In category 6, each is a note by default, as [Configuration](configuration.md) describes for the setting `note_categories`. A ShellCheck result keeps the ShellCheck level, and a result
 at the level "info" or "style" is dropped, as the ShellCheck runner drops it.
 
-actionlint leaves out seven ShellCheck checks on `run:` steps: SC1091,
+actionlint omits seven ShellCheck checks on `run:` steps: SC1091,
 SC2043, SC2050, SC2153, SC2154, SC2157, and SC2194. Its source gives the
 reasons. It replaces each `${{ }}` expression with a placeholder before it
 runs ShellCheck, so a test or a loop can look constant. A variable can come
 from the `env:` section of the workflow. A sourced file can exist only on the
-runner. ForePass keeps that choice. The ShellCheck runner still checks shell
+runner.
+
+ForePass keeps that choice. The ShellCheck runner still checks shell
 script files with each of these checks.
 
 ## The actionlint config of a target

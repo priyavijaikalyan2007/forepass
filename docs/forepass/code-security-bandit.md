@@ -42,9 +42,7 @@ so you can judge a finding.
 
 ## Test files and the assert test
 
-The assert test, `bandit.B101`, does not run on test files. An `assert` in a
-test is how pytest checks a result, and the test matters only for code that runs
-with optimization, which removes each `assert`. A test file is one that matches
+The assert test, `bandit.B101`, does not run on test files. An `assert` in a test is how pytest checks a result. The Bandit test matters only for code that runs with optimization, which removes each `assert`. A test file is one that matches
 `*/tests/*`, `*/test/*`, `*/test_*.py`, `*_test.py`, or `*/conftest.py`. Every
 other test, such as `bandit.B602`, still runs on test files.
 
@@ -71,8 +69,7 @@ paths = ["fixtures/"]
 
 Two Bandit fields can carry a secret value. The code field holds the source
 lines, and the message of the hardcoded-password tests embeds the literal.
-ForePass never reads the code field, and for those tests it reports a fixed
-message instead of the literal, so no secret value reaches a report.
+ForePass never reads the code field. For those tests, it reports a fixed message instead of the literal, so no secret value reaches a report.
 
 ## Suppression comments
 

@@ -38,9 +38,14 @@ Each `[[risk]]` entry needs three fields:
 | `reason` | Why you accept the risk. It cannot be empty |
 | `review_date` | The date to review the entry, such as `2027-03-01`. A date with a time is refused |
 
-ForePass refuses a register with a missing field, an empty reason, a date that
-is not a date, a fingerprint that is not 64 hexadecimal characters, a
-fingerprint that appears twice, or an unknown key. The error names the entry.
+ForePass refuses a register that has one of these faults:
+
+- a missing field or an empty reason
+- a date that is not a date
+- a fingerprint that is not 64 hexadecimal characters, or that appears twice
+- an unknown key
+
+The error names the entry.
 
 ## Find the fingerprint of a finding
 
@@ -58,18 +63,17 @@ jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLoca
 - It stays in `findings.sarif`, with a SARIF suppression of kind `external` and
   status `accepted`. The suppression carries the reason and the review date.
 - It does not fail the run.
-- The agent brief leaves it out, so a coding agent does not try to fix it.
+- The agent brief omits it, so a coding agent does not try to fix it.
 - `summary.md` lists it in the section "Accepted risks", with its reason, its
   review date, and whether the entry is new since the baseline.
 
 Two tools can report one issue at one file and one line, such as Docker
-Compose and dclint for a duplicate port. The merged view counts it once. When
-the two rules are twins, which report exactly one issue, an entry for either
-tool's finding accepts both, so the other tool's finding does not fail the run.
+Compose and dclint for a duplicate port. The merged view counts it once. Two rules are twins when they report exactly one issue. For twins, an entry for either tool's finding accepts both findings. So the other tool's finding does not fail the run.
+
 `summary.md` lists each one under the same entry, and only the original counts
-as new. Decision D40 lists the rules of such pairs. A second finding of the
-same tool at the same line is its own issue, and so is a template syntax error
-beside a djLint structure rule, so an entry accepts only its own finding.
+as new. Decision D40 lists the rules of such pairs.
+
+A second finding of the same tool at the same line is its own issue. A template syntax error beside a djLint structure rule is also its own issue. In these cases, an entry accepts only its own finding.
 
 An entry is new when the baseline did not accept its finding. The section
 "Accepted risks" counts the new entries. `diff.md`, in a run and from
@@ -78,9 +82,7 @@ way to keep a finding out of the failures, so each report names it.
 
 ## After the review date
 
-An entry is valid up to and including its review date. ForePass compares the
-review date with the date of the run in Coordinated Universal Time, so west of
-Greenwich an entry can expire a few hours before your local day ends. After the
+An entry is valid up to and including its review date. ForePass compares the review date with the date of the run in Coordinated Universal Time (UTC). So, west of Greenwich, an entry can expire a few hours before your local day ends. After the
 review date, the entry is expired. Its finding is active again and can fail the run.
 `summary.md` lists each expired entry, so you can review it and set a new date
 or fix the finding.

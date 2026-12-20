@@ -17,30 +17,20 @@ ForePass sorts them into three rows:
 
 | Row | Category | Queries |
 |---|---|---|
-| T02-17, a setting that weakens isolation or exposes a service | 2 | A privileged container, a shared host namespace (`pid`, `ipc`, `network_mode`, `userns_mode`), the Docker socket or a sensitive host folder in a volume, an added capability or no `cap_drop`, seccomp turned off, no `no-new-privileges`, no `security_opt`, a cgroup parent, shared mount propagation, a volume shared between services, a port bound to every host address, and a privileged port |
+| T02-17, a setting that weakens isolation or exposes a service | 2 | A privileged container, a shared host namespace (`pid`, `ipc`, `network_mode`, `userns_mode`), or the Docker socket or a sensitive host folder in a volume. An added capability, no `cap_drop`, seccomp disabled, no `no-new-privileges`, no `security_opt`, or a cgroup parent. Shared mount propagation, a volume shared between services, a port bound to every host address, or a privileged port |
 | T08-13, no resource limit | 8 | No memory, CPU, or process limit |
 | T16-11, no health check, or an unusual retry count | 16 | No `healthcheck`, and an `on-failure` restart policy whose retry count is not 5, the CIS value |
 
 Each rule is named `kics.<query>`, such as `kics.privileged-containers-enabled`.
 
-The three resource limit queries read only some files. Memory and CPU read
-only a file whose `version` key is 3 or higher, and processes only a file
-whose `version` is below 3, as their KICS source shows. A current Compose file
-has no `version` key, so they do not run on it. The
-[Docker Compose runner](compose-docker-compose.md) also checks the limits of
-row T08-13, on the resolved project with the override files applied, so every
-file gets the check.
+The three resource limit queries read only some files. As their KICS source shows, the memory and CPU queries read only a file whose `version` key is 3 or higher. The processes query reads only a file whose `version` is below 3. A current Compose file
+has no `version` key, so they do not run on it. The [Docker Compose runner](compose-docker-compose.md) also checks the limits of row T08-13. It reads the resolved project, with the override files applied, so every file gets the check.
 
 ## Levels
 
 A query that finds an unsafe setting that is present, such as
 `privileged: true`, keeps the KICS severity. HIGH is an error, MEDIUM a
-warning, and LOW or INFO a note. A query that finds a setting that is absent,
-such as a service with no `healthcheck` or no `cap_drop`, is a note, because it
-is advice for every service, not a defect of one. A test on an ordinary
-development file with two services gave six notes for absent settings, a note
-of severity INFO for a named volume, and one warning, for a port bound to every
-host address.
+warning, and LOW or INFO a note. A query that finds an absent setting, such as a service with no `healthcheck` or no `cap_drop`, is a note. It gives advice for every service, and does not show a defect of one. A test on an ordinary development file with two services gave six notes for absent settings. It also gave a note of severity INFO for a named volume, and one warning, for a port bound to every host address.
 
 The privileged port query is a note too. KICS reports a port below 1024 on the
 container side as well as the host side, unless the service drops
@@ -54,14 +44,12 @@ compose_hardening = "required"
 ```
 
 The setting applies to the resource limit check of the Docker Compose runner
-too, when `note_categories` leaves out 8, as
+too, when `note_categories` omits 8, as
 [the configuration](configuration.md) describes.
 
 ## Limits
 
-KICS checks each file alone. An override file that sets a health check or
-`cap_drop` for a service does not count for the base file, so the base file
-gets a note that the setting is absent. Under `compose_hardening = "required"`
+KICS checks each file alone. An override file can set a health check or `cap_drop` for a service. That setting does not count for the base file, so the base file gets a note that the setting is absent. Under `compose_hardening = "required"`
 such a note becomes a warning, so set the value in the base file.
 
 KICS checks a file only when it reads it as a Compose file. An override file
@@ -93,7 +81,7 @@ docker pull checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff
 The run is offline, on a scratch copy of the Compose files, as the host user,
 not root. Secret scanning is off, because the secret runners cover it. No value
 from a Compose file, such as an environment value, reaches a message. KICS
-reads `.gitignore` to leave out files by default, and ForePass turns that off,
+reads `.gitignore` to omit files by default, and ForePass disables that,
 because the [scan scope](configuration.md) already decides which files run.
 
 ## Settings and comments

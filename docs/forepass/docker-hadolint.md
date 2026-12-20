@@ -13,12 +13,9 @@ Created: 2026
 
 hadolint checks Dockerfiles. ForePass runs it for two kinds of defect:
 
-- A Dockerfile that does not do what it reads as, such as a second `CMD` that
-  replaces the first, `COPY --from` a stage that does not exist, or a `RUN`
-  with a pipe that loses a failure. These findings are in category 19, "Logic
+- A Dockerfile that does not do what it reads as. Examples are a second `CMD` that replaces the first, and `COPY --from` a stage that does not exist. Another is a `RUN` with a pipe that loses a failure. These findings are in category 19, "Logic
   correctness".
-- A supply-chain or build defect, such as an install with no pinned version, a
-  base image with no tag, or a container that runs as root. These findings are
+- A supply-chain or build defect. Examples are an install with no pinned version, a base image with no tag, and a container that runs as root. These findings are
   in category 2, "Supply chain and system security".
 
 hadolint also runs ShellCheck on the shell code of each `RUN` instruction. A
@@ -54,7 +51,7 @@ A Dockerfile that hadolint cannot parse is a finding of rule
 
 ## How findings map
 
-The runner reports each error and warning. It leaves out the levels "info" and
+The runner reports each error and warning. It omits the levels "info" and
 "style", as the ShellCheck runner does. A finding's rule takes the form
 `hadolint.DL3008`. A hadolint error is an error, so a new one fails a run. A
 hadolint warning is a warning.
@@ -68,7 +65,7 @@ of release 2.16.1:
 | An instruction out of place: before `FROM`, a relative `WORKDIR`, or a relative `COPY` with no `WORKDIR` | DL3061, DL3000, DL3045 |
 | A second `CMD`, `ENTRYPOINT`, or `HEALTHCHECK`, which replaces the first | DL4003, DL4004, DL3012 |
 | A stage name used twice or that is a reserved word, and `COPY --from` a stage that does not exist or is the current one | DL3024, DL3063, DL3022, DL3023 |
-| `COPY` of several files to a destination that is not a folder, an `ENV` that reads a variable it defines, and `ONBUILD` of `FROM` or `ONBUILD` | DL3021, DL3044, DL3043 |
+| `COPY` of several files to a destination that is not a folder. An `ENV` that reads a variable that it defines. `ONBUILD` of `FROM` or `ONBUILD` | DL3021, DL3044, DL3043 |
 | A port outside 0 to 65535 | DL3011 |
 | An install without `-y`, which waits for input and fails the build | DL3014, DL3030, DL3034, DL3038 |
 | A `RUN` with a pipe and no `pipefail`, so a failure before the pipe is lost | DL4006 |
@@ -82,7 +79,7 @@ note by default. Each other rule is in category 2:
 | T02-05, a container that runs as root | DL3002, DL3004 |
 | T02-06, a secret in `ARG` or `ENV` | DL3064 |
 | T02-13, an install or a download with no pinned version | DL3008, DL3013, DL3016, DL3018, DL3028, DL3033, DL3037, DL3041, DL3062, DL3068, DL3069 |
-| T02-16, each other rule, such as a parse error, `CMD` in shell form, `apt` in place of `apt-get`, a cache left in the image, an untrusted registry, or a label | The rest |
+| T02-16, each other rule. Examples are a parse error, `CMD` in shell form, and `apt` in place of `apt-get`. Others are a cache that stays in the image, an untrusted registry, and a label | The rest |
 
 ## The hadolint config of a target
 
@@ -106,9 +103,7 @@ and what it dropped. To keep a finding out of the failures, add it to the
 [accepted-risk register](accepted-risks.md). The runner's message in
 `summary.md` names the settings that it used.
 
-hadolint rejects a whole config that holds a value it does not know, such as a
-label type other than `email`, `hash`, `text`, `rfc3339`, `semver`, `spdx`, or
-`url`. ForePass drops such a value. If hadolint still rejects the config, the
+hadolint rejects a whole config that holds a value that it does not know. An example is a label type other than `email`, `hash`, `text`, `rfc3339`, `semver`, `spdx`, or `url`. ForePass drops such a value. If hadolint still rejects the config, the
 runner scans again without the target's settings, and its message says so. A
 missing label, DL3049, and an extra label, DL3050, are at the level "info", so
 they show only when `override.error` lists them.
@@ -119,7 +114,7 @@ hadolint honors `# hadolint ignore=DL3008` on the line before an instruction,
 `# hadolint stage ignore=...` for a stage, and `# hadolint global ignore=...`
 for the whole file. The setting `inline_suppressions` decides whether it
 honors them. The default, `always`, honors them. The modes `forepass` and
-`never` run hadolint with `--disable-ignore-pragma`, which turns off each
+`never` run hadolint with `--disable-ignore-pragma`, which disables each
 one. In every mode, each comment is a finding of rule
 `forepass.suppression-comment`. hadolint allows text after the rule list only
 as a second comment, so a reason is the text after a second `#`:

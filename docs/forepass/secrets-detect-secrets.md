@@ -28,8 +28,7 @@ The Dockerfile pins the base image by digest and detect-secrets by version, and
 it installs binary wheels only. Set `FOREPASS_CONTAINER_RUNTIME=podman` to build
 with Podman. See `containers/README.md` for the full convention.
 
-If you run the code track without building the image, the detect-secrets runner
-reports a skip with a hint to run the build script, and the run continues.
+If you run the code track before you build the image, the detect-secrets runner reports a skip. The skip tells you to run the build script, and the run continues.
 
 ## Run it
 

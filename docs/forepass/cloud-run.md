@@ -37,15 +37,14 @@ line, never a value.
 
 The check reads each `.yaml` and `.yml` file that holds a document with
 `apiVersion: serving.knative.dev/v1` and `kind: Service`. It reads every
-document of a file that has several. It leaves out the folders it always leaves
-out, such as `node_modules`, and the paths of the
+document of a file that has several. It omits the folders it always omits, such as `node_modules`, and the paths of the
 [scan scope](configuration.md#the-scan-scope).
 
 A file from `gcloud run services describe` also holds server fields, such as
 `status`, `uid`, and `resourceVersion`. The check reads none of them, so an
 exported file and a written one give the same findings.
 
-A file that does not parse, such as a template with `{{ }}` marks, is left out.
+A file that does not parse, such as a template with `{{ }}` marks, is omitted.
 The runner's note in `summary.md` counts each such file.
 
 A Knative service that runs outside Cloud Run gets the same checks. The

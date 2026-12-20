@@ -55,7 +55,7 @@ such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 ## What it scans
 
 Opengrep has its own ignore list, which skips test folders and scans build
-output, and it reads a target's `.semgrepignore` file. ForePass turns both off
+output, and it reads a target's `.semgrepignore` file. ForePass disables both
 and passes its own default exclusions, so Opengrep scans the same files as the
 other tools, test folders included. To leave a path out, use a
 `.forepassignore` file, `exclude_paths`, or `.gitignore`, as the
@@ -64,10 +64,9 @@ other tools, test folders included. To leave a path out, use a
 ## Levels
 
 A finding takes the severity of its rule. A rule of severity `ERROR` gives an
-`error`, which fails the run when the finding is new. A rule in the
-maintainability category (6) or the performance and resource category (8) is
-reported as a `note` by default, whatever its severity, so it never fails a
-run. The Go pack marks most rules as `ERROR`, including the deprecated calls.
+`error`, which fails the run when the finding is new.
+
+By default, ForePass reports a rule in the maintainability category (6) or the performance and resource category (8) as a `note`. This applies whatever its severity, so the rule never fails a run. The Go pack marks most rules as `ERROR`, including the deprecated calls.
 The .NET runner applies the same policy. The setting `note_categories` can
 keep the rule's severity for either category, as
 [Configuration](configuration.md) explains.

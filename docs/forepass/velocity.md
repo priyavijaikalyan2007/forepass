@@ -129,7 +129,7 @@ velocity_html_templates = ["src/main/resources/templates/**/*.vm"]
 ```
 
 In a glob, `*` matches within one folder and `**` matches any number of
-folders. Leave out templates that write text, JSON, or email text.
+folders. Omit templates that write text, JSON, or email text.
 
 The rule reports a reference that the template writes. It does not report:
 
@@ -152,9 +152,7 @@ velocity_escapers = ["html.escape"]
 
 An application can also escape each value for the whole engine, with
 Velocity's `EscapeHtmlReference` event handler. In that case, leave the rule
-off. When the rule is on and a Java, Kotlin, Groovy, properties, XML, or YAML
-file of the target names `EscapeHtmlReference`, the runner's note names that
-file.
+off. The rule can be on while a file of the target names `EscapeHtmlReference`. The file can be Java, Kotlin, Groovy, properties, XML, or YAML. The runner's note then names that file.
 
 The lists of the global and per-target files join for all three settings.
 

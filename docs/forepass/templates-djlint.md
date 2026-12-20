@@ -41,9 +41,7 @@ the run counts it once and names both tools.
 
 ## Settings
 
-djLint reads its settings from `pyproject.toml` under `[tool.djlint]`,
-`djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a
-folder above it, up to the target root. Per decision D36, ForePass keeps the
+djLint reads its settings from `pyproject.toml` under `[tool.djlint]`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`. It looks in the folder of a template, and in each folder above it, up to the target root. Per decision D36, ForePass keeps the
 settings that describe your templates:
 
 - `custom_blocks` and `custom_html`, which name your own tags.

@@ -52,9 +52,7 @@ after the tag does not change the version.
 
 ## When a version is behind
 
-Keycloak's `RELEASES.md` says that the latest minor release receives patch
-releases, and that the previous minor release is no longer supported when a
-new one ships. After a new major release, the last minor line of the previous
+Keycloak's `RELEASES.md` says that the latest minor release receives patch releases. It also says that the previous minor release loses support when a new one ships. After a new major release, the last minor line of the previous
 major receives six months of patch releases.
 
 | Version | Result |

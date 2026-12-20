@@ -26,7 +26,7 @@ The [Docker Compose runner](compose-docker-compose.md) and
 [KICS](compose-kics.md) check three of these too. The section below says how a
 run counts such a finding once.
 
-ForePass turns off the other rules of dclint 3.1.0:
+ForePass disables the other rules of dclint 3.1.0:
 
 - `no-build-and-image` is off, because Compose allows both keys: it builds the
   image and tags it with the name.
@@ -37,9 +37,7 @@ ForePass turns off the other rules of dclint 3.1.0:
 ## When two tools report one issue
 
 ForePass runs each tool's check even when another tool checks the same issue,
-so if one tool stops reporting an issue, another still does. The merged view of
-a run, in `summary.md`, the HTML report, and the agent brief, counts such a
-finding once and names each tool that agreed, such as "compose, dclint". The
+so if one tool stops reporting an issue, another still does. The merged view of a run is in `summary.md`, the HTML report, and the agent brief. It counts such a finding once and names each tool that agreed, such as "compose, dclint". The
 SARIF keeps each tool's finding. ForePass places each one at the same line for
 this:
 
@@ -62,8 +60,7 @@ way.
 
 Each tool also finds cases that the other misses. Compose reads the project
 with its override files, so it finds a port that the base file and an override
-file both publish. dclint and KICS read each file alone, so they still report
-an issue in a project that Compose rejected at an earlier error.
+file both publish. dclint and KICS read each file alone. So they still report an issue in a project that Compose rejected at an earlier error.
 
 ## The image
 
@@ -76,26 +73,28 @@ has had no release since.
 docker pull zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77
 ```
 
-The run is offline, on a scratch copy of the Compose files, as the host user,
-not root. dclint reads only the settings that ForePass writes for the run.
+The run is offline, on a scratch copy of the Compose files. It runs as the host user, not root. dclint reads only the settings that ForePass writes for the run.
 
 ## Settings and comments
 
 dclint reads its settings from the first of these files at the target root:
-`package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`,
-`.dclintrc.yaml`, `.dclintrc.yml`, the same names under `.config/` without the
-leading dot, or a file in JavaScript or TypeScript, such as
-`dclint.config.js`. ForePass reads the JSON and YAML forms as data, per
+
+- `package.json` with a `dclint` key
+- `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, or `.dclintrc.yml`
+- the same names under `.config/`, without the leading dot
+- a file in JavaScript or TypeScript, such as `dclint.config.js`
+
+ForePass reads the JSON and YAML forms as data, per
 [the settings file rules](configuration.md):
 
-- A rule that you turn on runs, with the options that dclint 3.1.0 accepts for
+- A rule that you enable runs, with the options that dclint 3.1.0 accepts for
   it, such as `quoteType` for `require-quotes-in-ports`. Its findings are in
   category 12, "Guide conformance".
 - A higher level for a rule that ForePass runs is applied.
 - More `prohibitedTags` for `service-image-require-explicit-tag` are added to
   the default tags, which are `latest`, `stable`, `edge`, `test`, `nightly`,
   `dev`, `beta`, `canary`, and `lts`.
-- A rule turned off or lowered, a tag list without a default tag, `exclude`,
+- A rule disabled or lowered, a tag list without a default tag, `exclude`,
   and `quiet` hide findings, so ForePass drops them.
 
 A settings file that has a setting that hides findings is a note of rule

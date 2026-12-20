@@ -37,8 +37,7 @@ unless you pass `--out <DIR>`.
 
 - `findings.sarif`: every finding, with a rule, a file, a line, a stable
   fingerprint, and its baseline state.
-- `summary.md`: the counts by state and by level, the findings as a table, the
-  active suppressions and how many findings they removed, and the runner status.
+- `summary.md`: the counts by state and by level, and the findings as a table. It also holds the active suppressions, how many findings they removed, and the runner status.
 - `agent-brief.md`: the findings grouped by the fix that removes them, for a
   coding agent to act on a cluster at once.
 - `not-tested.md`: the runners that did not run, with the reason.

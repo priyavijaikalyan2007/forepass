@@ -18,7 +18,7 @@ names another folder.
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
-| `summary.md` | People | Counts by state, level, and category, the findings, the active suppressions, the scan scope, each setting with no effect yet, and the status of each runner |
+| `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
@@ -82,13 +82,13 @@ runner reported can reach it.
 | `config_files` | Each configuration file that the run read, widest first. Each entry has a `layer`, `global`, `per-target`, or `per-folder`, and a `path`. A global path is absolute. The others are relative to the target root |
 | `unread_settings` | Each setting that a configuration file set and that no command reads yet, such as `budget`. Such a setting changed nothing |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
-| `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run left out |
+| `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run omitted |
 | `scope.exclude_patterns` | The patterns of the setting `exclude_patterns` |
 | `scope.forepass_ignore_files` | Each `.forepassignore` file in the target, relative to its root |
-| `scope.pattern_paths` | How many files and folders the patterns of those files and that setting left out. A folder whose files all match counts once |
-| `scope.ignored_files` | `skipped` when the run left out the files that git ignores, `scanned` when the setting `scan_ignored_files` is true, and `unknown` when git could not run, so the run scanned them |
-| `scope.ignored_paths` | How many ignored files and folders the run left out |
-| `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run left out |
+| `scope.pattern_paths` | How many files and folders the patterns of those files and that setting omitted. A folder whose files all match counts once |
+| `scope.ignored_files` | `skipped` when the run omitted the files that git ignores. `scanned` when the setting `scan_ignored_files` is true. `unknown` when git could not run, so the run scanned them |
+| `scope.ignored_paths` | How many ignored files and folders the run omitted |
+| `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run omitted |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
@@ -162,9 +162,6 @@ updated. The fingerprint does not hold the line number:
   collapsed. A new indent keeps the fingerprint. An edit of the flagged line
   itself gives a new fingerprint, so the finding shows as fixed and new.
 
-Two findings of one rule with the same key in one file, such as two identical
-lines or one secret in two places, each keep a fingerprint. The second one, in
-line order, gets an occurrence number in its key. When ForePass cannot read the
-flagged line, such as in a file over 8 MB, the fingerprint holds the message
-and the line, and a move shows as fixed and new.
+Two findings of one rule can have the same key in one file, such as two identical lines or one secret in two places. Each finding keeps a fingerprint. The second one, in
+line order, gets an occurrence number in its key. ForePass cannot always read the flagged line, such as in a file over 8 MB. Then the fingerprint holds the message and the line, and a move shows as fixed and new.
 

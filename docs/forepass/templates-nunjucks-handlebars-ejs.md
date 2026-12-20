@@ -27,7 +27,7 @@ Each finding is in category 19, row T19-01, and names its own tool. Each tool
 stops at the first error in a file, so the check reports one syntax error a
 file.
 
-A Handlebars error quotes the source line. The finding leaves that out, so no
+A Handlebars error quotes the source line. The finding omits that, so no
 template text reaches a report.
 
 ## Which files

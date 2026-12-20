@@ -55,7 +55,7 @@ bracket access and is noise on a real codebase.
 
 ## Logic rules
 
-The config turns on the rules of type "problem" that find a likely logic
+The config enables the rules of type "problem" that find a likely logic
 defect and need no type information. Each finding of one is in category 19,
 "Logic correctness". The list is `logicRules` in
 `containers/eslint/eslint.config.mjs`.

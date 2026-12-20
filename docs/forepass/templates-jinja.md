@@ -17,7 +17,7 @@ application would load it, and never renders it. So no template code runs.
 
 | Rule | What it finds | Level |
 |---|---|---|
-| `jinja.syntax-error` | A template that does not compile, such as an unclosed block, crossed blocks, `=` in place of `==`, a block name used twice, or an `endif` with no `if` | Error |
+| `jinja.syntax-error` | A template that does not compile. Examples are an unclosed block, crossed blocks, and `=` in place of `==`. Others are a block name used twice, and an `endif` with no `if` | Error |
 | `jinja.unknown-tag` | A tag that neither Jinja nor the setting `template_tags` knows | Warning |
 | `jinja.unknown-filter` | A filter that neither Jinja nor the setting `template_filters` knows | Warning |
 | `jinja.unknown-test` | A test after `is` that neither Jinja nor the setting `template_tests` knows | Warning |
@@ -42,7 +42,7 @@ template_files = [{ glob = "templates/**/*.html", engine = "jinja" }]
 
 In a glob, `*` matches within one folder, and `**` matches any number of
 folders. An entry wins over the extension, so it can also give a file another
-engine. ForePass leaves out the folders it always leaves out, such as
+engine. ForePass omits the folders it always omits, such as
 `node_modules`, and the paths of the [scan scope](configuration.md#the-scan-scope).
 
 ## Tags and filters that the application adds

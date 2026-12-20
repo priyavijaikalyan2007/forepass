@@ -105,8 +105,7 @@ Commit the order file, and update it with each new migration, or generate it
 in a step before the run. Each command below writes the file from the target
 root.
 
-When your file names sort in the order to apply them, such as a date or a
-zero-padded number at the start of each name, sort the names:
+Your file names can sort in the order to apply them, such as with a date or a zero-padded number at the start. Then sort the names:
 
 ```bash
 find db/migrations -name '*.sql' | sort > db/schema-order.txt
@@ -129,8 +128,7 @@ find db/migrations -name 'V*__*.sql' | sort -V > db/schema-order.txt
 A version sort puts `V1_1__patch.sql` before `V1__init.sql`, so check the
 order when a version has more than one part.
 
-When your migration tool runs migrations in code, such as an ORM, build a
-database with the tool, then dump its schema into one file and list it:
+Your migration tool can run migrations in code, such as an ORM does. Then use the tool to build a database. Dump its schema into one file, and list that file:
 
 ```bash
 pg_dump --schema-only --no-owner --no-privileges --file=db/schema.sql "$DATABASE_URL"
@@ -163,9 +161,7 @@ call reaches it:
 A script that sets these variables only when they are empty, such as
 `: "${PGHOST:=localhost}"`, works as it is. The command has 20 minutes. The
 container stops itself after 1,700 seconds in all, so it never outlives the
-run. When
-it exits with an error, the run checks the functions that the schema holds so
-far, and the runner message shows the last lines of its error output.
+run. When it exits with an error, the run checks the functions that the schema holds so far. The runner message shows the last lines of its error output.
 
 ## What the check covers
 
@@ -174,9 +170,7 @@ schemas, except the functions of an extension. It reads plpgsql_check's
 errors, warnings, extra warnings, and security warnings. It does not read the
 performance warnings.
 
-Each finding points at the line in your file. PostgreSQL keeps the exact text
-of each function body, so ForePass finds the file whose body matches, and
-counts lines from its opening dollar quote, such as `AS $$`. When two files
+Each finding points at the line in your file. PostgreSQL keeps the exact text of each function body. So ForePass finds the file whose body matches, and counts lines from its opening dollar quote, such as `AS $$`. When two files
 define the same function, the one applied last wins, as in the database.
 
 A trigger function is checked against each table whose trigger uses it. Some
@@ -215,9 +209,9 @@ plpgsql_check reads options from a comment in a function body, such as
 `-- @plpgsql_check_options: extra_warnings = false`, and a pragma statement,
 such as `PERFORM plpgsql_check_pragma('disable:check');`. The setting
 `inline_suppressions` decides whether they apply. The default, `always`,
-honors them. The modes `forepass` and `never` turn off the comment options.
+honors them. The modes `forepass` and `never` disable the comment options.
 
-ForePass cannot turn off a pragma, because plpgsql_check reads it as a
+ForePass cannot disable a pragma, because plpgsql_check reads it as a
 statement of the function. In every mode, each comment option and each
 pragma that turns a check off is a finding of rule
 `forepass.suppression-comment`. A pragma that declares a type or a table hides

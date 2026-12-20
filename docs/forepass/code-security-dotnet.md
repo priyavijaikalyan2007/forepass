@@ -37,9 +37,7 @@ read what the compiler reports. Three things follow from that.
 ```
 
 The Dockerfile pins the .NET SDK base image by digest, and
-`containers/dotnet/analyzers.props` pins each analyzer by an exact version. The
-build compiles a stub project through the same injection path a scan uses, so it
-fails if an analyzer cannot load on the pinned SDK. See `containers/README.md`.
+`containers/dotnet/analyzers.props` pins each analyzer by an exact version. The image build compiles a stub project through the same injection path that a scan uses. So the image build fails if an analyzer cannot load on the pinned SDK. See `containers/README.md`.
 If the image is not built, the runner skips with a hint, and the run continues.
 
 ## Grant the restore
@@ -72,14 +70,12 @@ documentation.
   and `CA1850`. They run their recommended set and cover the performance
   category. They are reported at the note level, so they never fail a run.
 - Three dispose rules, for a resource acquired and never released: `CA2000`,
-  `CA2213`, and `CA1001`. Their categories stay off, so the image turns on each
+  `CA2213`, and `CA1001`. Their categories stay off, so the image enables each
   one by its ID, in `containers/dotnet/forepass.globalconfig`. They are in the
   performance and resource category, so they are reported at the note level,
   and they never fail a run.
 
-The setting `note_categories` can keep the compiler's level for the
-maintainability category (6), which holds Roslynator, or the performance and
-resource category (8), which holds the performance and dispose rules. See
+The setting `note_categories` can keep the compiler's level for two categories. The maintainability category (6) holds Roslynator. The performance and resource category (8) holds the performance and dispose rules. See
 [Configuration](configuration.md).
 
 Design, style, and naming rules stay off, so they add no noise.
@@ -87,9 +83,7 @@ Design, style, and naming rules stay off, so they add no noise.
 ## Logic rules
 
 The runner also reports the rules that find a likely logic defect, for
-taxonomy row T19-01. Each finding of one is in category 19, "Logic
-correctness", and keeps the analyzer's level, a warning, so it does not fail a
-run on its own. The rules were listed from the analyzer packages in the image.
+taxonomy row T19-01. Each finding of one is in category 19, "Logic correctness". It keeps the analyzer's level, a warning, so it does not fail a run on its own. The rules were listed from the analyzer packages in the image.
 
 | Defect | Rules |
 |---|---|
@@ -104,7 +98,7 @@ run on its own. The rules were listed from the analyzer packages in the image.
 | A field marked `ThreadStatic` that does not act as one | `CA2019`, `CA2259` |
 | A null that the caller does not expect | `RCS1202`, `RCS1210` |
 
-`containers/dotnet/forepass.globalconfig` turns on each CA and RCS rule by its
+`containers/dotnet/forepass.globalconfig` enables each CA and RCS rule by its
 ID. Roslynator's `RCS1200`, a second `OrderBy` that discards the first sort,
 does not fire on the .NET 10 SDK, even on its own documented sample. The
 Opengrep rule `forepass.logic.csharp.orderby-discards-sort` checks that pattern
@@ -112,9 +106,7 @@ instead. The three CS rules are compiler warnings, which are on by default. A ta
 that turns one of these rules off gets a note, like any other disabled rule.
 
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,
-because that would flood a security report. The converter reads the rule, the
-file, the line, and the message, and it never reads a code snippet, so no source
-text reaches a report.
+because that would flood a security report. The converter reads the rule, the file, the line, and the message. It never reads a code snippet, so no source text reaches a report.
 
 ## Razor files
 
@@ -125,17 +117,11 @@ showed at line 3 of `Counter.razor`, in category 19. A Razor file is checked
 only when the run grants the restore, as above, because the runner builds the
 project.
 
-The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or
-`CS0029` for `if (total = 1)`, because such an error already fails your own
-build. When the restore or build of a project does not complete, the run
-message names the project, and says that the findings cover only the code
-that compiled.
+The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or `CS0029` for `if (total = 1)`. Such an error already fails your own build. When the restore or build of a project does not complete, the run message names the project. It also says that the findings cover only the code that compiled.
 
 ## Disabled analyzers
 
-When a target disables a security rule, in an `.editorconfig`, a `.globalconfig`,
-or a `NoWarn` list, the rule never appears in the compiler output, so the scan
-cannot see it. The runner reads those files directly and reports each disabled
+A target can disable a security rule in an `.editorconfig`, a `.globalconfig`, or a `NoWarn` list. That rule then never appears in the compiler output, so the scan cannot see it. The runner reads those files directly and reports each disabled
 security rule as a note, so the report shows every suppression.
 
 ## A note on the lock

@@ -43,8 +43,8 @@ the brace on purpose, so the check does not report it.
 
 ## Which files
 
-The check reads each file that ends in `.properties`. It leaves out the folders
-it always leaves out, such as `target` and `node_modules`, and the paths of the
+The check reads each file that ends in `.properties`. It omits the folders
+it always omits, such as `target` and `node_modules`, and the paths of the
 [scan scope](configuration.md#the-scan-scope).
 
 The quote and translation checks read message bundles only. A message bundle
@@ -84,8 +84,7 @@ this way:
   holds one theme, and a list such as `common/a,common/b` names no theme.
 - When the type of an `import` is missing or unknown, Keycloak fails with an
   error when it loads the theme.
-- When it cannot find a parent or an imported theme, Keycloak logs a warning,
-  cannot load the theme, and uses its default theme in its place.
+- When Keycloak cannot find a parent or an imported theme, it logs a warning and cannot load the theme. It then uses its default theme in its place.
 
 The check finds each of these. It knows the themes of Keycloak 26.8.3, from
 Keycloak's own `keycloak-themes.json` files:

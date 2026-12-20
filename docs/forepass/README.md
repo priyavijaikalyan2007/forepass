@@ -30,13 +30,17 @@ the target, and it never commits.
 
 ForePass is under construction. The command line registers every command, and
 each command runs as its track is built. A command that is not built yet prints
-a message and exits with status 2. The `code` command runs today. It runs the
-secrets runners, the code-security runners, the logic rules for C#,
-JavaScript, TypeScript, and Python, ShellCheck for shell scripts,
-actionlint for GitHub Actions workflows, hadolint for Dockerfiles, Docker
-Compose, dclint, and KICS for Compose files, SQLFluff
-for SQL, and plpgsql_check for PL/pgSQL functions. The `diff` command compares two
-finished runs. This page and the pages below grow as each tool is integrated.
+a message and exits with status 2.
+
+The `code` command runs today. It runs these tools:
+
+- the secrets runners and the code-security runners
+- the logic rules for C#, JavaScript, TypeScript, and Python
+- ShellCheck for shell scripts, and actionlint for GitHub Actions workflows
+- hadolint for Dockerfiles, and Docker Compose, dclint, and KICS for Compose files
+- SQLFluff for SQL, and plpgsql_check for PL/pgSQL functions
+
+The `diff` command compares two finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
 
@@ -90,17 +94,15 @@ finished runs. This page and the pages below grow as each tool is integrated.
   checks of `META-INF/services` lines, Keycloak factories, and Keycloak
   dependencies, inside ForePass. They read the class files of the Java build
   when it ran.
-- [Keycloak versions](keycloak-version.md): a Keycloak version behind its
-  supported release, and a provider built against another version than its
-  base image, checked inside ForePass against pinned release data.
+- [Keycloak versions](keycloak-version.md): a Keycloak version behind its supported release, and a provider built against another version than its base image. ForePass checks them against pinned release data.
 - [FreeMarker templates](freemarker.md): disabled escaping, `?no_esc`
   without a sanitizer, dangerous built-ins, and Keycloak message keys,
   checked inside ForePass. A parse with FreeMarker itself finds syntax errors.
 - [Velocity templates](velocity.md): macro calls that no template defines,
-  `#evaluate` on a value, reflection, and, when you turn it on, unescaped
+  `#evaluate` on a value, reflection, and, when you enable it, unescaped
   references in HTML, checked inside ForePass.
 - [Maven build files](maven-build.md): moving versions, plugins without a
-  version, plain HTTP, TLS and checksum checks turned off, and build
+  version, plain HTTP, TLS and checksum checks disabled, and build
   extensions, checked inside ForePass.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its

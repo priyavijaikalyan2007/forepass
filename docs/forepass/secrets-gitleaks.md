@@ -47,9 +47,7 @@ paths = ["test/"]
 
 ## What is never written
 
-ForePass reads the gitleaks rule, file, and line. It hashes the secret with
-sha256 in memory, and the fingerprint holds only that hash, so a secret that
-moves to another line keeps its fingerprint. ForePass never reads the match,
+ForePass reads the gitleaks rule, file, and line. It hashes the secret with sha256 in memory, and the fingerprint holds only that hash. So a secret that moves to another line keeps its fingerprint. ForePass never reads the match,
 and a secret value never reaches a report.
 
 ## Suppression comments

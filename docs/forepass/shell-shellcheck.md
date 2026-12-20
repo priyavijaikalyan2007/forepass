@@ -13,12 +13,9 @@ Created: 2026
 
 ShellCheck checks shell scripts. ForePass runs it for two taxonomy rows:
 
-- Row T19-01, a likely logic defect, such as a test that is always true, `||`
-  where `&&` was meant, or a loop that runs only once. These findings are in
+- Row T19-01, a likely logic defect. Examples are a test that is always true, `||` where `&&` was meant, and a loop that runs only once. These findings are in
   category 19, "Logic correctness".
-- Row T02-15, each other defect that ShellCheck reports as an error or a
-  warning, such as a syntax error, `rm -rf "$dir/"*` on a variable that can be
-  empty, or a `cd` with no check. These findings are in category 2.
+- Row T02-15, each other defect that ShellCheck reports as an error or a warning. Examples are a syntax error, `rm -rf "$dir/"*` on a variable that can be empty, and a `cd` with no check. These findings are in category 2.
 
 ForePass runs ShellCheck from a self-built image, offline, on a copy of the
 target's scripts.
@@ -51,9 +48,7 @@ counts such scripts. A target with no shell script skips the runner, and
 
 ## How it runs
 
-The runner reports each error and each warning. It leaves out the levels
-"info" and "style", because the noise run of research step 4 found that each
-false finding was at one of those levels.
+The runner reports each error and each warning. It omits the levels "info" and "style". The noise run of research step 4 found that each false finding was at one of those levels.
 
 `SHELLCHECK_LOGIC_RULES` in `src/tool/forepass/normalizer/categories.py` names
 the 197 checks in category 19. Each code and its level was read from the source
@@ -85,10 +80,7 @@ A finding's rule takes the prefix `shellcheck.`, such as
 fails a run. A ShellCheck warning is a warning.
 
 ShellCheck reads a `.shellcheckrc` or `shellcheckrc` from the folder of each
-script and from each folder above it, and the nearest one applies. ForePass
-copies each such file of the target beside the scripts that it checks, with
-only the settings that describe the scripts or add checks: `shell`,
-`source-path`, `external-sources`, `enable`, and `extended-analysis=full`. It
+script and from each folder above it, and the nearest one applies. ForePass copies each such file of the target beside the scripts that it checks. The copy keeps only the settings that describe the scripts or add checks: `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full`. It
 drops `disable`, in every mode, so a target cannot turn a check off. An rc
 file with `disable` is a category 12 note, as [Configuration](configuration.md)
 describes. The runner's message in `summary.md` names the rc files it used.

@@ -37,8 +37,7 @@ The per-target and per-folder files live in the target. For a target at
 and `~/Work/project/apps/web/forepass.toml` is a per-folder file. ForePass looks
 for per-folder files in every folder of the target, except the default
 excluded folders, such as `node_modules`, and folders reached through a link.
-It also skips each folder out of the scan scope: a folder that git ignores, a
-folder in `exclude_paths`, and a folder that a wider per-folder file excludes.
+It also skips each folder out of the scan scope. That is a folder that git ignores, a folder in `exclude_paths`, or a folder that a wider per-folder file excludes.
 So a vendored project's own `forepass.toml` never changes or stops a run.
 
 ## Which layer wins
@@ -63,16 +62,14 @@ A suppression of a rule also covers its twins, the rules of other tools that
 report exactly its issue, per decision D40. For example,
 `compose.duplicate-published-port` also covers
 `dclint.no-duplicate-exported-ports`. A suppression that names a `tool` covers
-only that tool. A template syntax error and a djLint structure rule, such as
-`djlint.T038`, merge in the view when they meet at one line, but each covers
-many defects, so a suppression of one never covers the other.
+only that tool. A template syntax error and a djLint structure rule, such as `djlint.T038`, merge in the view when they meet at one line. But each covers many defects, so a suppression of one never covers the other.
 
 A per-folder file may set only `exclude_paths` and `suppressions`. Each path in
 it is relative to its own folder, so it can never reach outside that folder.
 
 ```toml
 # apps/web/forepass.toml
-exclude_paths = ["generated/"]      # leaves out apps/web/generated
+exclude_paths = ["generated/"]      # omits apps/web/generated
 
 [[suppressions]]
 rule = "example-noisy-rule"         # with no paths, it covers all of apps/web
@@ -145,9 +142,7 @@ This rule stops one global file from widening access to every target.
 
 No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
-`min_tool_age_days`. They belong to commands that are not built yet. A run
-that finds one of them set names it in `summary.md`, under "Settings with no
-effect", and in `run.json`, so a value never changes nothing in silence.
+`min_tool_age_days`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
 
 ## The output folder
 
@@ -178,16 +173,14 @@ setting `note_categories` names the categories whose findings are notes:
 note_categories = [6]
 ```
 
-A category left out of the list keeps the level that the tool or its rule
+A category omitted from the list keeps the level that the tool or its rule
 sets. A rule of severity `ERROR` then fails the run when its finding is new. A
 rule of severity `WARNING` stays a warning, which does not fail a run.
 
 - The default is `[6, 8]`. An empty list, `[]`, keeps the tool's level for both.
 - The list accepts only 6 and 8. Any other category is refused, so no setting
   can quiet a security finding.
-- The setting applies to the Opengrep and .NET runners, which report findings
-  in these categories, and to KICS, which reports Compose resource limits in
-  category 8.
+- The setting applies to the Opengrep and .NET runners, which report findings in these categories. It also applies to KICS, which reports Compose resource limits in category 8.
 
 The settings `template_files`, `template_tags`, `template_filters`, and
 `template_tests` describe your templates. `template_files` gives the engine of
@@ -234,7 +227,7 @@ The three Velocity settings describe your Velocity templates. See
 [Velocity templates](velocity.md). `velocity_macros` names the macros and
 directives that come from outside the target. `velocity_escapers` names your
 own escaping methods, besides `$esc.html` and `$esc.xml`.
-`velocity_html_templates` names the templates that write HTML, and turns on the
+`velocity_html_templates` names the templates that write HTML, and enables the
 rule for unescaped references. It is empty by default, so the rule is off.
 
 ```toml
@@ -253,19 +246,15 @@ projects, such as the integration tests of `maven-invoker-plugin`. See
 maven_test_fixtures = true
 ```
 
-The setting `dependabot_test_fixtures` makes the Dependabot coverage check
-report the manifests in test fixture folders, such as `fixtures`, `testdata`,
-`snippets`, and the test source sets of Maven and Gradle. The default,
-false, leaves them out. See
+The setting `dependabot_test_fixtures` makes the Dependabot coverage check report the manifests in test fixture folders. Examples are `fixtures`, `testdata`, `snippets`, and the test source sets of Maven and Gradle. The default,
+false, omits them. See
 [Dependabot coverage](dependabot-coverage.md).
 
 ```toml
 dependabot_test_fixtures = true
 ```
 
-The setting `dependabot_thin_coverage` sets how the Dependabot coverage check
-reports an ecosystem whose entries watch under a quarter of its folders, with
-at least 20 unwatched. The default, `"note"`, reports one note for it.
+The setting `dependabot_thin_coverage` sets how the Dependabot coverage check reports a thinly watched ecosystem. Its entries watch under a quarter of its folders, and at least 20 folders are unwatched. The default, `"note"`, reports one note for it.
 `"each"` reports a warning for each unwatched folder. Any other value stops
 the run. See [Dependabot coverage](dependabot-coverage.md#thinly-watched-ecosystems).
 
@@ -301,9 +290,7 @@ java_build_maven_config = "drop"
 java_build_skip_plugins = true
 ```
 
-The setting `compose_hardening` sets the level of a KICS finding about a
-Compose setting that is absent, such as a service with no health check, per
-decision D39. The default, `"advice"`, makes it a note. `"required"` keeps the
+The setting `compose_hardening` sets the level of a KICS finding about an absent Compose setting, per decision D39. An example is a service with no health check. The default, `"advice"`, makes it a note. `"required"` keeps the
 KICS severity, so a missing `cap_drop` fails a run. See
 [Compose files with KICS](compose-kics.md).
 - The per-target list replaces a global list.
@@ -389,9 +376,7 @@ reason:
 <scope>compile</scope>
 ```
 
-ForePass treats a file as XML by its suffix: `.xml`, `.pom`, `.csproj`,
-`.fsproj`, `.vbproj`, `.props`, `.targets`, `.config`, `.resx`, `.xaml`,
-`.nuspec`, `.xsd`, `.xsl`, `.xslt`, `.svg`, or `.wsdl`. No comment can hide a
+ForePass treats a file as XML by its suffix. The suffixes are `.xml`, `.pom`, `.csproj`, `.fsproj`, `.vbproj`, `.props`, `.targets`, and `.config`. They are also `.resx`, `.xaml`, `.nuspec`, `.xsd`, `.xsl`, `.xslt`, `.svg`, and `.wsdl`. No comment can hide a
 suppression comment finding. `summary.md` names each finding that a ForePass
 comment removed.
 
@@ -410,27 +395,33 @@ plpgsql_check pragma, as the limits below describe:
 | SQLFluff | `--disable-noqa`, and each `-- sqlfluff:` directive but `dialect` is removed from the scanned copy |
 | dclint | It has no option, so ForePass scans a copy of the Compose files with each `# dclint disable` comment removed |
 | KICS | It has no option, so ForePass scans a copy of the Compose files with each `# kics-scan` comment removed |
-| djLint | It has no option, so the ForePass wrapper reads each template with each `djlint:off` and `djlint:on` turned off |
-| plpgsql_check | `use_incomment_options => false` turns off the comment options. A pragma still applies |
+| djLint | It has no option, so the ForePass wrapper reads each template with each `djlint:off` and `djlint:on` disabled |
+| plpgsql_check | `use_incomment_options => false` disables the comment options. A pragma still applies |
 | Opengrep | `--disable-nosem` |
 | ESLint | `--no-inline-config` |
 | TruffleHog | `--no-ignore-tag` |
 | gitleaks | `--ignore-gitleaks-allow` |
-| detect-secrets | The allowlist filter is turned off |
+| detect-secrets | The allowlist filter is disabled |
 | .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
 
 Two limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as
 `PERFORM plpgsql_check_pragma('disable:check');`, as a statement of the
-function, so no mode turns it off. Each such pragma is still a suppression
+function, so no mode disables it. Each such pragma is still a suppression
 comment finding.
 
 ### Ignore files of each tool
 
-Some tools read an ignore file from the target: `.gitleaksignore` for
-gitleaks, `.semgrepignore` for Opengrep, `.bandit` for Bandit, `.eslintignore`
-for ESLint, `.secrets.baseline` for detect-secrets, and `.sqlfluffignore` for
-SQLFluff. Such a file only hides
+Some tools read an ignore file from the target:
+
+- `.gitleaksignore` for gitleaks
+- `.semgrepignore` for Opengrep
+- `.bandit` for Bandit
+- `.eslintignore` for ESLint
+- `.secrets.baseline` for detect-secrets
+- `.sqlfluffignore` for SQLFluff
+
+Such a file only hides
 findings, with no trace in the code. ForePass applies none of them, in every
 mode. Each such file is a note of rule `forepass.suppression-file`, in
 category 12, so you can move its entries. To keep a finding out of the
@@ -443,6 +434,7 @@ path out, use a `.forepassignore` file, `exclude_patterns`, `exclude_paths`, or
 A tool's settings file can hold three kinds of setting. Some describe your
 code, such as its Python version. Some add checks, such as the registries an
 image may come from. And some hide findings, such as a list of ignored rules.
+
 ForePass applies the first two kinds and drops the third, in every mode. A
 settings file that holds a setting that hides findings is a note of rule
 `forepass.suppression-file`, which names what ForePass applied and what it
@@ -457,24 +449,21 @@ target.
 | ShellCheck | `.shellcheckrc` or `shellcheckrc` in the folder of a script or above it | `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full` | `disable`, and `extended-analysis` set to any other value |
 | Ruff | `pyproject.toml`, `ruff.toml`, or `.ruff.toml` in each folder | `target-version`, or the lower bound of `requires-python` | `ignore`, `extend-ignore`, `per-file-ignores`, `extend-per-file-ignores`, `exclude`, and `extend-exclude`, at the top level or under `[lint]` |
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
-| dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule turned on, with the options that dclint 3.1.0 accepts for it, a higher level, and more `prohibitedTags`, which ForePass adds to the default tags | A rule turned off or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
+| dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule enabled, with the options that dclint 3.1.0 accepts for it. A higher level. More `prohibitedTags`, which ForePass adds to the default tags | A rule disabled or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
 | djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
-Each setting that a file holds and that this table does not name is dropped
-too, such as an output format, which ForePass sets for itself. ForePass also
+ForePass also drops each setting of a file that this table does not name. An example is an output format, which ForePass sets for itself. ForePass also
 drops a value that would make the tool reject the whole file, such as a
 hadolint label type that hadolint does not know.
 
-A check that a setting turns on shows only when its level is warning or error,
+A check that a setting enables shows only when its level is warning or error,
 as for every ShellCheck and hadolint finding. For example, hadolint reports a
 missing label, DL3049, and an extra label, DL3050, at the level "info". So
 `label-schema` and `strict-labels` show those only when `override.error` lists
 them. A label in the wrong format, DL3058, is a warning, so it shows.
 
-hadolint, gitleaks, and dclint read their settings file only at the folder
-where they run, the target root, and KICS reads `kics.config` only in the
-folder it scans. Such a file below the root is a note that says
+hadolint, gitleaks, and dclint read their settings file only at the folder where they run, which is the target root. KICS reads `kics.config` only in the folder that it scans. Such a file below the root is a note that says
 ForePass applies none of it. A dclint settings file in JavaScript or
 TypeScript, such as `dclint.config.js`, is a note too, because applying it
 means running the target's code.
@@ -492,7 +481,7 @@ Four tools have a settings file that ForePass cannot apply this way:
   `.bandit` holds only scope and skipped tests. ForePass passes its own.
 - .NET reads `.editorconfig`, `.globalconfig`, and the `NoWarn` list of a
   project as part of the build, so they apply. Each rule that one of them
-  turns off is a note, as [.NET analyzers](code-security-dotnet.md) describes.
+  disables is a note, as [.NET analyzers](code-security-dotnet.md) describes.
 
 ## The scan scope
 
@@ -502,7 +491,7 @@ skips.
 
 ### The .forepassignore file
 
-A `.forepassignore` file lists the paths that ForePass leaves out. It takes the
+A `.forepassignore` file lists the paths that ForePass omits. It takes the
 syntax of `.gitignore`, and it works the same way:
 
 - Put a file at the target root, or in any folder. A pattern in a folder's
@@ -511,11 +500,11 @@ syntax of `.gitignore`, and it works the same way:
   that ends with `/` matches a folder only.
 - `*`, `?`, `[a-z]`, and `**` match as they do in `.gitignore`.
 - A pattern that starts with `!` includes a path again that an earlier pattern
-  leaves out.
+  omits.
 - A line that starts with `#` is a comment.
 
-Unlike `.gitignore`, a `.forepassignore` pattern also leaves out a file that
-git tracks. For example, this file leaves out a copied library and generated
+Unlike `.gitignore`, a `.forepassignore` pattern also omits a file that
+git tracks. For example, this file omits a copied library and generated
 code, but keeps one generated file:
 
 ```gitignore
@@ -541,8 +530,7 @@ A tool's own ignore file, such as `.semgrepignore`, hides findings with no
 trace, so ForePass applies none of them. A `.forepassignore` file is different:
 it is your statement to ForePass, and every report shows its effect.
 `summary.md` and `run.json` name each `.forepassignore` file, count the
-patterns of `exclude_patterns`, and count the paths that the patterns leave
-out. A pull request that adds a pattern shows the change in review.
+patterns of `exclude_patterns`, and count the paths that the patterns omit. A pull request that adds a pattern shows the change in review.
 
 git matches the patterns, so the syntax is exactly that of `.gitignore`.
 ForePass runs git in the same offline container as the check of the ignored
@@ -558,8 +546,7 @@ covers that path and everything under it, never a sibling: `generated/` does
 not cover `generated2/` or `src/generated/`. ForePass refuses an entry that
 starts with `/`, holds `..`, or is a glob such as `*.py`.
 
-By default, a run also skips each file that the target's `.gitignore` files
-exclude, because a file that git ignores is not part of the code you ship. A
+By default, a run also skips each file that the target's `.gitignore` files exclude. A file that git ignores is not part of the code that you ship. A
 file that git tracks is never skipped, even when a pattern matches it. A
 target that is not a git repository has its `.gitignore` files read alone.
 
@@ -570,17 +557,12 @@ secret, set `scan_ignored_files`:
 scan_ignored_files = true
 ```
 
-ForePass applies the scope to every runner. Each tool that scans in a container
-sees an empty folder in place of each excluded folder, and an empty file in place
-of each excluded file, and the code track drops
-any finding a tool still reports in an excluded path. The .NET runner builds a
-full copy of the target, because a build can need an ignored file, and the
-track drops its findings in excluded paths. `summary.md` and `run.json` record
-the scope and how many findings it left out.
+ForePass applies the scope to every runner. Each tool that scans in a container sees an empty folder in place of each excluded folder. It sees an empty file in place of each excluded file. The code track drops any finding that a tool still reports in an excluded path.
 
-git decides which files are ignored. ForePass runs git in the pinned gitleaks
-image, offline, with the target mounted read-only, so a command that the
-target's git config names never runs on your machine. In a linked worktree,
+The .NET runner builds a full copy of the target, because a build can need an ignored file. The track drops its findings in excluded paths. `summary.md` and `run.json` record
+the scope and how many findings it omitted.
+
+git decides which files are ignored. ForePass runs git in the pinned gitleaks image, offline, with the target mounted read-only. So a command that the target's git config names never runs on your machine. In a linked worktree,
 ForePass also mounts the worktree's git folder read-only. When git cannot run,
 the run scans the ignored files and `summary.md` says why.
 

@@ -32,17 +32,13 @@ same host port, rule `compose.duplicate-published-port`. Compose accepts
 such a file, but the second service fails to start. Two bindings conflict when
 they share the port and the protocol and their host addresses overlap. A port
 with no host address listens on every address, `0.0.0.0` on every IPv4
-address, and `::` on every IPv6 address. Services in profiles that share none,
-such as `debug` and `prod`, conflict only when the user turns on both, so such
-a pair is a warning that names the profiles.
+address, and `::` on every IPv6 address. Services in profiles that share none, such as `debug` and `prod`, conflict only when the user enables both. So such a pair is a warning that names the profiles.
 
 ForePass also checks each service of the resolved project for a memory, CPU,
-and process limit, rule `compose.no-resource-limit`, for row T08-13. A limit
-counts whether it is `mem_limit`, `cpus`, and `pids_limit` on the service, or
-`deploy.resources.limits`, and whether the base file or an override file sets
-it. A service without one is a note in category 8, per decisions D33 and D39.
+and process limit, rule `compose.no-resource-limit`, for row T08-13. A limit counts in either form: `mem_limit`, `cpus`, and `pids_limit` on the service, or `deploy.resources.limits`. It counts whether the base file or an override file sets it. A service without one is a note in category 8, per decisions D33 and D39.
+
 It is a warning only when `compose_hardening = "required"` and
-`note_categories` leaves out 8. The finding points at the service in the base
+`note_categories` omits 8. The finding points at the service in the base
 file. KICS has queries for limits too, but they read only a file with the
 obsolete `version` key. When both report a service, the run counts it once.
 
@@ -57,9 +53,7 @@ and run again to see the next one.
 
 ## The projects
 
-A Compose file is a file named `compose.yaml`, `compose.yml`,
-`docker-compose.yaml`, or `docker-compose.yml`, or one of these names with a
-part before the extension, such as `compose.prod.yaml`. ForePass groups them
+A Compose file is named `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-compose.yml`. A name with a part before the extension, such as `compose.prod.yaml`, counts too. ForePass groups them
 into projects, the way you run them:
 
 - In a folder with a default file, Compose's own discovery reads it, and adds
