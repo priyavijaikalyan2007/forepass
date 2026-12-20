@@ -744,6 +744,7 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 | Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | Decided by the user on 19 December 2026: D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
 | Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | Decided by the user on 19 December 2026: T1. Each needs a test run or fuzz targets, beyond the build |
 | Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | Decided by the user on 19 December 2026: A1 now. A2 as a later Task, after a noise run on the sample templates |
+| Q23 | When the Velocity parse lands, does its tree walk rerun the three walk checks, or does the parse add only the syntax error? | W1: run both and merge, per D40. W2: keep the Python rules and add only the syntax error | Decided by the user on 20 December 2026: W1 if the walk proves more effective. With #447, both run on the public corpus, and the walk stays when it finds what the scanner misses |
 
 ## Tasks
 

@@ -29,6 +29,9 @@ ForePass uses no language model at run time. No raw secret appears in a report, 
 Anything that uses the network is opt-in.
 Write specs about "the user", the person or team that runs ForePass. Do not frame them around "the owner".
 When the right behavior is unclear, let the user decide through a setting. Choose a default that respects what the user already wrote.
+ForePass is generic. Each check comes from the primary sources of the language, framework, or tool it reads, and works on any target.
+The user's own repositories, such as the sample application and the sample identity provider, are examples. They are not the set that ForePass is tuned to pass.
+Validate each check on public code too, such as a framework's own source and unrelated public projects. The user decided this on 20 December 2026.
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers
