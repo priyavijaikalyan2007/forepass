@@ -96,6 +96,9 @@ finished runs. This page and the pages below grow as each tool is integrated.
 - [FreeMarker templates](freemarker.md): escaping turned off, `?no_esc`
   without a sanitizer, dangerous built-ins, and Keycloak message keys,
   checked inside ForePass.
+- [Velocity templates](velocity.md): macro calls that no template defines,
+  `#evaluate` on a value, reflection, and, when you turn it on, unescaped
+  references in HTML, checked inside ForePass.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,

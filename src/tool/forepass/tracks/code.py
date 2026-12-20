@@ -42,6 +42,7 @@ from forepass.runners.code_security.cloud_run import CloudRunRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
 from forepass.runners.code_security.eslint import EslintRunner
 from forepass.runners.code_security.freemarker_template import FreeMarkerTemplateRunner
+from forepass.runners.code_security.velocity_template import VelocityTemplateRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
 from forepass.runners.code_security.compose import ComposeRunner
 from forepass.runners.code_security.dclint import DclintRunner
@@ -169,6 +170,7 @@ def run_code_track(
     registry.register(KeycloakVersionRunner())
     registry.register(DependabotCoverageRunner())
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
+    registry.register(VelocityTemplateRunner(config=resolved_config))
     registry.register(SqlfluffRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

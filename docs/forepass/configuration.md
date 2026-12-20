@@ -116,6 +116,9 @@ This rule stops one global file from widening access to every target.
 | `message_format_files` | Neutral | Global or per-target | The lists join |
 | `keycloak_themes` | Neutral | Global or per-target | The lists join |
 | `freemarker_sanitizers` | Neutral | Global or per-target | The lists join |
+| `velocity_macros` | Neutral | Global or per-target | The lists join |
+| `velocity_escapers` | Neutral | Global or per-target | The lists join |
+| `velocity_html_templates` | Neutral | Global or per-target | The lists join |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -206,6 +209,19 @@ application whose result may pass to `?no_esc`, besides Keycloak's
 
 ```toml
 freemarker_sanitizers = ["sanitizeHtml"]
+```
+
+The three Velocity settings describe your Velocity templates. See
+[Velocity templates](velocity.md). `velocity_macros` names the macros and
+directives that come from outside the target. `velocity_escapers` names your
+own escaping methods, besides `$esc.html` and `$esc.xml`.
+`velocity_html_templates` names the templates that write HTML, and turns on the
+rule for unescaped references. It is empty by default, so the rule is off.
+
+```toml
+velocity_macros = ["springMessage"]
+velocity_escapers = ["html.escape"]
+velocity_html_templates = ["src/main/resources/templates/**/*.vm"]
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

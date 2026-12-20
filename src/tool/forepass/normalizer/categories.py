@@ -654,6 +654,10 @@ class CategoryMap:
             if rule_id in ("freemarker-template.msg-default-never-used", "freemarker-template.unknown-message-key"):
                 return _LOGIC
             return _CODE_SECURITY
+        if tool_name == "velocity-template":
+            # Rows T01-27 and T01-02 for #evaluate, reflection, and an unescaped reference. Row T19-01 for a macro
+            # call that no template defines.
+            return _LOGIC if rule_id == "velocity-template.undefined-macro" else _CODE_SECURITY
         if tool_name == "keycloak-version":
             # Row T02-19 for a Keycloak version behind its supported release. Row T19-04 for a provider built
             # against another Keycloak version than the base image runs.

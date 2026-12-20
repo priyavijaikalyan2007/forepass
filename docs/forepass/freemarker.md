@@ -188,7 +188,7 @@ Put it on the line above the finding:
 - A value inside a `JavaScript` block that is not written with `?c` or
   `?js_string`
 - A key that a template builds at run time, such as `msg(field.label)`
-- Velocity templates
+- Velocity templates. See [Velocity templates](velocity.md).
 
 ## Run it
 

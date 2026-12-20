@@ -79,6 +79,10 @@ _TEMPLATE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 _THEME_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 # A FreeMarker function name: a letter or underscore, then letters, digits, or underscores.
 _FREEMARKER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# A Velocity macro or directive name: a letter or underscore, then letters, digits, or underscores.
+_VELOCITY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
+# A Velocity escaping method: a context name and a method name, such as "esc.html".
+_VELOCITY_ESCAPER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}\.[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 # An image reference: a name with an optional tag and an optional digest.
 _IMAGE_REFERENCE = re.compile(r"[a-z0-9][A-Za-z0-9._/:-]{0,254}(@sha256:[0-9a-f]{64})?")
@@ -147,6 +151,10 @@ _SETTINGS: dict[str, SettingSpec] = {
     "keycloak_themes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The FreeMarker setting names the target's sanitizer functions, so the lists join.
     "freemarker_sanitizers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The Velocity settings name the target's own macros and escapers, and its HTML templates, so the lists join.
+    "velocity_macros": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "velocity_escapers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "velocity_html_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -284,7 +292,8 @@ class Configuration:
                 )
             if any(mark in item for mark in ("\n", "\r", "\0")):
                 raise ForePassError(
-                    f"The exclude_patterns entry {item!r} holds a line break or a null character. Give one pattern per entry."
+                    f"The exclude_patterns entry {item!r} holds a line break or a null character."
+                    " Give one pattern per entry."
                 )
             patterns.append(item.strip())
         return tuple(patterns)
@@ -308,7 +317,9 @@ class Configuration:
         """
         value = self.raw.get("sql_dialect", "postgres")
         if not isinstance(value, str) or not value.strip():
-            raise ForePassError("The setting 'sql_dialect' expects the name of a SQLFluff dialect, such as \"postgres\".")
+            raise ForePassError(
+                "The setting 'sql_dialect' expects the name of a SQLFluff dialect, such as \"postgres\"."
+            )
         return value.strip().lower()
 
     def compose_hardening(self) -> str:
@@ -437,6 +448,63 @@ class Configuration:
                     f' "sanitizeHtml". It got {name!r}.'
                 )
         return frozenset(names)
+
+    def velocity_macros(self) -> frozenset[str]:
+        """Returns the Velocity macros and directives that come from outside the target, such as from a jar."""
+        value = self.raw.get("velocity_macros")
+        if value is None:
+            return frozenset()
+        names = _as_list("velocity_macros", value)
+        for name in names:
+            if not isinstance(name, str) or not _VELOCITY_NAME.fullmatch(name):
+                raise ForePassError(
+                    "The setting 'velocity_macros' expects a list of macro or directive names, each a letter or an"
+                    f' underscore and then letters, digits, or underscores, such as "springMessage". It got {name!r}.'
+                )
+        return frozenset(names)
+
+    def velocity_escapers(self) -> frozenset[str]:
+        """Returns the Velocity methods, besides `esc.html` and `esc.xml`, whose result is escaped for HTML."""
+        value = self.raw.get("velocity_escapers")
+        if value is None:
+            return frozenset()
+        names = _as_list("velocity_escapers", value)
+        for name in names:
+            if not isinstance(name, str) or not _VELOCITY_ESCAPER.fullmatch(name):
+                raise ForePassError(
+                    "The setting 'velocity_escapers' expects a list of methods, each a context name, a dot, and a"
+                    f' method name, such as "html.escape". It got {name!r}.'
+                )
+        return frozenset(names)
+
+    def velocity_html_templates(self) -> tuple[str, ...]:
+        """Returns the globs of the Velocity templates whose output is HTML, for the unescaped reference rule.
+
+        The rule is off when the list is empty, which is the default. In a glob, `*` matches within one folder and
+        `**` matches any number of folders.
+
+        Raises:
+            ForePassError: If an entry is not a glob relative to the target root.
+        """
+        value = self.raw.get("velocity_html_templates")
+        if value is None:
+            return ()
+        globs = []
+        for glob in _as_list("velocity_html_templates", value):
+            if (
+                not isinstance(glob, str)
+                or not glob.strip()
+                or len(glob) > _MAX_PATTERN_LENGTH
+                or any(mark in glob for mark in ("\n", "\r", "\0"))
+                or glob.strip().startswith("/")
+                or ".." in glob.split("/")
+            ):
+                raise ForePassError(
+                    "The setting 'velocity_html_templates' expects a list of globs relative to the target root,"
+                    f' such as "src/main/resources/templates/**/*.vm". It got {glob!r}.'
+                )
+            globs.append(glob.strip())
+        return tuple(globs)
 
     def postgres_image(self) -> str:
         """Returns the PostgreSQL image that the plpgsql_check image builds on. The default is "postgres:17".
@@ -641,7 +709,8 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
     scoped: dict[str, object] = dict(mapping)
     if "exclude_paths" in mapping:
         scoped["exclude_paths"] = [
-            f"{folder}/{_relative_prefix('exclude_paths', item)}" for item in _as_list("exclude_paths", mapping["exclude_paths"])
+            f"{folder}/{_relative_prefix('exclude_paths', item)}"
+            for item in _as_list("exclude_paths", mapping["exclude_paths"])
         ]
     if "suppressions" in mapping:
         entries = []
@@ -653,7 +722,9 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
             if not paths:
                 entries.append({**entry, "paths": [folder]})
             else:
-                prefixes = [f"{folder}/{_relative_prefix('suppressions', item)}" for item in _as_list("suppressions", paths)]
+                prefixes = [
+                    f"{folder}/{_relative_prefix('suppressions', item)}" for item in _as_list("suppressions", paths)
+                ]
                 entries.append({**entry, "paths": prefixes})
         scoped["suppressions"] = entries
     return scoped
@@ -728,6 +799,9 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "message_format_files": lambda config: config.message_format_files(),
     "keycloak_themes": lambda config: config.keycloak_themes(),
     "freemarker_sanitizers": lambda config: config.freemarker_sanitizers(),
+    "velocity_macros": lambda config: config.velocity_macros(),
+    "velocity_escapers": lambda config: config.velocity_escapers(),
+    "velocity_html_templates": lambda config: config.velocity_html_templates(),
 }
 
 

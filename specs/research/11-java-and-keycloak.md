@@ -455,7 +455,81 @@ A parse finds syntax errors only. Velocity's parse tree is a public API, in
 | A reference to `$class` or to a reflection method | 1 |
 
 Velocity does not escape HTML by default. A check of each unescaped reference
-in an HTML template would report nearly every line. Q17 asks the user.
+in an HTML template would report nearly every line. Q17 asked the user, who
+chose V2 on 19 December 2026: the rule is there, behind a setting that is off
+by default.
+
+### Built checks
+
+On 20 December 2026, Task #455 built the checks that need no Java. The runner
+reads each `.vm` and `.vtl` file as text, after the grammar of Velocity 2.5.
+The parse and the walk of the parse tree wait for the Java build stage (#447),
+so #455 stays open.
+
+| Rule | Category | What it reports |
+|---|---|---|
+| `velocity-template.undefined-macro` | 19 | `#name(...)`, `#{name}(...)`, or `#@name`, where no template defines the macro |
+| `velocity-template.evaluate-value` | 1 | `#evaluate`, `$render.eval`, or `$render.recurse` on anything other than a fixed string |
+| `velocity-template.reflection` | 1 | `$class`, `.class`, `.getClass()`, `.forName(...)`, and the methods that read classes |
+| `velocity-template.unescaped-reference` | 1 | A written reference without an escaping method, in the templates that `velocity_html_templates` names |
+
+The source of Velocity 2.5 and Velocity Tools 3.2 settled five points:
+
+- Velocity writes a call of an unknown macro as plain text. Strict mode fails
+  it only when a `)` or a `#end` ends the call, so `#E0E0E0` stays text. The
+  rule reports a call with parentheses, or a block call, for the same reason.
+- The default introspector is `UberspectImpl`, which has no restriction. The
+  restricted classes in `velocity.properties` apply only with
+  `SecureUberspector`. So `$x.class.forName(...)` works on a default engine.
+- The Velocity Tools keys are `esc` for the `EscapeTool` and `class` for the
+  `ClassTool`. `$esc.d` and its kin each write one fixed character.
+- The Velocity Tools `RenderTool`, `$render`, runs its argument as a template,
+  as `#evaluate` does.
+- AWS AppSync adds `#return` to its resolver templates. Velocity has no such
+  directive. The rule knows it in a `.vtl` file, or in a file that uses
+  `$util` or `$ctx`.
+
+Three settings describe a target's templates: `velocity_macros`,
+`velocity_escapers`, and `velocity_html_templates`.
+
+### Runs
+
+The checks ran on 271 public templates: the source trees of Velocity 2.5 and
+Velocity Tools 3.2, and three public AppSync repositories.
+
+| Rule | Findings | Result |
+|---|---|---|
+| Undefined macro | 3 | True. Each is an engine test file that says "no macro definition" above the call |
+| Evaluate | 21 | True. Five are engine tests. Sixteen are the Tools showcase, whose demos build a template from request values and run it with `$render.eval` |
+| Reflection | 12 | True by the rule. Each reads `.class` or calls the `ClassTool` |
+| Unescaped reference, with every file named as HTML | 905 | Expected. The rule is off by default for this reason |
+
+The first run gave 459 unescaped references in the Tools showcase. The
+`EscapeTool` constants, such as `${esc.d}`, made 162 of them, and the rule now
+accepts these. The first AppSync run reported `#return` in a file with neither
+`$util` nor `$ctx`, so the rule now knows `#return` in each `.vtl` file.
+
+### Comparison with the parser
+
+Velocity 2.5 parsed the same 271 files on the host. Five failed, each an
+engine test of a syntax error. For the other 266, a small Java program listed
+each directive, each macro call, and each written reference with its line.
+The ForePass scanner agreed on 2,115 of Velocity's 2,123 items.
+
+The comparison found two faults, which are fixed:
+
+- A `##` inside a string of a directive is part of the string. The scanner had
+  read it as a comment, so `#set($c = "##test")` hid the next six references.
+- A `(` that never closes is text. The scanner had read the rest of the file
+  as arguments.
+
+Three engine tests of escapes and broken syntax still differ:
+
+- Seven items are Velocity's old escape of a quiet reference, such as
+  `$\!foo`. Velocity writes it as text, and so does the scanner, which lists
+  no reference there.
+- `$provider{.Title` gives Velocity one more reference than the scanner.
+- `#\$${foo1}` gives the scanner one reference that Velocity does not list.
 
 ## Java properties files
 
