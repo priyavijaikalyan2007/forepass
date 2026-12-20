@@ -470,7 +470,7 @@ so #455 stays open.
 |---|---|---|
 | `velocity-template.undefined-macro` | 19 | `#name(...)`, `#{name}(...)`, or `#@name`, where no template defines the macro |
 | `velocity-template.evaluate-value` | 1 | `#evaluate`, `$render.eval`, or `$render.recurse` on anything other than a fixed string |
-| `velocity-template.reflection` | 1 | `$class`, `.class`, `.getClass()`, `.forName(...)`, and the methods that read classes |
+| `velocity-template.reflection` | 1 | A member of `$class`, `.class`, `.getClass()`, `.forName(...)`, and the methods that read classes |
 | `velocity-template.unescaped-reference` | 1 | A written reference without an escaping method, in the templates that `velocity_html_templates` names |
 
 The source of Velocity 2.5 and Velocity Tools 3.2 settled five points:
@@ -541,12 +541,31 @@ A review found three more faults, now fixed:
   seconds. The scanner now remembers the close of each bracket, and 2 MB of
   them takes under two seconds.
 
+A second review led to two more checks:
+
+- A render showed that Velocity reads `$s.Class.name` as `getClass()`, so a
+  property's first letter may be either case. The rule now matches `.Class`
+  and `.ClassLoader` too, and a reflection method only when it is called.
+- The `ClassTool` loads any class by name, and its `type` gives the Class
+  object. `SecureUberspector` blocks calls on that Class object, but not the
+  tool's own methods. So its finding names another fix: take the tool out of
+  the toolbox.
+
+The runs above judged each finding. A recall check then looked for misses.
+In the 360 files, 43 lines hold `.class`, `.getClass`, `.forName`, and their
+kin, `#evaluate`, `$render.eval`, or a member of `$class`. 35 have a finding.
+The other 8 are fixed strings, a comment, and text that the Tools showcase
+writes with `${esc.d}` in place of a live `$`.
+
 ### Comparison with the parser
 
 Velocity 2.5 parsed the same 271 files on the host. Five failed, each an
 engine test of a syntax error. For the other 266, a small Java program listed
 each directive, each macro call, and each written reference with its line.
-The ForePass scanner agreed on 2,115 of Velocity's 2,123 items.
+The ForePass scanner agreed on 2,115 of Velocity's 2,123 items. The
+comparison covers directive names and the roots of written references. It does
+not cover member chains or the references inside arguments, which the
+reflection and evaluate rules read. The recall check above covers those.
 
 The comparison found two faults, which are fixed:
 

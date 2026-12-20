@@ -76,12 +76,17 @@ _APPSYNC_DIRECTIVES = frozenset({"return"})
 _APPSYNC_MARK = re.compile(r"\$!?\{?(?:util|ctx|context)\.")
 # The methods of the Velocity Tools EscapeTool, `$esc` by default, whose result is safe in HTML text and attributes.
 DEFAULT_ESCAPERS = frozenset({"esc.html", "esc.xml"})
-# The members that reach Java reflection. `.class` and `.getClass()` give a Class object, and the rest load
-# classes or read their methods, fields, and constructors.
-REFLECTION_MEMBERS = frozenset(
-    {"class", "getClass", "forName", "classLoader", "getClassLoader", "loadClass", "getMethod", "getMethods",
-     "getDeclaredMethod", "getDeclaredMethods", "getField", "getFields", "getDeclaredField", "getDeclaredFields",
-     "getConstructor", "getConstructors", "getDeclaredConstructor", "getDeclaredConstructors", "setAccessible"}
+# The methods that reach Java reflection when a template calls them. `getClass()` gives a Class object, and the
+# rest load classes or read their methods, fields, and constructors.
+REFLECTION_METHODS = frozenset(
+    {"getClass", "forName", "getClassLoader", "loadClass", "getMethod", "getMethods", "getDeclaredMethod",
+     "getDeclaredMethods", "getField", "getFields", "getDeclaredField", "getDeclaredFields", "getConstructor",
+     "getConstructors", "getDeclaredConstructor", "getDeclaredConstructors", "setAccessible"}
+)
+# The properties that reach Java reflection. Velocity reads `.class` and `.Class` alike with `getClass()`, so the
+# first letter may be either case.
+REFLECTION_PROPERTIES = frozenset(
+    {"class", "classLoader", "declaredMethods", "declaredFields", "declaredConstructors"}
 )
 # The references that Velocity 2.5 itself sets: the loop scope, `$foreach.count` and its kin, and the body of
 # a block macro.
@@ -605,6 +610,16 @@ def _inner(brackets: _Brackets, start: int, end: int, references: list[Reference
             index += 1
 
 
+def _reflection_member(members: tuple[tuple[str, str | None], ...]) -> str | None:
+    """Returns the first member that reaches Java reflection, or None."""
+    for name, args in members:
+        if args is None and name[:1].lower() + name[1:] in REFLECTION_PROPERTIES:
+            return name
+        if args is not None and name in REFLECTION_METHODS:
+            return name
+    return None
+
+
 def _last_argument(args: str) -> str:
     """Returns the last top-level argument of a method call, stripped."""
     depth = 0
@@ -746,24 +761,23 @@ class _Finder:
         only writes text, so the rule wants a member, such as `$class.inspect(...)`.
         """
         text = _shown(self.code[reference.offset:reference.end], 80)
-        member = next((name for name, _ in reference.members if name in REFLECTION_MEMBERS), None)
-        if reference.root == "class" and reference.members and "class" not in bound and member is None:
-            reason = (
-                "`$class` is the Velocity Tools ClassTool by default, which inspects any Java class, or a value"
-                " with that name that the application puts in the template's context."
+        member = _reflection_member(reference.members)
+        if member is not None:
+            message = (
+                f"`{text}`: `.{member}` reaches Java reflection. Velocity's default introspector allows it, and a"
+                " template that reaches a Class object can load any class and run commands. Use"
+                " `SecureUberspector`, and pass the template only the values it needs."
             )
-        elif member is not None:
-            reason = f"`.{member}` reaches Java reflection."
+        elif reference.root == "class" and reference.members and "class" not in bound:
+            message = (
+                f"`{text}`: `$class` is the Velocity Tools ClassTool by default, or a value with that name that the"
+                " application passes. The ClassTool loads any class by name, lists its methods and fields, and its"
+                " `type` gives the Class object. Take it out of the toolbox unless a page needs it."
+                " `SecureUberspector` blocks calls on the Class object, but not the ClassTool's own methods."
+            )
         else:
             return
-        self.add(
-            RULE_REFLECTION,
-            reference.offset,
-            f"`{text}`: {reason} Velocity's default introspector allows it. A template that reaches a Class object"
-            " can load any class and run commands. Use `SecureUberspector`, and pass the template only the values"
-            " it needs.",
-            text,
-        )
+        self.add(RULE_REFLECTION, reference.offset, message, text)
 
     def unescaped(self, reference: Reference, escapers: frozenset[str], safe: frozenset[str]) -> None:
         """Reports a reference that writes a value into HTML without an escaping method."""

@@ -18,7 +18,7 @@ template and no Java. It follows the grammar of Velocity 2.5.
 |---|---|---|---|
 | `velocity-template.undefined-macro` | A call of a macro that no template of the target defines | Warning | 19, row T19-01 |
 | `velocity-template.evaluate-value` | `#evaluate`, `$render.eval`, or `$render.recurse` on a value | Warning | 1, row T01-27 |
-| `velocity-template.reflection` | `$class`, or a reference that reaches Java reflection | Warning | 1, row T01-27 |
+| `velocity-template.reflection` | A member of `$class`, or a reference that reaches Java reflection | Warning | 1, row T01-27 |
 | `velocity-template.unescaped-reference` | A value written into an HTML template without escaping. Off by default | Warning | 1, row T01-02 |
 
 The check skips what Velocity does not run:
@@ -94,17 +94,25 @@ The check reports:
   application passes. A bare `$class` only writes text, so it is not
   reported. Nor is a `$class` that the template binds itself, with `#set`,
   `#foreach`, `#define`, or a macro parameter, such as a CSS class name.
-- a reference with `.class`, `.getClass()`, `.forName(...)`, `.classLoader`,
-  `.getClassLoader()`, or `.loadClass(...)`
+- a reference with `.class`, `.classLoader`, `.getClass()`,
+  `.forName(...)`, `.getClassLoader()`, or `.loadClass(...)`
 - a reference that reads methods, fields, or constructors, such as
-  `.getMethod(...)` or `.getDeclaredField(...)`, or calls `.setAccessible(...)`
+  `.getMethod(...)`, `.getDeclaredField(...)`, or `.declaredMethods`, or calls
+  `.setAccessible(...)`
 
-A name that only starts the same way, such as `$user.className`, is not
-reported.
+Velocity reads a property with its getter in either case of the first letter.
+So `.Class` and `.ClassLoader` count too. A method counts only when the
+template calls it, with parentheses. A name that only starts the same way,
+such as `$user.className`, is not reported.
 
-To fix it, set `introspector.uberspect.class` to
+To fix a reflection finding, set `introspector.uberspect.class` to
 `org.apache.velocity.util.introspection.SecureUberspector`. Pass the template
 only the values it needs.
+
+The `ClassTool` needs another fix. It loads any class by name, lists its
+methods and fields, and its `type` gives the Class object. `SecureUberspector`
+blocks calls on that Class object, but not the tool's own methods. So take the
+`ClassTool` out of the toolbox unless a page needs it.
 
 ## Unescaped references in HTML
 

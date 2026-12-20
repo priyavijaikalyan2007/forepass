@@ -15,7 +15,7 @@ Created: 2026
 
 ### Added
 
-- The Velocity template check reads each `.vm` and `.vtl` file, inside ForePass. It reports a macro call that no template defines, `#evaluate` or the Velocity Tools `$render.eval` on a value, and a reference that reaches Java reflection, such as `$class` or `.getClass()`. A rule for unescaped references in HTML is off until the setting `velocity_html_templates` names your HTML templates. It reads the custom directives of the target's Java code. The settings `velocity_macros` and `velocity_escapers` name macros and escaping methods from outside the target. See `docs/forepass/velocity.md` (#455).
+- The Velocity template check reads each `.vm` and `.vtl` file, inside ForePass. It reports a macro call that no template defines, `#evaluate` or the Velocity Tools `$render.eval` on a value, and a reference that reaches Java reflection, such as `.getClass()`, or a member of the Velocity Tools `$class`. A rule for unescaped references in HTML is off until the setting `velocity_html_templates` names your HTML templates. It reads the custom directives of the target's Java code. The settings `velocity_macros` and `velocity_escapers` name macros and escaping methods from outside the target. See `docs/forepass/velocity.md` (#455).
 
 ## 2026-12-19
 

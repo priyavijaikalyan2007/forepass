@@ -155,6 +155,26 @@ def test_a_reference_inside_a_double_quoted_string_is_read_and_inside_a_single_q
     assert _rules("#set($a = \"it's $x.getClass()\")\n") == [(vt.RULE_REFLECTION, 1)]
 
 
+def test_capitalized_reflection_properties_are_reported() -> None:
+    text = "$s.Class.name\n$s.class.ClassLoader\n$t.declaredFields\n$s.Class.forName('x')\n"
+    assert _rules(text) == [
+        (vt.RULE_REFLECTION, 1),
+        (vt.RULE_REFLECTION, 2),
+        (vt.RULE_REFLECTION, 3),
+        (vt.RULE_REFLECTION, 4),
+    ]
+
+
+def test_a_reflection_method_counts_only_when_called() -> None:
+    assert _rules("$x.forName\n$x.getClass\n") == []
+    assert _rules("$x.forName('a')\n") == [(vt.RULE_REFLECTION, 1)]
+
+
+def test_the_class_tool_finding_names_its_own_remedy() -> None:
+    (finding,) = vt.check_template("p.vm", "$class.inspect('java.lang.Runtime').methods\n")
+    assert "Take it out of the toolbox" in finding.message
+
+
 def test_names_that_only_look_like_reflection_are_not_reported() -> None:
     assert _rules("$user.className\n$item.classes\n$cssClass\n") == []
 
