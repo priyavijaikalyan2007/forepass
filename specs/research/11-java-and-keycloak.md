@@ -376,7 +376,8 @@ same four findings, at the same files and lines.
 | Maven Surefire and Maven Resolver, default branches at a `-SNAPSHOT` version | 48 | 0 | 109 sibling or snapshot versions of their own modules, each left out |
 | spring-petclinic, a parent from a repository | 1 | 1 | A wrapper note. The plugin rule skipped the pom |
 | Apache Commons Lang, a snapshot version | 1 | 0 | |
-| The sample identity provider | 1 | 0 | |
+
+The sample identity provider gave no false positive.
 
 Each of the 3 plugin findings was checked by hand. No pom of its chain names
 the plugin with a version, in its build or in a profile. Maven was not run in
