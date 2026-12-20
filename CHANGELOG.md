@@ -22,6 +22,7 @@ Created: 2026
 
 ### Fixed
 
+- ForePass's own Java build keeps each classpath jar that Maven reads from the image's own repository (#447). It copies the jar into the work folder, so the tools that read the classpath get it. Before, such a jar was omitted.
 - The FreeMarker checks keep each folder of a Keycloak theme. A theme that `keycloak-themes.json` names was lost when another folder held the same theme with a `theme.properties` file (#454).
 
 ## 2026-12-20

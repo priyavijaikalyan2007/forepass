@@ -148,6 +148,11 @@ its `jvm.config`, such as for memory or module options, can fail without it.
 Second, with no network, Maven compiles the copy and writes each module's
 classpath. Your project's plugins and annotation processors run in this step.
 
+Maven reads a dependency that ForePass's image already holds, such as
+commons-lang3, from the image's own repository. No other container sees that
+repository. So after the compile, ForePass copies each such jar into the work
+folder, and each tool gets the whole classpath.
+
 Some plugins download a tool or a bundle while they run, so they fail with no
 network. Spotless downloads its formatter, and the remote resources plugin
 downloads license bundles. By default the compile runs each plugin, as your

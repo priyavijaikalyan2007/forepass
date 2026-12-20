@@ -143,6 +143,19 @@ done
 exit 0
 """
 
+# The step after ForePass's own compile. Maven reads an artifact that the image already holds from the image's own
+# repository, so the classpath names a path outside the work mount, which no other container sees. The step copies
+# each such jar into /work/deps and writes the classpath again, one entry per line.
+_COPY_IMAGE_JARS = (
+    "mkdir -p /work/deps; "
+    f"find /work/src -name {_OWN_CLASSPATH} -type f | while IFS= read -r file; do "
+    "tr ':' '\\n' <\"$file\" | while IFS= read -r entry || [ -n \"$entry\" ]; do "
+    f"case \"$entry\" in {_IMAGE_REPOSITORY}/*) copy=\"/work/deps$entry\"; "
+    "mkdir -p \"$(dirname \"$copy\")\" && cp \"$entry\" \"$copy\" && printf '%s\\n' \"$copy\" ;; "
+    "\"\") ;; *) printf '%s\\n' \"$entry\" ;; esac; "
+    "done >\"$file.forepass\" && mv \"$file.forepass\" \"$file\"; done"
+)
+
 
 @dataclass(frozen=True)
 class JavaModule:
@@ -379,7 +392,8 @@ class JavaBuildStage:
                 [
                     f"{_MAVEN} -o -fae -f {_quote(pom)}{activate}{skips} compile"
                     f" {DEPENDENCY_PLUGIN}:build-classpath -Dmdep.outputFile={_OWN_CLASSPATH}"
-                    " -Dmdep.includeScope=compile"
+                    " -Dmdep.includeScope=compile",
+                    _COPY_IMAGE_JARS,
                 ],
                 build_log,
                 network=container.NETWORK_NONE,

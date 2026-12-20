@@ -410,6 +410,26 @@ def test_the_compile_runs_each_plugin_unless_the_setting_skips_them(tmp_path: Pa
         Configuration(raw={"java_build_skip_plugins": "yes"}).java_build_skip_plugins()
 
 
+def test_the_compile_copies_the_jars_of_the_image_s_repository_into_the_work_folder(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    stage.result(context)
+    compile_script = next(script for script in _scripts(runtime) if " compile " in script)
+    # The copy runs in the compile's container, after Maven writes each classpath file.
+    assert compile_script.index("build-classpath") < compile_script.index("/work/deps")
+    assert "/opt/forepass/m2/*) copy=" in compile_script
+    # A copied entry is under the work folder, so a module's classpath keeps it.
+    workdir = tmp_path / "copy" / "scratch" / "java-build"
+    (workdir / "src").mkdir(parents=True)
+    (workdir / "deps" / "opt" / "forepass" / "m2").mkdir(parents=True)
+    (workdir / "deps" / "opt" / "forepass" / "m2" / "a.jar").write_text("jar")
+    listing = workdir / "src" / "forepass-classpath.txt"
+    listing.write_text("/work/m2/b.jar\n/work/deps/opt/forepass/m2/a.jar\n")
+    (workdir / "m2").mkdir()
+    (workdir / "m2" / "b.jar").write_text("jar")
+    assert [path.name for path in jb._classpath(workdir, listing)] == ["b.jar", "a.jar"]
+
+
 def test_a_module_that_maven_skipped_says_so(tmp_path: Path) -> None:
     stage, context = _stage(tmp_path, _GRANT, FakeRuntime(skipped="impl"))
     build = stage.result(context)
