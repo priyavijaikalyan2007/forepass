@@ -346,7 +346,7 @@ class Configuration:
         """Returns how the Dependabot coverage check reports a thinly watched ecosystem: "note" or "each".
 
         "note", the default, reports one note for an ecosystem whose entries watch under a quarter of its folders,
-        with at least five folders unwatched. "each" reports each unwatched folder.
+        with at least 20 folders unwatched. "each" reports each unwatched folder.
 
         Raises:
             ForePassError: If the value is neither.

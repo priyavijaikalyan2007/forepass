@@ -25,10 +25,9 @@ target has a Dependabot file, and reports:
   manifests in the target and no entry. A project can update it another way,
   so this is one note for the ecosystem, in the Dependabot file.
 - `dependabot-coverage.thinly-watched-ecosystem`, a note: an ecosystem whose
-  entries watch under a quarter of its manifest folders, with at least five
-  unwatched. Such a small share suggests that another tool updates the rest,
-  so this is one note in place of a warning for each folder. The setting
-  `dependabot_thin_coverage = "each"` reports each folder.
+  entries watch under a quarter of its manifest folders, with at least 20
+  unwatched. This is one note in place of a warning for each folder. The
+  setting `dependabot_thin_coverage = "each"` reports each folder.
 
 It follows Dependabot's own file fetchers, from dependabot-core at commit
 f34ccb4 of 19 December 2026. An ecosystem whose manifests another ecosystem's
@@ -120,7 +119,7 @@ RULE_NO_ENTRY = RULE_PREFIX + "unwatched-ecosystem"
 RULE_THIN = RULE_PREFIX + "thinly-watched-ecosystem"
 # An ecosystem is thinly watched when at least this many folders are unwatched and its entries watch under this
 # share of its folders. The public runs of #465 placed the cut, which is a judgment: see research step 11.
-THIN_MIN_UNWATCHED = 5
+THIN_MIN_UNWATCHED = 20
 THIN_MAX_WATCHED_SHARE = 0.25
 
 _INFO_URI = (
@@ -1229,8 +1228,9 @@ def _thin(root: Path, config: str, ecosystem: "Ecosystem", total: int, missing: 
         message=(
             f"The {names} entries of the Dependabot file watch {total - len(missing)} of the {total} folder(s) with"
             f" {ecosystem.name} manifests. The other {len(missing)}, such as {shown}, get no update pull request."
-            " Such a small share suggests that another tool updates them. Add the folders to an entry, or leave"
-            ' them out with exclude-paths. The setting dependabot_thin_coverage = "each" reports each folder.'
+            " With so few folders watched, this is one note in place of a warning for each folder. Add the folders"
+            " to the directories of an entry, or suppress this note if another tool updates them. The setting"
+            ' dependabot_thin_coverage = "each" reports each folder.'
         ),
         uri=config,
         start_line=_updates_line(root / config),

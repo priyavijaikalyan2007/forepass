@@ -249,7 +249,7 @@ dependabot_test_fixtures = true
 
 The setting `dependabot_thin_coverage` sets how the Dependabot coverage check
 reports an ecosystem whose entries watch under a quarter of its folders, with
-at least five unwatched. The default, `"note"`, reports one note for it.
+at least 20 unwatched. The default, `"note"`, reports one note for it.
 `"each"` reports a warning for each unwatched folder. Any other value stops
 the run. See [Dependabot coverage](dependabot-coverage.md#thinly-watched-ecosystems).
 

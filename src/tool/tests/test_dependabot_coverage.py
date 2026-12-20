@@ -500,12 +500,12 @@ def _thin_rules(tmp_path: Path, root: Path, mode: str | None = None) -> list[str
 @pytest.mark.parametrize(
     ("watched", "unwatched", "thin"),
     [
-        (0, 5, True),  # no folder watched, at the count floor
-        (0, 4, False),  # just under the count floor
-        (1, 5, True),  # a share of 1 in 6, under a quarter
-        (2, 6, False),  # a share of exactly a quarter
+        (0, 20, True),  # no folder watched, at the count floor
+        (0, 19, False),  # just under the count floor
+        (1, 20, True),  # a share of 1 in 21, under a quarter
+        (7, 21, False),  # a share of exactly a quarter
         (1, 3, False),  # a small repository stays per folder
-        (2, 7, True),  # a share of 2 in 9, just under a quarter
+        (6, 20, True),  # a share of 6 in 26, just under a quarter
     ],
 )
 def test_a_thinly_watched_ecosystem_is_one_note(tmp_path: Path, watched: int, unwatched: int, thin: bool) -> None:
@@ -515,20 +515,20 @@ def test_a_thinly_watched_ecosystem_is_one_note(tmp_path: Path, watched: int, un
 
 
 def test_the_setting_reports_each_folder_and_refuses_a_bad_value(tmp_path: Path) -> None:
-    root = _thin_target(tmp_path, 0, 6)
-    assert _thin_rules(tmp_path, root, "each") == [dc.RULE_UNWATCHED] * 6
+    root = _thin_target(tmp_path, 0, 20)
+    assert _thin_rules(tmp_path, root, "each") == [dc.RULE_UNWATCHED] * 20
     assert _thin_rules(tmp_path, root, "note") == [dc.RULE_THIN]
     with pytest.raises(ForePassError):
         Configuration(raw={"dependabot_thin_coverage": "some"}).dependabot_thin_coverage()
 
 
 def test_the_thin_note_keeps_its_fingerprint_and_skips_excluded_folders(tmp_path: Path) -> None:
-    root = _thin_target(tmp_path, 1, 5, excluded=10)
+    root = _thin_target(tmp_path, 1, 20, excluded=10)
     first = dc.check(root, dc.read_entries(root / _CONFIG), {"npm": _npm_files(root)}, _CONFIG)
-    _write(root, "u9/package.json", _package())
+    _write(root, "u99/package.json", _package())
     second = dc.check(root, dc.read_entries(root / _CONFIG), {"npm": _npm_files(root)}, _CONFIG)
     assert [finding.fingerprint_key for finding in first] == [finding.fingerprint_key for finding in second]
-    assert "1 of the 6 folder(s)" in first[0].message and "1 of the 7 folder(s)" in second[0].message
+    assert "1 of the 21 folder(s)" in first[0].message and "1 of the 22 folder(s)" in second[0].message
 
 
 def _npm_files(root: Path) -> list[str]:

@@ -583,30 +583,41 @@ of folders watched, per ecosystem with an entry, across the runs above:
 |---|---|---|---|---|---|
 | aspire | nuget | 301 | 301 | 0.00 | One note |
 | aspire | npm | 117 | 114 | 0.03 | One note |
-| gradle | gradle | 12 | 11 | 0.08 | One note |
-| terraform | gomod | 11 | 10 | 0.09 | One note |
-| semantic-kernel | pip | 7 | 6 | 0.14 | One note |
-| cli | gomod | 4 | 3 | 0.25 | Warnings, under five |
-| superset | pip | 7 | 4 | 0.43 | Warnings, under five |
+| gradle | gradle | 12 | 11 | 0.08 | Warnings, under 20 |
+| terraform | gomod | 11 | 10 | 0.09 | Warnings, under 20 |
+| semantic-kernel | pip | 7 | 6 | 0.14 | Warnings, under 20 |
+| cli | gomod | 4 | 3 | 0.25 | Warnings, under 20 |
+| superset | pip | 7 | 4 | 0.43 | Warnings, under 20 |
 | Polly | nuget | 19 | 8 | 0.58 | Warnings |
 | semantic-kernel | nuget | 139 | 35 | 0.75 | Warnings |
 | nushell | cargo | 48 | 4 | 0.92 | Warnings |
 
-The cut takes at least five unwatched folders and a watched share under a
-quarter. The count floor keeps a small repository's few warnings, which show
-where each gap is. No row with five or more unwatched folders sits between
-0.14 and 0.58, so the runs do not place the share cut. A quarter is the lower
-choice: collapsing too much hides true warnings, while collapsing too little
-costs only noise, which the setting `dependabot_thin_coverage = "each"` turns
-back. Polly's 8 sample projects and semantic-kernel's 35 projects stay
-warnings, since their entries watch most folders.
+A first cut took five unwatched folders as the floor. It turned gradle,
+terraform, and semantic-kernel `pip` into notes. Reading their folders showed
+that no other tool updates them, so the note's premise failed:
 
-Under the default, aspire went from 415 warnings to 2 notes, terraform from
-10 to 1 note, and gradle from 13 warnings to 2 and a note. The other runs
-did not change. terraform's and gradle's gaps are real, since their entries
-name `/`, so a run that fails on warnings no longer fails on them.
+- terraform's 10 are separate Go modules of state backends, and true gaps.
+- gradle's 11 are 8 performance test templates, a catalog, and two build
+  files.
+- semantic-kernel's 6 are sample demos.
 
+Each repository's entry names its main folder, and the rest is either a true
+gap or a sample. A reader can work through 6 to 11 warnings, and each one
+shows where its gap is. So the floor is now 20, inside the gap between 11
+and 114 unwatched folders. The share cut is a quarter. Both are judgments,
+since no run sits between 11 and 114 unwatched folders, or between 0.14 and
+0.58 watched with 20 or more unwatched. The lower choice won each time:
+collapsing too much hides true warnings, while collapsing too little costs
+only noise.
 
+Under the default, aspire went from 415 warnings to 2 notes, and no other
+run changed. The setting `dependabot_thin_coverage = "each"` reports each
+folder.
+
+An entry's `exclude-paths` reaches only folders below its own, in Dependabot
+and in the check, so it cannot leave out a sibling folder. An end-to-end run
+dropped the note with a ForePass comment above `updates:`, and with a
+suppression for the rule and the Dependabot file.
 
 ### The Maven build check
 
