@@ -443,8 +443,8 @@ in a `__fixtures__` folder, and undici 1 in `test/fixtures`.
 | Polly | 19 | 8 | `samples/` has its own `Samples.slnx`, which `Polly.slnx` at the root does not list |
 | eShop | 26 | 0 | |
 | kiota-dotnet, `directories: "**/*"` | 18 | 0 | |
-| semantic-kernel | 139 | 15 | Projects that `SK-dotnet.slnx` does not list and no project references |
-| aspire | 301 | 275 | Its one `nuget` entry names a scripts folder with no project. Aspire updates its .NET packages another way |
+| semantic-kernel | 139 | 35 | Projects that `SK-dotnet.slnx` does not list and no project references |
+| aspire | 301 | 301 | Its one `nuget` entry names a scripts folder with no project. Aspire updates its .NET packages another way |
 
 A repository that updates an ecosystem another way, and keeps one entry for a
 small folder, gets a finding for each other folder. Aspire shows the case.
@@ -568,6 +568,44 @@ such as `tests/requirements.txt`, so the fixture rule does not cover it.
 
 Each table above counts the findings when its ecosystem was added. Later
 ecosystems added notes, such as one for `docker-compose` in backstage.
+
+The semantic-kernel and aspire rows first said 15 and 275. The summary that
+counted them cut each path at 110 characters, so a long `.csproj` path lost
+the extension that marked it as NuGet. The check reported 35 and 301.
+
+#### Thinly watched ecosystems
+
+Task #465 turns an ecosystem whose entries watch only a small share of its
+folders into one note, as #453 did for an ecosystem with no entry. The share
+of folders watched, per ecosystem with an entry, across the runs above:
+
+| Target | Ecosystem | Folders | Unwatched | Watched share | Result |
+|---|---|---|---|---|---|
+| aspire | nuget | 301 | 301 | 0.00 | One note |
+| aspire | npm | 117 | 114 | 0.03 | One note |
+| gradle | gradle | 12 | 11 | 0.08 | One note |
+| terraform | gomod | 11 | 10 | 0.09 | One note |
+| semantic-kernel | pip | 7 | 6 | 0.14 | One note |
+| cli | gomod | 4 | 3 | 0.25 | Warnings, under five |
+| superset | pip | 7 | 4 | 0.43 | Warnings, under five |
+| Polly | nuget | 19 | 8 | 0.58 | Warnings |
+| semantic-kernel | nuget | 139 | 35 | 0.75 | Warnings |
+| nushell | cargo | 48 | 4 | 0.92 | Warnings |
+
+The cut takes at least five unwatched folders and a watched share under a
+quarter. The count floor keeps a small repository's few warnings, which show
+where each gap is. No row with five or more unwatched folders sits between
+0.14 and 0.58, so the runs do not place the share cut. A quarter is the lower
+choice: collapsing too much hides true warnings, while collapsing too little
+costs only noise, which the setting `dependabot_thin_coverage = "each"` turns
+back. Polly's 8 sample projects and semantic-kernel's 35 projects stay
+warnings, since their entries watch most folders.
+
+Under the default, aspire went from 415 warnings to 2 notes, terraform from
+10 to 1 note, and gradle from 13 warnings to 2 and a note. The other runs
+did not change. terraform's and gradle's gaps are real, since their entries
+name `/`, so a run that fails on warnings no longer fails on them.
+
 
 
 ### The Maven build check

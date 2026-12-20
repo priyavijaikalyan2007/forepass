@@ -121,6 +121,7 @@ This rule stops one global file from widening access to every target.
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
+| `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -244,6 +245,16 @@ false, leaves them out. See
 
 ```toml
 dependabot_test_fixtures = true
+```
+
+The setting `dependabot_thin_coverage` sets how the Dependabot coverage check
+reports an ecosystem whose entries watch under a quarter of its folders, with
+at least five unwatched. The default, `"note"`, reports one note for it.
+`"each"` reports a warning for each unwatched folder. Any other value stops
+the run. See [Dependabot coverage](dependabot-coverage.md#thinly-watched-ecosystems).
+
+```toml
+dependabot_thin_coverage = "each"
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about a

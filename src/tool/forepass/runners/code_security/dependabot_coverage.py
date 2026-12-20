@@ -24,6 +24,11 @@ target has a Dependabot file, and reports:
 - `dependabot-coverage.unwatched-ecosystem`, a note: an ecosystem with
   manifests in the target and no entry. A project can update it another way,
   so this is one note for the ecosystem, in the Dependabot file.
+- `dependabot-coverage.thinly-watched-ecosystem`, a note: an ecosystem whose
+  entries watch under a quarter of its manifest folders, with at least five
+  unwatched. Such a small share suggests that another tool updates the rest,
+  so this is one note in place of a warning for each folder. The setting
+  `dependabot_thin_coverage = "each"` reports each folder.
 
 It follows Dependabot's own file fetchers, from dependabot-core at commit
 f34ccb4 of 19 December 2026. An ecosystem whose manifests another ecosystem's
@@ -112,6 +117,11 @@ TOOL_ID = "dependabot-coverage"
 RULE_PREFIX = "dependabot-coverage."
 RULE_UNWATCHED = RULE_PREFIX + "unwatched-folder"
 RULE_NO_ENTRY = RULE_PREFIX + "unwatched-ecosystem"
+RULE_THIN = RULE_PREFIX + "thinly-watched-ecosystem"
+# An ecosystem is thinly watched when at least this many folders are unwatched and its entries watch under this
+# share of its folders. The public runs of #465 placed the cut, which is a judgment: see research step 11.
+THIN_MIN_UNWATCHED = 5
+THIN_MAX_WATCHED_SHARE = 0.25
 
 _INFO_URI = (
     "https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference"
@@ -216,7 +226,8 @@ class DependabotCoverageRunner:
             return _skipped(f"The Dependabot coverage check could not read {config} as a Dependabot file.")
         candidates = {ecosystem.name: ecosystem.find(root, context.scope) for ecosystem in ECOSYSTEMS}
         fixtures = self._config.dependabot_test_fixtures() if self._config else False
-        findings = check(root, entries, candidates, config, fixtures=fixtures)
+        thin = self._config.dependabot_thin_coverage() if self._config else "note"
+        findings = check(root, entries, candidates, config, fixtures=fixtures, thin=thin)
         manifests = [
             relative
             for ecosystem in ECOSYSTEMS
@@ -271,7 +282,12 @@ def read_entries(path: Path) -> list[Entry] | None:
 
 
 def check(
-    root: Path, entries: list[Entry], candidates: dict[str, list[str]], config: str, fixtures: bool = False
+    root: Path,
+    entries: list[Entry],
+    candidates: dict[str, list[str]],
+    config: str,
+    fixtures: bool = False,
+    thin: str = "note",
 ) -> list[sarif.Finding]:
     """Returns a finding for each folder whose manifests no entry watches.
 
@@ -281,6 +297,7 @@ def check(
         candidates: The files that each ecosystem's fetcher can read, relative to the root, by ecosystem name.
         config: The Dependabot file, relative to the root.
         fixtures: Whether a manifest in a test fixture folder is reported too.
+        thin: "note" to report a thinly watched ecosystem as one note, or "each" to report each folder.
     """
     findings = []
     for ecosystem in ECOSYSTEMS:
@@ -312,13 +329,22 @@ def check(
                 if entry.ecosystem == name and any(_matches(p, folder) for p in entry.patterns)
             }
             watched |= ecosystem.reach(root, named, files, name)
-        reported: set[str] = set()
+        considered: set[str] = set()
+        unwatched: dict[str, str] = {}
         for relative in manifests:
-            folder = _folder_of(relative)
-            if relative in watched or folder in reported or _excluded(relative, own):
+            if _excluded(relative, own):
                 continue
-            reported.add(folder)
-            findings.append(_finding(root, ecosystem, relative, folder))
+            folder = _folder_of(relative)
+            considered.add(folder)
+            if relative not in watched:
+                unwatched.setdefault(folder, relative)
+        # A folder is unwatched when any manifest in it is, as the warning for each folder counts it.
+        missing = unwatched
+        share = (len(considered) - len(missing)) / len(considered) if considered else 1.0
+        if thin == "note" and len(missing) >= THIN_MIN_UNWATCHED and share < THIN_MAX_WATCHED_SHARE:
+            findings.append(_thin(root, config, ecosystem, len(considered), sorted(missing)))
+            continue
+        findings.extend(_finding(root, ecosystem, relative, folder) for folder, relative in missing.items())
     return findings
 
 
@@ -1187,6 +1213,29 @@ def _no_entry(root: Path, config: str, ecosystem: "Ecosystem", manifests: list[s
         start_line=_updates_line(root / config),
         level="note",
         fingerprint_key=f"{RULE_NO_ENTRY}:{ecosystem.name}",
+    )
+
+
+def _thin(root: Path, config: str, ecosystem: "Ecosystem", total: int, missing: list[str]) -> sarif.Finding:
+    """Returns the note for an ecosystem whose entries watch only a small share of its folders.
+
+    The fingerprint holds only the rule and the ecosystem, so the note stays the same finding when a folder is
+    added or removed.
+    """
+    names = _join(list(ecosystem.entries), "or")
+    shown = _join([f"/{folder}" if folder else "/" for folder in missing[:3]])
+    return sarif.Finding(
+        rule_id=RULE_THIN,
+        message=(
+            f"The {names} entries of the Dependabot file watch {total - len(missing)} of the {total} folder(s) with"
+            f" {ecosystem.name} manifests. The other {len(missing)}, such as {shown}, get no update pull request."
+            " Such a small share suggests that another tool updates them. Add the folders to an entry, or leave"
+            ' them out with exclude-paths. The setting dependabot_thin_coverage = "each" reports each folder.'
+        ),
+        uri=config,
+        start_line=_updates_line(root / config),
+        level="note",
+        fingerprint_key=f"{RULE_THIN}:{ecosystem.name}",
     )
 
 

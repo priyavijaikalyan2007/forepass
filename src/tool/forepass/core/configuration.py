@@ -159,6 +159,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
     "dependabot_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # How the Dependabot coverage check reports an ecosystem whose entries watch only a small share of its folders.
+    "dependabot_thin_coverage": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -339,6 +341,17 @@ class Configuration:
         if not isinstance(value, bool):
             raise ForePassError("The setting 'dependabot_test_fixtures' expects true or false.")
         return value
+
+    def dependabot_thin_coverage(self) -> str:
+        """Returns how the Dependabot coverage check reports a thinly watched ecosystem: "note" or "each".
+
+        "note", the default, reports one note for an ecosystem whose entries watch under a quarter of its folders,
+        with at least five folders unwatched. "each" reports each unwatched folder.
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        return _as_thin_coverage("dependabot_thin_coverage", self.raw.get("dependabot_thin_coverage", "note"))
 
     def sql_dialect(self) -> str:
         """Returns the SQL dialect for a folder whose SQLFluff settings name none. The default is "postgres".
@@ -818,6 +831,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "inline_suppressions": lambda key, value: _as_mode(key, value),
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
+    "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
 }
 
 
@@ -862,6 +876,13 @@ def _as_compose_hardening(key: str, value: object) -> str:
         raise ForePassError(
             f"The setting '{key}' accepts \"advice\" or \"required\", per decision D39. It got '{value}'."
         )
+    return str(value)
+
+
+def _as_thin_coverage(key: str, value: object) -> str:
+    """Returns the value as a thin coverage choice, or raises a literate error."""
+    if value not in ("note", "each"):
+        raise ForePassError(f"The setting '{key}' accepts \"note\" or \"each\". It got '{value}'.")
     return str(value)
 
 

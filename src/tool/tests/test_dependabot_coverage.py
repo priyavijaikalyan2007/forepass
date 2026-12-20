@@ -20,6 +20,7 @@ import pytest
 
 from forepass.core import output_layout
 from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import dependabot_coverage as dc
@@ -266,7 +267,7 @@ def test_test_fixture_folders_are_left_out_unless_the_setting_reads_them(tmp_pat
     context = base.RunnerContext(
         target_path=root, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
     )
-    config = Configuration(raw={"dependabot_test_fixtures": True})
+    config = Configuration(raw={"dependabot_test_fixtures": True, "dependabot_thin_coverage": "each"})
     result = dc.DependabotCoverageRunner(config=config).run(context)
     assert len(result.sarif["runs"][0]["results"]) == 6
 
@@ -472,3 +473,63 @@ def test_review_cases_gradle_requirements_uv_exclude_and_xml_lines(tmp_path: Pat
     _write(root, "lib/Lib.csproj", _csproj())
     lines = {uri: line for _, uri, line in _results(tmp_path, root)}
     assert lines["app/App.csproj"] == 2
+
+
+def _thin_target(tmp_path: Path, watched: int, unwatched: int, excluded: int = 0) -> Path:
+    root = tmp_path / "target"
+    names = [f"w{index}" for index in range(watched)]
+    entries = [_entry("npm", directories=tuple(f"/{name}" for name in names) or ("/w-none",))]
+    if excluded:
+        entries.append(_entry("npm", "/z", excludes=("pkgs/**",)))
+    _write(root, _CONFIG, _config(*entries))
+    folders = names + [f"u{index}" for index in range(unwatched)] + [f"z/pkgs/x{index}" for index in range(excluded)]
+    for name in folders:
+        _write(root, f"{name}/package.json", _package())
+    return root
+
+
+def _thin_rules(tmp_path: Path, root: Path, mode: str | None = None) -> list[str]:
+    context = base.RunnerContext(
+        target_path=root, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+    config = Configuration(raw={"dependabot_thin_coverage": mode}) if mode else None
+    result = dc.DependabotCoverageRunner(config=config).run(context)
+    return sorted(row["ruleId"] for row in result.sarif["runs"][0]["results"])
+
+
+@pytest.mark.parametrize(
+    ("watched", "unwatched", "thin"),
+    [
+        (0, 5, True),  # no folder watched, at the count floor
+        (0, 4, False),  # just under the count floor
+        (1, 5, True),  # a share of 1 in 6, under a quarter
+        (2, 6, False),  # a share of exactly a quarter
+        (1, 3, False),  # a small repository stays per folder
+        (2, 7, True),  # a share of 2 in 9, just under a quarter
+    ],
+)
+def test_a_thinly_watched_ecosystem_is_one_note(tmp_path: Path, watched: int, unwatched: int, thin: bool) -> None:
+    root = _thin_target(tmp_path, watched, unwatched)
+    expected = [dc.RULE_THIN] if thin else [dc.RULE_UNWATCHED] * unwatched
+    assert _thin_rules(tmp_path, root) == expected
+
+
+def test_the_setting_reports_each_folder_and_refuses_a_bad_value(tmp_path: Path) -> None:
+    root = _thin_target(tmp_path, 0, 6)
+    assert _thin_rules(tmp_path, root, "each") == [dc.RULE_UNWATCHED] * 6
+    assert _thin_rules(tmp_path, root, "note") == [dc.RULE_THIN]
+    with pytest.raises(ForePassError):
+        Configuration(raw={"dependabot_thin_coverage": "some"}).dependabot_thin_coverage()
+
+
+def test_the_thin_note_keeps_its_fingerprint_and_skips_excluded_folders(tmp_path: Path) -> None:
+    root = _thin_target(tmp_path, 1, 5, excluded=10)
+    first = dc.check(root, dc.read_entries(root / _CONFIG), {"npm": _npm_files(root)}, _CONFIG)
+    _write(root, "u9/package.json", _package())
+    second = dc.check(root, dc.read_entries(root / _CONFIG), {"npm": _npm_files(root)}, _CONFIG)
+    assert [finding.fingerprint_key for finding in first] == [finding.fingerprint_key for finding in second]
+    assert "1 of the 6 folder(s)" in first[0].message and "1 of the 7 folder(s)" in second[0].message
+
+
+def _npm_files(root: Path) -> list[str]:
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("package.json"))

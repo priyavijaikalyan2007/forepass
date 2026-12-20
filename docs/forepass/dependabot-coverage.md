@@ -21,10 +21,43 @@ check runs inside ForePass, when the target has a Dependabot file.
 |---|---|---|---|
 | `dependabot-coverage.unwatched-folder` | A folder with a manifest of an ecosystem that the file updates, which no entry of that ecosystem watches | Warning | 2, row T02-20 |
 | `dependabot-coverage.unwatched-ecosystem` | An ecosystem with manifests in the target and no entry in the file | Note | 2, row T02-20 |
+| `dependabot-coverage.thinly-watched-ecosystem` | An ecosystem whose entries watch under a quarter of its folders, with at least five unwatched | Note | 2, row T02-20 |
 
 A project can update an ecosystem another way, such as with Renovate or by
 hand. So an ecosystem with no entry is one note, at the `updates` key of the
 Dependabot file, and not one finding for each folder.
+
+## Thinly watched ecosystems
+
+A project that updates an ecosystem another way often keeps one entry for a
+small folder. Each other folder would then get its own warning. So when an
+ecosystem's entries watch under a quarter of its manifest folders, and at
+least five folders are unwatched, the check reports one note at the
+`updates` key in their place. The note gives both counts and a few of the
+folders.
+
+| Entries watch | Unwatched folders | Result |
+|---|---|---|
+| 0 of 301 folders | 301 | One note |
+| 1 of 11 folders | 10 | One note |
+| 11 of 19 folders | 8 | A warning for each folder |
+| 1 of 4 folders | 3 | A warning for each folder, as fewer than five are unwatched |
+
+The counts leave out the folders that `exclude-paths` or the fixture rule
+leaves out. The cut is a judgment, from the runs on public projects in
+research step 11.
+
+To report each folder instead, set
+[`dependabot_thin_coverage`](configuration.md#settings):
+
+```toml
+dependabot_thin_coverage = "each"
+```
+
+A ForePass comment in a manifest, or a suppression for its path, silences
+the warning for that folder only. Once the folders become one note, they do
+not silence the note. Silence the note with a suppression for the rule and
+`.github/dependabot.yml`, or list the folders in `exclude-paths`.
 
 ## Ecosystems
 
