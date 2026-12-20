@@ -43,7 +43,8 @@ RUN set -eu; \
 
 # The Maven goals that ForePass runs itself, held in a read-only repository so that no run downloads them. A
 # throwaway project runs each goal once, which downloads the plugin and what it needs from Maven Central. The
-# strict checksum option, -C, fails the build on a checksum that does not match. Maven's default lifecycle
+# strict checksum option, -C, fails the build on a checksum that does not match Maven Central's. The jars of the
+# two plugins must also match the SHA-256 below, taken on 20 December 2026. Maven's default lifecycle
 # plugins for this version come with them. ForePass reads this repository through Maven's chained local
 # repository, -Dmaven.repo.local.tail, behind the writable repository of each run.
 RUN set -eu; \
@@ -57,6 +58,9 @@ RUN set -eu; \
     ${m} "${dep}:resolve"; \
     ${m} "${dep}:build-classpath" -Dmdep.outputFile=/tmp/classpath.txt; \
     ${m} "${dep}:get" -Dartifact=org.apache.maven.plugins:maven-help-plugin:3.6.0; \
+    plugins=/opt/forepass/m2/org/apache/maven/plugins; \
+    echo "e37a8fc9ff47435cc6bda257a4501cf79626c8115610ba33c77775ce23b4c3b7  ${plugins}/maven-dependency-plugin/3.11.0/maven-dependency-plugin-3.11.0.jar" | sha256sum -c -; \
+    echo "cf0e17c21d1329bf1ff83b098a46e6b5420cbd2bf97feb14c369b240585dc024  ${plugins}/maven-help-plugin/3.6.0/maven-help-plugin-3.6.0.jar" | sha256sum -c -; \
     rm -rf /opt/forepass/m2/.locks /tmp/*; \
     chmod -R a+rX /opt/forepass
 

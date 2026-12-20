@@ -505,8 +505,8 @@ class _Project:
 def _effective_projects(path: Path) -> list[_Project]:
     """Returns the projects of an effective pom that Maven's help plugin wrote, or [] when it is missing."""
     try:
-        root = maven_pom.parse(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, maven_pom.PomError):
+        root = maven_pom.parse(_read_inside(path))
+    except maven_pom.PomError:
         return []
     projects = list(root.children_named("project")) if root.tag == "projects" else [root]
     return [_project(project) for project in projects if project.tag == "project"]
@@ -587,7 +587,7 @@ def _own_module(
     classpath_file = host / _OWN_CLASSPATH
     candidates = (_relative_source(workdir, project.source_directory), _generated(host, workdir))
     sources = tuple(relative for relative in candidates if relative and (workdir / "src" / relative).is_dir())
-    if output is None or not output.is_dir() or not classpath_file.is_file():
+    if output is None or not _inside(output, workdir) or not output.is_dir() or not classpath_file.is_file():
         reason = reasons.get(project.artifact_id)
         if reason is None and not sources:
             # A module with no Java source, such as one of resources only, has nothing for the tools to read.
@@ -644,23 +644,16 @@ def _generated(module: Path, workdir: Path) -> str:
 
 def _classpath(workdir: Path, classpath_file: Path) -> tuple[Path, ...]:
     """Returns the host paths of a classpath file's entries that sit under /work."""
-    try:
-        text = classpath_file.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ()
+    text = _read_inside(classpath_file)
     entries = [entry.strip() for entry in re.split(r"[:\n]", text) if entry.strip()]
     paths = [_host(workdir, entry) for entry in entries]
-    return tuple(path for path in paths if path is not None and path.exists())
+    return tuple(path for path in paths if path is not None and _inside(path, workdir))
 
 
 def _failure_reasons(log: Path) -> dict[str, str]:
     """Returns, for each project that failed, the reason in Maven's log."""
     reasons: dict[str, str] = {}
-    try:
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return reasons
-    for line in lines:
+    for line in _read_inside(log).splitlines():
         match = _FAILED_GOAL.search(line)
         if match:
             reason = masking.mask_secrets(match.group("reason").strip())[:_MAX_REASON]
@@ -670,19 +663,12 @@ def _failure_reasons(log: Path) -> dict[str, str]:
 
 def _skipped_projects(log: Path) -> set[str]:
     """Returns the name of each project that Maven's reactor summary marks as skipped."""
-    try:
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return set()
-    entries = (_SUMMARY_ENTRY.match(line) for line in lines)
+    entries = (_SUMMARY_ENTRY.match(line) for line in _read_inside(log).splitlines())
     return {entry.group("name").strip() for entry in entries if entry and entry.group("status") == "SKIPPED"}
 
 
 def _failure_line(log: Path) -> str:
-    try:
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return ""
+    lines = _read_inside(log).splitlines()
     # The reactor summary and the closing lines of a failed build are not the cause, so they are left out.
     errors = [
         line
@@ -742,14 +728,16 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[J
         if classpath_file in files:
             folders.add(here)
         for class_folder in _CLASS_FOLDERS:
-            if (here / class_folder).is_dir():
+            if (here / class_folder).is_dir() and _inside(here / class_folder, workdir):
                 folders.add(here)
         subdirectories[:] = [name for name in subdirectories if name not in (".git", "node_modules")]
     modules: list[JavaModule] = []
     for folder in sorted(folders):
         relative = folder.relative_to(src).as_posix()
         relative = "" if relative == "." else relative
-        found = [folder / item for item in _CLASS_FOLDERS if (folder / item).is_dir()]
+        found = [
+            folder / item for item in _CLASS_FOLDERS if (folder / item).is_dir() and _inside(folder / item, workdir)
+        ]
         classes = found[0] if found else folder / _CLASS_FOLDERS[0]
         rewritten = folder / f"{classpath_file}.forepass"
         classpath = _classpath(workdir, rewritten) if rewritten.is_file() else ()
@@ -759,7 +747,7 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[J
             # A folder with a classpath file and no Java code, such as an aggregator pom, is not a module to check.
             continue
         release = _pom_release(target / relative / "pom.xml" if relative else target / "pom.xml", target)
-        if classes.is_dir():
+        if found:
             modules.append(JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file()))
         else:
             reason = "The build left no target/classes or build/classes/java/main folder."
@@ -812,8 +800,13 @@ def _reactor_roots(target: Path, context: base.RunnerContext) -> list[str]:
 
 
 def _module_profiles(target: Path, context: base.RunnerContext) -> list[str]:
-    """Returns the id of each profile that adds modules, in any pom outside the test fixtures, sorted."""
+    """Returns the id of each profile that adds modules, in any pom outside the test fixtures, sorted.
+
+    Maven turns off a pom's `activeByDefault` profiles when `-P` turns on another profile of that pom. So when a
+    profile adds modules, the list names each `activeByDefault` profile too, and those stay on.
+    """
     ids: set[str] = set()
+    defaults: set[str] = set()
     for pom in maven_pom.pom_files(target, context.scope):
         if _FIXTURE.search(pom):
             continue
@@ -824,9 +817,15 @@ def _module_profiles(target: Path, context: base.RunnerContext) -> list[str]:
         profiles = project.child("profiles")
         for profile in profiles.children_named("profile") if profiles is not None else []:
             modules = profile.child("modules")
-            if modules is not None and any(True for _ in modules.children_named("module")) and profile.text_of("id"):
-                ids.add(profile.text_of("id"))
-    return sorted(ids)
+            profile_id = profile.text_of("id")
+            if not profile_id:
+                continue
+            if modules is not None and any(True for _ in modules.children_named("module")):
+                ids.add(profile_id)
+            activation = profile.child("activation")
+            if activation is not None and activation.text_of("activeByDefault").lower() == "true":
+                defaults.add(profile_id)
+    return sorted(ids | defaults) if ids else []
 
 
 def _has_java(target: Path, context: base.RunnerContext) -> bool:
@@ -857,11 +856,39 @@ def _marker_value(stdout: str, marker: str) -> str | None:
 
 
 def _tail(path: Path) -> str:
+    return masking.mask_secrets(" ".join(_read_inside(path)[-600:].split()))
+
+
+def _read_inside(path: Path) -> str:
+    """Returns the text of a file that a build container wrote, or "" when it is not a plain file of the work folder.
+
+    Code of the target runs with the work folder writable, so it can replace a log or a classpath file with a link to
+    a file of the host. ForePass reads a file only when it is no link and its folder resolves inside the work folder.
+    """
+    if not _inside(path, _work_root(path)) or path.is_symlink() or not path.is_file():
+        return ""
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        return path.read_text(encoding="utf-8", errors="replace")[: 16 * 1024 * 1024]
     except OSError:
         return ""
-    return masking.mask_secrets(" ".join(text[-600:].split()))
+
+
+def _inside(path: Path, workdir: Path | None) -> bool:
+    """Returns whether a path resolves inside the work folder, links followed."""
+    if workdir is None:
+        return False
+    try:
+        return path.resolve(strict=True).is_relative_to(workdir.resolve(strict=True))
+    except (OSError, RuntimeError):
+        return False
+
+
+def _work_root(path: Path) -> Path | None:
+    """Returns the work folder of the stage that holds a path: the nearest folder named java-build under scratch."""
+    for parent in path.parents:
+        if parent.name == TOOL_ID and parent.parent.name == "scratch":
+            return parent
+    return None
 
 
 def _image_missing(stderr: str) -> bool:

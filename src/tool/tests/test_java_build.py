@@ -415,3 +415,40 @@ def test_a_module_that_maven_skipped_says_so(tmp_path: Path) -> None:
     build = stage.result(context)
     impl = next(module for module in build.modules if module.folder == "impl")
     assert not impl.built and impl.reason == jb._SKIPPED_REASON
+
+
+def test_files_that_target_code_links_outside_the_work_folder_are_not_read(tmp_path: Path) -> None:
+    secret = tmp_path / "host-secret.txt"
+    secret.write_text("host secret")
+    workdir = tmp_path / "out" / "run-1" / "scratch" / jb.TOOL_ID
+    (workdir / "logs").mkdir(parents=True)
+    (workdir / "src" / "impl" / "target").mkdir(parents=True)
+    (workdir / "logs" / "command.log").symlink_to(secret)
+    (workdir / "logs" / "plain.log").write_text("plain")
+    (workdir / "src" / "impl" / "target" / "classes").symlink_to(tmp_path)
+    (workdir / "src" / "impl" / "forepass-classpath.txt.forepass").write_text("/work/deps/x.jar\n")
+    (workdir / "deps").mkdir()
+    (workdir / "deps" / "x.jar").symlink_to(secret)
+    assert jb._tail(workdir / "logs" / "command.log") == ""
+    assert jb._read_inside(workdir / "logs" / "plain.log") == "plain"
+    modules = jb._command_modules(tmp_path / "target", workdir, "forepass-classpath.txt")
+    assert [(module.folder, module.built, module.classpath) for module in modules] == []
+
+
+def test_profiles_that_add_modules_keep_the_default_profiles_on(tmp_path: Path) -> None:
+    root = tmp_path / "prof"
+    root.mkdir()
+    (root / "pom.xml").write_text(
+        "<project><artifactId>p</artifactId><profiles>"
+        "<profile><id>defaults</id><activation><activeByDefault>true</activeByDefault></activation></profile>"
+        "<profile><id>more</id><modules><module>extra</module></modules></profile>"
+        "<profile><id>other</id></profile></profiles></project>"
+    )
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=root, layout=layout)
+    assert jb._module_profiles(root, context) == ["defaults", "more"]
+    (root / "pom.xml").write_text(
+        "<project><artifactId>p</artifactId><profiles><profile><id>defaults</id><activation>"
+        "<activeByDefault>true</activeByDefault></activation></profile></profiles></project>"
+    )
+    assert jb._module_profiles(root, context) == []

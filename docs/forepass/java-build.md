@@ -114,8 +114,9 @@ module, ForePass takes two steps.
 First, with the network, it downloads what the build needs. This container
 sits on the container engine's default network. It runs Maven goals that
 ForePass pins, and no goal of your project runs. ForePass's image holds these
-plugins already, checked against Maven Central's checksums when the image was
-built, so no run downloads them:
+plugins already, so no run downloads them. The image build checks them
+against Maven Central's checksums, and checks each plugin jar against a
+SHA-256 in the Dockerfile:
 
 - `maven-help-plugin:3.6.0:effective-pom`, to read each module.
 - `maven-dependency-plugin:3.11.0:go-offline`, for the plugins and their
@@ -185,15 +186,26 @@ and the summary says so.
 
 A project can add modules only in a profile, such as one that a property turns
 on. ForePass turns on each profile that adds modules, so it compiles all of
-your code. The summary names those profiles. The setting `java_build_profiles`
-names the profiles to turn on instead. An empty list turns on only the profiles
-that Maven turns on by itself.
+your code. Maven turns off a pom's `activeByDefault` profiles when `-P` turns on
+another profile of that pom. So ForePass names each `activeByDefault` profile
+too, and they stay on. The summary names the profiles.
+
+The setting `java_build_profiles` names the profiles to turn on instead. List
+your `activeByDefault` profiles in it too, if you list any other profile. An
+empty list turns on only the profiles that Maven turns on by itself.
 
 ```toml
 java_build_profiles = ["extension"]
 ```
 
 A test fixture pom, under `src/test` or `src/it`, is not a reactor root.
+
+## Links in the build
+
+Your command, plugins, and annotation processors run with the work folder
+writable, so they can leave a link to a file of your machine. ForePass reads a
+log, a classpath file, or a class folder only when it is no link and resolves
+inside the work folder. A classpath entry that resolves outside it is left out.
 
 ## What ForePass reads from the build
 

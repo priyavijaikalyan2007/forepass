@@ -277,6 +277,23 @@ Runs in the container settled these points:
   descriptor, and the setting `java_build_skip_plugins = false` runs them.
 - A module that Maven skips, because a module it depends on failed, names no
   error. The reactor summary marks it, and the stage says so.
+- `-P` turns off a pom's `activeByDefault` profiles. A planted pom whose
+  default profile adds a dependency compiled with no `-P` and with
+  `-P more,defaults`, and failed with `-P more`. So ForePass names each
+  `activeByDefault` profile beside the profiles that add modules.
+- The target's code runs with the work folder writable, so it can leave links.
+  A planted command linked its log to `/etc/hosts`, and a class folder to
+  `/etc`. ForePass now reads a file of the work folder only when it is no link
+  and resolves inside the folder, and the run read neither.
+- No run repository of the final corpus run held ForePass's pinned versions,
+  dependency plugin 3.11.0 and help plugin 3.6.0. The plugin versions that some
+  held, such as help plugin 3.5.2, are the ones that the targets' own poms name.
+- The image checks the jars of its two pinned plugins against a SHA-256,
+  beside Maven's strict check of Central's own checksum files. The SHA-1 of
+  each jar matched Central's file.
+- The .NET runner's copy changed with the shared rule. On Polly it gave the
+  same 16 findings under the old rule and the new, with the same 23 projects
+  that do not build.
 
 Decision D38 mounts the target read only. A build writes, so each path of the
 stage builds a copy in the run's scratch folder instead.
