@@ -59,6 +59,8 @@ _INFO_URI = "https://spotbugs.readthedocs.io/en/stable/bugDescriptions.html"
 _TIMEOUT_SECONDS = 3600.0
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _MISSING_CLASSES = "spotbugs-missing-classes"
+# The pattern that SpotBugs' engine reports for a class too big to analyze. It is a gap in the analysis, not a defect.
+_TOO_BIG = "SKIPPED_CLASS_TOO_BIG"
 _ARGUMENT = re.compile(r"\{(\d+)\}")
 # A Java class name. SpotBugs also lists names of its own type analysis as missing, such as "<bottom>".
 _CLASS_NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
@@ -116,6 +118,7 @@ class Report:
     errors: list[str] = field(default_factory=list)
     readable: bool = True
     shared: int = 0
+    too_big: list[str] = field(default_factory=list)
 
 
 def to_findings(
@@ -148,10 +151,14 @@ def to_findings(
     found: dict[str, tuple[str | None, bool]] = {}
     findings: list[sarif.Finding] = []
     no_source = out_of_scope = shared = 0
+    too_big: list[str] = []
     for result in results:
         if not isinstance(result, dict):
             continue
         pattern = str(result.get("ruleId", ""))
+        if pattern == _TOO_BIG:
+            too_big.append(_class_of(result))
+            continue
         rule = _rule_of(rules, result)
         tags = (rule.get("properties") or {}).get("tags") or [""]
         spotbugs_category = str(tags[0]).lower()
@@ -203,7 +210,18 @@ def to_findings(
     return Report(
         line_keys.with_line_keys(findings, source_root), no_source, out_of_scope, missing, [e for e in errors if e],
         shared=shared,
+        too_big=too_big,
     )
+
+
+def _class_of(result: dict) -> str:
+    """Returns the class that a result names, from its logical location, or its file."""
+    location = (result.get("locations") or [{}])[0]
+    for logical in location.get("logicalLocations") or []:
+        name = str(logical.get("fullyQualifiedName", ""))
+        if name:
+            return name
+    return str(location.get("physicalLocation", {}).get("artifactLocation", {}).get("uri", "")) or "a class"
 
 
 def _rule_of(rules: list, result: dict) -> dict:
@@ -427,6 +445,11 @@ def _summary(report: Report, modules: int, threshold: str, effort: str, skip: tu
         message += (
             f" It could not find {len(report.missing_classes)} class(es) that the analysis needed, so some checks of"
             f" the code that uses them are less exact: {shown}."
+        )
+    if report.too_big:
+        shown = ", ".join(report.too_big[:3])
+        message += (
+            f" It skipped {len(report.too_big)} class(es) too big to analyze, so they have no finding: {shown}."
         )
     if report.errors:
         shown = "; ".join(item[:200] for item in report.errors[:3])

@@ -281,7 +281,16 @@ The instructions template has two roles in this project. First, ForePass obeys t
 
 ## Issue categories
 
-The taxonomy has 19 categories. Research step 1 defined them in `01-taxonomy.md`, with 203 known issues. The user added category 19 on 16 December 2026, and the taxonomy had 204 known issues. Rows T02-15 and T02-16, for shell script and Dockerfile defects, T06-09, for deprecated calls, and T19-02, for syntax newer than the declared language version, were added on 17 December 2026. Rows T02-17, T08-13, and T16-11, for the runtime posture of Compose services, were added the same day, so it had 211. Rows T13-15, T15-08, and T15-09, for Cloud Run service files, were added on 19 December 2026, so it had 214. Rows T02-18 and T19-03, for services files and Keycloak providers, were added the same day, so it had 216. Rows T02-19, T02-20, and T19-04, for Keycloak versions and Dependabot coverage, were added the same day, so it had 219. Rows T02-21 and T02-22, for Maven downloads without transport security and for build extensions, were added on 20 December 2026, so it now has 221. Categories 1 to 12 and 16 to 19 apply to the code track. Categories 13 to 15 apply to the live track and the cloud track. The code track reports to them for a service file only. Category 18 also uses the live track.
+The taxonomy has 19 categories. Research step 1 defined them in `01-taxonomy.md`, with 203 known issues. The user added category 19 on 16 December 2026, and the taxonomy had 204 known issues. Categories 1 to 12 and 16 to 19 apply to the code track. Categories 13 to 15 apply to the live track and the cloud track. The code track reports to them for a service file only, and category 18 also uses the live track.
+
+Later rows raised the count to 235:
+
+- On 17 December 2026, rows T02-15 and T02-16 for shell script and Dockerfile defects, and T06-09 for deprecated calls. Also T19-02, for syntax newer than the declared language version.
+- The same day, rows T02-17, T08-13, and T16-11, for the runtime posture of Compose services, so it had 211.
+- On 19 December 2026, rows T13-15, T15-08, and T15-09, for Cloud Run service files, so it had 214.
+- The same day, rows T02-18 and T19-03 for services files and Keycloak providers, and T02-19, T02-20, and T19-04. The last three are for Keycloak versions and Dependabot coverage, so it had 219.
+- On 20 December 2026, rows T02-21 and T02-22, for Maven downloads without transport security and for build extensions, so it had 221.
+- On 21 December 2026, rows T01-37 to T01-41, T06-10 to T06-16, and T08-14, so that each SpotBugs bug pattern has a row. It now has 235.
 
 | # | Category | Examples |
 |---|---|---|

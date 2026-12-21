@@ -239,8 +239,8 @@ def test_each_finding_names_its_taxonomy_row_where_one_holds_it(tmp_path: Path) 
     assert rows == {
         "SQL_INJECTION_JDBC": "T01-01",
         "TEMPLATE_INJECTION_FREEMARKER": "T01-27",
-        "SERVLET_PARAMETER": None,
-        "EI_EXPOSE_REP": None,
+        "SERVLET_PARAMETER": "T01-40",
+        "EI_EXPOSE_REP": "T06-10",
         "RU_INVOKE_RUN": "T04-11",
     }
 
@@ -275,6 +275,18 @@ def test_a_file_in_a_folder_other_than_its_package_is_found_by_its_package_line(
     result = _run(tmp_path, root, runner, stage=stage)
     assert _rows(result)[0][1] == "a/src/main/java/q/Moved.java"
     assert "no source file" not in result.message
+
+
+def test_a_class_too_big_to_analyze_goes_to_the_note_not_to_the_findings(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    rules = [_rule("SKIPPED_CLASS_TOO_BIG", "EXPERIMENTAL"), _rule("EI_EXPOSE_REP", "MALICIOUS_CODE")]
+    big = _result("SKIPPED_CLASS_TOO_BIG", 0, "p/A.java", None)
+    big["locations"][0]["logicalLocations"] = [{"fullyQualifiedName": "p.A", "kind": "type"}]
+    results = [big, _result("EI_EXPOSE_REP", 1, "p/A.java", 2)]
+    stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
+    result = _run(tmp_path, root, _FakeCommandRunner(_log(rules, results)), stage=stage)
+    assert [row[0] for row in _rows(result)] == ["spotbugs.malicious_code.EI_EXPOSE_REP"]
+    assert "It skipped 1 class(es) too big to analyze, so they have no finding: p.A." in result.message
 
 
 def test_the_skip_setting_must_name_a_category_or_a_pattern_of_the_pinned_tools(tmp_path: Path) -> None:
@@ -385,7 +397,7 @@ def test_the_category_table_covers_each_spotbugs_category() -> None:
     assert {name.lower() for name in configuration.SPOTBUGS_CATEGORY_NAMES} == set(categories.SPOTBUGS_CATEGORIES)
     assert set(categories.SPOTBUGS_CATEGORIES.values()) <= set(categories.CATEGORY_NAMES)
     assert set(categories.SPOTBUGS_PATTERN_CATEGORIES.values()) <= set(categories.CATEGORY_NAMES)
-    assert set(categories.SPOTBUGS_CWE_ROWS) & categories.SPOTBUGS_CWE_NO_ROW == set()
+    assert categories.SPOTBUGS_NOT_DEFECTS <= set(spotbugs.known_patterns())
 
 
 def test_pmd_and_spotbugs_findings_of_one_issue_merge_at_one_line() -> None:

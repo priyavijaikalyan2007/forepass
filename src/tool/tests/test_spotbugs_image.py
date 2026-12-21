@@ -77,27 +77,29 @@ def test_the_pattern_list_matches_the_image_and_each_pattern_has_a_decided_row()
         assert row is None or int(row[1:3]) == int(category), f"{rule_id} row {row} is not in category {category}"
 
 
-def test_each_security_pattern_has_a_row_or_is_listed_without_one() -> None:
-    script = "cd /tmp && jar xf /opt/findsecbugs/findsecbugs-plugin.jar findbugs.xml && cat findbugs.xml"
-    cwes: dict[str, str | None] = {}
+def test_each_pattern_has_a_row_in_its_category_or_reports_no_defect() -> None:
+    script = "cd /tmp && jar xf JAR findbugs.xml && cat findbugs.xml"
+    patterns: dict[str, tuple[str, str | None]] = {}
     for jar in ("/opt/spotbugs/lib/spotbugs.jar", "/opt/findsecbugs/findsecbugs-plugin.jar"):
         done = subprocess.run(
             ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp", "--entrypoint", "sh",
-             _LOCK.get("spotbugs").source, "-c", script.replace("/opt/findsecbugs/findsecbugs-plugin.jar", jar)],
+             _LOCK.get("spotbugs").source, "-c", script.replace("JAR", jar)],
             capture_output=True, text=True, check=True,
         )
         for item in ET.fromstring(done.stdout.strip()).findall("BugPattern"):
-            if item.get("category") == "SECURITY":
-                cwes[item.get("type")] = item.get("cweid")
+            patterns[item.get("type")] = (item.get("category"), item.get("cweid"))
     category_map = categories.CategoryMap()
-    for pattern, cwe in cwes.items():
-        rule_id = f"spotbugs.security.{pattern}"
+    unplaced, misplaced = [], []
+    for pattern, (spotbugs_category, cwe) in patterns.items():
+        rule_id = f"spotbugs.{spotbugs_category.lower()}.{pattern}"
         row = categories.spotbugs_row(rule_id, cwe)
-        if row is None:
-            assert cwe in categories.SPOTBUGS_CWE_NO_ROW or pattern in categories.SPOTBUGS_NO_ROW_PATTERNS, rule_id
-        else:
-            assert int(row[1:3]) == int(category_map.category_of("spotbugs", rule_id)), rule_id
-    assert {cwe for cwe in cwes.values() if cwe} <= set(categories.SPOTBUGS_CWE_ROWS) | categories.SPOTBUGS_CWE_NO_ROW
+        if row is None and pattern not in categories.SPOTBUGS_NOT_DEFECTS:
+            unplaced.append(rule_id)
+        if row is not None and int(row[1:3]) != int(category_map.category_of("spotbugs", rule_id)):
+            misplaced.append(rule_id)
+    assert (unplaced, misplaced) == ([], [])
+    grouped = {name for names in categories._SPOTBUGS_GROUPED_ROWS.values() for name in names}
+    assert grouped | categories.SPOTBUGS_NOT_DEFECTS <= set(patterns)
 
 
 def _compile(tmp_path: Path, files: dict[str, str]) -> tuple[Path, _StubBuild]:

@@ -15,10 +15,12 @@ Created: 2026
 
 ### Added
 
-- SpotBugs 4.10.5, with Find Security Bugs 1.14.0, checks the classes of the Java build, from a self-built image (#448). It runs the patterns that the authors enable by default. Each finding takes the level of its ForePass category, so malicious code, bad practice, style, and performance are notes. Six patterns that report code that cannot work are errors. Each finding names its taxonomy row where one holds it.
+- SpotBugs 4.10.5, with Find Security Bugs 1.14.0, checks the classes of the Java build, from a self-built image (#448). It runs the patterns that the authors enable by default. Each finding takes the level of its ForePass category, so malicious code, bad practice, style, and performance are notes. Six patterns that report code that cannot work are errors. Each finding names its taxonomy row.
 - The settings `spotbugs_skip`, `spotbugs_threshold`, and `spotbugs_effort` change what SpotBugs reports (#448). A name in `spotbugs_skip` that is not a SpotBugs category or bug pattern fails the SpotBugs run.
 - The merged view counts an issue once when PMD and SpotBugs report it at one line (#448). 28 PMD rules have a SpotBugs twin or overlap.
 - The suppression comment check finds SpotBugs' `@SuppressFBWarnings` annotation, and reports a SpotBugs filter file (#448).
+
+- The taxonomy has 14 new rows, so that each SpotBugs bug pattern has one (#448). They hold injection into another interpreter, connections without TLS, broad permissions, entry points, internal state that other code can change, contract breaks, and avoidable work.
 
 ### Changed
 

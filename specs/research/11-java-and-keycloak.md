@@ -505,7 +505,7 @@ choices were to omit malicious code by default, or to report each finding as a
 warning. The settings `spotbugs_skip`, `spotbugs_threshold`, and
 `spotbugs_effort` change the set.
 
-On the seven builds the chosen set gives 137 warnings and 688 notes. These
+On the seven builds the chosen set gives 140 warnings and 685 notes. These
 counts come from ForePass's runner on each kept build. A prototype run that
 passed a source path counted one more, in a class that a plugin generates.
 
@@ -556,11 +556,33 @@ it. An image test passes each planted pair through the normalizer, and the
 merged view holds one row that names both tools.
 On Commons Lang, no line had both a PMD and a SpotBugs finding.
 
-Each finding names its taxonomy row in the SARIF property `forepass/row`. A
-security pattern takes its row from its CWE. An image test checks that each
-security pattern of the image has a row or is listed without one. It also
-checks that each row is in its pattern's category. Two patterns moved category for this:
-`ENTITY_LEAK` to 5 and `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` to 9.
+Each finding names its taxonomy row in the SARIF property `forepass/row`. Task
+#448 asks for a row for each bug type. At first 315 of the 662 patterns fit no
+row: 61 security patterns and 254 others. The user chose on 21 December 2026
+to add grouped rows inside the existing categories. The other choices were a
+category alone, or rows for the security patterns only.
+
+The rows came in this order:
+
+- An existing row in the pattern's category, such as T06-04 for dead code and
+  T06-09 for finalizers. JEP 421 deprecated finalization for removal in Java 18.
+- An existing row in another category with the same level. Examples are the
+  `USO_` and `USBC_` locks in T04-13, and the validation-order patterns in
+  T11-02.
+- The row of a PMD rule for the same defect, such as `DE_MIGHT_IGNORE` with
+  `EmptyCatchBlock` in T05-10. Two public `SE_BAD_FIELD` findings and one
+  `CN_IDIOM_NO_SUPER_CALL` moved this way from notes to warnings. So the totals
+  are 140 warnings and 685 notes.
+- Fourteen new rows, written as defects: T01-37 to T01-41, T06-10 to T06-16,
+  and T08-14. T01-41 and T06-16 hold what no other row holds.
+
+So SpotBugs serves 52 rows. An image test checks that each pattern of the image
+has a row in its own category, or reports no defect. Ten patterns report no
+defect: `NOISE_*`, `TESTING*`, `UNKNOWN`, and `SKIPPED_CLASS_TOO_BIG`. SpotBugs'
+engine reports the last one for a class too big to analyze, so the runner names
+such classes in its note. 22 patterns come from detectors that SpotBugs
+disables by default, and they have rows too. On the seven builds and the
+sample, each finding has a row.
 
 Nine more facts came from the runs:
 

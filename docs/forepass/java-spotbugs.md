@@ -30,7 +30,7 @@ default confidence threshold, "medium", and its default effort. The user chose
 this default on 21 December 2026.
 
 On seven public Java projects, this set gave 825 findings in main code. Each
-category takes the level of its ForePass category, so 688 are notes and 137 are
+category takes the level of its ForePass category, so 685 are notes and 140 are
 warnings. None is an error, at the default threshold or at the low threshold
 with the "max" effort. Spring Web Services, the eighth project, builds
 with Gradle, which ForePass's own build does not read, so SpotBugs did not run.
@@ -39,11 +39,11 @@ A Gradle project needs your own build command, as
 
 | Project | Warnings | Notes |
 |---|---|---|
-| Apache Commons Lang | 20 | 106 |
+| Apache Commons Lang | 21 | 105 |
 | Apache Maven Resolver | 86 | 357 |
 | Apache Maven Surefire | 9 | 10 |
 | keycloak-orgs | 6 | 161 |
-| Keycloak quickstarts | 9 | 42 |
+| Keycloak quickstarts | 11 | 40 |
 | keycloak-restrict-client-auth | 0 | 7 |
 | Spring PetClinic | 7 | 5 |
 
@@ -73,6 +73,13 @@ patterns take another category, because the taxonomy places their defect there:
 - A self-assignment, a switch case that falls through, and `equals` without
   `hashCode` are category 19, as PMD's rules for them are. So are `compareTo`
   without `equals` and a write to a static field from an instance method.
+- A clone or serializable class that breaks its contract, and two identical
+  branches, are category 19, as PMD's rules for them are. Examples are
+  `CN_IDIOM_NO_SUPER_CALL`, `SE_BAD_FIELD`, and `DB_DUPLICATE_BRANCHES`. So is
+  an assertion with a side effect, `ASE_ASSERTION_WITH_SIDE_EFFECT`.
+- A dropped exception, `DE_MIGHT_IGNORE` or `DE_MIGHT_DROP`, is category 5,
+  as PMD's `EmptyCatchBlock` is. A call to `sun.misc.Unsafe`,
+  `UNS_UNSAFE_CALL`, is category 6, as PMD's `UnsupportedJdkApiUsage` is.
 - A stream or a JDBC object that is never closed is category 8, as PMD's
   `CloseResource` is. Examples are `OS_OPEN_STREAM` and
   `OBL_UNSATISFIED_OBLIGATION`.
@@ -81,6 +88,9 @@ patterns take another category, because the taxonomy places their defect there:
 - `ENTITY_LEAK`, a stored entity in a response, is category 5.
   `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` is category 9.
   `PERMISSIVE_CORS` is category 2.
+- A lock on an object that other code can reach, `USO_*` and `USBC_*`, is
+  category 4. A check made before the value changes, such as
+  `NORMALIZATION_AFTER_VALIDATION`, and `BAD_HEXA_CONVERSION` are category 11.
 
 Six patterns report code that cannot do what it says. They are errors, so a
 new finding fails a run. An image test plants a true case and a near miss for
@@ -116,16 +126,31 @@ property `forepass/row`. The row is always in the finding's category.
 |---|---|
 | Correctness patterns | T19-01, logic defect |
 | Concurrency patterns, such as `IS2_INCONSISTENT_SYNC` | T04-01, data race |
+| `DL_SYNCHRONIZATION_ON_SHARED_CONSTANT`, `USO_*`, `USBC_*` | T04-13, wrong kind of lock |
+| `DE_MIGHT_IGNORE`, `DE_MIGHT_DROP` | T05-10, exception caught and discarded |
 | `LI_LAZY_INIT_STATIC` | T04-09, check-then-act race |
 | `RU_INVOKE_RUN`, `NO_NOTIFY_NOT_NOTIFYALL` | T04-11, concurrency protocol defect |
-| `DM_NUMBER_CTOR` and the other wrapper constructors, `FI_EXPLICIT_INVOCATION` | T06-09, deprecated API |
+| `DM_NUMBER_CTOR` and the other wrapper constructors, the finalizer patterns, `UNS_UNSAFE_CALL` | T06-09, deprecated API |
+| `DB_DUPLICATE_SWITCH_CLAUSES` | T06-01, repeated code |
+| `RI_REDUNDANT_INTERFACES`, `US_USELESS_SUPPRESSION_*` | T06-05, excess code |
+| `EI_EXPOSE_REP`, `EI_EXPOSE_REP2`, `MS_*`, `PA_*` | T06-10, internal state that other code can change |
+| `CT_CONSTRUCTOR_THROW`, `MC_*`, `REFLC_*`, `REFLF_*` | T06-11, class that other code can subvert |
+| `RCN_REDUNDANT_*`, `UC_USELESS_CONDITION`, `BC_VACUOUS_INSTANCEOF` | T06-12, redundant check |
+| `EQ_*`, `CO_*`, `CN_IDIOM`, `SE_*` | T06-13, object method that breaks its contract |
+| `REC_CATCH_EXCEPTION`, `THROWS_*`, `RR_NOT_CHECKED` | T06-14, error handling too broad or missing |
+| `NM_*`, `PI_*` | T06-15, misleading name |
+| `ES_COMPARING_STRINGS_WITH_EQ`, `FE_FLOATING_POINT_EQUALITY`, `ICAST_*`, and other dodgy code | T06-16, maintainability defect that no other row holds |
+| Performance patterns, such as `SBSC_USE_STRINGBUFFER_CONCATENATION` | T08-14, avoidable work |
+| `NORMALIZATION_AFTER_VALIDATION`, `MODIFICATION_AFTER_VALIDATION`, `IMPROPER_UNICODE` | T11-02, validator that accepts a malformed value |
+| `STRUTS_FORM_VALIDATION` | T11-03, request model without validation |
+| `BAD_HEXA_CONVERSION` | T11-04, lossy conversion |
 | `ENTITY_LEAK`, CWE-212 | T05-08, stored entity in a response |
 | `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, `OBL_UNSATISFIED_OBLIGATION` | T08-12, resource never released |
 | `DLS_DEAD_LOCAL_STORE`, `UPM_UNCALLED_PRIVATE_METHOD`, `URF_UNREAD_FIELD`, `UUF_UNUSED_FIELD` | T06-04, dead code |
 | `SQL_INJECTION_*`, CWE-89 | T01-01, SQL injection |
 | `XSS_*`, CWE-79 | T01-02, HTML injection |
 | `COMMAND_INJECTION`, CWE-78 | T01-03, command injection |
-| `PATH_TRAVERSAL_IN`, `PATH_TRAVERSAL_OUT`, `SPRING_FILE_DISCLOSURE`, CWE-22 and CWE-552 | T01-04, path traversal |
+| `PATH_TRAVERSAL_IN`, `PATH_TRAVERSAL_OUT`, `SPRING_FILE_DISCLOSURE`, `WEAK_FILENAMEUTILS`, CWE-22 and CWE-552 | T01-04, path traversal |
 | `URLCONNECTION_SSRF_FD`, CWE-918 | T01-05, request forgery |
 | `OBJECT_DESERIALIZATION`, `JACKSON_UNSAFE_DESERIALIZATION`, CWE-502 | T01-06, unsafe deserialization |
 | `HARD_CODE_PASSWORD`, `HARD_CODE_KEY`, CWE-259 and CWE-321 | T01-07, secret in source |
@@ -142,15 +167,33 @@ property `forepass/row`. The row is always in the finding's category.
 | `TEMPLATE_INJECTION_FREEMARKER`, `TEMPLATE_INJECTION_VELOCITY`, and the others | T01-27, template injection |
 | `LDAP_INJECTION`, `AWS_QUERY_INJECTION`, CWE-90 and CWE-943 | T01-28, LDAP or NoSQL query injection |
 | `CRLF_INJECTION_LOGS`, CWE-117 | T01-29, log injection |
+| `SAML_IGNORE_COMMENTS` | T01-30, token validation that skips a check |
 | `UNSAFE_HASH_EQUALS`, CWE-203 | T01-31, compare that is not constant-time |
+| `XPATH_INJECTION`, `HTTP_RESPONSE_SPLITTING`, `SMTP_HEADER_INJECTION`, `FORMAT_STRING_MANIPULATION` | T01-37, injection into another interpreter or format |
+| `UNENCRYPTED_SOCKET`, `SSL_CONTEXT`, `DEFAULT_HTTP_CLIENT` | T01-38, connection without TLS or with weak TLS |
+| `OVERLY_PERMISSIVE_FILE_PERMISSION`, `ANDROID_*` | T01-39, permission broader than needed |
+| `SERVLET_*`, `JAXRS_ENDPOINT`, and the other endpoints | T01-40, entry point or input source |
+| `LDAP_ANONYMOUS`, `TRUST_BOUNDARY_VIOLATION`, `COOKIE_USAGE` | T01-41, code security defect that no other row holds |
 | `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE`, CWE-209 | T09-04, internal detail in an error |
 | `PERMISSIVE_CORS`, CWE-942 | T02-10, CORS setting that allows any origin |
 
-The message of a security finding names its CWE. A pattern that no row holds
-keeps its category alone, as PMD's extra rules do. For example, no row holds
-an untrusted input source, such as `SERVLET_PARAMETER`, or a header injection.
-An image test checks that each security pattern of the image has a row or is
-listed without one.
+The message of a security finding names its CWE. Each bug pattern has a row,
+and an image test checks that, for every pattern of the image. The rows of
+categories 1, 6, and 8 from T01-37, T06-10, and T08-14 on were added for
+SpotBugs on 21 December 2026.
+
+A pattern keeps the level of its SpotBugs category. A few patterns move to the
+category of a PMD rule for the same defect, so the two tools agree. Examples
+are `DE_MIGHT_IGNORE`, as PMD's `EmptyCatchBlock`, and `SE_BAD_FIELD`, as PMD's
+`NonSerializableClass`. Security patterns can move to another warning category
+whose row holds their defect, such as `USO_*` locks to T04-13.
+
+Ten patterns report no defect, so no row holds them. They are SpotBugs' bogus
+test patterns `NOISE_*` and `TESTING*`, its placeholder `UNKNOWN`, and
+`SKIPPED_CLASS_TOO_BIG`. SpotBugs reports the last one for a class too big to
+analyze, and the runner's note names such classes. Some patterns come from
+detectors that SpotBugs disables by default, so ForePass never reports them.
+They have a row too.
 
 ## Settings
 
