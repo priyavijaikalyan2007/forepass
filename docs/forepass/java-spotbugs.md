@@ -188,6 +188,10 @@ are `DE_MIGHT_IGNORE`, as PMD's `EmptyCatchBlock`, and `SE_BAD_FIELD`, as PMD's
 `NonSerializableClass`. Security patterns can move to another warning category
 whose row holds their defect, such as `USO_*` locks to T04-13.
 
+The T01-40 markers are warnings, as other security findings are. Each one marks
+a place to review, not a defect. A later release may make them notes, with a
+setting that keeps them as warnings.
+
 Ten patterns report no defect, so no row holds them. They are SpotBugs' bogus
 test patterns `NOISE_*` and `TESTING*`, its placeholder `UNKNOWN`, and
 `SKIPPED_CLASS_TOO_BIG`. SpotBugs reports the last one for a class too big to

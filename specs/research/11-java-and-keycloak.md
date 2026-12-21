@@ -584,6 +584,11 @@ such classes in its note. 22 patterns come from detectors that SpotBugs
 disables by default, and they have rows too. On the seven builds and the
 sample, each finding has a row.
 
+Row T01-40 holds markers for entry points and input sources, such as
+`SERVLET_PARAMETER` and `JAXRS_ENDPOINT`. A marker is a place to review, not a
+defect. The user chose on 21 December 2026 to keep these markers as warnings,
+like other security findings, and to tune the level later.
+
 Nine more facts came from the runs:
 
 - SpotBugs honors `@SuppressFBWarnings` in every inline mode. The option
