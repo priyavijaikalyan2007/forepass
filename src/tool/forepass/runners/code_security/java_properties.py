@@ -36,7 +36,6 @@ a Keycloak theme, or a file that the setting `message_format_files` names.
 """
 
 import json
-import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -44,7 +43,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.configuration import Configuration
-from forepass.runners import base, exclusions
+from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security import templates
 from forepass.runners.scan_scope import ScanScope
 
@@ -342,21 +341,8 @@ class JavaPropertiesRunner:
 
 
 def _walk_files(root: Path, scope: ScanScope) -> list[str]:
-    """Returns each regular file in the scan scope, as sorted target-relative paths, without the default exclusions."""
-    found = []
-    for directory, subdirectories, files in os.walk(root, followlinks=False):
-        relative_dir = Path(directory).relative_to(root)
-        subdirectories[:] = sorted(
-            name
-            for name in subdirectories
-            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
-        )
-        for name in sorted(files):
-            relative = (relative_dir / name).as_posix()
-            path = Path(directory) / name
-            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
-                found.append(relative)
-    return sorted(found)
+    """Returns each regular file in the scan scope, as a sorted target-relative path."""
+    return scan_scope.scoped_files(root, scope)
 
 
 def _subfolders(root: Path, scope: ScanScope, relative_dir: str) -> list[str]:

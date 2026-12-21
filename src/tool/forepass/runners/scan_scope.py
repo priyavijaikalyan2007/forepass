@@ -217,6 +217,28 @@ class ScanScope:
         return {**log, "runs": runs}, dropped
 
 
+def scoped_files(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each regular file in the scan scope, as a sorted target-relative path.
+
+    The walk skips the default excluded folders and each path that the scope excludes. It follows no link, and it
+    returns no link.
+    """
+    found: list[str] = []
+    for directory, subdirectories, files in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        subdirectories[:] = sorted(
+            name
+            for name in subdirectories
+            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
+        )
+        for name in sorted(files):
+            relative = (relative_dir / name).as_posix()
+            path = Path(directory) / name
+            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
+                found.append(relative)
+    return sorted(found)
+
+
 def resolve(
     target: Path,
     *,

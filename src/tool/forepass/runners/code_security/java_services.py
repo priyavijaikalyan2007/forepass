@@ -48,14 +48,13 @@ reads the module's own classes and its compile classpath. With the build, a
 line that names a class of a dependency jar is checked too.
 """
 
-import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass.core import sarif
-from forepass.runners import base, exclusions
+from forepass.runners import base, scan_scope
 from forepass.runners.code_security import java_build, java_classes, java_source, keycloak_spi, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
@@ -872,20 +871,9 @@ def _managed_scopes(chain: list[tuple[Path, maven_pom.Element]]) -> dict[tuple[s
     return managed
 
 
-def _walk(root: Path, scope: ScanScope) -> Iterable[str]:
-    """Yields each regular file in the scope, as a target-relative path, without the default exclusions."""
-    for directory, subdirectories, files in os.walk(root, followlinks=False):
-        relative_dir = Path(directory).relative_to(root)
-        subdirectories[:] = sorted(
-            name
-            for name in subdirectories
-            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
-        )
-        for name in sorted(files):
-            relative = (relative_dir / name).as_posix()
-            path = Path(directory) / name
-            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
-                yield relative
+def _walk(root: Path, scope: ScanScope) -> list[str]:
+    """Returns each regular file in the scan scope, as a sorted target-relative path."""
+    return scan_scope.scoped_files(root, scope)
 
 
 def _read(path: Path) -> str | None:

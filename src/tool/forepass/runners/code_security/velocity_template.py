@@ -43,7 +43,6 @@ itself, and reports each template that does not parse. These rules stay here.
 """
 
 import bisect
-import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -51,7 +50,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.configuration import Configuration
-from forepass.runners import base, exclusions
+from forepass.runners import base, scan_scope
 from forepass.runners.code_security.templates import glob_pattern
 from forepass.runners.scan_scope import ScanScope
 
@@ -828,21 +827,8 @@ def _shown(text: str, limit: int) -> str:
 
 
 def _walk(root: Path, scope: ScanScope) -> list[str]:
-    """Returns each regular file in the scope, as a sorted target-relative path."""
-    found: list[str] = []
-    for directory, subdirectories, files in os.walk(root, followlinks=False):
-        relative_dir = Path(directory).relative_to(root)
-        subdirectories[:] = sorted(
-            name
-            for name in subdirectories
-            if name not in exclusions.DEFAULT_EXCLUDE_DIRS and not scope.excludes((relative_dir / name).as_posix())
-        )
-        for name in sorted(files):
-            relative = (relative_dir / name).as_posix()
-            path = Path(directory) / name
-            if not scope.excludes(relative) and path.is_file() and not path.is_symlink():
-                found.append(relative)
-    return sorted(found)
+    """Returns each regular file in the scan scope, as a sorted target-relative path."""
+    return scan_scope.scoped_files(root, scope)
 
 
 def _read(path: Path) -> str | None:
