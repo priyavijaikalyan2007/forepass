@@ -28,8 +28,8 @@ PMD has 191 active Java rules in the five categories that ForePass uses:
 projects, all 191 gave 4,825 findings in main code and 17,088 in tests.
 
 So ForePass runs 63 of them by default. Each one finds a defect that a row of
-the ForePass taxonomy holds. On the same projects, the 63 gave 137 findings in
-main code and 407 in tests. 28 of the 63 fired there, and their sampled
+the ForePass taxonomy holds. On the same projects, the 63 gave 144 findings in
+main code and 427 in tests, with no classpath. 28 of the 63 fired there, and their sampled
 findings held up. The other 35 never fired there, so an image test plants a
 true case for each, and checks that it fires.
 
@@ -64,38 +64,81 @@ Their sampled findings were mostly intended code:
 - `AvoidBranchingStatementAsLastInLoop`, `UnusedReturnValue`, and
   `SingletonClassReturningNewInstance`: each sampled finding was intended.
 
-ForePass sets two rule properties:
+ForePass sets properties of two rules:
 
 - `EmptyCatchBlock` accepts a catch block that holds a comment. The comment
   explains why the block is empty.
-- `CloseResource` checks a `java.io.Closeable` and the JDBC `Connection`,
-  `Statement`, and `ResultSet`. The setting `pmd_close_resource_types`
-  changes this list.
+- `CloseResource` counts a shutdown as a close, and skips objects that a
+  framework owns. See [Unclosed resources](#unclosed-resources).
 
-PMD's default for `CloseResource` is any `AutoCloseable`. That includes
-objects that a framework owns. On a public Keycloak extension, built with its
-classpath, PMD's default gave 59 findings and ForePass's list gave 2. On the
-Keycloak quickstarts, they gave 21 and 6. Each
-sampled finding of the default in main code was a false positive:
+## Unclosed resources
 
-- a `KeycloakSession` from an authentication context
-- an `EntityManager` from Keycloak's JPA provider
-- a JAX-RS `Response` that an authenticator builds for the server to send
+`CloseResource` reports an object that holds a resource, such as a file, a
+connection, or a thread pool, when the code does not close it. PMD expects the
+close in a `finally` block or in a `try`-with-resources statement. This
+example leaks a thread pool:
 
-ForePass's list misses some real leaks, mostly in tests. Examples are a
-Keycloak admin client from `Keycloak.getInstance`, a JAX-RS client `Client`, or
-a `Response` that a client receives. It also misses an `ExecutorService` and a
-`java.net.http.HttpClient`. To check such types, name them:
-
-```toml
-pmd_close_resource_types = [
-  "java.io.Closeable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet",
-  "org.keycloak.admin.client.Keycloak", "jakarta.ws.rs.client.Client",
-]
+```java
+ExecutorService pool = Executors.newFixedThreadPool(4);
+pool.submit(task);
 ```
 
-The list replaces the default, so it names the default types too. The value
-`["java.lang.AutoCloseable"]` gives PMD's own default.
+The rule checks PMD's own default types: any `java.lang.AutoCloseable`, and
+the JDBC `Connection`, `Statement`, and `ResultSet`. So it finds a resource of
+any library, not only of the libraries that ForePass knows. Many resources
+are `AutoCloseable` but not `Closeable`, such as `ExecutorService` and
+`java.net.http.HttpClient`.
+
+ForePass changes two things, and each comes from an API's own contract:
+
+- A shutdown counts as a close. The Javadoc of `ExecutorService` in Java 21
+  says: "An unused ExecutorService should be shut down to allow reclamation of
+  its resources." So `shutdown()` and `shutdownNow()` release a pool, as
+  `close()` does.
+- An object that a framework owns is not reported. PMD's option
+  `allowedResourceMethodPatterns` names methods that return such an object.
+  PMD's own list holds the servlet streams and Mockito's mocks. ForePass keeps
+  that list and adds the methods below.
+
+| Method | Why the caller must not close the result | Source |
+|---|---|---|
+| `AbstractAuthenticationFlowContext#getSession()`, `RequiredActionContext#getSession()`, `KeycloakSessionUtil#getKeycloakSession()` | The session belongs to the request. Keycloak's `CloseSessionFilter` closes it when the request ends, and a second close throws an exception | `TransactionalSessionHandler.close` and `DefaultKeycloakSession.close` in Keycloak 26.8.3 |
+| `ProviderEvent#getKeycloakSession()` | The code that sends the event owns its session | Same |
+| `JpaConnectionProvider#getEntityManager()` | The provider closes its entity manager, and the session closes each provider | `DefaultJpaConnectionProvider.close` |
+| The methods of `LoginFormsProvider`, and `UserAuthenticationIdentityProvider#performLogin` | Each one returns a page or a redirect that Keycloak sends to the browser | The two interfaces |
+| `Response.ResponseBuilder#build()`, in `jakarta` and `javax` | An outgoing response has no entity input stream. `Response.close()` is for a response with an unread input stream, "typical for client-side scenarios" | The Javadoc of `Response.close()` in Jakarta RESTful Web Services 3.1.0 |
+
+A `KeycloakSession` that the code creates itself is still reported, because
+the code must close it. So is a JAX-RS `Response` that a client receives.
+
+To add a method for another framework, use the setting
+`pmd_close_resource_allowed_methods`. To change the types, use
+`pmd_close_resource_types`. See [Configuration](configuration.md).
+
+On seven public Java projects, built with their classpaths, and one Gradle
+project without its classpath, the rule gave these counts:
+
+| Project | PMD's default | ForePass's default | In main code |
+|---|---|---|---|
+| keycloak-orgs | 59 | 42 | 8 |
+| Keycloak quickstarts | 21 | 16 | 10 |
+| keycloak-restrict-client-auth | 0 | 0 | 0 |
+| Apache Commons Lang | 49 | 32 | 3 |
+| Apache Maven Resolver | 88 | 87 | 40 |
+| Apache Maven Surefire | 154 | 150 | 19 |
+| Spring PetClinic | 1 | 0 | 0 |
+| Spring Web Services, without a classpath | 31 | 30 | 3 |
+
+Each removed finding in the sample that was read was an object that a
+framework owns, or a thread pool that the code shuts down. Every real leak in
+that sample stays. Examples are a `FileOutputStream` in the quickstarts, and 38
+Keycloak admin clients from `Keycloak.getInstance` that tests never close.
+
+The rule still reports objects that the code passes on correctly. Examples are
+an object that the code stores in a field, returns inside a wrapper, or takes
+from a collection. PMD cannot follow such an object. `CloseResource` reports
+to category 8, so each finding is a note by default, and a note does not fail
+a run.
 
 ## Levels
 

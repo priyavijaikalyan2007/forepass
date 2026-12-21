@@ -121,6 +121,7 @@ This rule stops one global file from widening access to every target.
 | `velocity_substituted_templates` | Neutral | Global or per-target | The lists join |
 | `pmd_extra_rules` | Neutral | Global or per-target | The lists join |
 | `pmd_close_resource_types` | Neutral | Global or per-target | The per-target list replaces the global list |
+| `pmd_close_resource_allowed_methods` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -259,10 +260,23 @@ rules. See [PMD for Java](java-pmd.md).
 pmd_extra_rules = ["performance", "bestpractices/SystemPrintln"]
 ```
 
-The setting `pmd_close_resource_types` names the types that PMD's
-`CloseResource` rule checks. The default is `java.io.Closeable` and the JDBC
-`Connection`, `Statement`, and `ResultSet`. A list replaces the default, so
-`["java.lang.AutoCloseable"]` gives PMD's own default.
+Two settings tune PMD's `CloseResource` rule. See
+[PMD for Java](java-pmd.md#unclosed-resources).
+
+- `pmd_close_resource_types` names the types that the rule checks. The default
+  is PMD's own: any `java.lang.AutoCloseable`, and the JDBC `Connection`,
+  `Statement`, and `ResultSet`. A list replaces the default.
+- `pmd_close_resource_allowed_methods` names more methods whose result
+  something else owns and closes. The rule does not report the result of such
+  a method. Each entry uses PMD's method pattern syntax.
+
+```toml
+pmd_close_resource_allowed_methods = ["org.example.Pool#borrow()", "org.example.Context#resource(_*)"]
+```
+
+In a pattern, `_` stands for one parameter of any type, and `_*` stands for
+any parameters. A pattern can name one parameter type, but not two, because
+PMD reads the list with commas between the entries.
 
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures

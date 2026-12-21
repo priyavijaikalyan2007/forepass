@@ -23,7 +23,7 @@ from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.normalizer import categories
 from forepass.runners import base, scan_scope
-from forepass.runners.code_security import pmd
+from forepass.runners.code_security import java_build, pmd
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
@@ -309,3 +309,155 @@ def test_each_error_rule_fires_on_its_defect_and_not_on_a_near_miss(tmp_path: Pa
 def test_a_clean_target_runs_with_no_finding(tmp_path: Path) -> None:
     found, wanted = _planted(tmp_path, {"src/main/java/p/C.java": "package p;\n\nclass C {\n}\n"})
     assert found == [] and wanted == []
+
+
+# Small stand-ins for the Keycloak and JAX-RS types, with the same names and the same AutoCloseable parents. javac in
+# the PMD image, which is the pinned Temurin JDK, compiles them. So PMD resolves the types from a classpath, as it does
+# after a real build.
+_STUBS = {
+    "org/keycloak/models/KeycloakSession.java": (
+        "package org.keycloak.models;\npublic interface KeycloakSession extends AutoCloseable { void close(); }\n"
+    ),
+    "org/keycloak/models/KeycloakSessionFactory.java": (
+        "package org.keycloak.models;\npublic interface KeycloakSessionFactory { KeycloakSession create(); }\n"
+    ),
+    "org/keycloak/authentication/AbstractAuthenticationFlowContext.java": (
+        "package org.keycloak.authentication;\n"
+        "public interface AbstractAuthenticationFlowContext { org.keycloak.models.KeycloakSession getSession(); }\n"
+    ),
+    "org/keycloak/authentication/AuthenticationFlowContext.java": (
+        "package org.keycloak.authentication;\n"
+        "public interface AuthenticationFlowContext extends AbstractAuthenticationFlowContext {\n"
+        "    org.keycloak.forms.login.LoginFormsProvider form();\n"
+        "    void challenge(jakarta.ws.rs.core.Response response);\n"
+        "}\n"
+    ),
+    "org/keycloak/forms/login/LoginFormsProvider.java": (
+        "package org.keycloak.forms.login;\n"
+        "public interface LoginFormsProvider { jakarta.ws.rs.core.Response createForm(String template); }\n"
+    ),
+    "org/keycloak/provider/ProviderEvent.java": (
+        "package org.keycloak.provider;\n"
+        "public interface ProviderEvent {\n"
+        "    default org.keycloak.models.KeycloakSession getKeycloakSession() { return null; }\n"
+        "}\n"
+    ),
+    "org/keycloak/models/RealmPostCreateEvent.java": (
+        "package org.keycloak.models;\n"
+        "public interface RealmPostCreateEvent extends org.keycloak.provider.ProviderEvent { }\n"
+    ),
+    "jakarta/ws/rs/core/Response.java": (
+        "package jakarta.ws.rs.core;\n"
+        "public abstract class Response implements AutoCloseable {\n"
+        "    public abstract void close();\n"
+        "    public static ResponseBuilder ok() { return null; }\n"
+        "    public abstract static class ResponseBuilder { public abstract Response build(); }\n"
+        "}\n"
+    ),
+    "jakarta/ws/rs/client/Client.java": (
+        "package jakarta.ws.rs.client;\npublic interface Client extends AutoCloseable { void close(); }\n"
+    ),
+    "jakarta/ws/rs/client/ClientBuilder.java": (
+        "package jakarta.ws.rs.client;\n"
+        "public class ClientBuilder { public static Client newClient() { return null; } }\n"
+    ),
+}
+
+# The objects that a framework owns are not reported, nor is a thread pool that the code shuts down in a finally
+# block. A session that the code creates, a JAX-RS client, and a thread pool are AutoCloseable resources that the code
+# must close, so each "// TRUE" line is reported.
+_OWNED_CASES = (
+    "package p;\n"
+    "\n"
+    "import jakarta.ws.rs.client.Client;\n"
+    "import jakarta.ws.rs.client.ClientBuilder;\n"
+    "import jakarta.ws.rs.core.Response;\n"
+    "import java.util.concurrent.ExecutorService;\n"
+    "import java.util.concurrent.Executors;\n"
+    "import org.keycloak.authentication.AuthenticationFlowContext;\n"
+    "import org.keycloak.models.KeycloakSession;\n"
+    "import org.keycloak.models.KeycloakSessionFactory;\n"
+    "import org.keycloak.models.RealmPostCreateEvent;\n"
+    "\n"
+    "class R {\n"
+    "    String owned(AuthenticationFlowContext context) {\n"
+    "        KeycloakSession session = context.getSession();\n"
+    "        return session.toString();\n"
+    "    }\n"
+    "    String event(RealmPostCreateEvent event) {\n"
+    "        KeycloakSession session = event.getKeycloakSession();\n"
+    "        return session.toString();\n"
+    "    }\n"
+    "    void page(AuthenticationFlowContext context) {\n"
+    "        Response page = context.form().createForm(\"login.ftl\");\n"
+    "        context.challenge(page);\n"
+    "    }\n"
+    "    void built(AuthenticationFlowContext context) {\n"
+    "        Response response = Response.ok().build();\n"
+    "        context.challenge(response);\n"
+    "    }\n"
+    "    String created(KeycloakSessionFactory factory) {\n"
+    "        KeycloakSession session = factory.create(); // TRUE CloseResource\n"
+    "        return session.toString();\n"
+    "    }\n"
+    "    String client() {\n"
+    "        Client client = ClientBuilder.newClient(); // TRUE CloseResource\n"
+    "        return client.toString();\n"
+    "    }\n"
+    "    String pool() {\n"
+    "        ExecutorService pool = Executors.newFixedThreadPool(2); // TRUE CloseResource\n"
+    "        return pool.toString();\n"
+    "    }\n"
+    "    void shutDown() {\n"
+    "        ExecutorService pool = Executors.newFixedThreadPool(2);\n"
+    "        try { pool.submit(() -> 1); } finally { pool.shutdown(); }\n"
+    "    }\n"
+    "}\n"
+)
+
+
+class _StubBuild:
+    """Stands in for the Java build stage, with the compiled stubs as the one module's classes."""
+
+    def __init__(self, workdir: Path) -> None:
+        classes = workdir / "src" / "target" / "classes"
+        module = java_build.JavaModule(folder="", classes=classes, classpath=(classes,))
+        self.build = java_build.JavaBuild(
+            path="forepass", status=base.RunnerStatus.RAN, message="built", modules=(module,), workdir=workdir
+        )
+
+    def result(self, context: base.RunnerContext) -> java_build.JavaBuild:
+        return self.build
+
+
+def test_close_resource_skips_objects_that_a_framework_owns_and_reports_the_others(tmp_path: Path) -> None:
+    stubs = tmp_path / "stubs"
+    for name, text in _STUBS.items():
+        (stubs / name).parent.mkdir(parents=True, exist_ok=True)
+        (stubs / name).write_text(text, encoding="utf-8")
+    workdir = tmp_path / "copy" / "scratch" / "java-build"
+    classes = workdir / "src" / "target" / "classes"
+    classes.mkdir(parents=True)
+    subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL", "--tmpfs", "/tmp",
+         "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{stubs}:/stubs:ro", "-v", f"{classes}:/out",
+         "--entrypoint", "javac", _LOCK.get("pmd").source, "-d", "/out",
+         *(f"/stubs/{name}" for name in _STUBS)],
+        capture_output=True, text=True, check=True,
+    )
+    target = tmp_path / "t"
+    (target / "src/main/java/p").mkdir(parents=True)
+    (target / "src/main/java/p/R.java").write_text(_OWNED_CASES, encoding="utf-8")
+    context = base.RunnerContext(
+        target_path=target, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+    runner = pmd.PmdRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), build=_StubBuild(workdir))
+    result = runner.run(context)
+    assert result.status is base.RunnerStatus.RAN and "classpath of 1 built module(s)" in result.message
+    found = sorted(
+        item["locations"][0]["physicalLocation"]["region"]["startLine"]
+        for item in result.sarif["runs"][0]["results"]
+        if item["ruleId"] == "pmd.errorprone.CloseResource"
+    )
+    wanted = [number for number, line in enumerate(_OWNED_CASES.splitlines(), 1) if "// TRUE CloseResource" in line]
+    assert found == wanted

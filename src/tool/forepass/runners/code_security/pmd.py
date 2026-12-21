@@ -80,12 +80,61 @@ ERROR_RULES = frozenset(
     }
 )
 
-# The rule properties that ForePass sets. An empty catch block with a comment explains itself. A resource is a
-# `Closeable` or a JDBC object: PMD's default, any `AutoCloseable`, also takes objects that hold no resource, such as a
-# JAX-RS `Response` that a server builds.
+# PMD's own default for CloseResource's allowedResourceMethodPatterns, from CloseResourceRule in pmd-java 7.30.0.
+# Setting the property replaces PMD's default, so ForePass repeats it. Servlet containers own these streams, and a
+# Mockito mock holds no resource.
+PMD_ALLOWED_METHODS = (
+    *(
+        f"{package}.{owner}#{method}()"
+        for package in ("javax.servlet", "jakarta.servlet")
+        for owner, method in (
+            ("ServletRequest", "getReader"),
+            ("ServletResponse", "getWriter"),
+            ("ServletResponse", "getOutputStream"),
+            ("http.HttpServletRequest", "getReader"),
+            ("http.HttpServletResponse", "getWriter"),
+            ("http.HttpServletResponse", "getOutputStream"),
+        )
+    ),
+    "org.mockito.Mockito#mock(_*)",
+)
+
+# The methods whose result a framework owns and closes, so the caller must not close it. Each entry comes from the API
+# and its source, not from a count of findings. Keycloak 26.8.3 and Jakarta RESTful Web Services 3.1.0 are the sources:
+# - The session of a request: Keycloak's CloseSessionFilter closes it when the request ends, through
+#   TransactionalSessionHandler.close. DefaultKeycloakSession.close throws on a second close.
+# - The session of an event: the code that sends the event owns it. Every Keycloak event extends ProviderEvent.
+# - The entity manager of JpaConnectionProvider: DefaultJpaConnectionProvider.close closes it, and the session closes
+#   each provider.
+# - A page of LoginFormsProvider, and the redirect of performLogin: Keycloak sends each response to the browser.
+# - A response from ResponseBuilder.build: it is an outgoing response with no entity input stream. Response.close is
+#   for a response with an unread entity input stream, "typical for client-side scenarios".
+FOREPASS_ALLOWED_METHODS = (
+    "org.keycloak.authentication.AbstractAuthenticationFlowContext#getSession()",
+    "org.keycloak.authentication.RequiredActionContext#getSession()",
+    "org.keycloak.provider.ProviderEvent#getKeycloakSession()",
+    "org.keycloak.utils.KeycloakSessionUtil#getKeycloakSession()",
+    "org.keycloak.connections.jpa.JpaConnectionProvider#getEntityManager()",
+    "org.keycloak.forms.login.LoginFormsProvider#_(_*)",
+    "org.keycloak.broker.provider.UserAuthenticationIdentityProvider#performLogin(_)",
+    "jakarta.ws.rs.core.Response.ResponseBuilder#build()",
+    "javax.ws.rs.core.Response.ResponseBuilder#build()",
+)
+
+# The methods that release a resource besides close(). The Javadoc of java.util.concurrent.ExecutorService in Java 21
+# says: "An unused ExecutorService should be shut down to allow reclamation of its resources." PMD matches a close
+# method by its name, on the resource variable.
+CLOSE_TARGETS = ("shutdown", "shutdownNow")
+
+# The rule properties that ForePass sets. An empty catch block with a comment explains itself. CloseResource checks
+# PMD's default types, counts a shutdown as a close, and skips each method whose result a framework owns.
 RULE_PROPERTIES = {
     "EmptyCatchBlock": {"allowCommentedBlocks": "true"},
-    "CloseResource": {"types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES)},
+    "CloseResource": {
+        "types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES),
+        "closeTargets": ",".join(CLOSE_TARGETS),
+        "allowedResourceMethodPatterns": ",".join((*PMD_ALLOWED_METHODS, *FOREPASS_ALLOWED_METHODS)),
+    },
 }
 
 # PMD names a category in its report by a title. Its documentation link names the category file.
@@ -102,16 +151,25 @@ _CATEGORY_TITLES = {
 _CATEGORY_LINK = re.compile(r"pmd_rules_java_(?P<category>[a-z]+)\.html")
 
 
-def rule_set(extra: tuple[str, ...] = (), close_resource_types: tuple[str, ...] | None = None) -> str:
+def rule_set(
+    extra: tuple[str, ...] = (),
+    close_resource_types: tuple[str, ...] | None = None,
+    allowed_methods: tuple[str, ...] = (),
+) -> str:
     """Returns ForePass's PMD rule set: the default rules, then each extra rule or category of the setting.
 
     Args:
         extra: The entries of the setting pmd_extra_rules.
         close_resource_types: The types of the setting pmd_close_resource_types, or None for the default.
+        allowed_methods: The entries of the setting pmd_close_resource_allowed_methods, after ForePass's own.
     """
-    properties = dict(RULE_PROPERTIES)
+    properties = {name: dict(values) for name, values in RULE_PROPERTIES.items()}
     if close_resource_types is not None:
-        properties["CloseResource"] = {"types": ",".join(close_resource_types)}
+        properties["CloseResource"]["types"] = ",".join(close_resource_types)
+    if allowed_methods:
+        base_methods = (*PMD_ALLOWED_METHODS, *FOREPASS_ALLOWED_METHODS)
+        methods = tuple(dict.fromkeys((*base_methods, *allowed_methods)))
+        properties["CloseResource"]["allowedResourceMethodPatterns"] = ",".join(methods)
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<ruleset name="forepass" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"'
@@ -282,7 +340,10 @@ class PmdRunner:
             return _result(base.RunnerStatus.SKIPPED, "The target has no Java file, so PMD did not run.")
 
         mounts = [container.Mount(source=root, target=_MOUNT, read_only=True)]
-        scan_inputs.write(context.layout, _RULESET, rule_set(extra, self._config.pmd_close_resource_types()))
+        rules = rule_set(
+            extra, self._config.pmd_close_resource_types(), self._config.pmd_close_resource_allowed_methods()
+        )
+        scan_inputs.write(context.layout, _RULESET, rules)
         # PMD splits each line of its file list at commas, so a path with a comma goes on the command line instead.
         listed = [path for path in files if "," not in path]
         inputs = scan_inputs.write(context.layout, _FILE_LIST, "".join(f"{_MOUNT}/{path}\n" for path in listed))

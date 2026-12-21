@@ -403,26 +403,37 @@ each rule's findings on public code was read:
 
 The user chose on 21 December 2026 to run the 63 rules by default, with the
 setting `pmd_extra_rules` for more. On the same eight projects, the 63 gave
-137 findings in main code and 407 in tests. 28 of the 63 fired there. The other 35
+144 findings in main code and 427 in tests, with no classpath. 28 of the 63 fired there. The other 35
 never fired, including the nine error rules. An image test plants a true case
 for each of the 35 and checks that it fires in the pinned image.
 
 Two more choices came from the runs:
 
-- `CloseResource` checks a `java.io.Closeable` and the JDBC types, and the
-  setting `pmd_close_resource_types` changes the list.
+- `CloseResource` checks PMD's own default types, any `AutoCloseable`, and
+  skips objects that a framework owns. A first version checked only
+  `Closeable` and the JDBC types. The user rejected it on 21 December 2026.
+  That list came from the objects seen in Keycloak code, so it misses leaks in
+  other code. For example, it misses `ExecutorService`,
+  `java.net.http.HttpClient`, and Maven Resolver's own `SyncContext` and
+  `NamedLock`.
 
-  keycloak-orgs, built with its classpath, shows why. PMD's default, any
-  `AutoCloseable`, gave 59 findings, and the list gave 2. Each sampled default
-  finding in main code was an object that Keycloak owns. Examples are a
-  `KeycloakSession` from a context, an `EntityManager` from the JPA provider,
-  and a `Response` for the server to send. In tests, the default found real
-  leaks that the list misses: 31 admin clients that test helpers create with
-  `Keycloak.getInstance` and never close.
+  The current version uses two PMD options, and each entry comes from an API's
+  contract. `closeTargets` adds `shutdown` and `shutdownNow`, from the Javadoc
+  of `ExecutorService`. `allowedResourceMethodPatterns` keeps PMD's list and
+  adds nine Keycloak and JAX-RS methods. The sources are Keycloak 26.8.3 and
+  Jakarta RESTful Web Services 3.1.0. For example, Keycloak's
+  `CloseSessionFilter` closes the session of each request.
 
-  On the Keycloak quickstarts, the default gave 21 and the list 6. The
-  default's five extra findings in main code were each a challenge `Response`
-  that an authenticator hands to Keycloak.
+  On seven public projects with their classpaths, and Spring Web Services
+  without one, PMD's default gave 403 findings. ForePass's default gave 357,
+  with 83 in main code. The removed findings in the sample that was read were
+  objects that Keycloak owns, server responses, and thread pools that the code
+  shuts down. The real leaks stay, such as 38 Keycloak admin clients that
+  tests never close.
+
+  The rule still reports objects that the code stores in a field, returns
+  inside a wrapper, or takes from a collection. PMD cannot follow such an
+  object. Each finding is a note by default, in category 8.
 - `EqualsNull` is a warning, not an error. Commons Lang's seven findings each
   test the `equals` contract with `equals(null)` on purpose.
 - Each of the nine error rules fires on a planted true case and not on a near

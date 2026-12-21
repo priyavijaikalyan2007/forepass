@@ -295,18 +295,39 @@ def test_the_extra_rules_setting_is_checked() -> None:
             Configuration(raw={"pmd_extra_rules": bad}).pmd_extra_rules()
 
 
-def test_the_close_resource_types_setting_replaces_the_default(tmp_path: Path) -> None:
+def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_framework_owns(tmp_path: Path) -> None:
     assert Configuration(raw={}).pmd_close_resource_types() == configuration.PMD_CLOSE_RESOURCE_TYPES
-    wide = Configuration(raw={"pmd_close_resource_types": ["java.lang.AutoCloseable"]})
-    assert wide.pmd_close_resource_types() == ("java.lang.AutoCloseable",)
-    xml = pmd.rule_set((), wide.pmd_close_resource_types())
-    assert '<property name="types" value="java.lang.AutoCloseable"/>' in xml
-    assert '<property name="types" value="java.io.Closeable,' in pmd.rule_set()
+    assert configuration.PMD_CLOSE_RESOURCE_TYPES[0] == "java.lang.AutoCloseable"
+    default = ET.fromstring(pmd.rule_set())
+    rule = next(item for item in default.findall("r:rule", _NS) if item.get("ref", "").endswith("/CloseResource"))
+    values = {item.get("name"): item.get("value") for item in rule.iter(f"{{{_NS['r']}}}property")}
+    assert values["types"] == "java.lang.AutoCloseable,java.sql.Connection,java.sql.Statement,java.sql.ResultSet"
+    assert values["closeTargets"] == "shutdown,shutdownNow"
+    methods = values["allowedResourceMethodPatterns"].split(",")
+    # PMD's own defaults stay, since the property replaces them, and ForePass's entries follow.
+    assert methods == [*pmd.PMD_ALLOWED_METHODS, *pmd.FOREPASS_ALLOWED_METHODS]
+    assert "jakarta.servlet.http.HttpServletResponse#getWriter()" in methods
+    assert "org.mockito.Mockito#mock(_*)" in methods
+    assert all(configuration._PMD_METHOD_PATTERN.fullmatch(item) for item in methods)
+    narrow = Configuration(raw={"pmd_close_resource_types": ["java.io.Closeable"]})
+    assert '<property name="types" value="java.io.Closeable"/>' in pmd.rule_set((), narrow.pmd_close_resource_types())
     for bad in ([], ["java.io.Closeable,java.sql.Connection"], ["a b"], [1], "java.io.Closeable\"/>"):
         with pytest.raises(ForePassError, match="pmd_close_resource_types"):
             Configuration(raw={"pmd_close_resource_types": bad}).pmd_close_resource_types()
+    added = Configuration(raw={"pmd_close_resource_allowed_methods": ["org.example.Pool#borrow()", "_#lease(_*)"]})
+    assert added.pmd_close_resource_allowed_methods() == ("org.example.Pool#borrow()", "_#lease(_*)")
+    xml = pmd.rule_set((), None, added.pmd_close_resource_allowed_methods())
+    assert ",org.example.Pool#borrow(),_#lease(_*)" in xml and "org.mockito.Mockito#mock(_*)" in xml
+    for bad in (["org.example.Pool"], ["a.B#c(int,long)"], ["a.B#c()\"/>"], [3], "a.B#c("):
+        with pytest.raises(ForePassError, match="pmd_close_resource_allowed_methods"):
+            Configuration(raw={"pmd_close_resource_allowed_methods": bad}).pmd_close_resource_allowed_methods()
     root = tmp_path / "target"
     _write(root, {"src/A.java": "class A {}\n"})
     runner = _FakeCommandRunner(_report(), exit_code=0)
-    _run(tmp_path, root, runner, raw={"pmd_close_resource_types": ["jakarta.ws.rs.client.Client"]})
+    raw = {
+        "pmd_close_resource_types": ["jakarta.ws.rs.client.Client"],
+        "pmd_close_resource_allowed_methods": ["a.B#c()"],
+    }
+    _run(tmp_path, root, runner, raw=raw)
     assert 'value="jakarta.ws.rs.client.Client"' in runner.inputs["pmd-rules.xml"]
+    assert ",a.B#c()" in runner.inputs["pmd-rules.xml"]

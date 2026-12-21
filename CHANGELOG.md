@@ -17,7 +17,8 @@ Created: 2026
 
 - PMD 7.30.0 checks Java source, from a self-built image (#450). It runs 63 rules that serve a taxonomy row. They find logic defects, swallowed exceptions, unclosed resources, concurrency defects, hard-coded crypto keys, dead code, deprecated APIs, and tests that never run. It uses the classpath of the Java build when it ran.
 - The setting `pmd_extra_rules` adds PMD rules or whole PMD categories (#450).
-- The setting `pmd_close_resource_types` names the types that PMD's `CloseResource` rule checks (#450).
+- PMD's `CloseResource` rule checks every `AutoCloseable` object, as PMD's own default does. It does not report an object that a framework owns, such as the `KeycloakSession` of a request. A list of methods, each from its API's source, names these objects (#450).
+- The settings `pmd_close_resource_types` and `pmd_close_resource_allowed_methods` change the types that `CloseResource` checks and the methods whose result it skips (#450).
 - The suppression comment check finds PMD's `NOPMD` comment, and the Java `@SuppressWarnings` values that PMD honors (#450).
 
 - The Velocity parse uses Velocity 2.5 to parse each `.vm` and `.vtl` template (#455). It reports `velocity.syntax-error`. It registers each custom directive of the target's Java code, so a template that uses one parses as it does in the application.

@@ -77,7 +77,12 @@
 # pmd_extra_rules = []
 # pmd_close_resource_types names the types that PMD's CloseResource rule
 # checks. A list replaces the default, which this line shows.
-# pmd_close_resource_types = ["java.io.Closeable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet"]
+# pmd_close_resource_types = [
+#   "java.lang.AutoCloseable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet",
+# ]
+# pmd_close_resource_allowed_methods names more methods whose result
+# something else owns and closes, such as "org.example.Pool#borrow()".
+# pmd_close_resource_allowed_methods = []
 
 # The Maven setting. maven_test_fixtures makes the Maven build check read the
 # Maven files in src/test and src/it, which it skips by default.

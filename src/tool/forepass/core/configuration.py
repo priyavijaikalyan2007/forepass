@@ -85,10 +85,21 @@ _VELOCITY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 PMD_JAVA_CATEGORIES = (
     "bestpractices", "codestyle", "design", "documentation", "errorprone", "multithreading", "performance", "security",
 )
-# The default resource types of PMD's CloseResource rule in ForePass. PMD's own default is any AutoCloseable, which
-# includes objects that a framework owns, such as a KeycloakSession from a context or a JAX-RS Response that a server
-# builds.
-PMD_CLOSE_RESOURCE_TYPES = ("java.io.Closeable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet")
+# The default resource types of PMD's CloseResource rule: PMD's own default, which checks any AutoCloseable. Objects
+# that a framework owns are removed by method, with PMD's allowedResourceMethodPatterns, not by type.
+PMD_CLOSE_RESOURCE_TYPES = (
+    "java.lang.AutoCloseable",
+    "java.sql.Connection",
+    "java.sql.Statement",
+    "java.sql.ResultSet",
+)
+# A method pattern in PMD's InvocationMatcher syntax: a type or "_", "#", a method name or "_", and the parameters.
+# PMD reads the property as a list separated by commas, so a pattern names one parameter, or "_*" for any.
+_PMD_METHOD_PATTERN = re.compile(
+    r"(?:_|[A-Za-z_$][A-Za-z0-9_$]{0,99}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,99}){0,30})"
+    r"#(?:_|[A-Za-z_$][A-Za-z0-9_$]{0,99})"
+    r"\((?:|_\*|_|[A-Za-z_$][A-Za-z0-9_$.]{0,300}(?:\[\])?)\)"
+)
 _JAVA_TYPE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]{0,99}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,99}){0,30}")
 _PMD_EXTRA_RULE = re.compile(r"(?P<category>[a-z]+)(?:/(?P<rule>[A-Z][A-Za-z0-9]{0,99}))?")
 # A Velocity escaping method: a context name and a method name, such as "esc.html".
@@ -173,6 +184,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "velocity_block_directives": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "pmd_extra_rules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "pmd_close_resource_types": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "pmd_close_resource_allowed_methods": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -591,8 +603,8 @@ class Configuration:
     def pmd_close_resource_types(self) -> tuple[str, ...]:
         """Returns the types that PMD's CloseResource rule checks, as fully qualified Java names.
 
-        The default is `java.io.Closeable` and the JDBC `Connection`, `Statement`, and `ResultSet`. A list in the
-        setting replaces it, such as ["java.lang.AutoCloseable"] for PMD's own default.
+        The default is PMD's own: `java.lang.AutoCloseable` and the JDBC `Connection`, `Statement`, and
+        `ResultSet`. A list in the setting replaces it.
 
         Raises:
             ForePassError: If the list is empty, or an entry is not a Java type name.
@@ -605,6 +617,27 @@ class Configuration:
             raise ForePassError(
                 "The setting 'pmd_close_resource_types' expects a list of fully qualified Java type names, such as"
                 f' ["java.io.Closeable", "jakarta.ws.rs.client.Client"]. It got {value!r}.'
+            )
+        return tuple(dict.fromkeys(entries))
+
+    def pmd_close_resource_allowed_methods(self) -> tuple[str, ...]:
+        """Returns the methods whose result PMD's CloseResource rule does not report, beyond ForePass's own list.
+
+        Each entry is a pattern in PMD's InvocationMatcher syntax, such as "org.example.Pool#borrow()". The method
+        returns an object that something else owns and closes. The list is empty by default.
+
+        Raises:
+            ForePassError: If an entry is not a method pattern with at most one named parameter.
+        """
+        value = self.raw.get("pmd_close_resource_allowed_methods")
+        if value is None:
+            return ()
+        entries = _as_list("pmd_close_resource_allowed_methods", value)
+        if any(not isinstance(item, str) or _PMD_METHOD_PATTERN.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'pmd_close_resource_allowed_methods' expects a list of method patterns, such as"
+                ' ["org.example.Pool#borrow()", "org.example.Context#resource(_*)"]. A pattern names one parameter'
+                f" type, or _ for one parameter of any type, or _* for any parameters. It got {value!r}."
             )
         return tuple(dict.fromkeys(entries))
 
@@ -1035,6 +1068,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "velocity_block_directives": lambda config: config.velocity_block_directives(),
     "pmd_extra_rules": lambda config: config.pmd_extra_rules(),
     "pmd_close_resource_types": lambda config: config.pmd_close_resource_types(),
+    "pmd_close_resource_allowed_methods": lambda config: config.pmd_close_resource_allowed_methods(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 
