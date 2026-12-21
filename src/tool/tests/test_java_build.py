@@ -507,6 +507,9 @@ def test_the_compile_records_each_javac_call_and_each_module_keeps_its_own(tmp_p
     assert jb.parse_javac_record('"-d"\n"/work/src/a/target/classes"\n\n"-Xlint:all"\n') == [
         "-d", "/work/src/a/target/classes", "-Xlint:all",
     ]
+    # plexus-compiler writes a backslash, a quote, and a line break with javac's escapes.
+    escaped = '"-Xplugin:ErrorProne\\n  -Xep:A:OFF"\n"C:\\\\x"\n"say \\"hi\\""\n"a\\tb"\n'
+    assert jb.parse_javac_record(escaped) == ["-Xplugin:ErrorProne\n  -Xep:A:OFF", "C:\\x", 'say "hi"', "a\tb"]
     workdir = tmp_path / "records" / "scratch" / "java-build"
     folder = workdir / "meta" / "javac"
     folder.mkdir(parents=True)

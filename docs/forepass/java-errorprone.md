@@ -31,14 +31,14 @@ authors enable by default: 187 at their level "error" and 310 at "warning". It
 runs none of the 157 that are off by default, which include each check at the
 level "suggestion".
 
-On seven public Java projects, the same seven as for SpotBugs, this set gave 1,245 findings in main code.
-Each check takes the level of its ForePass category, so 1,150 are notes and
-95 are warnings. None is an error.
+On seven public Java projects, the same seven as for SpotBugs, this set gave 1,230 findings in main code.
+Each check takes the level of its ForePass category, so 1,136 are notes and
+94 are warnings. None is an error.
 
 | Project | Warnings | Notes |
 |---|---|---|
-| Apache Commons Lang | 31 | 386 |
-| Apache Maven Resolver | 37 | 442 |
+| Apache Commons Lang | 30 | 373 |
+| Apache Maven Resolver | 37 | 441 |
 | Apache Maven Surefire | 0 | 24 |
 | keycloak-orgs | 14 | 141 |
 | Keycloak quickstarts | 6 | 136 |
@@ -46,7 +46,7 @@ Each check takes the level of its ForePass category, so 1,150 are notes and
 | Spring PetClinic | 6 | 6 |
 
 Most notes come from a few checks. `MissingOverride` gave 183, `MissingSummary`
-124, `InlineMeSuggester` 107, and `ReferenceEquality` 106. javac's deprecation
+124, `InlineMeSuggester` 107, and `ReferenceEquality` 101. javac's deprecation
 warnings gave 63. Maven Resolver declares 704 Javadoc tags of its own, and the
 pass omitted the findings for them, as the section "Javadoc checks" explains.
 The setting `errorprone_skip` omits a check.
@@ -56,7 +56,7 @@ The setting `errorprone_skip` omits a check.
 Error Prone's own level says how sure a check is, not what kind of defect it
 finds. So ForePass gives each check a taxonomy row and a category, and the
 category sets the level. A category of 6 or 8 is a note, per the setting
-`note_categories`. The user chose this on 21 December 2026.
+`note_categories`.
 
 | ForePass category | Default checks | Level |
 |---|---|---|
@@ -166,14 +166,16 @@ The pass changes some options:
   NullAway options name.
 - The runner's note names the checks that the target's own flags disable, and
   the pass still runs them. The setting `errorprone_skip` disables them for
-  ForePass too.
+  ForePass too. The note also names the target's other flags that the pass
+  does not use, such as `-XepExcludedPaths`.
 - It drops the target's own Error Prone and NullAway jars from the processor
   path, and puts the image's jars first.
 - It raises javac's limit of 100 errors and 100 warnings.
 
 Some builds pass no arguments to the wrapper. A POM that sets the compiler's
 `fork` to `false` keeps javac inside Maven, so no record exists. Apache Commons
-Lang does this. The pass then compiles each source folder of the module
+Lang does this. Your own build, from `java_build_command`, does not use the
+wrapper either. The pass then compiles each source folder of the module
 against its classes and classpath, with the module's release. The runner's
 note counts these modules.
 
@@ -193,6 +195,7 @@ a recorded call and for a module without one.
 |---|---|---|
 | `errorprone_skip` | Error Prone checks to omit, `"NullAway"`, or `"deprecation"` | None |
 | `nullaway_annotated_packages` | Java packages for NullAway to check | Found from the code |
+| `errorprone_suppressions` | `"honored"` or `"everywhere"`, where the suppression check counts the pass's `@SuppressWarnings` values | `"honored"` |
 
 ```toml
 errorprone_skip = ["InvalidBlockTag", "UnnecessaryParentheses", "deprecation"]
@@ -219,9 +222,15 @@ Error Prone reports the code, and the runner's note says so. NullAway checks
 its own `@SuppressWarnings` names in every mode, as
 [NullAway for Java](java-nullaway.md#comments) explains.
 
-In every mode, each such annotation in a `.java` file is a finding of rule
-`forepass.suppression-comment`. A reason turns the finding from a warning into
-a note. See [Configuration](configuration.md).
+In every mode, each such annotation is a finding of rule
+`forepass.suppression-comment`, in the code that the pass compiles. A reason
+turns the finding from a warning into a note.
+
+The pass compiles main code only. So by default an annotation in a test, or in
+a module that did not compile, is not a finding. The runner's note counts
+these annotations. The setting `errorprone_suppressions = "everywhere"` counts
+them in every Java file. A value that PMD also honors, such as `"unused"`,
+counts in every Java file either way. See [Configuration](configuration.md).
 
 ## Overlaps with PMD and SpotBugs
 

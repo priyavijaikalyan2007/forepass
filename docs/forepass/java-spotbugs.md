@@ -26,8 +26,7 @@ descriptions" describes. Each Find Security Bugs pattern is in the category
 
 SpotBugs 4.10.5 has 518 bug patterns, and Find Security Bugs 1.14.0 has 144.
 ForePass runs the set that the authors enable by default. It uses SpotBugs'
-default confidence threshold, "medium", and its default effort. The user chose
-this default on 21 December 2026.
+default confidence threshold, "medium", and its default effort.
 
 On seven public Java projects, this set gave 825 findings in main code. Each
 category takes the level of its ForePass category, so 685 are notes and 140 are

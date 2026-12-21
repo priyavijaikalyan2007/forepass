@@ -94,6 +94,9 @@ SPOTBUGS_CATEGORY_NAMES = (
 )
 # SpotBugs' confidence thresholds and analysis efforts, from its text interface. Each default is SpotBugs' own.
 SPOTBUGS_THRESHOLDS = ("high", "medium", "low")
+# Where the suppression finder counts a @SuppressWarnings value that only the Error Prone pass honors: in the main
+# code that the pass compiles, or in every Java file. The user chose the setting and its default on 21 December 2026.
+ERRORPRONE_SUPPRESSION_SCOPES = ("honored", "everywhere")
 SPOTBUGS_EFFORTS = ("min", "default", "max")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 # An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
@@ -202,6 +205,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "spotbugs_effort": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "errorprone_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "nullaway_annotated_packages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "errorprone_suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -695,6 +699,19 @@ class Configuration:
         """
         return _as_choice("spotbugs_effort", self.raw.get("spotbugs_effort", "default"), SPOTBUGS_EFFORTS)
 
+    def errorprone_suppressions(self) -> str:
+        """Returns where the suppression finder counts the values that only the Error Prone pass honors.
+
+        "honored", the default, counts them in the main code of the modules that the Java build compiled, which the
+        pass reads. "everywhere" counts them in every Java file.
+
+        Raises:
+            ForePassError: If the value is not one of them.
+        """
+        return _as_choice(
+            "errorprone_suppressions", self.raw.get("errorprone_suppressions", "honored"), ERRORPRONE_SUPPRESSION_SCOPES
+        )
+
     def errorprone_skip(self) -> tuple[str, ...]:
         """Returns the Error Prone checks that the Error Prone runner turns off, such as "MissingSummary".
 
@@ -1147,6 +1164,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "java_build_maven_config": lambda key, value: _as_maven_config(key, value),
     "spotbugs_threshold": lambda key, value: _as_choice(key, value, SPOTBUGS_THRESHOLDS),
     "spotbugs_effort": lambda key, value: _as_choice(key, value, SPOTBUGS_EFFORTS),
+    "errorprone_suppressions": lambda key, value: _as_choice(key, value, ERRORPRONE_SUPPRESSION_SCOPES),
     "nullaway_annotated_packages": lambda key, value: Configuration(raw={key: value}).nullaway_annotated_packages(),
 }
 

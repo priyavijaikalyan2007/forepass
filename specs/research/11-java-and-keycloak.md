@@ -106,7 +106,7 @@ The method has four limits:
 |---|---|---|---|---|---|---|
 | SpotBugs | Class files | LGPL-2.1, A | 4.10.5, 12 October 2026 | Active | Native | Yes |
 | Find Security Bugs, a SpotBugs plugin | Class files | LGPL-3.0, A | 1.14.0, 20 April 2025 | Slow. Pushes continue, the last on 3 November 2026 | Native, through SpotBugs | Yes |
-| Error Prone | Source, in a javac run | Apache-2.0, A | 2.53.0, 18 November 2026. 2.54.0 is eligible on 21 December | Active | Converter, from javac messages | Yes, a classpath |
+| Error Prone | Source, in a javac run | Apache-2.0, A | 2.53.0, 18 November 2026. 2.54.0 is eligible on 21 December, and #449 pins it | Active | Converter, from javac messages | Yes, a classpath |
 | NullAway, an Error Prone plugin | Source, in a javac run | MIT, A | 0.14.4, 16 November 2026 | Active | Converter, through Error Prone | Yes, a classpath |
 | PMD | Source | BSD-style, A | 7.30.0, 27 November 2026 | Active | Native | No. A classpath improves its typed rules |
 | Opengrep with ForePass Java rules | Source | LGPL-2.1, A | Already locked | Active | Native | No |
@@ -685,13 +685,13 @@ run needs. Without them, Gson's build failed in the wrapper's javac. Rebuilds
 of Maven Resolver and Maven Surefire gave the same class folders as before.
 
 The pass ran the authors' default set on the seven public builds of the
-SpotBugs section. It gave 1,245 findings in main code, and none was an error.
+SpotBugs section. It gave 1,230 findings in main code, and none was an error.
 The user chose on 21 December 2026 to give each check a taxonomy row, and to
-let its category set its level. So 1,150 are notes and 95 are warnings. The
+let its category set its level. So 1,136 are notes and 94 are warnings. The
 other choices were Error Prone's own levels, or a warning for each finding.
 
 The most common notes were `MissingOverride` with 183, `MissingSummary` with
-124, `InlineMeSuggester` with 107, and `ReferenceEquality` with 106. The most
+124, `InlineMeSuggester` with 107, and `ReferenceEquality` with 101. The most
 common warnings were `StringCaseLocaleUsage` with 15 and `StringSplitter` with
 13.
 
@@ -732,6 +732,13 @@ file. Two more public projects checked both triggers:
 | jsoup | JSpecify's `@NullMarked`, in 7 files | 105 |
 | google-java-format | `@Nullable` imports in 3 packages | 84 |
 
+The suppression finder counts a `@SuppressWarnings` value that the pass
+honors, such as a check name or `"deprecation"`. On the ten public checkouts
+this added 247 findings, 75 in main code and 172 in tests. The pass compiles
+main code only, so nothing that ForePass runs honors the ones in tests. The
+user chose on 21 December 2026 to count them only in the code that the pass
+compiles. The setting `errorprone_suppressions` counts them everywhere.
+
 NullAway checks its own `@SuppressWarnings` names before it reports, per its
 `ErrorBuilder`, and no option disables this. So it honors them in every
 inline mode, and the runner's note says so. Error Prone itself honors
@@ -742,8 +749,12 @@ by default, and disable 6. Per decision D36, the pass runs the 47 too, and
 still runs the 6. It takes a target's own NullAway packages the same way. On
 Gson the pass gave 2 findings.
 
-Three more facts came from the runs:
+Four more facts came from the runs:
 
+- A check can report one line at two columns, with the same message. A full
+  `forepass code` run on jsoup kept one of each such pair, because the
+  fingerprint holds the rule, the file, the line, and the message. So the
+  runner now counts them once too. The counts above come after this change.
 - jsoup's build ran Animal Sniffer, which downloads an API signature, so it
   failed with no network. The setting `java_build_skip_plugins` now skips it.
 - A second pass in one output folder failed on OrbStack, which kept a stale
@@ -1669,12 +1680,12 @@ rule, its results are not recorded here.
 |---|---|---|
 | SpotBugs | 4.10.5 | None |
 | Find Security Bugs | 1.14.0 | None. Its `pom.xml` builds it against SpotBugs 4.8.6. It loads under 4.10.5, and its patterns fire in the image tests |
-| Error Prone | 2.53.0 | 2.54.0, 21 December 2026 |
+| Error Prone | 2.54.0, since #449 | None |
 | NullAway | 0.14.4 | None |
 | PMD | 7.30.0 | None |
 | FreeMarker | 2.3.35 | None |
 | Velocity | 2.5 | None |
-| Maven, for ForePass's own build under B3 | 3.9.16, 13 May 2026 | None in 3.9. Maven 4 is still a release candidate |
+| Maven, for ForePass's own build under B3 | 3.10.3, which the user approved on 20 December 2026 | None |
 | osv-scanner | 2.7.1 | 2.8.0, 24 December 2026 |
 | Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
 | PIT | 1.30.2 | 1.31.0, 21 December 2026 |

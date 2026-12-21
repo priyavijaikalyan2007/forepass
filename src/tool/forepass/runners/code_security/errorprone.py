@@ -215,12 +215,15 @@ class TargetFlags:
         off: The checks that the target turns off.
         annotated_packages: The packages of the target's NullAway option AnnotatedPackages.
         only_null_marked: Whether the target's NullAway option OnlyNullMarked is true.
+        dropped: The names of the target's other flags, which the pass does not pass on, such as
+            -XepExcludedPaths and -XepDisableAllChecks.
     """
 
     on: tuple[str, ...] = ()
     off: tuple[str, ...] = ()
     annotated_packages: tuple[str, ...] = ()
     only_null_marked: bool = False
+    dropped: tuple[str, ...] = ()
 
 
 def target_flags(modules: tuple[java_build.JavaModule, ...] | list[java_build.JavaModule]) -> TargetFlags:
@@ -232,6 +235,7 @@ def target_flags(modules: tuple[java_build.JavaModule, ...] | list[java_build.Ja
     on: set[str] = set()
     off: set[str] = set()
     packages: set[str] = set()
+    dropped: set[str] = set()
     only_null_marked = False
     checks = known_checks()
     for module in modules:
@@ -247,6 +251,8 @@ def target_flags(modules: tuple[java_build.JavaModule, ...] | list[java_build.Ja
                         continue
                     option = _TARGET_NULLAWAY.fullmatch(token)
                     if option is None:
+                        if token.startswith("-Xep") and token not in _LEVEL_FLAGS:
+                            dropped.add(_flag_name(token))
                         continue
                     if option.group("key") == "OnlyNullMarked":
                         only_null_marked = only_null_marked or option.group("value").lower() == "true"
@@ -257,7 +263,20 @@ def target_flags(modules: tuple[java_build.JavaModule, ...] | list[java_build.Ja
                         off.add(name)
                     elif name in checks and not checks[name].enabled:
                         on.add(name)
-    return TargetFlags(tuple(sorted(on - off)), tuple(sorted(off)), tuple(sorted(packages)), only_null_marked)
+    return TargetFlags(
+        tuple(sorted(on - off)), tuple(sorted(off)), tuple(sorted(packages)), only_null_marked, tuple(sorted(dropped))
+    )
+
+
+# Flags that change only the level that Error Prone gives a finding. ForePass sets levels from its own categories.
+_LEVEL_FLAGS = frozenset({"-XepAllErrorsAsWarnings", "-XepAllSuggestionsAsWarnings"})
+
+
+def _flag_name(token: str) -> str:
+    """Returns a flag's name without its value, such as -XepExcludedPaths or -XepOpt:NullAway:KnownInitializers."""
+    if token.startswith("-XepOpt:"):
+        return token.split("=", 1)[0]
+    return token.split(":", 1)[0].split("=", 1)[0]
 
 
 def nullaway_plan(
@@ -543,9 +562,12 @@ def to_findings(
                 continue
             line = item.get("line")
             line = line if isinstance(line, int) and line > 0 else None
-            key = (rule_id, uri, line or 0, message)
+            text = _message(rule_id, message)
+            key = (rule_id, uri, line or 0, text)
             if key in seen:
-                # A module with two javac calls, such as a multi-release jar, can report one issue twice.
+                # A module with two javac calls, such as a multi-release jar, can report one issue twice. A check can
+                # also report one line at two columns, with the same first line of text. The fingerprint keeps one
+                # finding for each rule, line, and message, so the runner counts the same findings.
                 continue
             seen.add(key)
             level = "error" if rule_id.removeprefix(RULE_PREFIX) in ERROR_CHECKS else "warning"
@@ -555,7 +577,7 @@ def to_findings(
             report.findings.append(
                 sarif.Finding(
                     rule_id=rule_id,
-                    message=_message(rule_id, message),
+                    message=text,
                     uri=uri,
                     start_line=line,
                     level=level,
@@ -738,8 +760,9 @@ class ErrorProneRunner:
                 folder = jobs_dir / str(index)
                 (folder / "classes").mkdir(parents=True)
                 (folder / "generated").mkdir()
-                (folder / "options").write_text("".join(f"{item}\n" for item in job.options), encoding="utf-8")
-                (folder / "sources").write_text("".join(f"{item}\n" for item in job.sources), encoding="utf-8")
+                # A NUL ends each entry, because an option can hold a line break and no argument can hold a NUL.
+                (folder / "options").write_text("".join(f"{item}\0" for item in job.options), encoding="utf-8")
+                (folder / "sources").write_text("".join(f"{item}\0" for item in job.sources), encoding="utf-8")
                 folders.append(folder)
             argv = container.build_run_command(
                 runtime=self._config.container_runtime(),
@@ -821,6 +844,11 @@ def _summary(
         message += (
             f" The build's own Error Prone flags disable {len(target.off)} check(s), such as"
             f" {', '.join(target.off[:5])}. The pass still runs them, and the setting errorprone_skip disables checks."
+        )
+    if target.dropped:
+        message += (
+            f" The pass does not use {len(target.dropped)} other flag(s) of the build's own Error Prone run, such as"
+            f" {', '.join(target.dropped[:5])}."
         )
     if not deprecation:
         message += " javac's deprecation warnings are off, as errorprone_skip says."

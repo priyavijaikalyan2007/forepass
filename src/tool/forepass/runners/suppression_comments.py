@@ -40,7 +40,9 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.runners import base, exclusions, tool_settings
-from forepass.runners.code_security import errorprone
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners.code_security import errorprone, java_build
 from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
@@ -226,13 +228,16 @@ class CommentHit:
     rule: str | None = None
 
 
-def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> list[CommentHit]:
+def scan_lines(
+    lines: Sequence[str], xml: bool = False, java: bool = False, javac_pass: bool = True
+) -> list[CommentHit]:
     """Finds each suppression comment in the lines of one file.
 
     Args:
         lines: The lines of a file, without line endings.
         xml: Whether the file is XML, where the words after a ForePass comment's rule are its reason.
         java: Whether the file is Java source, where PMD's comments and the Java and SpotBugs annotations count.
+        javac_pass: Whether the @SuppressWarnings values that only the Error Prone pass honors count in the file.
 
     Returns:
         One hit for each comment, in line order.
@@ -261,7 +266,7 @@ def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> l
             continue
         annotation = _SUPPRESS_WARNINGS.search(line) if java else None
         if annotation is not None:
-            hit = _pmd_annotation(lines, index, annotation.end())
+            hit = _pmd_annotation(lines, index, annotation.end(), javac_pass)
             if hit is not None:
                 # PMD honors these values, and javac honors "serial" and "fallthrough". So the label is Java, not
                 # one tool.
@@ -282,7 +287,7 @@ def _annotation_end(window: str) -> int:
     return len(window)
 
 
-def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None:
+def _pmd_annotation(lines: Sequence[str], index: int, start: int, javac_pass: bool = True) -> bool | None:
     """Reads a @SuppressWarnings annotation that starts on a line, after its "(".
 
     Returns whether a trailing comment after the annotation gives a reason, or None when neither PMD nor the javac
@@ -292,7 +297,8 @@ def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None
     end = window.find(")")
     values = [match.group(1) for match in _JAVA_STRING.finditer(window[: end if end >= 0 else len(window)])]
     if not any(
-        value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") or value in _JAVAC_PASS_VALUES for value in values
+        value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") or (javac_pass and value in _JAVAC_PASS_VALUES)
+        for value in values
     ):
         return None
     after = window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
@@ -301,7 +307,15 @@ def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None
 
 
 class SuppressionCommentRunner:
-    """Reports each suppression comment in the target as a finding."""
+    """Reports each suppression comment in the target as a finding.
+
+    A @SuppressWarnings value that only the Error Prone pass honors counts where the pass reads the code, per the
+    setting errorprone_suppressions. The pass reads the main code of the modules that the Java build compiled.
+    """
+
+    def __init__(self, config: Configuration | None = None, build: java_build.JavaBuildStage | None = None) -> None:
+        self._config = config or Configuration(raw={})
+        self._build = build
 
     @property
     def name(self) -> str:
@@ -317,6 +331,14 @@ class SuppressionCommentRunner:
         """Reads each text file in the target and reports its suppression comments."""
         root = context.target_path.resolve()
         findings: list[sarif.Finding] = []
+        try:
+            folders = self._javac_pass_folders(context)
+        except ForePassError as error:
+            return base.RunnerResult(
+                tool_id=_TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None,
+                message=f"The suppression comment check did not run: {error}",
+            )
+        left_out = 0
         for path in _text_files(root, context.scope):
             relative = path.relative_to(root).as_posix()
             if path.name in _SUPPRESSION_FILES:
@@ -327,13 +349,32 @@ class SuppressionCommentRunner:
                 continue
             if path.name.lower().endswith(".xml") and any(_SPOTBUGS_FILTER.search(line) for line in lines[:50]):
                 findings.append(_file_finding(relative, "spotbugs"))
-            findings.extend(_findings_for(relative, lines))
+            javac_pass = folders is None or any(relative.startswith(f"{folder}/") for folder in folders)
+            found = _findings_for(relative, lines, javac_pass)
+            if not javac_pass and relative.lower().endswith(".java"):
+                left_out += len(_findings_for(relative, lines, True)) - len(found)
+            findings.extend(found)
         log = sarif.build_log(_TOOL_ID, findings)
-        return base.RunnerResult(
-            tool_id=_TOOL_ID,
-            status=base.RunnerStatus.RAN,
-            sarif=log,
-            message=f"ForePass found {len(findings)} suppression comment(s).",
+        message = f"ForePass found {len(findings)} suppression comment(s)."
+        if left_out:
+            message += (
+                f" It left out {left_out} @SuppressWarnings annotation(s) whose values only the Error Prone pass"
+                " honors, in code that the pass does not compile. The setting errorprone_suppressions = \"everywhere\""
+                " counts them."
+            )
+        return base.RunnerResult(tool_id=_TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+
+    def _javac_pass_folders(self, context: base.RunnerContext) -> tuple[str, ...] | None:
+        """Returns the target folders where the Error Prone pass's values count, or None for every folder."""
+        if self._config.errorprone_suppressions() == "everywhere":
+            return None
+        if self._build is None:
+            return ()
+        build = self._build.result(context)
+        if build.path == "none" or build.workdir is None:
+            return ()
+        return tuple(
+            folder for module in build.built_modules for folder in errorprone.analyzed_folders(module) if folder
         )
 
 
@@ -551,12 +592,13 @@ def _attribute_end(window: str, start: int) -> int:
     return len(window) if end < 0 else end + 1
 
 
-def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
+def _findings_for(relative: str, lines: Sequence[str], javac_pass: bool = True) -> list[sarif.Finding]:
     """Builds one finding for each comment in a file, with a fingerprint that survives a move."""
     findings: list[sarif.Finding] = []
     seen: dict[tuple[str, str], int] = {}
     lowered = relative.lower()
-    for hit in scan_lines(lines, xml=lowered.endswith(XML_SUFFIXES), java=lowered.endswith(".java")):
+    for hit in scan_lines(lines, xml=lowered.endswith(XML_SUFFIXES), java=lowered.endswith(".java"),
+                          javac_pass=javac_pass):
         digest = hashlib.sha256(lines[hit.line - 1].strip().encode("utf-8")).hexdigest()[:16]
         occurrence = seen.get((hit.marker, digest), 0)
         seen[(hit.marker, digest)] = occurrence + 1

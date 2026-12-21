@@ -305,7 +305,9 @@ def test_a_recorded_call_and_a_module_without_one_both_run(tmp_path: Path) -> No
     module = build.build.modules[0]
     workdir = build.build.workdir
     source = f"/work/src/{_SOURCES}/p/E.java"
-    record = ("-d", f"/work/{module.classes.relative_to(workdir).as_posix()}", "-g", "-Xlint:all", "-Werror", source)
+    # An option can hold a line break, as a POM's multi-line <arg> does.
+    record = ("-d", f"/work/{module.classes.relative_to(workdir).as_posix()}", "-g", "-Xlint:all", "-Werror",
+              "-Aforepass.note=one\ntwo", source)
     recorded = java_build.JavaModule(module.folder, module.classes, module.classpath, module.sources, javac=(record,))
     build.build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="built",
                                        modules=(recorded,), workdir=workdir)

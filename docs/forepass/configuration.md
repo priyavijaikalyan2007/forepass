@@ -127,6 +127,7 @@ This rule stops one global file from widening access to every target.
 | `spotbugs_effort` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `errorprone_skip` | Neutral | Global or per-target | The lists join |
 | `nullaway_annotated_packages` | Neutral | Global or per-target | The per-target list replaces the global list |
+| `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -310,9 +311,16 @@ Two settings change what the Error Prone pass reports. See
   with their subpackages. By default ForePass chooses them from the nullness
   annotations of the code. An empty list is not allowed.
 
+- `errorprone_suppressions` says where the suppression comment check counts
+  a `@SuppressWarnings` value that only the Error Prone pass honors, such as
+  `"ReferenceEquality"` or `"deprecation"`. The default, `"honored"`, counts it
+  in the main code of the modules that the Java build compiled, which the pass
+  reads. `"everywhere"` counts it in every Java file, tests included.
+
 ```toml
 errorprone_skip = ["InvalidBlockTag", "deprecation"]
 nullaway_annotated_packages = ["org.example"]
+errorprone_suppressions = "everywhere"
 ```
 
 The setting `maven_test_fixtures` makes the Maven build check read the Maven

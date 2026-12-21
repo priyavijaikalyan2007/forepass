@@ -29,9 +29,9 @@ import javax.tools.ToolProvider;
 /**
  * The javac driver of ForePass's Error Prone image.
  *
- * <p>Each argument is a job folder. The folder holds {@code options}, with one javac option on each line, and
- * {@code sources}, with one source file on each line. The driver compiles the sources with the options and writes
- * {@code diagnostics.jsonl}, one JSON object for each diagnostic, and {@code status}. The status is "ok" when javac
+ * <p>Each argument is a job folder. The folder holds {@code options}, with javac options that each end in a NUL,
+ * and {@code sources}, with source files that each end in a NUL. The driver compiles the sources with the options
+ * and writes {@code diagnostics.jsonl}, one JSON object for each diagnostic, and {@code status}. The status is "ok" when javac
  * reports no error, "errors" when it reports one, or "crash" followed by the exception when javac or a plugin
  * throws one. A diagnostic's text names a check and quotes code, so ForePass masks it before any report.
  */
@@ -72,11 +72,15 @@ public final class ForePassJavac {
     Files.writeString(job.resolve("status"), status + "\n", StandardCharsets.UTF_8);
   }
 
+  /**
+   * Reads the entries of a job file. A NUL character ends each entry, because an option of javac can hold a line
+   * break, such as an Error Prone flag list, and no argument of a process can hold a NUL.
+   */
   private static List<String> lines(Path file) throws IOException {
     List<String> result = new ArrayList<>();
-    for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-      if (!line.isEmpty()) {
-        result.add(line);
+    for (String entry : Files.readString(file, StandardCharsets.UTF_8).split("\0")) {
+      if (!entry.isEmpty()) {
+        result.add(entry);
       }
     }
     return result;

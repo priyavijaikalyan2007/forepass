@@ -197,7 +197,7 @@ def run_code_track(
     registry.register(PlpgsqlCheckRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(DotnetRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(EslintRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
-    registry.register(SuppressionCommentRunner())
+    registry.register(SuppressionCommentRunner(config=resolved_config, build=java_build))
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
     scope = _without_output(scope, target_path, root)

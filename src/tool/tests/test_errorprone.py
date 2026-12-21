@@ -59,8 +59,8 @@ class _FakeCommandRunner:
         jobs_dir = Path(next(item.split(":")[0] for item in args if item.endswith(":/jobs:rw")))
         for index, folder in enumerate(sorted(jobs_dir.iterdir(), key=lambda path: int(path.name))):
             self.jobs.append((
-                (folder / "options").read_text(encoding="utf-8").splitlines(),
-                (folder / "sources").read_text(encoding="utf-8").splitlines(),
+                [item for item in (folder / "options").read_text(encoding="utf-8").split("\0") if item],
+                [item for item in (folder / "sources").read_text(encoding="utf-8").split("\0") if item],
             ))
             lines = self._diagnostics[index] if index < len(self._diagnostics) else []
             (folder / "diagnostics.jsonl").write_text("".join(json.dumps(item) + "\n" for item in lines))
@@ -208,7 +208,9 @@ def test_the_target_s_own_flags_add_checks_and_name_nullaway_s_packages_and_its_
     call = (
         "-Xplugin:ErrorProne -Xep:MissingSummary:OFF -Xep:WildcardImport:WARN -Xep:SystemOut -Xep:NoSuchCheck"
         " -Xep:ReturnValueIgnored:WARN -Xep:YodaCondition -Xep:YodaCondition:OFF -Xep:NullAway:ERROR"
-        " -XepOpt:NullAway:AnnotatedPackages=org.example,bad^name -XepOpt:NullAway:OnlyNullMarked=true",
+        " -XepOpt:NullAway:AnnotatedPackages=org.example,bad^name -XepOpt:NullAway:OnlyNullMarked=true"
+        " -XepExcludedPaths:.*/gen/.* -XepDisableAllChecks -XepAllErrorsAsWarnings"
+        " -XepOpt:NullAway:UnannotatedSubPackages=org.example.legacy",
         "/w/A.java",
     )
     module = java_build.JavaModule(folder="", classes=Path("/x"), javac=(call,))
@@ -216,6 +218,7 @@ def test_the_target_s_own_flags_add_checks_and_name_nullaway_s_packages_and_its_
     assert flags.on == ("SystemOut", "WildcardImport")
     assert flags.off == ("MissingSummary", "YodaCondition")
     assert flags.annotated_packages == ("org.example",) and flags.only_null_marked
+    assert flags.dropped == ("-XepDisableAllChecks", "-XepExcludedPaths", "-XepOpt:NullAway:UnannotatedSubPackages")
     plan = errorprone.nullaway_plan([], None, flags)
     assert plan.flags == ("-XepOpt:NullAway:AnnotatedPackages=org.example", "-XepOpt:NullAway:OnlyNullMarked=true")
     assert errorprone.nullaway_plan([], ("org.other",), flags).flags == (
@@ -423,3 +426,32 @@ def test_the_suppression_finder_counts_the_names_that_the_javac_pass_honors() ->
     assert [(hit.tool, hit.line, hit.has_reason) for hit in hits] == [
         ("java", 1, True), ("java", 2, False), ("java", 3, False), ("java", 4, False),
     ]
+
+
+def test_the_finder_counts_the_pass_s_values_only_where_the_pass_compiles_by_default(tmp_path: Path) -> None:
+    root = tmp_path / "target"
+    annotated = '@SuppressWarnings("ReferenceEquality")\nclass X {}\n'
+    _write(root, {
+        "a/src/main/java/p/A.java": annotated,
+        "a/src/test/java/p/T.java": annotated,
+        "b/src/main/java/q/B.java": '@SuppressWarnings("PMD.UnusedPrivateField")\nclass B {}\n',
+        "b/src/test/java/q/U.java": '@SuppressWarnings("deprecation")\nclass U {}\n',
+    })
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=root, layout=layout)
+    stage = _FakeStage(tmp_path / "work")
+
+    def found(raw: dict, build: object) -> tuple[list[str], str]:
+        result = suppression_comments.SuppressionCommentRunner(Configuration(raw=raw), build).run(context)
+        uris = sorted(item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                      for item in result.sarif["runs"][0]["results"])
+        return uris, result.message
+
+    honored, message = found({}, stage)
+    assert honored == ["a/src/main/java/p/A.java", "b/src/main/java/q/B.java"]
+    assert "left out 2 @SuppressWarnings annotation(s)" in message
+    everywhere, message = found({"errorprone_suppressions": "everywhere"}, stage)
+    assert len(everywhere) == 4 and "left out" not in message
+    assert found({}, None)[0] == ["b/src/main/java/q/B.java"]
+    with pytest.raises(ForePassError):
+        Configuration(raw={"errorprone_suppressions": "sometimes"}).errorprone_suppressions()

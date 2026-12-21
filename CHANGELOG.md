@@ -21,7 +21,7 @@ Created: 2026
 - The setting `errorprone_skip` disables Error Prone checks, NullAway, or the deprecation warnings (#449). A name that is none of these fails the Error Prone run.
 - The pass runs each check that a target's own Error Prone flags enable, and takes the packages of the target's own NullAway options (#449). It still runs the checks that the target disables, and the runner's note names them.
 - The merged view counts an issue once when Error Prone, PMD, or SpotBugs report it at one line (#449). 16 Error Prone checks have a twin or an overlap.
-- The suppression comment check counts `@SuppressWarnings` values that name an Error Prone check, NullAway, or a deprecation lint (#449).
+- The suppression comment check counts `@SuppressWarnings` values that name an Error Prone check, NullAway, or a deprecation lint (#449). It counts them in the main code that the pass compiles. The setting `errorprone_suppressions = "everywhere"` counts them in every Java file.
 - The taxonomy has row T06-17, for a malformed documentation comment, which Error Prone's Javadoc checks find (#449).
 - ForePass's own Java build runs javac through a wrapper that copies javac's arguments, so the Error Prone pass uses each module's own options (#449). The wrapper passes Maven's JVM options, such as those of `.mvn/jvm.config`, to javac.
 - The setting `java_build_skip_plugins` also skips Animal Sniffer, which downloads an API signature (#449).
