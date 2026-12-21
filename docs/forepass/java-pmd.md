@@ -142,18 +142,26 @@ a run.
 
 ## Levels
 
-Nine rules report code that cannot do what it says, such as a null check
+Seven rules report code that cannot do what it says, such as a null check
 that cannot guard or a comparison with NaN. They are errors, so a new finding
 fails a run. An image test plants a true case and a near miss for each, with
 no classpath, and only the true case fires. None of them fired on the eight
 public projects. These are `BrokenNullCheck`, `MisplacedNullCheck`,
 `ComparisonWithNaN`, `JumbledIncrementer`, `ClassCastExceptionWithToArray`,
-`CollectionTypeMismatch`, `IdempotentOperations`, `ReturnFromFinallyBlock`,
-and `DoubleCheckedLocking`.
+`IdempotentOperations`, and `ReturnFromFinallyBlock`.
 
 Each other rule is a warning. A rule of category 6 or 8 is a note, per the
-setting `note_categories`. `EqualsNull` is a warning, because a test of the
-`equals` contract calls `equals(null)` on purpose.
+setting `note_categories`. Three rules that look certain are warnings, because
+they also report code that works:
+
+- `EqualsNull`: a test of the `equals` contract calls `equals(null)` on
+  purpose.
+- `DoubleCheckedLocking`: the idiom is safe for an object whose fields are all
+  final, per section 17.5 of the Java Language Specification. PMD reports it
+  for a `String` field.
+- `CollectionTypeMismatch`: `equals` can hold across unrelated classes. For
+  example, `List.equals` holds for an `ArrayList` and a `LinkedList` with the
+  same elements.
 
 ## More rules
 

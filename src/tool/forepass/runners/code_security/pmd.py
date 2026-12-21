@@ -65,14 +65,14 @@ _RESOURCE = re.compile(r"(^|/)src/[^/]+/resources/")
 
 # The rules whose finding is a defect for certain when it fires: the code cannot do what it says. They are errors,
 # so a new one fails a run. Each other rule is a warning, or a note in a note category, per decision D33. EqualsNull
-# is a warning, because a test of the equals contract calls `equals(null)` on purpose.
+# is a warning, because a test of the equals contract calls `equals(null)` on purpose. DoubleCheckedLocking is a
+# warning, because the idiom is safe for an object whose fields are all final, per JLS 17.5. CollectionTypeMismatch
+# is a warning, because equals can hold across unrelated classes, as List.equals does for two kinds of list.
 ERROR_RULES = frozenset(
     {
         "BrokenNullCheck",
         "ClassCastExceptionWithToArray",
-        "CollectionTypeMismatch",
         "ComparisonWithNaN",
-        "DoubleCheckedLocking",
         "IdempotentOperations",
         "JumbledIncrementer",
         "MisplacedNullCheck",

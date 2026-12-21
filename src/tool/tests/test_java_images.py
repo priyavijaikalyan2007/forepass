@@ -116,16 +116,21 @@ def test_the_pmd_image_reports_planted_defects(tmp_path: Path) -> None:
     assert design.status is base.RunnerStatus.RAN and "LoosePackageCoupling" in design.message
 
 
-# Each error rule's true case carries "// TRUE <rule>". Each other method is a near miss that must not fire.
+# Each error rule's true case carries "// TRUE <rule>". Each other method is a near miss that must not fire. A
+# "// WARNING <rule>" line is a case that a rule reports as a warning, because the code can work: an immutable object,
+# or two kinds of list that equals compares by their elements.
 _ERROR_CASES = (
     'package p;\n'
     '\n'
+    'import java.util.ArrayList;\n'
+    'import java.util.LinkedList;\n'
     'import java.util.List;\n'
     'import org.lib.Bar;\n'
     'import org.lib.Foo;\n'
     '\n'
     'public class E {\n'
     '    private Object cached;\n'
+    '    private String text;\n'
     '    private volatile Object safe;\n'
     '    private int x;\n'
     '\n'
@@ -145,9 +150,12 @@ _ERROR_CASES = (
     '    }\n'
     '    Integer[] typed(List<Integer> list) { return list.toArray(new Integer[0]); }\n'
     '    boolean mismatch(List<String> names) {\n'
-    '        return names.contains(Integer.valueOf(1)); // TRUE CollectionTypeMismatch\n'
+    '        return names.contains(Integer.valueOf(1)); // WARNING CollectionTypeMismatch\n'
     '    }\n'
     '    boolean match(List<String> names) { return names.contains("a"); }\n'
+    '    boolean lists(List<ArrayList<String>> all, LinkedList<String> b) {\n'
+    '        return all.contains(b); // WARNING CollectionTypeMismatch\n'
+    '    }\n'
     '    boolean unknown(List<Foo> foos, Bar bar) { return foos.contains(bar); }\n'
     '    boolean unknownObject(List<Foo> foos, Object o) { return foos.contains(o); }\n'
     '    void same() { x = x; } // TRUE IdempotentOperations\n'
@@ -156,13 +164,17 @@ _ERROR_CASES = (
     '    int tryReturn() { try { return 1; } finally { x++; } }\n'
     '    void lambdaInFinally() { try { x++; } finally { Runnable r = () -> { return; }; r.run(); } }\n'
     '    int anonInFinally() { try { return 1; } finally { new Object() { int f() { return 3; } }.f(); } }\n'
-    '    Object dcl() { // TRUE DoubleCheckedLocking\n'
+    '    Object dcl() { // WARNING DoubleCheckedLocking\n'
     '        if (cached == null) { synchronized (this) { if (cached == null) { cached = new Object(); } } }\n'
     '        return cached;\n'
     '    }\n'
     '    Object dclVolatile() {\n'
     '        if (safe == null) { synchronized (this) { if (safe == null) { safe = new Object(); } } }\n'
     '        return safe;\n'
+    '    }\n'
+    '    String lazyText(int n) { // WARNING DoubleCheckedLocking\n'
+    '        if (text == null) { synchronized (this) { if (text == null) { text = "v" + n; } } }\n'
+    '        return text;\n'
     '    }\n'
     '}\n'
 )
@@ -302,7 +314,15 @@ def test_each_default_rule_that_never_fired_on_public_code_fires_on_a_planted_ca
 
 def test_each_error_rule_fires_on_its_defect_and_not_on_a_near_miss(tmp_path: Path) -> None:
     found, wanted = _planted(tmp_path, {"src/main/java/p/E.java": _ERROR_CASES})
-    assert found == [(name, number, rule, "error") for name, number, rule in wanted]
+    warned = [
+        ("src/main/java/p/E.java", number, line.split("// WARNING ")[1].strip())
+        for number, line in enumerate(_ERROR_CASES.splitlines(), 1)
+        if "// WARNING " in line
+    ]
+    assert found == sorted(
+        [(name, number, rule, "error") for name, number, rule in wanted]
+        + [(name, number, rule, "warning") for name, number, rule in warned]
+    )
     assert {rule for _, _, rule in wanted} == set(pmd.ERROR_RULES)
 
 

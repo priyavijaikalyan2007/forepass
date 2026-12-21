@@ -265,6 +265,18 @@ def test_a_path_that_two_modules_hold_goes_to_the_module_that_compiled_its_class
     assert "1 finding(s) are in a file that two modules hold at one path and both compiled" in both.message
 
 
+def test_a_file_in_a_folder_other_than_its_package_is_found_by_its_package_line(tmp_path: Path) -> None:
+    root = _target(tmp_path)
+    _write(root, {"a/src/main/java/q/Moved.java": "// header\npackage q.inner;\nclass Moved {}\n"})
+    _write(root, {"a/src/main/java/r/Moved.java": "package r.other;\nclass Moved {}\n"})
+    stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
+    rules = [_rule("EI_EXPOSE_REP", "MALICIOUS_CODE")]
+    runner = _FakeCommandRunner(_log(rules, [_result("EI_EXPOSE_REP", 0, "q/inner/Moved.java", 3)]))
+    result = _run(tmp_path, root, runner, stage=stage)
+    assert _rows(result)[0][1] == "a/src/main/java/q/Moved.java"
+    assert "no source file" not in result.message
+
+
 def test_the_skip_setting_must_name_a_category_or_a_pattern_of_the_pinned_tools(tmp_path: Path) -> None:
     root = _target(tmp_path)
     stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
@@ -273,6 +285,8 @@ def test_the_skip_setting_must_name_a_category_or_a_pattern_of_the_pinned_tools(
     assert result.status is base.RunnerStatus.FAILED
     assert "names EI_EXPOSE_REPP, which is neither a SpotBugs category nor a bug pattern" in result.message
     assert runner.calls == []
+    no_build = _run(tmp_path, root, runner, raw={"spotbugs_skip": ["EI_EXPOSE_REPP"]})
+    assert no_build.status is base.RunnerStatus.SKIPPED
     patterns = spotbugs.known_patterns()
     assert len(patterns) == 662 and patterns["EI_EXPOSE_REP"] == "MALICIOUS_CODE"
     assert patterns["SQL_INJECTION_JDBC"] == "SECURITY"

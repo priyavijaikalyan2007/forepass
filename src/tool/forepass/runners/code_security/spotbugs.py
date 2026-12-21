@@ -68,16 +68,15 @@ _ERROR_FLAG = 4
 PATTERNS_FILE = Path(__file__).resolve().parents[2] / "data" / "spotbugs-patterns.txt"
 
 # The patterns whose finding is a defect for certain: the code cannot do what it says. Each has a planted true case
-# and a near miss in the image tests. Several are twins of PMD's error rules.
-# RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE is a warning, because SpotBugs' own text says that the null check may
-# only be redundant.
+# and a near miss in the image tests. Several are twins of PMD's error rules. Four patterns that look certain are
+# warnings, because a planted case shows working code that they report:
+# - RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE: SpotBugs' own text says that the null check may only be redundant.
+# - DC_DOUBLECHECK: the idiom is safe for an object whose fields are all final, per JLS 17.5.
+# - EC_UNRELATED_TYPES and GC_UNRELATED_TYPES: equals can hold across unrelated classes, as List.equals does.
 ERROR_PATTERNS = frozenset(
     {
         "BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY",
-        "DC_DOUBLECHECK",
-        "EC_UNRELATED_TYPES",
         "FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER",
-        "GC_UNRELATED_TYPES",
         "IL_INFINITE_RECURSIVE_LOOP",
         "NP_ALWAYS_NULL",
         "SA_FIELD_SELF_ASSIGNMENT",
@@ -251,7 +250,7 @@ def _source_file(
         for folder, classes in folders
         if (root / (f"{folder}/{relative}" if folder else relative)).is_file()
     ]
-    candidates = list(dict.fromkeys(candidates))
+    candidates = list(dict.fromkeys(candidates)) or _by_package(root, folders, relative)
     if len(candidates) > 1:
         class_file = relative.removesuffix(".java") + ".class"
         compiled = [item for item in candidates if item[1] is not None and (item[1] / class_file).is_file()]
@@ -259,6 +258,33 @@ def _source_file(
     if not candidates:
         return None, False
     return candidates[0][0], len(candidates) > 1
+
+
+def _by_package(
+    root: Path, folders: tuple[tuple[str, Path | None], ...], relative: str
+) -> list[tuple[str, Path | None]]:
+    """Returns the files of the source folders with the file's name and a package line for the file's package.
+
+    SpotBugs names a file by its class's package. Java lets a file sit in a folder that does not match its package,
+    so the file is then found by its name and its package line.
+    """
+    folder_part, _, name = relative.rpartition("/")
+    package = re.compile(rf"^\s*package\s+{re.escape(folder_part.replace('/', '.'))}\s*;", re.MULTILINE)
+    found = []
+    for folder, classes in folders:
+        base_folder = (root / folder) if folder else root
+        if not base_folder.is_dir():
+            continue
+        for path in sorted(base_folder.rglob(name)):
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                continue
+            try:
+                head = path.read_text(encoding="utf-8", errors="replace")[:8192]
+            except OSError:
+                continue
+            if path.is_file() and package.search(head):
+                found.append((path.relative_to(root).as_posix(), classes))
+    return list(dict.fromkeys(found))
 
 
 class SpotBugsRunner:
@@ -295,14 +321,6 @@ class SpotBugsRunner:
             effort = self._config.spotbugs_effort()
         except ForePassError as error:
             return _result(base.RunnerStatus.SKIPPED, f"SpotBugs did not run: {error}")
-        unknown = [entry for entry in skip if entry not in SPOTBUGS_CATEGORY_NAMES and entry not in known_patterns()]
-        if unknown:
-            return _result(
-                base.RunnerStatus.FAILED,
-                f"SpotBugs did not run: the setting spotbugs_skip names {', '.join(unknown)}, which is neither a"
-                f" SpotBugs category nor a bug pattern of SpotBugs {SPOTBUGS_VERSION} or Find Security Bugs"
-                f" {FINDSECBUGS_VERSION}.",
-            )
         if self._build is None:
             return _result(base.RunnerStatus.SKIPPED, "SpotBugs reads class files, and no Java build ran.")
         build = self._build.result(context)
@@ -310,6 +328,15 @@ class SpotBugsRunner:
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             return _result(base.RunnerStatus.SKIPPED, f"SpotBugs reads class files, and {reason}.")
+        patterns = known_patterns()
+        unknown = [entry for entry in skip if entry not in SPOTBUGS_CATEGORY_NAMES and entry not in patterns]
+        if unknown:
+            return _result(
+                base.RunnerStatus.FAILED,
+                f"SpotBugs did not run: the setting spotbugs_skip names {', '.join(unknown)}, which is neither a"
+                f" SpotBugs category nor a bug pattern of SpotBugs {SPOTBUGS_VERSION} or Find Security Bugs"
+                f" {FINDSECBUGS_VERSION}.",
+            )
 
         classes = [build.container_path(module.classes) for module in modules if module.classes is not None]
         classpath = [

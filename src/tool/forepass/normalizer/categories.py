@@ -455,9 +455,11 @@ SPOTBUGS_PATTERN_CATEGORIES = {
     # Dead code, row T06-04, and a constructor of a primitive wrapper, which Java 9 deprecated, row T06-09.
     **dict.fromkeys(("UPM_UNCALLED_PRIVATE_METHOD", "URF_UNREAD_FIELD", "UUF_UNUSED_FIELD"), "6"),
     **dict.fromkeys(("DM_NUMBER_CTOR", "DM_FP_NUMBER_CTOR", "DM_BOOLEAN_CTOR"), "6"),
-    # A stored entity in a response, row T05-08, and internal detail in an error, row T09-04.
+    # A stored entity in a response, row T05-08, internal detail in an error, row T09-04, and a CORS setting that
+    # allows any origin, row T02-10.
     "ENTITY_LEAK": "5",
     "INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE": "9",
+    "PERMISSIVE_CORS": "2",
 }
 
 # The taxonomy row of each SpotBugs pattern that a row holds. A pattern's own entry comes first, then a name prefix,
@@ -512,13 +514,14 @@ SPOTBUGS_CWE_ROWS = {
     "203": "T01-31",
     "212": "T05-08",
     "209": "T09-04",
+    "942": "T02-10",
 }
 # The CWEs of security patterns that no row holds, such as an untrusted input source, a header injection, or a
 # lock on an object that other code can reach. These patterns keep category 1 with no row.
 SPOTBUGS_CWE_NO_ROW = frozenset(
     {
         "15", "20", "93", "106", "113", "134", "158", "176", "179", "180", "200", "235", "276", "315", "319", "359",
-        "412", "501", "539", "643", "704", "732", "749", "807", "942",
+        "412", "501", "539", "643", "704", "732", "749", "807",
     }
 )
 # The security patterns with no CWE and no row.

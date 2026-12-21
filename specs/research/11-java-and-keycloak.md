@@ -405,7 +405,8 @@ The user chose on 21 December 2026 to run the 63 rules by default, with the
 setting `pmd_extra_rules` for more. On the same eight projects, the 63 gave
 144 findings in main code and 427 in tests, with no classpath. 28 of the 63 fired there. The other 35
 never fired, including the nine error rules. An image test plants a true case
-for each of the 35 and checks that it fires in the pinned image.
+for each of the 35 and checks that it fires in the pinned image. Two of the
+nine later became warnings, as the SpotBugs section below explains.
 
 Two more choices came from the runs:
 
@@ -436,7 +437,7 @@ Two more choices came from the runs:
   object. Each finding is a note by default, in category 8.
 - `EqualsNull` is a warning, not an error. Commons Lang's seven findings each
   test the `equals` contract with `equals(null)` on purpose.
-- Each of the nine error rules fires on a planted true case and not on a near
+- Each of the error rules fires on a planted true case and not on a near
   miss, with no classpath. The image test holds the cases.
 
 The runner skips a Java file under a `resources` folder of `src`. Maven and
@@ -491,7 +492,7 @@ showed that Find Security Bugs loads under SpotBugs 4.10.5, though its
 `STATIC_IV`, fire in the image tests, and others fire on public code.
 
 The authors' default set ran on the classes of seven public builds, with each
-module's classpath. It gave 826 findings in main code. 466 came from the
+module's classpath. It gave 825 findings in main code. 466 came from the
 category "malicious code", most of them `EI_EXPOSE_REP` and `EI_EXPOSE_REP2`.
 Another 130 were `CT_CONSTRUCTOR_THROW`. Both guard against untrusted code in
 the same JVM, which the Security Manager once confined. Java 24 disabled the
@@ -501,15 +502,34 @@ The user chose on 21 December 2026 to run the authors' default set, with each
 category at the level of its ForePass category. So malicious code, bad
 practice, style, and performance are notes, per decision D33. The other
 choices were to omit malicious code by default, or to report each finding as a
-warning. On the seven builds the chosen set gives 138 warnings and 688 notes.
-The settings `spotbugs_skip`, `spotbugs_threshold`, and `spotbugs_effort`
-change the set.
+warning. The settings `spotbugs_skip`, `spotbugs_threshold`, and
+`spotbugs_effort` change the set.
 
-Nine patterns are errors, each for code that cannot do what it says. An image
+On the seven builds the chosen set gives 137 warnings and 688 notes. These
+counts come from ForePass's runner on each kept build. A prototype run that
+passed a source path counted one more, in a class that a plugin generates.
+
+Six patterns are errors, each for code that cannot do what it says. An image
 test plants a true case and a near miss for each, and only the true case gives
-an error. None of the nine fired on the seven builds. Several are twins of
-PMD's error rules, such as `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER` for
-`ComparisonWithNaN`.
+an error. None of the six fired on the seven builds, at the default threshold
+or at the low one with the "max" effort. Several are twins of PMD's error
+rules, such as `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER` for `ComparisonWithNaN`.
+
+Planted code that works showed that three more patterns are not certain:
+
+- `DC_DOUBLECHECK` fired on double-checked locking of an object whose fields
+  are all final. Section 17.5 of the Java Language Specification makes that
+  object safe to read once its constructor ends. PMD's `DoubleCheckedLocking`
+  fired on the same code, and on a `String` field.
+- `EC_UNRELATED_TYPES` and `GC_UNRELATED_TYPES` fired, at the low threshold,
+  on two classes whose `equals` accepts each other. PMD's
+  `CollectionTypeMismatch` fired on the same code, and on a list of
+  `ArrayList` searched for a `LinkedList`. The contract of `List.equals` makes
+  two lists with the same elements equal.
+
+So these five are warnings. With a supertype missing from the classpath,
+SpotBugs reported neither unrelated-type pattern. It reported
+`DC_DOUBLECHECK` for a reference field only, not for an `int` or a `long`.
 
 `RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE` was an error at first. SpotBugs'
 own text says that the check may only be redundant, and a planted check in a
@@ -542,7 +562,7 @@ security pattern of the image has a row or is listed without one. It also
 checks that each row is in its pattern's category. Two patterns moved category for this:
 `ENTITY_LEAK` to 5 and `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` to 9.
 
-Seven more facts came from the runs:
+Nine more facts came from the runs:
 
 - SpotBugs honors `@SuppressFBWarnings` in every inline mode. The option
   `-omitVisitors NoteSuppressedWarnings` did not change that. One of SpotBugs'
@@ -554,6 +574,13 @@ Seven more facts came from the runs:
   no source file in the target.
 - SpotBugs lists names of its own type analysis as missing classes, such as
   `<bottom>`. The runner names only Java class names.
+- No default detector reads source text. `SwitchFallthrough` and
+  `DroppedException` read it only when the system properties
+  `findbugs.sf.comment` and `findbugs.de.comment` are set. So the runner
+  passes no source path.
+- A file can sit in a folder that does not match its package, as one in the
+  Keycloak quickstarts does. ForePass finds it by its name and its `package`
+  line.
 - With no network, the container's host name resolves to no address, and
   SpotBugs' logging reports an error. The runner sets the host name to
   `localhost`.
@@ -1575,6 +1602,8 @@ work:
 - Kengo Toda's page `KengoTODA.github.io`, and Apache Groovy's `gradle/verification-metadata.xml`, for the two
   signing keys, read on 21 December 2026
 - JEP 486, "Permanently Disable the Security Manager", delivered in Java 24, read on 21 December 2026
+- The Java Language Specification, Java SE 21 edition, section 17.5, "final Field Semantics", read on 21 December 2026
+- The Java SE 21 API documentation of `List.equals`, read on 21 December 2026
 - PMD 7.30.0: `category/java/*.xml` in `pmd-java-7.30.0.jar`
 - NullAway: `README.md`
 - KICS 2.2.3: `assets/queries/knative/` and a run on a copy of a Cloud Run file

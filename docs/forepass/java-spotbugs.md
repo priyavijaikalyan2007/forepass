@@ -29,9 +29,10 @@ ForePass runs the set that the authors enable by default. It uses SpotBugs'
 default confidence threshold, "medium", and its default effort. The user chose
 this default on 21 December 2026.
 
-On seven public Java projects, this set gave 826 findings in main code. Each
-category takes the level of its ForePass category, so 688 are notes and 138 are
-warnings. None is an error. Spring Web Services, the eighth project, builds
+On seven public Java projects, this set gave 825 findings in main code. Each
+category takes the level of its ForePass category, so 688 are notes and 137 are
+warnings. None is an error, at the default threshold or at the low threshold
+with the "max" effort. Spring Web Services, the eighth project, builds
 with Gradle, which ForePass's own build does not read, so SpotBugs did not run.
 A Gradle project needs your own build command, as
 [Java build](java-build.md#limits) explains.
@@ -40,13 +41,13 @@ A Gradle project needs your own build command, as
 |---|---|---|
 | Apache Commons Lang | 20 | 106 |
 | Apache Maven Resolver | 86 | 357 |
-| Apache Maven Surefire | 10 | 10 |
+| Apache Maven Surefire | 9 | 10 |
 | keycloak-orgs | 6 | 161 |
 | Keycloak quickstarts | 9 | 42 |
 | keycloak-restrict-client-auth | 0 | 7 |
 | Spring PetClinic | 7 | 5 |
 
-466 of the 826 come from SpotBugs' category "malicious code". Most are
+466 of the 825 come from SpotBugs' category "malicious code". Most are
 `EI_EXPOSE_REP` and `EI_EXPOSE_REP2`: a method returns, or stores, a mutable
 object that a caller can change. Another 130 are `CT_CONSTRUCTOR_THROW`, which
 guards against an attack through a finalizer. Both are notes. The setting
@@ -79,24 +80,31 @@ patterns take another category, because the taxonomy places their defect there:
   a primitive wrapper are category 6, as PMD's rules for them are.
 - `ENTITY_LEAK`, a stored entity in a response, is category 5.
   `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` is category 9.
+  `PERMISSIVE_CORS` is category 2.
 
-Nine patterns report code that cannot do what it says. They are errors, so a
+Six patterns report code that cannot do what it says. They are errors, so a
 new finding fails a run. An image test plants a true case and a near miss for
 each, and only the true case gives an error:
 
 - `NP_ALWAYS_NULL`, a null value that the code dereferences
 - `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER`, a comparison with NaN
 - `BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY`, a cast of `toArray()` that always fails
-- `GC_UNRELATED_TYPES`, a collection call with an unrelated type
-- `EC_UNRELATED_TYPES`, `equals` between unrelated types
 - `SA_FIELD_SELF_ASSIGNMENT` and `SA_LOCAL_SELF_ASSIGNMENT`, a value assigned to itself
 - `IL_INFINITE_RECURSIVE_LOOP`, a method that always calls itself
-- `DC_DOUBLECHECK`, double-checked locking on a field that is not volatile
 
-`RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE`, a null check after a
-dereference, is a warning. SpotBugs' own text says that the check may only be
-redundant. It fires when the check is a later statement too. PMD's
-`MisplacedNullCheck` is an error, because it fires within one expression.
+Four patterns that look certain are warnings, because they also report code
+that works. An image test plants such code for each:
+
+- `RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE`, a null check after a
+  dereference. SpotBugs' own text says that the check may only be redundant.
+  PMD's `MisplacedNullCheck` is an error, because it fires within one
+  expression.
+- `DC_DOUBLECHECK`, double-checked locking on a field that is not volatile.
+  The idiom is safe for an object whose fields are all final, per section 17.5
+  of the Java Language Specification. SpotBugs reports it for such an object.
+- `EC_UNRELATED_TYPES` and `GC_UNRELATED_TYPES`, `equals` or a collection call
+  between unrelated classes. `equals` can hold across classes, as
+  `List.equals` does for two kinds of list.
 
 ## Taxonomy rows
 
@@ -136,6 +144,7 @@ property `forepass/row`. The row is always in the finding's category.
 | `CRLF_INJECTION_LOGS`, CWE-117 | T01-29, log injection |
 | `UNSAFE_HASH_EQUALS`, CWE-203 | T01-31, compare that is not constant-time |
 | `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE`, CWE-209 | T09-04, internal detail in an error |
+| `PERMISSIVE_CORS`, CWE-942 | T02-10, CORS setting that allows any origin |
 
 The message of a security finding names its CWE. A pattern that no row holds
 keeps its category alone, as PMD's extra rules do. For example, no row holds
@@ -178,6 +187,12 @@ file in the source folders of the built modules. A finding in a class with no
 source file in the target, such as generated code, is omitted, and the
 runner's note counts them. A finding in a file out of the scan scope is
 omitted too.
+
+Java lets a file sit in a folder that does not match its package. SpotBugs
+names the file by its package, so ForePass then finds it by its name and its
+`package` line. Some classes have no source in the target, such as a class
+that a plugin generates under `target`. ForePass omits their findings, and the
+runner's note counts them.
 
 Two modules can hold a file at the same path, such as the modules of a
 multi-release project. ForePass then names the file of the module whose classes

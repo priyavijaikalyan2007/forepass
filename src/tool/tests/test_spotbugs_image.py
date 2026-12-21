@@ -167,7 +167,8 @@ def _markers(files: dict[str, str], marker: str) -> list[tuple[str, int, str]]:
     )
 
 
-# Each error pattern's true case carries "// TRUE <pattern>". Each other method is a near miss that gives no error.
+# Each error pattern's true case carries "// TRUE <pattern>". Each other method is a near miss that gives no error. A
+# "// WARNING <pattern>" line is a case that a pattern reports as a warning, because such code can work.
 _ERROR_CASES = (
     "package p;\n"
     "\n"
@@ -188,9 +189,9 @@ _ERROR_CASES = (
     " // TRUE BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY\n"
     "    Integer[] typed(List<Integer> list) { return list.toArray(new Integer[0]); }\n"
     "    boolean mismatch(List<String> names) { return names.contains(Integer.valueOf(1)); }"
-    " // TRUE GC_UNRELATED_TYPES\n"
+    " // WARNING GC_UNRELATED_TYPES\n"
     "    boolean match(List<String> names) { return names.contains(\"a\"); }\n"
-    "    boolean unrelated(String s) { return s.equals(Integer.valueOf(1)); } // TRUE EC_UNRELATED_TYPES\n"
+    "    boolean unrelated(String s) { return s.equals(Integer.valueOf(1)); } // WARNING EC_UNRELATED_TYPES\n"
     "    boolean related(String s, CharSequence c) { return s.equals(c); }\n"
     "    void same() { x = x; } // TRUE SA_FIELD_SELF_ASSIGNMENT\n"
     "    void set(int x) { this.x = x; }\n"
@@ -200,7 +201,7 @@ _ERROR_CASES = (
     "    int countdown(int n) { return n <= 0 ? 0 : countdown(n - 1) + 1; }\n"
     "    Object dcl() {\n"
     "        if (cached == null) { synchronized (this) { if (cached == null) { cached = new Object(); } } }"
-    " // TRUE DC_DOUBLECHECK\n"
+    " // WARNING DC_DOUBLECHECK\n"
     "        return cached;\n"
     "    }\n"
     "    Object dclVolatile() {\n"
@@ -218,6 +219,48 @@ def test_each_error_pattern_fires_only_on_its_true_case(tmp_path: Path) -> None:
     errors = [(name, line, rule) for name, line, rule, level in _found(result) if level == "error"]
     assert errors == _markers(files, "// TRUE ")
     assert {rule for _, _, rule in errors} == spotbugs.ERROR_PATTERNS
+    warnings = {(name, line, rule) for name, line, rule, level in _found(result) if level == "warning"}
+    assert [item for item in _markers(files, "// WARNING ") if item not in warnings] == []
+
+
+# Code that works, which a pattern of the same kind as the error patterns reports. Each line carries its pattern.
+_WORKING_CASES = {
+    f"{_SOURCES}/p/Point.java": (
+        "package p;\npublic final class Point { private final int x; Point(int x) { this.x = x; } }\n"
+    ),
+    f"{_SOURCES}/p/Sq.java": (
+        "package p;\npublic class Sq {\n"
+        "    public boolean equals(Object o) { return o instanceof Sq || o instanceof Ci; }\n"
+        "    public int hashCode() { return 1; }\n}\n"
+    ),
+    f"{_SOURCES}/p/Ci.java": (
+        "package p;\npublic class Ci {\n"
+        "    public boolean equals(Object o) { return o instanceof Sq || o instanceof Ci; }\n"
+        "    public int hashCode() { return 1; }\n}\n"
+    ),
+    f"{_SOURCES}/p/W.java": (
+        "package p;\n"
+        "import java.util.List;\n"
+        "public class W {\n"
+        "    private Point point;\n"
+        "    Point lazy() {\n"
+        "        if (point == null) { synchronized (this) { if (point == null) { point = new Point(1); } } }"
+        " // WARNING DC_DOUBLECHECK\n"
+        "        return point;\n"
+        "    }\n"
+        "    boolean cross(Sq s, Ci c) { return s.equals(c); } // WARNING EC_UNRELATED_TYPES\n"
+        "    boolean inCross(List<Sq> all, Ci c) { return all.contains(c); } // WARNING GC_UNRELATED_TYPES\n"
+        "}\n"
+    ),
+}
+
+
+def test_patterns_that_report_working_code_are_warnings(tmp_path: Path) -> None:
+    target, build = _compile(tmp_path, _WORKING_CASES)
+    result = _spotbugs(tmp_path, target, build, {"spotbugs_threshold": "low"})
+    found = {(name, line, rule): level for name, line, rule, level in _found(result)}
+    wanted = _markers(_WORKING_CASES, "// WARNING ")
+    assert {item: found.get(item) for item in wanted} == dict.fromkeys(wanted, "warning")
 
 
 # Each "// PAIR" line names the PMD rule and the SpotBugs patterns that report its issue at that line. Together the

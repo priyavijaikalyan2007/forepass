@@ -30,7 +30,9 @@ names another folder.
 ForePass gives each finding the category of its rule, from the 19 categories of
 the taxonomy in `specs/research/01-taxonomy.md`. `summary.md` and `report.html`
 show the count of findings for each category and level. `findings.sarif`
-carries the category of each result in the property `forepass/category`.
+carries the category of each result in the property `forepass/category`. A
+SpotBugs result also names its taxonomy row, such as `T01-04`, in the property
+`forepass/row`, when a row holds its defect.
 
 | Number | Category |
 |---|---|

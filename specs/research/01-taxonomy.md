@@ -218,7 +218,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T02-07 | Unsafe setting in infrastructure-as-code, such as a public bucket in Terraform | CWE-284 | Configuration query | L1 | Code | Checkov |
 | T02-08 | CI workflow risk: an action pinned by tag, not by commit, or a token with excess permission | CWE-829 | Pattern match | L1 | Code | Step 3 |
 | T02-09 | Debug mode or developer settings turned on in a production configuration file | CWE-489 | Pattern match | L2 | Code | Opengrep rule |
-| T02-10 | Cross-origin resource sharing (CORS) setting that allows any origin with credentials | CWE-942 | Pattern match | L1 | Code | Opengrep. Live form: T13-04 |
+| T02-10 | Cross-origin resource sharing (CORS) setting that allows any origin with credentials | CWE-942 | Pattern match | L1 | Code | Opengrep. Find Security Bugs' `PERMISSIVE_CORS` for Java. Live form: T13-04 |
 | T02-11 | New dependency with a name close to a popular package, or with no history | CWE-1357 | Advisory lookup | L2 | Code | Step 3. Partly checkable |
 | T02-12 | Third-party component that the target contains but no manifest declares, such as a bundled package, a minified copy, a shaded archive, or a vendored folder | CWE-1395 | Advisory lookup | L2 | Code | Syft, retire.js. Step 3 |
 | T02-13 | Third-party resource fetched without an exact version or an integrity hash. Examples are a CDN script, `curl` piped to a shell, and `ADD` with a URL | CWE-829, CWE-353 | Pattern match | L1 | Code | Opengrep rule. From H-02. hadolint for an unpinned install in a Dockerfile. The Maven build check, for a repository that ignores checksums and a Maven wrapper with no checksum |
@@ -240,7 +240,7 @@ Rows T02-17, T08-13, and T16-11 were added on 17 December 2026, when ForePass be
 
 PMD joined 13 rows on 21 December 2026 (#450). Each of its 63 default rules serves one of them, and the rows list the rules. No new row was needed.
 
-SpotBugs and Find Security Bugs joined 30 rows on 21 December 2026 (#448). Each row names example patterns. A pattern that no row holds keeps the category of its SpotBugs category, as [SpotBugs for Java](../../docs/forepass/java-spotbugs.md) lists. No new row was needed.
+SpotBugs and Find Security Bugs joined 31 rows on 21 December 2026 (#448). Each row names example patterns. A pattern that no row holds keeps the category of its SpotBugs category, as [SpotBugs for Java](../../docs/forepass/java-spotbugs.md) lists. No new row was needed.
 
 The Java properties check of 19 December 2026 reports to row T19-01 (#456). Four defects fail when the application runs. They are a file that Java rejects, a key that never applies, a message that `MessageFormat` garbles, and a theme reference that names no theme. A missing translation is a note in the same row. No new row was needed.
 

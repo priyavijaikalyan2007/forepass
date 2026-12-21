@@ -15,10 +15,14 @@ Created: 2026
 
 ### Added
 
-- SpotBugs 4.10.5, with Find Security Bugs 1.14.0, checks the classes of the Java build, from a self-built image (#448). It runs the patterns that the authors enable by default. Each finding takes the level of its ForePass category, so malicious code, bad practice, style, and performance are notes. Nine patterns that report code that cannot work are errors. Each finding names its taxonomy row where one holds it.
+- SpotBugs 4.10.5, with Find Security Bugs 1.14.0, checks the classes of the Java build, from a self-built image (#448). It runs the patterns that the authors enable by default. Each finding takes the level of its ForePass category, so malicious code, bad practice, style, and performance are notes. Six patterns that report code that cannot work are errors. Each finding names its taxonomy row where one holds it.
 - The settings `spotbugs_skip`, `spotbugs_threshold`, and `spotbugs_effort` change what SpotBugs reports (#448). A name in `spotbugs_skip` that is not a SpotBugs category or bug pattern fails the SpotBugs run.
 - The merged view counts an issue once when PMD and SpotBugs report it at one line (#448). 28 PMD rules have a SpotBugs twin or overlap.
 - The suppression comment check finds SpotBugs' `@SuppressFBWarnings` annotation, and reports a SpotBugs filter file (#448).
+
+### Changed
+
+- PMD's `DoubleCheckedLocking` and `CollectionTypeMismatch` give warnings, not errors (#448). Each also reports code that works: an immutable object, or two kinds of list that `equals` compares by their elements.
 - PMD 7.30.0 checks Java source, from a self-built image (#450). It runs 63 rules that serve a taxonomy row. They find logic defects, swallowed exceptions, unclosed resources, concurrency defects, hard-coded crypto keys, dead code, deprecated APIs, and tests that never run. It uses the classpath of the Java build when it ran.
 - The setting `pmd_extra_rules` adds PMD rules or whole PMD categories (#450).
 - PMD's `CloseResource` rule checks every `AutoCloseable` object, as PMD's own default does. It does not report an object that a framework owns, such as the `KeycloakSession` of a request. A list of methods, each from its API's source, names these objects (#450).
