@@ -1196,3 +1196,18 @@ Two follow-up messages confirmed point 5 and raised a new area, quoted verbatim:
 - The research records keep methods, tool behavior, and lessons. Results about the sample went to the sample's own team.
 - Experiment files that compiled against a sample's own source left the repository. Their records describe them.
 - `ADDITIONAL.md` records the rule.
+
+## 21 December 2026. Independent review of ForePass
+
+### User requests
+
+> State your understanding of this repository & your role here.
+
+> good. now, look through the commits and make sure that Claude is doing a good job of implementing this tool. Review a spec, map it to what's done, check if there are any gaps or mistakes in implementation. You can take this slow and do it inline. Write findings to ./review/findings-{monotonic-datetimestamp}-{left 0 padded 4 digit sequence for each day}.md so that I can ask Claude to read and fix.
+
+### Outcome
+
+Codex confirmed its role as an additional reviewer. Claude is the primary designer and implementer.
+Codex compared the design brief and the Java research with the implementation at `e83f6fa`.
+The three reports cover [run comparison](review/findings-20261221T150104-0001.md), [suppressions and accepted risks](review/findings-20261221T150155-0002.md) and [Java checks](review/findings-20261221T150253-0003.md).
+Each report includes evidence and regression cases for Claude. The review changed no product code.
