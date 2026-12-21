@@ -1225,3 +1225,15 @@ Each report includes evidence and regression cases for Claude. The review change
 Codex reviewed `f6fcadf` inline and wrote the [general review](review/findings-20261221T222155-0004.md) for Claude.
 The architecture follows the design. The review recommends repairing how ForePass records incomplete checks and compares runs before adding more runners.
 The report links the three earlier reviews and separates current defects from planned work. No product code changed.
+
+## 21 December 2026. Incremental reviews
+
+### User request
+
+> great. i want you to keep track of where your review is at so that subsequent reviews are either checking previous findings, clear them or incrementially scan new changes. I don't want to recheck everything every time.
+
+### Outcome
+
+Codex added a [review tracker](review/README.md) and linked it from the local instructions.
+It records the last reviewed commit, open checks from four reports, and the evidence needed to close or reopen a finding.
+Future reviews start from that checkpoint and check only relevant changes and fixes unless the user requests a full review.

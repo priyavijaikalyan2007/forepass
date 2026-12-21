@@ -1,0 +1,113 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: ForePass
+File GUID: bfb1dcc2-375c-4f3e-8a2c-fb77ef22e4f0
+Created: 2026
+-->
+
+<!-- AGENT: Codex starts incremental ForePass reviews here. Keep the original reports unchanged. -->
+
+# ForePass review tracker
+
+Reviewed through `cbb421f9a2821508ab980ecc37b7b9286ba902a4` on `main`.
+
+The last implementation review covered `f6fcadf`. The next two commits documented the SpotBugs warning policy and recorded the review.
+The checkpoint excludes uncommitted work, including the Java build and Error Prone changes present on 21 December 2026.
+
+## Next review
+
+1. Read this tracker and check `git status --short`. Keep local edits outside the committed checkpoint.
+2. Run the commands below from the repository root. Save the printed end commit for this review.
+3. Match changed files and reported fixes to the open items below. Read only the relevant report sections.
+4. Verify those fixes and review new changes against the affected requirements, callers, and tests.
+5. Update the affected rows and append a review log entry. Keep unchanged findings and evidence intact.
+6. Advance the checkpoint only through the last fully reviewed commit. Leave later commits for the next review.
+
+```sh
+base=$(awk -F'`' '/^Reviewed through / {print $2; exit}' review/README.md)
+end=$(git rev-parse HEAD)
+printf 'Review %s..%s\n' "$base" "$end"
+git merge-base --is-ancestor "$base" "$end" &&
+  git log --reverse --oneline "$base..$end" &&
+  git diff --stat "$base" "$end"
+```
+
+If the ancestry check fails, identify the common history and compare the affected commits before moving the checkpoint.
+For a partial review or a review of fixes alone, log the exact scope and any pending changes.
+Skip commits that only record reviews. Include changes to requirements, documentation, dependencies, and tests when they change expected behavior.
+If no relevant change or fix needs review, stop. Repeat a full review only on request.
+
+## Finding status
+
+Each ID uses the report date, daily sequence, and section number. Letters separate checks that can close independently.
+An open item needs verification. It may already have a proposed fix.
+
+When Claude reports a fix, mark the row **Pending** and record the proposed commit.
+Mark it **Verified** only after checking the original case and a control at the recorded revision.
+Record the fix commit, tested commit, test name or command, and result in the review log. Link the row to that entry.
+
+If a check fails or a regression returns, mark the same row **Open** and record the evidence.
+For a user decision that supersedes a finding, mark it **Superseded** and cite the decision.
+Keep partial fixes open and list what remains. Do not close related rows automatically.
+
+For a new defect, create a report under `review/` and add a row here.
+Use `findings-YYYYMMDDTHHMMSS-NNNN.md` in local time. Increase the timestamp and use the next four-digit sequence for that day, starting at `0001`.
+Keep follow-up evidence under the original ID. Avoid duplicate reports.
+
+### [Run comparison and history](findings-20261221T150104-0001.md)
+
+| ID | Priority | Condition to verify | Status and evidence |
+|---|---|---|---|
+| 20261221-0001.1 | High | A failed or skipped check cannot count as a repair. | Open |
+| 20261221-0001.2 | High | Each target uses only its own history. | Open |
+| 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open |
+| 20261221-0001.4 | Medium | Valid run IDs resolve and invalid baselines produce an explicit error. | Open |
+| 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open |
+
+### [Suppressions and accepted risks](findings-20261221T150155-0002.md)
+
+| ID | Priority | Condition to verify | Status and evidence |
+|---|---|---|---|
+| 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open |
+| 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open |
+| 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open |
+| 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open |
+| 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. |
+| 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open |
+
+### [PMD and Java](findings-20261221T150253-0003.md)
+
+| ID | Priority | Condition to verify | Status and evidence |
+|---|---|---|---|
+| 20261221-0003.1 | High | Unrelated methods cannot hide an unclosed stream. | Open |
+| 20261221-0003.2 | Medium | Java annotation detection agrees with PMD. | Open |
+| 20261221-0003.3 | High | An unparsed file cannot count as repaired. | Open |
+
+### [Repository-wide review](findings-20261221T222155-0004.md)
+
+These six sections include related findings, proposed controls, and release prerequisites. Each row tracks one outcome.
+
+| ID | Priority | Condition to verify | Status and evidence |
+|---|---|---|---|
+| 20261221-0004.1 | High | Runners distinguish clean, malformed, partial, and failed results. | Open. Check 0001.1 and 0003.3 separately. |
+| 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open |
+| 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open |
+| 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open |
+| 20261221-0004.2d | High | Run records identify images actually used. | Open |
+| 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open |
+| 20261221-0004.3 | High | Private diagnostic values stay out of reports and logs. | Open |
+| 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open |
+| 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open |
+| 20261221-0004.5 | Before distribution | The installed wheel completes a scan outside the checkout. | Open |
+| 20261221-0004.6a | Medium | Status, supported command options, and runtime selection match the documentation. | Open |
+| 20261221-0004.6b | Medium | The shared rule tests cover defective and clean cases and record validation. | Open |
+
+## Review log
+
+| Date | Revision or range | Scope and evidence |
+|---|---|---|
+| 21 December 2026 | `e83f6fa` | Reports 0001–0003 recorded 14 findings. Each report includes its original cases. |
+| 21 December 2026 | `f6fcadf` | Report 0004 assessed the repository and sampled implementations. It did not reverify all earlier findings. |
+| 21 December 2026 | `f6fcadf..cbb421f` | Checked the SpotBugs warning clarification and review records. No implementation changes or verified repairs. |

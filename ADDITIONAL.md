@@ -57,6 +57,9 @@ When tools of different origin check the same issue, run each check, and let the
 
 ## Work tracking
 
+For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.
+Update the tracker after each review. Keep the original reports and record evidence before closing any finding.
+
 Track work in GitHub issues as Milestone, Epic, Feature, and Task or Bug.
 Each issue category maps to an Epic, and each taxonomy row maps to a Feature. A row with two tracks gets one Feature for each track.
 File the Tasks for a Feature when the Feature starts.
