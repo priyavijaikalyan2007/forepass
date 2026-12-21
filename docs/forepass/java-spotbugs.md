@@ -1,0 +1,326 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 9a216ed3-41b4-42bd-b426-83411ecea7c6
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for the SpotBugs runner, with Find Security Bugs, and its settings. -->
+
+# SpotBugs for Java
+
+SpotBugs 4.10.5 reads the class files of the target and reports likely
+defects. ForePass runs it with the Find Security Bugs 1.14.0 plugin, which
+adds security checks. SpotBugs reads compiled code, so it runs only after the
+Java build stage compiles the target. See [Java build](java-build.md).
+
+A finding's rule is `spotbugs.<category>.<pattern>`, such as
+`spotbugs.correctness.NP_ALWAYS_NULL`. The category is SpotBugs' own, in lower
+case. The pattern is SpotBugs' bug pattern, which the SpotBugs page "Bug
+descriptions" describes. Each Find Security Bugs pattern is in the category
+`security`, and the Find Security Bugs site describes it.
+
+## The patterns
+
+SpotBugs 4.10.5 has 518 bug patterns, and Find Security Bugs 1.14.0 has 144.
+ForePass runs the set that the authors enable by default. It uses SpotBugs'
+default confidence threshold, "medium", and its default effort. The user chose
+this default on 21 December 2026.
+
+On seven public Java projects, this set gave 826 findings in main code. Each
+category takes the level of its ForePass category, so 688 are notes and 138 are
+warnings. None is an error. Spring Web Services, the eighth project, builds
+with Gradle, which ForePass's own build does not read, so SpotBugs did not run.
+A Gradle project needs your own build command, as
+[Java build](java-build.md#limits) explains.
+
+| Project | Warnings | Notes |
+|---|---|---|
+| Apache Commons Lang | 20 | 106 |
+| Apache Maven Resolver | 86 | 357 |
+| Apache Maven Surefire | 10 | 10 |
+| keycloak-orgs | 6 | 161 |
+| Keycloak quickstarts | 9 | 42 |
+| keycloak-restrict-client-auth | 0 | 7 |
+| Spring PetClinic | 7 | 5 |
+
+466 of the 826 come from SpotBugs' category "malicious code". Most are
+`EI_EXPOSE_REP` and `EI_EXPOSE_REP2`: a method returns, or stores, a mutable
+object that a caller can change. Another 130 are `CT_CONSTRUCTOR_THROW`, which
+guards against an attack through a finalizer. Both are notes. The setting
+`spotbugs_skip` omits them.
+
+## Categories and levels
+
+| SpotBugs category | ForePass category | Level |
+|---|---|---|
+| CORRECTNESS | 19, logic correctness | Warning |
+| MT_CORRECTNESS | 4, concurrency correctness | Warning |
+| SECURITY | 1, code security | Warning |
+| I18N, EXPERIMENTAL, NOISE | 19, logic correctness | Warning |
+| MALICIOUS_CODE, BAD_PRACTICE, STYLE | 6, maintainability | Note |
+| PERFORMANCE | 8, performance and resource use | Note |
+
+A category of 6 or 8 is a note, per the setting `note_categories`. Some
+patterns take another category, because the taxonomy places their defect there:
+
+- A null dereference on some path, which SpotBugs files under style, is
+  category 19. Examples are `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` and
+  `NP_DEREFERENCE_OF_READLINE_VALUE`.
+- A self-assignment, a switch case that falls through, and `equals` without
+  `hashCode` are category 19, as PMD's rules for them are. So are `compareTo`
+  without `equals` and a write to a static field from an instance method.
+- A stream or a JDBC object that is never closed is category 8, as PMD's
+  `CloseResource` is. Examples are `OS_OPEN_STREAM` and
+  `OBL_UNSATISFIED_OBLIGATION`.
+- An uncalled private method, an unread or unused field, and a constructor of
+  a primitive wrapper are category 6, as PMD's rules for them are.
+- `ENTITY_LEAK`, a stored entity in a response, is category 5.
+  `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` is category 9.
+
+Nine patterns report code that cannot do what it says. They are errors, so a
+new finding fails a run. An image test plants a true case and a near miss for
+each, and only the true case gives an error:
+
+- `NP_ALWAYS_NULL`, a null value that the code dereferences
+- `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER`, a comparison with NaN
+- `BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY`, a cast of `toArray()` that always fails
+- `GC_UNRELATED_TYPES`, a collection call with an unrelated type
+- `EC_UNRELATED_TYPES`, `equals` between unrelated types
+- `SA_FIELD_SELF_ASSIGNMENT` and `SA_LOCAL_SELF_ASSIGNMENT`, a value assigned to itself
+- `IL_INFINITE_RECURSIVE_LOOP`, a method that always calls itself
+- `DC_DOUBLECHECK`, double-checked locking on a field that is not volatile
+
+`RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE`, a null check after a
+dereference, is a warning. SpotBugs' own text says that the check may only be
+redundant. It fires when the check is a later statement too. PMD's
+`MisplacedNullCheck` is an error, because it fires within one expression.
+
+## Taxonomy rows
+
+A finding's ForePass category comes from the table above. When a row of the
+taxonomy holds a pattern's defect, the finding names the row in the SARIF
+property `forepass/row`. The row is always in the finding's category.
+
+| Patterns | Row |
+|---|---|
+| Correctness patterns | T19-01, logic defect |
+| Concurrency patterns, such as `IS2_INCONSISTENT_SYNC` | T04-01, data race |
+| `LI_LAZY_INIT_STATIC` | T04-09, check-then-act race |
+| `RU_INVOKE_RUN`, `NO_NOTIFY_NOT_NOTIFYALL` | T04-11, concurrency protocol defect |
+| `DM_NUMBER_CTOR` and the other wrapper constructors, `FI_EXPLICIT_INVOCATION` | T06-09, deprecated API |
+| `ENTITY_LEAK`, CWE-212 | T05-08, stored entity in a response |
+| `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, `OBL_UNSATISFIED_OBLIGATION` | T08-12, resource never released |
+| `DLS_DEAD_LOCAL_STORE`, `UPM_UNCALLED_PRIVATE_METHOD`, `URF_UNREAD_FIELD`, `UUF_UNUSED_FIELD` | T06-04, dead code |
+| `SQL_INJECTION_*`, CWE-89 | T01-01, SQL injection |
+| `XSS_*`, CWE-79 | T01-02, HTML injection |
+| `COMMAND_INJECTION`, CWE-78 | T01-03, command injection |
+| `PATH_TRAVERSAL_IN`, `PATH_TRAVERSAL_OUT`, `SPRING_FILE_DISCLOSURE`, CWE-22 and CWE-552 | T01-04, path traversal |
+| `URLCONNECTION_SSRF_FD`, CWE-918 | T01-05, request forgery |
+| `OBJECT_DESERIALIZATION`, `JACKSON_UNSAFE_DESERIALIZATION`, CWE-502 | T01-06, unsafe deserialization |
+| `HARD_CODE_PASSWORD`, `HARD_CODE_KEY`, CWE-259 and CWE-321 | T01-07, secret in source |
+| `WEAK_MESSAGE_DIGEST_*`, `ECB_MODE`, `STATIC_IV`, `DES_USAGE` | T01-10, weak cryptography |
+| `PREDICTABLE_RANDOM`, CWE-330 | T01-11, predictable random numbers |
+| `XXE_*`, CWE-611 | T01-12, XML external entities |
+| `UNVALIDATED_REDIRECT`, CWE-601 | T01-13, open redirect |
+| `SPRING_CSRF_PROTECTION_DISABLED`, CWE-352 | T01-14, missing request forgery protection |
+| `WEAK_TRUST_MANAGER`, `WEAK_HOSTNAME_VERIFIER`, CWE-295 | T01-15, TLS validation off |
+| `ENTITY_MASS_ASSIGNMENT`, CWE-915 | T01-16, over-posting |
+| `SPEL_INJECTION`, `EL_INJECTION`, `SCRIPT_ENGINE_INJECTION` | T01-17, dynamic code execution |
+| `REDOS`, CWE-400 | T01-18, catastrophic backtracking |
+| `INSECURE_COOKIE`, `HTTPONLY_COOKIE` | T01-19, cookie attributes |
+| `TEMPLATE_INJECTION_FREEMARKER`, `TEMPLATE_INJECTION_VELOCITY`, and the others | T01-27, template injection |
+| `LDAP_INJECTION`, `AWS_QUERY_INJECTION`, CWE-90 and CWE-943 | T01-28, LDAP or NoSQL query injection |
+| `CRLF_INJECTION_LOGS`, CWE-117 | T01-29, log injection |
+| `UNSAFE_HASH_EQUALS`, CWE-203 | T01-31, compare that is not constant-time |
+| `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE`, CWE-209 | T09-04, internal detail in an error |
+
+The message of a security finding names its CWE. A pattern that no row holds
+keeps its category alone, as PMD's extra rules do. For example, no row holds
+an untrusted input source, such as `SERVLET_PARAMETER`, or a header injection.
+An image test checks that each security pattern of the image has a row or is
+listed without one.
+
+## Settings
+
+Three settings change the set. Each default is SpotBugs' own.
+
+| Setting | Values | Default |
+|---|---|---|
+| `spotbugs_skip` | SpotBugs categories or bug patterns to omit | None |
+| `spotbugs_threshold` | `"high"`, `"medium"`, or `"low"` | `"medium"` |
+| `spotbugs_effort` | `"min"`, `"default"`, or `"max"` | `"default"` |
+
+```toml
+spotbugs_skip = ["MALICIOUS_CODE", "CT_CONSTRUCTOR_THROW"]
+spotbugs_threshold = "low"
+```
+
+ForePass passes `spotbugs_skip` to SpotBugs as an exclude filter. A name in
+capitals that matches no category is a bug pattern. ForePass checks each
+pattern against the list of the pinned SpotBugs and Find Security Bugs. A name
+that is neither a category nor a pattern fails the SpotBugs run, and the
+runner's note names it. The "low"
+threshold reports more findings, which SpotBugs is less sure of. The "max"
+effort finds more, and takes longer.
+
+## What SpotBugs reads
+
+SpotBugs reads the classes of each module that the Java build compiled, with
+each module's classpath, in one run. The build compiles main code only, so
+SpotBugs reads no test class. SpotBugs omits a module that did not compile, and
+the runner's note counts these modules.
+
+SpotBugs names each file by its path in a source folder. ForePass finds the
+file in the source folders of the built modules. A finding in a class with no
+source file in the target, such as generated code, is omitted, and the
+runner's note counts them. A finding in a file out of the scan scope is
+omitted too.
+
+Two modules can hold a file at the same path, such as the modules of a
+multi-release project. ForePass then names the file of the module whose classes
+hold the file's class. When both modules compiled it, ForePass names the first
+module's file, as SpotBugs' own source lookup does, and the runner's note
+counts these findings.
+
+Some findings have no line, such as a finding about a field. The finding then
+names the file alone.
+
+When SpotBugs cannot find a class that the analysis needs, it still runs. The
+runner's note names up to three such classes, because checks of the code that
+uses them are less exact. An error in one of SpotBugs' detectors keeps the rest
+of the run, and the note names it. A report that ForePass cannot read fails
+the run, so it never counts as a clean result.
+
+The container mounts the build's work folder read only, and not the target.
+ForePass writes each input file, such as the class list and the classpath.
+
+## Comments
+
+SpotBugs honors a `@SuppressFBWarnings` annotation. Its `justification`
+element is the reason:
+
+```java
+@SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "the caller owns the list")
+List<String> names() { return names; }
+```
+
+SpotBugs reads the annotation from the class file. One of SpotBugs' own
+ordering rules keeps the detector that reads it enabled, so ForePass cannot
+disable it. So SpotBugs honors each annotation in every inline mode. In the modes
+`forepass` and `never`, the runner's note says so.
+
+In every mode, each such annotation in a `.java` file is a finding of rule
+`forepass.suppression-comment`. So the annotations stay visible, and a reason
+turns the finding from a warning into a note. SpotBugs also honors the old
+`edu.umd.cs.findbugs.annotations.SuppressWarnings`, and ForePass finds that one
+too.
+
+ForePass passes no filter file of the target to SpotBugs. An XML file whose
+root is `<FindBugsFilter>` is a finding of rule `forepass.suppression-file`.
+See [Configuration](configuration.md).
+
+## Overlaps with PMD
+
+PMD and SpotBugs find some of the same defects. Per decision D40, both run,
+and the merged view counts an issue once when both report it at one line. An
+image test plants each pair, and checks that both tools report it at the same
+line.
+
+Some pairs report exactly one defect, so a suppression or an accepted risk of
+one covers the other:
+
+| PMD rule | SpotBugs pattern |
+|---|---|
+| `EqualsNull` | `EC_NULL_ARG` |
+| `ComparisonWithNaN` | `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER` |
+| `ClassCastExceptionWithToArray` | `BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY` |
+| `IdempotentOperations` | `SA_FIELD_SELF_ASSIGNMENT`, `SA_LOCAL_SELF_ASSIGNMENT` |
+| `DontCallThreadRun` | `RU_INVOKE_RUN` |
+| `UseNotifyAllInsteadOfNotify` | `NO_NOTIFY_NOT_NOTIFYALL` |
+| `AvoidCallingFinalize` | `FI_EXPLICIT_INVOCATION` |
+| `ImplicitSwitchFallThrough` | `SF_SWITCH_FALLTHROUGH` |
+| `UseLocaleWithCaseConversions` | `DM_CONVERT_CASE` |
+| `UnusedPrivateMethod` | `UPM_UNCALLED_PRIVATE_METHOD` |
+| `DontUseFloatTypeForLoopIndices` | `FL_FLOATS_AS_LOOP_COUNTERS` |
+| `SuspiciousHashcodeMethodName` | `NM_LCASE_HASHCODE` |
+
+In the other pairs, one side also reports other defects. The merged view counts
+the issue once, but a suppression of one does not cover the other:
+
+| PMD rule | SpotBugs pattern |
+|---|---|
+| `BrokenNullCheck` | `NP_ALWAYS_NULL` |
+| `MisplacedNullCheck` | `RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE` |
+| `JumbledIncrementer` | `IL_INFINITE_LOOP` |
+| `CollectionTypeMismatch` | `GC_UNRELATED_TYPES` |
+| `CloseResource` | `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, `OBL_UNSATISFIED_OBLIGATION` |
+| `UnsynchronizedStaticFormatter` | `STCAL_INVOKE_ON_STATIC_DATE_FORMAT_INSTANCE` |
+| `PrimitiveWrapperInstantiation` | `DM_NUMBER_CTOR` |
+| `AvoidDecimalLiteralsInBigDecimalConstructor` | `DMI_BIGDECIMAL_CONSTRUCTED_FROM_DOUBLE` |
+| `HardCodedCryptoKey` | `HARD_CODE_KEY` |
+| `InsecureCryptoIv` | `STATIC_IV` |
+| `OverrideBothEqualsAndHashcode` | `HE_EQUALS_USE_HASHCODE` |
+| `NonThreadSafeSingleton` | `LI_LAZY_INIT_STATIC` |
+| `SuspiciousEqualsMethodName` | `EQ_SELF_USE_OBJECT` |
+| `UnusedAssignment` | `DLS_DEAD_LOCAL_STORE` |
+| `AssignmentToNonFinalStatic` | `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` |
+| `OverrideBothEqualsAndHashCodeOnComparable` | `EQ_COMPARETO_USE_OBJECT_EQUALS` |
+
+PMD's planted cases for each of its 57 default rules for main code ran
+through SpotBugs, at the low threshold and the "max" effort. Only the pairs
+above report one defect at one line. PMD's other six default rules check JUnit
+tests, and SpotBugs reads no test class.
+
+Some pairs do not merge, because the tools report different lines:
+
+- PMD reports `DoubleCheckedLocking` at the method. SpotBugs reports
+  `DC_DOUBLECHECK` at the check inside it.
+- PMD reports `UnusedPrivateField` at the field. SpotBugs reports
+  `UUF_UNUSED_FIELD` with no line.
+- PMD reports `CloneMethodMustImplementCloneable` at the method. SpotBugs
+  reports `CN_IMPLEMENTS_CLONE_BUT_NOT_CLONEABLE` at the line inside it.
+- PMD reports `InsecureCryptoIv` at the array, and SpotBugs reports
+  `STATIC_IV` where the code uses it. They merge only when both are on one line.
+- PMD reports `NonSerializableClass` at the field. SpotBugs reports
+  `SE_BAD_FIELD` with no line.
+
+Four SpotBugs patterns of the pairs are below the default threshold:
+`DM_CONVERT_CASE`, `NO_NOTIFY_NOT_NOTIFYALL`, `UPM_UNCALLED_PRIVATE_METHOD`,
+and `HE_EQUALS_USE_HASHCODE`. They show with `spotbugs_threshold = "low"`.
+In the planted test, SpotBugs did not report `HE_EQUALS_USE_HASHCODE` for a
+class that is not public.
+
+## Build the image
+
+Neither tool has an official image. ForePass builds
+`forepass/spotbugs:4.10.5` from its own Dockerfile:
+
+```bash
+containers/spotbugs/build.sh
+```
+
+The image is the Eclipse Temurin 21 image, pinned by digest. The build
+downloads three files and checks each one:
+
+- SpotBugs' archive from its GitHub release. The archive has no signature. Its
+  SHA-256 matches the digest that GitHub lists for the asset.
+- SpotBugs' jar from Maven Central. Its PGP signature must come from the key of
+  the SpotBugs maintainer Kengo Toda, `D878D4A823EAE731B729D1A8D2151178A123C97F`.
+  The jar in the archive must be this jar, byte for byte.
+- Find Security Bugs' jar from Maven Central. Its SHA-256 must match, and its
+  PGP signature must come from the key of its author, Philippe Arteau,
+  `CFC10B69382CBCF5387E51484ECE492B63E38ACF`.
+
+The Find Security Bugs key expired in 2018. Its signature of April 2025 is
+still valid in form, and gpg reports it as made by an expired key. Apache
+Groovy's build trusts both keys for these groups. Without the image, SpotBugs
+is skipped, and the runner's note says how to build it.
+
+## Run it
+
+```bash
+forepass code <FOLDER>
+```

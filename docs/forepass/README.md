@@ -109,6 +109,10 @@ The `diff` command compares two finished runs. This page and the pages below gro
   resources, concurrency defects, hard-coded crypto keys, and dead code in Java
   source, from a self-built image. It uses the classpath of the Java build when
   it ran.
+- [SpotBugs for Java](java-spotbugs.md): null dereferences, concurrency
+  defects, and unclosed resources in the classes of the Java build. With Find
+  Security Bugs, it finds injection, weak cryptography, and XML external
+  entities too. It runs from a self-built image.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.

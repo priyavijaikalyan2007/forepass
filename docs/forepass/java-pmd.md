@@ -258,8 +258,9 @@ runner's note says how to build it.
 
 SpotBugs and Error Prone find some of the same defects, such as an unclosed
 resource. Per decision D40, each tool runs, and the merged view counts an issue
-once when both report it at one line. The keys come with those tools, in #448
-and #449.
+once when both report it at one line. [SpotBugs for Java](java-spotbugs.md#overlaps-with-pmd)
+lists each PMD rule and its SpotBugs pattern. The keys for Error Prone come with
+it, in #449.
 
 ## Run it
 

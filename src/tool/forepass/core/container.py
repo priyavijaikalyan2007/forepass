@@ -68,6 +68,7 @@ def build_run_command(
     workdir: str | None = None,
     env: Mapping[str, str] | None = None,
     entrypoint: str | None = None,
+    hostname: str | None = None,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -89,6 +90,8 @@ def build_run_command(
             directory, such as a build toolchain, needs these.
         entrypoint: A program inside the image to run instead of its entry
             point, such as "sh" for a fixed script. None keeps the image's own.
+        hostname: The host name inside the container, or None for the runtime's own. With no network, the
+            runtime's own name resolves to no address, so a tool that looks its host name up logs an error.
 
     Returns:
         The full argument vector for the runtime.
@@ -117,6 +120,8 @@ def build_run_command(
 
     if network is not None:
         argv += ["--network", network]
+    if hostname is not None:
+        argv += ["--hostname", hostname]
 
     # An image without a digest is a self-built local tag. If the user has not
     # built it, the runtime would pull whatever a registry holds under that

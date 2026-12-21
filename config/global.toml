@@ -84,6 +84,14 @@
 # something else owns and closes, such as "org.example.Pool#borrow()".
 # pmd_close_resource_allowed_methods = []
 
+# The SpotBugs settings. Each default is SpotBugs' own. spotbugs_skip omits
+# SpotBugs categories or bug patterns, such as "MALICIOUS_CODE" or
+# "EI_EXPOSE_REP". spotbugs_threshold is "high", "medium", or "low", and
+# spotbugs_effort is "min", "default", or "max".
+# spotbugs_skip = []
+# spotbugs_threshold = "medium"
+# spotbugs_effort = "default"
+
 # The Maven setting. maven_test_fixtures makes the Maven build check read the
 # Maven files in src/test and src/it, which it skips by default.
 # maven_test_fixtures = false

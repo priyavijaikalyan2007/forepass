@@ -72,4 +72,5 @@ a registry under the same name.
 | freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
 | velocity | `velocity/` | `forepass/velocity:2.5` |
 | pmd | `pmd/` | `forepass/pmd:7.30.0` |
+| spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

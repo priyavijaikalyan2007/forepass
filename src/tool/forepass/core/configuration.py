@@ -87,6 +87,15 @@ PMD_JAVA_CATEGORIES = (
 )
 # The default resource types of PMD's CloseResource rule: PMD's own default, which checks any AutoCloseable. Objects
 # that a framework owns are removed by method, with PMD's allowedResourceMethodPatterns, not by type.
+# SpotBugs' categories, as its findbugs.xml names them. Find Security Bugs uses "SECURITY".
+SPOTBUGS_CATEGORY_NAMES = (
+    "BAD_PRACTICE", "CORRECTNESS", "EXPERIMENTAL", "I18N", "MALICIOUS_CODE", "MT_CORRECTNESS", "NOISE", "PERFORMANCE",
+    "SECURITY", "STYLE",
+)
+# SpotBugs' confidence thresholds and analysis efforts, from its text interface. Each default is SpotBugs' own.
+SPOTBUGS_THRESHOLDS = ("high", "medium", "low")
+SPOTBUGS_EFFORTS = ("min", "default", "max")
+_SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 PMD_CLOSE_RESOURCE_TYPES = (
     "java.lang.AutoCloseable",
     "java.sql.Connection",
@@ -185,6 +194,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "pmd_extra_rules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "pmd_close_resource_types": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "pmd_close_resource_allowed_methods": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "spotbugs_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "spotbugs_threshold": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "spotbugs_effort": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -641,6 +653,43 @@ class Configuration:
             )
         return tuple(dict.fromkeys(entries))
 
+    def spotbugs_skip(self) -> tuple[str, ...]:
+        """Returns the SpotBugs categories and bug patterns that the SpotBugs runner leaves out.
+
+        Each entry is a SpotBugs category, such as "MALICIOUS_CODE", or a bug pattern, such as "EI_EXPOSE_REP". The
+        list is empty by default, so SpotBugs reports each pattern that it turns on by default.
+
+        Raises:
+            ForePassError: If an entry is not a name in capitals, digits, and underscores.
+        """
+        value = self.raw.get("spotbugs_skip")
+        if value is None:
+            return ()
+        entries = _as_list("spotbugs_skip", value)
+        if any(not isinstance(item, str) or _SPOTBUGS_NAME.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'spotbugs_skip' expects a list of SpotBugs categories or bug patterns, such as"
+                f' ["MALICIOUS_CODE", "CT_CONSTRUCTOR_THROW"]. The categories are'
+                f" {', '.join(SPOTBUGS_CATEGORY_NAMES)}. It got {value!r}."
+            )
+        return tuple(dict.fromkeys(entries))
+
+    def spotbugs_threshold(self) -> str:
+        """Returns SpotBugs' confidence threshold: "medium", SpotBugs' default, or "high" or "low".
+
+        Raises:
+            ForePassError: If the value is not one of them.
+        """
+        return _as_choice("spotbugs_threshold", self.raw.get("spotbugs_threshold", "medium"), SPOTBUGS_THRESHOLDS)
+
+    def spotbugs_effort(self) -> str:
+        """Returns SpotBugs' analysis effort: "default", SpotBugs' own, or "min" or "max".
+
+        Raises:
+            ForePassError: If the value is not one of them.
+        """
+        return _as_choice("spotbugs_effort", self.raw.get("spotbugs_effort", "default"), SPOTBUGS_EFFORTS)
+
     def velocity_block_directives(self) -> frozenset[str]:
         """Returns the Velocity directives with a body and an `#end` that the target's Java source does not define.
 
@@ -1050,6 +1099,8 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "java_build_classpath": lambda key, value: _as_classpath_file(key, value),
     "java_build_profiles": lambda key, value: _as_profiles(key, value),
     "java_build_maven_config": lambda key, value: _as_maven_config(key, value),
+    "spotbugs_threshold": lambda key, value: _as_choice(key, value, SPOTBUGS_THRESHOLDS),
+    "spotbugs_effort": lambda key, value: _as_choice(key, value, SPOTBUGS_EFFORTS),
 }
 
 
@@ -1069,6 +1120,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "pmd_extra_rules": lambda config: config.pmd_extra_rules(),
     "pmd_close_resource_types": lambda config: config.pmd_close_resource_types(),
     "pmd_close_resource_allowed_methods": lambda config: config.pmd_close_resource_allowed_methods(),
+    "spotbugs_skip": lambda config: config.spotbugs_skip(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 
@@ -1123,6 +1175,14 @@ def _as_java_build_image(key: str, value: object) -> str | None:
             f"The setting '{key}' expects the name of an image on this machine, such as \"my-build:21\"."
         )
     return value.strip()
+
+
+def _as_choice(key: str, value: object, choices: tuple[str, ...]) -> str:
+    """Returns the value as one of the choices, or raises a literate error."""
+    if value not in choices:
+        listed = ", ".join(f'"{choice}"' for choice in choices)
+        raise ForePassError(f"The setting '{key}' accepts {listed}. It got {value!r}.")
+    return str(value)
 
 
 def _as_maven_config(key: str, value: object) -> str:

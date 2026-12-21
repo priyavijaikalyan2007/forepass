@@ -56,6 +56,12 @@ def test_hardening_flags_are_present_by_default() -> None:
     assert argv[argv.index("--network") + 1] == "none"
 
 
+def test_a_host_name_is_set_only_when_given() -> None:
+    assert "--hostname" not in _build()
+    argv = _build(hostname="localhost")
+    assert argv[argv.index("--hostname") + 1] == "localhost"
+
+
 def test_runs_as_a_non_root_user() -> None:
     argv = _build()
     user_value = argv[argv.index("--user") + 1]

@@ -75,6 +75,7 @@ _TOOL_LABELS = {
     "kics": "KICS",
     "djlint": "djLint",
     "pmd": "PMD",
+    "spotbugs": "SpotBugs",
     "java": "Java",
     "forepass": "ForePass",
 }
@@ -172,6 +173,15 @@ _SUPPRESS_WARNINGS = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\s*\(")
 _JAVA_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _PMD_SUPPRESS_VALUES = frozenset({"PMD", "all", "unused", "serial", "fallthrough"})
 _JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
+# SpotBugs' annotation, which it reads from the class file. Its `justification` element is the reason. SpotBugs also
+# honors any annotation whose name ends in SuppressWarnings and that the class file keeps, such as the old
+# edu.umd.cs.findbugs.annotations.SuppressWarnings, per its NoteSuppressedWarnings detector.
+_SUPPRESS_FB_WARNINGS = re.compile(r"@(?:[\w.]+\.)?SuppressFBWarnings\b")
+_SPOTBUGS_SUPPRESS_WARNINGS = re.compile(r"@edu\.umd\.cs\.findbugs\.annotations\.SuppressWarnings\b")
+_SPOTBUGS_IMPORT = re.compile(r"^\s*import\s+edu\.umd\.cs\.findbugs\.annotations\.SuppressWarnings\s*;")
+_FB_JUSTIFICATION = re.compile(r"\bjustification\s*=\s*\"(?P<text>(?:[^\"\\]|\\.)*)\"")
+# The root element of a SpotBugs filter file. ForePass passes no filter of the target to SpotBugs.
+_SPOTBUGS_FILTER = re.compile(r"<FindBugsFilter[\s>/]")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
 # The files that are XML, where a comment cannot hold `--`: Maven, MSBuild, .NET configuration and
 # resources, XAML, NuGet specifications, and plain XML, XSD, XSLT, SVG, and WSDL files.
@@ -217,12 +227,14 @@ def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> l
     Args:
         lines: The lines of a file, without line endings.
         xml: Whether the file is XML, where the words after a ForePass comment's rule are its reason.
-        java: Whether the file is Java source, the only files that ForePass's PMD run reads.
+        java: Whether the file is Java source, where PMD's comments and the Java and SpotBugs annotations count.
 
     Returns:
         One hit for each comment, in line order.
     """
     hits: list[CommentHit] = []
+    # A file that imports SpotBugs' own SuppressWarnings uses that one where it writes @SuppressWarnings.
+    spotbugs_import = java and any(_SPOTBUGS_IMPORT.match(line) for line in lines)
     for index, line in enumerate(lines):
         number = index + 1
         hits.extend(_line_hits(line, number, xml, java))
@@ -233,6 +245,15 @@ def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> l
             justification = _JUSTIFICATION.search(window)
             has_reason = justification is not None and bool(justification.group("text").strip())
             hits.append(CommentHit("dotnet", "SuppressMessage", number, has_reason))
+        spotbugs = (_SUPPRESS_FB_WARNINGS.search(line) or _SPOTBUGS_SUPPRESS_WARNINGS.search(line)) if java else None
+        if spotbugs is None and spotbugs_import and java:
+            spotbugs = _SUPPRESS_WARNINGS.search(line)
+        if spotbugs is not None:
+            window = " ".join(lines[index:index + 1 + _ATTRIBUTE_LOOKAHEAD])[spotbugs.start():]
+            reason = _FB_JUSTIFICATION.search(window[: _annotation_end(window)])
+            marker = "@" + spotbugs.group(0).rstrip("( \t").split(".")[-1].lstrip("@")
+            hits.append(CommentHit("spotbugs", marker, number, bool(reason and _has_words(reason.group("text")))))
+            continue
         annotation = _SUPPRESS_WARNINGS.search(line) if java else None
         if annotation is not None:
             hit = _pmd_annotation(lines, index, annotation.end())
@@ -241,6 +262,19 @@ def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> l
                 # one tool.
                 hits.append(CommentHit("java", "@SuppressWarnings", number, hit))
     return hits
+
+
+def _annotation_end(window: str) -> int:
+    """Returns the end of an annotation at the start of a window: after its argument list, or after its name."""
+    name = re.match(r"@[\w.]+\s*", window)
+    if name is None or not window[name.end():].startswith("("):
+        return name.end() if name else 0
+    depth = 0
+    for position in range(name.end(), len(window)):
+        depth += {"(": 1, ")": -1}.get(window[position], 0)
+        if depth == 0:
+            return position + 1
+    return len(window)
 
 
 def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None:
@@ -284,6 +318,8 @@ class SuppressionCommentRunner:
             lines = _read_lines(path)
             if lines is None:
                 continue
+            if path.name.lower().endswith(".xml") and any(_SPOTBUGS_FILTER.search(line) for line in lines[:50]):
+                findings.append(_file_finding(relative, "spotbugs"))
             findings.extend(_findings_for(relative, lines))
         log = sarif.build_log(_TOOL_ID, findings)
         return base.RunnerResult(
@@ -523,10 +559,13 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
         if hit.tool == "forepass" and hit.rule is not None:
             # The normalizer reads these to honor the comment, per the inline mode.
             properties = {"forepass/suppresses": hit.rule[:_MAX_RULE_CHARS], "forepass/has_reason": hit.has_reason}
+        message = f"A {label} suppression comment ({hit.marker}) {reason_text}."
+        if hit.tool == "spotbugs":
+            message += " SpotBugs honors it in every inline mode, because it reads it from the class file."
         findings.append(
             sarif.Finding(
                 rule_id=RULE_ID,
-                message=f"A {label} suppression comment ({hit.marker}) {reason_text}.",
+                message=message,
                 uri=relative,
                 start_line=hit.line,
                 level="note" if hit.has_reason else "warning",

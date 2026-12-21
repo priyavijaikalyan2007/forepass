@@ -56,6 +56,7 @@ from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.java_properties import JavaPropertiesRunner
 from forepass.runners.code_security.java_services import JavaServicesRunner
 from forepass.runners.code_security.pmd import PmdRunner
+from forepass.runners.code_security.spotbugs import SpotBugsRunner
 from forepass.runners.code_security.keycloak_version import KeycloakVersionRunner
 from forepass.runners.code_security.kics import KicsRunner
 from forepass.runners.code_security.template_js import TemplateJsRunner
@@ -180,6 +181,9 @@ def run_code_track(
     registry.register(JavaServicesRunner(build=java_build))
     registry.register(
         PmdRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
+    )
+    registry.register(
+        SpotBugsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
     )
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(FreeMarkerParseRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))

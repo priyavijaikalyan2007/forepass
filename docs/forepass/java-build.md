@@ -11,7 +11,8 @@ Created: 2026
 
 # The Java build
 
-Some Java tools read compiled code, not source. SpotBugs reads class files.
+Some Java tools read compiled code, not source. [SpotBugs](java-spotbugs.md)
+reads class files.
 Error Prone and NullAway run inside the Java compiler, with your project's
 classpath. ForePass's check of `META-INF/services` lines reads class files to
 confirm that each provider implements its interface. So ForePass compiles a

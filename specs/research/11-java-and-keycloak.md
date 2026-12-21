@@ -465,6 +465,113 @@ the eight projects, 155 of them without a reason. Most are `"serial"` (90) and
 `"unused"` (63). javac honors `"serial"` and `"fallthrough"` too, but
 not `"all"`, so the finding calls each one a Java suppression. None of the eight projects has a `NOPMD` comment.
 
+### SpotBugs, with Task #448
+
+Task #448 runs SpotBugs 4.10.5 with Find Security Bugs 1.14.0 on 21 December
+2026, in the image `forepass/spotbugs:4.10.5`. The image checks three
+downloads:
+
+- SpotBugs' archive from its GitHub release, by SHA-256. The archive has no
+  signature.
+- SpotBugs' jar from Maven Central, by its PGP signature. The signer is Kengo
+  Toda's key `D878D4A823EAE731B729D1A8D2151178A123C97F`. The archive's jar must
+  be this jar.
+- Find Security Bugs' jar from Maven Central, by SHA-256 and PGP signature.
+  The signer is Philippe Arteau's key `CFC10B69382CBCF5387E51484ECE492B63E38ACF`.
+
+Kengo Toda's own page uses his key to sign his security.txt. The Find Security
+Bugs key expired in 2018, and gpg reports the signature of April 2025 as made
+by an expired key. Apache Groovy's Gradle settings trust both keys for these
+groups.
+
+The jars' own files count 518 bug patterns in SpotBugs and 144 in Find
+Security Bugs. The issue counted 139 for Find Security Bugs. A planted run
+showed that Find Security Bugs loads under SpotBugs 4.10.5, though its
+`pom.xml` builds it against 4.8.6. Its patterns, such as `HARD_CODE_KEY` and
+`STATIC_IV`, fire in the image tests, and others fire on public code.
+
+The authors' default set ran on the classes of seven public builds, with each
+module's classpath. It gave 826 findings in main code. 466 came from the
+category "malicious code", most of them `EI_EXPOSE_REP` and `EI_EXPOSE_REP2`.
+Another 130 were `CT_CONSTRUCTOR_THROW`. Both guard against untrusted code in
+the same JVM, which the Security Manager once confined. Java 24 disabled the
+Security Manager for good, in JEP 486.
+
+The user chose on 21 December 2026 to run the authors' default set, with each
+category at the level of its ForePass category. So malicious code, bad
+practice, style, and performance are notes, per decision D33. The other
+choices were to omit malicious code by default, or to report each finding as a
+warning. On the seven builds the chosen set gives 138 warnings and 688 notes.
+The settings `spotbugs_skip`, `spotbugs_threshold`, and `spotbugs_effort`
+change the set.
+
+Nine patterns are errors, each for code that cannot do what it says. An image
+test plants a true case and a near miss for each, and only the true case gives
+an error. None of the nine fired on the seven builds. Several are twins of
+PMD's error rules, such as `FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER` for
+`ComparisonWithNaN`.
+
+`RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE` was an error at first. SpotBugs'
+own text says that the check may only be redundant, and a planted check in a
+later statement fired. So it is a warning.
+
+PMD's planted cases for its 57 default rules for main code ran through
+SpotBugs. They ran at the default threshold, and at the low one with the "max"
+effort.
+Its six JUnit rules check tests, which SpotBugs does not read. 28 PMD rules
+have a SpotBugs pattern that reports the same defect at the same line:
+
+- In twelve pairs both report exactly one defect, such as `EqualsNull` and
+  `EC_NULL_ARG`. A suppression of one covers the other.
+- In sixteen, one side reports more. An example is `CloseResource` with
+  `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, and
+  `OBL_UNSATISFIED_OBLIGATION`. The merged view counts the issue once, and a
+  suppression covers only its own rule.
+
+Each pair keeps one ForePass category, so the SpotBugs side takes PMD's
+category where they differed. Four pairs do not merge, because the tools
+report different lines. An example is `DoubleCheckedLocking` and
+`DC_DOUBLECHECK`, where PMD reports the method and SpotBugs the check inside
+it. An image test passes each planted pair through the normalizer, and the
+merged view holds one row that names both tools.
+On Commons Lang, no line had both a PMD and a SpotBugs finding.
+
+Each finding names its taxonomy row in the SARIF property `forepass/row`. A
+security pattern takes its row from its CWE. An image test checks that each
+security pattern of the image has a row or is listed without one. It also
+checks that each row is in its pattern's category. Two patterns moved category for this:
+`ENTITY_LEAK` to 5 and `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` to 9.
+
+Seven more facts came from the runs:
+
+- SpotBugs honors `@SuppressFBWarnings` in every inline mode. The option
+  `-omitVisitors NoteSuppressedWarnings` did not change that. One of SpotBugs'
+  ordering rules re-enables the detector, which runs before each reporting
+  detector. So the suppression finder reports each annotation, with its
+  `justification` as the reason.
+- SpotBugs names each file relative to a source folder. ForePass finds it in
+  the source folders of the built modules, and omits a finding in a class with
+  no source file in the target.
+- SpotBugs lists names of its own type analysis as missing classes, such as
+  `<bottom>`. The runner names only Java class names.
+- With no network, the container's host name resolves to no address, and
+  SpotBugs' logging reports an error. The runner sets the host name to
+  `localhost`.
+- Maven Resolver holds three source files at one path in two modules, for its
+  multi-release builds. ForePass names the file of the module whose classes
+  hold the class, and the note counts the findings that both modules compiled.
+- SpotBugs ignores a pattern in a filter that does not exist. So ForePass
+  checks each name of `spotbugs_skip` against the pinned pattern list, and a
+  misspelled name fails the run. An image test keeps the list equal to the
+  image.
+- No secret value reaches a message. A planted password and key gave
+  `DMI_CONSTANT_DB_PASSWORD`, `HARD_CODE_PASSWORD`, and `HARD_CODE_KEY`, and the
+  values appear nowhere in the SARIF.
+
+`forepass code` ran on Commons Lang in the modes `always` and `never`. SpotBugs
+gave the same 126 findings in both, because it honors its annotations either
+way.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
@@ -1382,7 +1489,7 @@ rule, its results are not recorded here.
 | Tool | Pin today | Newer release, eligible on |
 |---|---|---|
 | SpotBugs | 4.10.5 | None |
-| Find Security Bugs | 1.14.0 | None. Its `pom.xml` builds it against SpotBugs 4.8.6. A test run must show that it loads under 4.10.5 |
+| Find Security Bugs | 1.14.0 | None. Its `pom.xml` builds it against SpotBugs 4.8.6. It loads under 4.10.5, and its patterns fire in the image tests |
 | Error Prone | 2.53.0 | 2.54.0, 21 December 2026 |
 | NullAway | 0.14.4 | None |
 | PMD | 7.30.0 | None |
@@ -1461,6 +1568,13 @@ work:
 - Red Hat security data, `access.redhat.com/hydra/rest/securitydata/cve/`, for CVE-2026-127227, CVE-2026-133222, CVE-2026-114461, and five more
 - The OSV data, `api.osv.dev`, queried on 18 December 2026
 - Find Security Bugs 1.14.0: `findbugs.xml` and `messages.xml` in the plugin jar, and its `pom.xml` on Maven Central
+- SpotBugs 4.10.5: `findbugs.xml` and `messages.xml` in `spotbugs.jar`, read on 21 December 2026
+- SpotBugs 4.10.5's source jar on Maven Central: `ExitCodes`, `SarifBugReporter`, `NoteSuppressedWarnings`, and
+  `TextUICommandLine`, read on 21 December 2026
+- The SpotBugs release 4.10.5 on GitHub, with the SHA-256 of each asset, read on 21 December 2026
+- Kengo Toda's page `KengoTODA.github.io`, and Apache Groovy's `gradle/verification-metadata.xml`, for the two
+  signing keys, read on 21 December 2026
+- JEP 486, "Permanently Disable the Security Manager", delivered in Java 24, read on 21 December 2026
 - PMD 7.30.0: `category/java/*.xml` in `pmd-java-7.30.0.jar`
 - NullAway: `README.md`
 - KICS 2.2.3: `assets/queries/knative/` and a run on a copy of a Cloud Run file

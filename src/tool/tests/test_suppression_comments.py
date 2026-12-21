@@ -136,6 +136,57 @@ def test_pmd_s_nopmd_comment_and_suppression_annotations_are_found() -> None:
     ]
 
 
+def test_spotbugs_annotations_are_found_with_their_justification() -> None:
+    lines = [
+        '@SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "the caller owns the list")',
+        '@SuppressFBWarnings("NP_NULL_ON_SOME_PATH")',
+        "@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(",
+        '    value = {"A", "B"},',
+        '    justification = "")',
+        "@SuppressFBWarnings",
+        '@SuppressWarnings("unchecked")',
+    ]
+    assert suppression_comments.scan_lines(lines) == []
+    hits = suppression_comments.scan_lines(lines, java=True)
+    assert [(hit.tool, hit.marker, hit.line, hit.has_reason) for hit in hits] == [
+        ("spotbugs", "@SuppressFBWarnings", 1, True),
+        ("spotbugs", "@SuppressFBWarnings", 2, False),
+        ("spotbugs", "@SuppressFBWarnings", 3, False),
+        ("spotbugs", "@SuppressFBWarnings", 6, False),
+    ]
+    # A file that imports SpotBugs' old SuppressWarnings uses it where it writes @SuppressWarnings.
+    old = [
+        "import edu.umd.cs.findbugs.annotations.SuppressWarnings;",
+        '@SuppressWarnings(value = "X", justification = "a fixture")',
+    ]
+    assert [(hit.tool, hit.marker, hit.has_reason) for hit in suppression_comments.scan_lines(old, java=True)] == [
+        ("spotbugs", "@SuppressWarnings", True)
+    ]
+
+
+def test_a_spotbugs_annotation_says_that_spotbugs_honors_it_and_a_filter_file_is_reported(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    (target / "src").mkdir(parents=True)
+    (target / "src" / "A.java").write_text('@SuppressFBWarnings("EI_EXPOSE_REP")\nclass A {}\n', encoding="utf-8")
+    (target / "spotbugs-exclude.xml").write_text(
+        '<?xml version="1.0"?>\n<FindBugsFilter>\n  <Match><Bug pattern="EI_EXPOSE_REP"/></Match>\n</FindBugsFilter>\n',
+        encoding="utf-8",
+    )
+    (target / "other.xml").write_text("<project/>\n", encoding="utf-8")
+    result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
+    messages = {
+        item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]: (item["level"], item["message"]["text"])
+        for item in result.sarif["runs"][0]["results"]
+    }
+    assert set(messages) == {"src/A.java", "spotbugs-exclude.xml"}
+    assert messages["src/A.java"] == (
+        "warning",
+        "A SpotBugs suppression comment (@SuppressFBWarnings) gives no reason. SpotBugs honors it in every inline"
+        " mode, because it reads it from the class file.",
+    )
+    assert messages["spotbugs-exclude.xml"][1].startswith("A SpotBugs ignore file. ForePass does not apply it")
+
+
 def test_a_forepass_comment_names_its_rule() -> None:
     hit = suppression_comments.scan_lines(["# forepass:ignore bandit.B602 -- reviewed"])[0]
     assert hit.rule == "bandit.B602"

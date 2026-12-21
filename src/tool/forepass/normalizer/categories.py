@@ -392,6 +392,231 @@ PMD_EXTRA_CATEGORIES = {
     "documentation": "12",
 }
 
+# The SpotBugs runner names each rule `spotbugs.<category>.<pattern>`, with SpotBugs' own category in lower case,
+# such as `spotbugs.correctness.NP_ALWAYS_NULL`. Find Security Bugs puts each of its patterns in the category
+# "security". The user chose SpotBugs' own default set on 21 December 2026, with each category at the level of its
+# ForePass category: malicious code, bad practice, style, and performance are maintainability or performance, so
+# they are notes per decision D33.
+SPOTBUGS_RULE_PREFIX = "spotbugs."
+SPOTBUGS_CATEGORIES = {
+    "correctness": "19",
+    "mt_correctness": "4",
+    "security": "1",
+    "malicious_code": "6",
+    "bad_practice": "6",
+    "style": "6",
+    "performance": "8",
+    "i18n": "19",
+    "experimental": "19",
+    "noise": "19",
+}
+# The patterns whose category differs from their SpotBugs category. Each reports a defect that the taxonomy places
+# in another category, and most are twins of a PMD rule in that category, so the merged view keeps one category.
+SPOTBUGS_PATTERN_CATEGORIES = {
+    # A null dereference on some path, which SpotBugs files under style. Row T19-01.
+    **dict.fromkeys(
+        (
+            "NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE",
+            "NP_NULL_ON_SOME_PATH_MIGHT_BE_INFEASIBLE",
+            "NP_DEREFERENCE_OF_READLINE_VALUE",
+            "NP_IMMEDIATE_DEREFERENCE_OF_READLINE",
+        ),
+        "19",
+    ),
+    # Twins of PMD rules of row T19-01: a self-assignment, a switch case that falls through, and equals without
+    # hashCode or the reverse.
+    **dict.fromkeys(
+        (
+            "SA_LOCAL_SELF_ASSIGNMENT",
+            "SF_SWITCH_FALLTHROUGH",
+            "HE_EQUALS_USE_HASHCODE",
+            "HE_EQUALS_NO_HASHCODE",
+            "HE_HASHCODE_USE_OBJECT_EQUALS",
+            "HE_HASHCODE_NO_EQUALS",
+            "HE_INHERITS_EQUALS_USE_HASHCODE",
+        ),
+        "19",
+    ),
+    # A resource that is never released. Row T08-12, with PMD's CloseResource.
+    **dict.fromkeys(
+        (
+            "OS_OPEN_STREAM",
+            "OS_OPEN_STREAM_EXCEPTION_PATH",
+            "ODR_OPEN_DATABASE_RESOURCE",
+            "ODR_OPEN_DATABASE_RESOURCE_EXCEPTION_PATH",
+            "OBL_UNSATISFIED_OBLIGATION",
+            "OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE",
+        ),
+        "8",
+    ),
+    # A write to a static field from an instance method, and compareTo without equals. Twins of PMD rules of row
+    # T19-01.
+    **dict.fromkeys(("ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD", "EQ_COMPARETO_USE_OBJECT_EQUALS"), "19"),
+    # Dead code, row T06-04, and a constructor of a primitive wrapper, which Java 9 deprecated, row T06-09.
+    **dict.fromkeys(("UPM_UNCALLED_PRIVATE_METHOD", "URF_UNREAD_FIELD", "UUF_UNUSED_FIELD"), "6"),
+    **dict.fromkeys(("DM_NUMBER_CTOR", "DM_FP_NUMBER_CTOR", "DM_BOOLEAN_CTOR"), "6"),
+    # A stored entity in a response, row T05-08, and internal detail in an error, row T09-04.
+    "ENTITY_LEAK": "5",
+    "INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE": "9",
+}
+
+# The taxonomy row of each SpotBugs pattern that a row holds. A pattern's own entry comes first, then a name prefix,
+# then the CWE of a security pattern, then its SpotBugs category. Each row is in the pattern's ForePass category.
+_SPOTBUGS_CATEGORY_ROWS = {"correctness": "T19-01", "mt_correctness": "T04-01"}
+_SPOTBUGS_PATTERN_ROWS = {
+    **dict.fromkeys(("RU_INVOKE_RUN", "NO_NOTIFY_NOT_NOTIFYALL"), "T04-11"),
+    "LI_LAZY_INIT_STATIC": "T04-09",
+    **dict.fromkeys(
+        (
+            "OS_OPEN_STREAM", "OS_OPEN_STREAM_EXCEPTION_PATH", "ODR_OPEN_DATABASE_RESOURCE",
+            "ODR_OPEN_DATABASE_RESOURCE_EXCEPTION_PATH", "OBL_UNSATISFIED_OBLIGATION",
+            "OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE",
+        ),
+        "T08-12",
+    ),
+    **dict.fromkeys(("DLS_DEAD_LOCAL_STORE", "UPM_UNCALLED_PRIVATE_METHOD", "URF_UNREAD_FIELD", "UUF_UNUSED_FIELD"),
+                    "T06-04"),
+    **dict.fromkeys(("DM_NUMBER_CTOR", "DM_FP_NUMBER_CTOR", "DM_BOOLEAN_CTOR", "FI_EXPLICIT_INVOCATION"), "T06-09"),
+    **dict.fromkeys(
+        (
+            "NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE", "NP_NULL_ON_SOME_PATH_MIGHT_BE_INFEASIBLE",
+            "NP_DEREFERENCE_OF_READLINE_VALUE", "NP_IMMEDIATE_DEREFERENCE_OF_READLINE", "SA_LOCAL_SELF_ASSIGNMENT",
+            "SF_SWITCH_FALLTHROUGH", "HE_EQUALS_USE_HASHCODE", "HE_EQUALS_NO_HASHCODE", "HE_HASHCODE_USE_OBJECT_EQUALS",
+            "HE_HASHCODE_NO_EQUALS", "HE_INHERITS_EQUALS_USE_HASHCODE", "ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD",
+            "EQ_COMPARETO_USE_OBJECT_EQUALS", "DM_CONVERT_CASE",
+        ),
+        "T19-01",
+    ),
+}
+_SPOTBUGS_PREFIX_ROWS = (("TEMPLATE_INJECTION_", "T01-27"), ("XSS_", "T01-02"), ("SQL_INJECTION", "T01-01"))
+SPOTBUGS_CWE_ROWS = {
+    **dict.fromkeys(("89", "564"), "T01-01"),
+    **dict.fromkeys(("79", "81"), "T01-02"),
+    "78": "T01-03",
+    **dict.fromkeys(("22", "23", "36", "552"), "T01-04"),
+    "918": "T01-05",
+    "502": "T01-06",
+    **dict.fromkeys(("259", "321"), "T01-07"),
+    **dict.fromkeys(("310", "326", "327", "328", "329", "353", "780"), "T01-10"),
+    "330": "T01-11",
+    "611": "T01-12",
+    "601": "T01-13",
+    "352": "T01-14",
+    **dict.fromkeys(("295", "297"), "T01-15"),
+    "915": "T01-16",
+    **dict.fromkeys(("94", "917"), "T01-17"),
+    "400": "T01-18",
+    **dict.fromkeys(("614", "1004"), "T01-19"),
+    **dict.fromkeys(("90", "943"), "T01-28"),
+    "117": "T01-29",
+    "203": "T01-31",
+    "212": "T05-08",
+    "209": "T09-04",
+}
+# The CWEs of security patterns that no row holds, such as an untrusted input source, a header injection, or a
+# lock on an object that other code can reach. These patterns keep category 1 with no row.
+SPOTBUGS_CWE_NO_ROW = frozenset(
+    {
+        "15", "20", "93", "106", "113", "134", "158", "176", "179", "180", "200", "235", "276", "315", "319", "359",
+        "412", "501", "539", "643", "704", "732", "749", "807", "942",
+    }
+)
+# The security patterns with no CWE and no row.
+SPOTBUGS_NO_ROW_PATTERNS = frozenset(
+    {
+        "ASE_ASSERTION_WITH_SIDE_EFFECT", "ASE_ASSERTION_WITH_SIDE_EFFECT_METHOD", "DEFAULT_HTTP_CLIENT",
+        "LDAP_ANONYMOUS", "POTENTIAL_XML_INJECTION", "RPC_ENABLED_EXTENSIONS", "SAML_IGNORE_COMMENTS",
+        "SPRING_ENDPOINT", "SSL_CONTEXT", "STRUTS1_ENDPOINT", "STRUTS2_ENDPOINT", "UNS_UNSAFE_CALL",
+        "USBC_UNSAFE_SYNCHRONIZATION_WITH_ACCESSIBLE_BACKING_COLLECTION",
+        "USBC_UNSAFE_SYNCHRONIZATION_WITH_BACKING_COLLECTION",
+        "USBC_UNSAFE_SYNCHRONIZATION_WITH_INHERITABLE_BACKING_COLLECTION",
+    }
+)
+
+
+def spotbugs_row(rule_id: str, cwe: str | None) -> str | None:
+    """Returns the taxonomy row of a SpotBugs pattern, or None when no row holds it.
+
+    Args:
+        rule_id: The rule, `spotbugs.<category>.<pattern>`.
+        cwe: The CWE number of the pattern, as SpotBugs' SARIF names it, or None.
+    """
+    spotbugs_category, _, pattern = rule_id.removeprefix(SPOTBUGS_RULE_PREFIX).partition(".")
+    if pattern in _SPOTBUGS_PATTERN_ROWS:
+        return _SPOTBUGS_PATTERN_ROWS[pattern]
+    for prefix, row in _SPOTBUGS_PREFIX_ROWS:
+        if pattern.startswith(prefix):
+            return row
+    if spotbugs_category == "security":
+        return SPOTBUGS_CWE_ROWS.get(cwe or "")
+    return _SPOTBUGS_CATEGORY_ROWS.get(spotbugs_category)
+
+
+def _spotbugs_rule(pmd_category: str, pattern: str) -> str:
+    return f"{SPOTBUGS_RULE_PREFIX}{pmd_category}.{pattern}"
+
+
+# The SpotBugs patterns that report exactly the defect of a PMD rule, at the same line, as planted cases show. A
+# suppression or an accepted risk of one covers the other.
+_SPOTBUGS_PMD_TWINS = {
+    "java-equals-null": ("errorprone.EqualsNull", "correctness.EC_NULL_ARG"),
+    "java-nan-comparison": ("errorprone.ComparisonWithNaN", "correctness.FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER"),
+    "java-toarray-cast": ("errorprone.ClassCastExceptionWithToArray", "correctness.BC_IMPOSSIBLE_DOWNCAST_OF_TOARRAY"),
+    "java-self-assignment": (
+        "errorprone.IdempotentOperations", "correctness.SA_FIELD_SELF_ASSIGNMENT", "style.SA_LOCAL_SELF_ASSIGNMENT"
+    ),
+    "java-thread-run": ("multithreading.DontCallThreadRun", "mt_correctness.RU_INVOKE_RUN"),
+    "java-notify": ("multithreading.UseNotifyAllInsteadOfNotify", "mt_correctness.NO_NOTIFY_NOT_NOTIFYALL"),
+    "java-finalize-call": ("errorprone.AvoidCallingFinalize", "bad_practice.FI_EXPLICIT_INVOCATION"),
+    "java-switch-fallthrough": ("errorprone.ImplicitSwitchFallThrough", "style.SF_SWITCH_FALLTHROUGH"),
+    "java-case-conversion-locale": ("errorprone.UseLocaleWithCaseConversions", "i18n.DM_CONVERT_CASE"),
+    "java-uncalled-private-method": ("bestpractices.UnusedPrivateMethod", "performance.UPM_UNCALLED_PRIVATE_METHOD"),
+    "java-float-loop-counter": ("errorprone.DontUseFloatTypeForLoopIndices", "correctness.FL_FLOATS_AS_LOOP_COUNTERS"),
+    "java-hashcode-name": ("errorprone.SuspiciousHashcodeMethodName", "correctness.NM_LCASE_HASHCODE"),
+}
+# The SpotBugs patterns that report a defect that a PMD rule also reports at the same line, where one of them also
+# reports other defects. The merged view counts the issue once, but a suppression of one does not cover the other.
+_SPOTBUGS_PMD_OVERLAPS = {
+    "java-null-dereference": ("errorprone.BrokenNullCheck", "correctness.NP_ALWAYS_NULL"),
+    "java-null-check-after-use": (
+        "errorprone.MisplacedNullCheck", "correctness.RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE"
+    ),
+    "java-infinite-loop": ("errorprone.JumbledIncrementer", "correctness.IL_INFINITE_LOOP"),
+    "java-collection-type-mismatch": ("errorprone.CollectionTypeMismatch", "correctness.GC_UNRELATED_TYPES"),
+    "java-resource-not-closed": (
+        "errorprone.CloseResource", "bad_practice.OS_OPEN_STREAM", "bad_practice.ODR_OPEN_DATABASE_RESOURCE",
+        "experimental.OBL_UNSATISFIED_OBLIGATION",
+    ),
+    "java-static-formatter": (
+        "multithreading.UnsynchronizedStaticFormatter", "mt_correctness.STCAL_INVOKE_ON_STATIC_DATE_FORMAT_INSTANCE"
+    ),
+    "java-wrapper-constructor": ("bestpractices.PrimitiveWrapperInstantiation", "performance.DM_NUMBER_CTOR"),
+    "java-bigdecimal-from-double": (
+        "errorprone.AvoidDecimalLiteralsInBigDecimalConstructor", "correctness.DMI_BIGDECIMAL_CONSTRUCTED_FROM_DOUBLE"
+    ),
+    "java-hard-coded-key": ("security.HardCodedCryptoKey", "security.HARD_CODE_KEY"),
+    "java-static-iv": ("security.InsecureCryptoIv", "security.STATIC_IV"),
+    "java-equals-without-hashcode": ("errorprone.OverrideBothEqualsAndHashcode", "bad_practice.HE_EQUALS_USE_HASHCODE"),
+    "java-lazy-static-init": ("multithreading.NonThreadSafeSingleton", "mt_correctness.LI_LAZY_INIT_STATIC"),
+    "java-equals-signature": ("errorprone.SuspiciousEqualsMethodName", "correctness.EQ_SELF_USE_OBJECT"),
+    "java-dead-store": ("bestpractices.UnusedAssignment", "style.DLS_DEAD_LOCAL_STORE"),
+    "java-static-write": ("errorprone.AssignmentToNonFinalStatic", "style.ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"),
+    "java-compareto-without-equals": (
+        "errorprone.OverrideBothEqualsAndHashCodeOnComparable", "bad_practice.EQ_COMPARETO_USE_OBJECT_EQUALS"
+    ),
+}
+
+
+def _java_same_issue_rules() -> dict[str, str]:
+    """Returns the rule of each PMD and SpotBugs pair or group, by its issue key."""
+    rules: dict[str, str] = {}
+    for key, (pmd_rule, *patterns) in {**_SPOTBUGS_PMD_TWINS, **_SPOTBUGS_PMD_OVERLAPS}.items():
+        rules[f"{PMD_RULE_PREFIX}{pmd_rule}"] = key
+        for pattern in patterns:
+            rules[_spotbugs_rule(*pattern.split("."))] = key
+    return rules
+
+
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
 # Rules of different tools that report the same issue. Each tool runs its own
@@ -425,6 +650,7 @@ SAME_ISSUE_RULES = {
             "djlint.T044",
         )
     },
+    **_java_same_issue_rules(),
 }
 
 # The djLint template rules that find a defect, for row T19-01. Its other rules are style.
@@ -434,7 +660,7 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 # The groups that only merge findings at one line in the merged view. Each rule
 # of such a group reports many defects, so a suppression or an accepted risk of
 # one rule never covers another rule of the group.
-MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile"})
+MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS})
 
 
 def same_issue_key(rule_id: str) -> str:
@@ -681,6 +907,8 @@ class CategoryMap:
             return _dotnet_category(rule_id)
         if tool_name == "pmd":
             return _pmd_category(rule_id)
+        if tool_name == "spotbugs":
+            return _spotbugs_category(rule_id)
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
@@ -795,6 +1023,12 @@ def _pmd_category(rule_id: str) -> str | None:
     if known is not None and known[0] == pmd_category:
         return known[1][1:3].lstrip("0")
     return PMD_EXTRA_CATEGORIES.get(pmd_category)
+
+
+def _spotbugs_category(rule_id: str) -> str | None:
+    """Returns the category of a SpotBugs pattern: its own override, or the category of its SpotBugs category."""
+    spotbugs_category, _, pattern = rule_id.removeprefix(SPOTBUGS_RULE_PREFIX).partition(".")
+    return SPOTBUGS_PATTERN_CATEGORIES.get(pattern) or SPOTBUGS_CATEGORIES.get(spotbugs_category)
 
 
 def _dotnet_category(rule_id: str) -> str | None:

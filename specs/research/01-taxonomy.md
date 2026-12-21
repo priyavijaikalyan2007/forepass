@@ -168,25 +168,25 @@ Each table lists the known issues in one category. The column "Tools" names the 
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T01-01 | SQL injection: untrusted input reaches a query string | CWE-89 | Data-flow analysis | L1 | Code | Opengrep |
-| T01-02 | HTML injection: untrusted input reaches `innerHTML` or an equivalent sink | CWE-79 | Data-flow analysis, pattern match | L1 | Code | Opengrep, eslint-plugin-no-unsanitized. The FreeMarker template check, for `?no_esc` without a sanitizer and escaping turned off. The Velocity template check, for an unescaped reference in an HTML template that the user names |
-| T01-03 | Command injection: untrusted input reaches a shell or process call | CWE-78 | Data-flow analysis | L1 | Code | Opengrep, Bandit. actionlint for untrusted input in a GitHub Actions `run:` step |
-| T01-04 | Path traversal: untrusted input selects a file path | CWE-22 | Data-flow analysis | L1 | Code | Opengrep |
-| T01-05 | Server-side request forgery: untrusted input selects an outbound URL | CWE-918 | Data-flow analysis | L1 | Code | Opengrep |
-| T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers |
-| T01-07 | Secret in source code, in git history, or in a committed configuration file. Examples are `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, and a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import. The Cloud Run check for a plain variable whose name says it holds a secret. PMD's `HardCodedCryptoKey` for Java |
+| T01-01 | SQL injection: untrusted input reaches a query string | CWE-89 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `SQL_INJECTION_*` for Java |
+| T01-02 | HTML injection: untrusted input reaches `innerHTML` or an equivalent sink | CWE-79 | Data-flow analysis, pattern match | L1 | Code | Opengrep, eslint-plugin-no-unsanitized. The FreeMarker template check, for `?no_esc` without a sanitizer and escaping disabled. The Velocity template check, for an unescaped reference in an HTML template that the user names. Find Security Bugs' `XSS_*` for Java |
+| T01-03 | Command injection: untrusted input reaches a shell or process call | CWE-78 | Data-flow analysis | L1 | Code | Opengrep, Bandit. actionlint for untrusted input in a GitHub Actions `run:` step. Find Security Bugs' `COMMAND_INJECTION` for Java |
+| T01-04 | Path traversal: untrusted input selects a file path | CWE-22 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `PATH_TRAVERSAL_IN` and `PATH_TRAVERSAL_OUT` for Java |
+| T01-05 | Server-side request forgery: untrusted input selects an outbound URL | CWE-918 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `URLCONNECTION_SSRF_FD` for Java |
+| T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. Find Security Bugs' `OBJECT_DESERIALIZATION` and `JACKSON_UNSAFE_DESERIALIZATION` for Java |
+| T01-07 | Secret in source code, in git history, or in a committed configuration file. Examples are `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, and a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import. The Cloud Run check for a plain variable whose name says it holds a secret. PMD's `HardCodedCryptoKey` for Java. Find Security Bugs' `HARD_CODE_PASSWORD` and `HARD_CODE_KEY` for Java |
 | T01-08 | Endpoint without the authorization attribute that its sibling endpoints have | CWE-862 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T01-09 | Data query without the tenant filter that sibling queries have | CWE-639 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
-| T01-10 | Weak cryptography: MD5 or SHA-1 for passwords, ECB mode, or a fixed initialization vector | CWE-327, CWE-328 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. PMD's `InsecureCryptoIv` for Java |
-| T01-11 | Predictable random numbers used for tokens or keys | CWE-338 | Pattern match | L1 | Code | Opengrep, Bandit |
-| T01-12 | XML parser that resolves external entities | CWE-611 | Pattern match | L1 | Code | Opengrep, Roslyn security analyzers |
-| T01-13 | Open redirect: untrusted input selects a redirect target | CWE-601 | Data-flow analysis | L1 | Code | Opengrep |
-| T01-14 | State-changing endpoint without the cross-site request forgery protection that its siblings have | CWE-352 | Outlier check, pattern match | L2 | Code | Opengrep rule |
-| T01-15 | TLS certificate validation turned off | CWE-295 | Pattern match | L1 | Code | Opengrep, Bandit |
-| T01-16 | Request model bound directly to a stored entity, which permits over-posting | CWE-915 | Pattern match | L2 | Code | Opengrep rule |
-| T01-17 | Dynamic code execution, such as `eval` or `new Function`, on untrusted input | CWE-95 | Data-flow analysis | L1 | Code | Opengrep, Bandit |
-| T01-18 | Regular expression with catastrophic backtracking | CWE-1333 | Pattern match, fuzz test | L1 | Code | Step 3 |
-| T01-19 | Session cookie without the `Secure`, `HttpOnly`, or `SameSite` attribute | CWE-614, CWE-1004 | Pattern match | L1 | Code | Opengrep. Live form: T13-11 |
+| T01-10 | Weak cryptography: MD5 or SHA-1 for passwords, ECB mode, or a fixed initialization vector | CWE-327, CWE-328 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. PMD's `InsecureCryptoIv` for Java. Find Security Bugs' `WEAK_MESSAGE_DIGEST_*`, `ECB_MODE`, and `STATIC_IV` for Java |
+| T01-11 | Predictable random numbers used for tokens or keys | CWE-338 | Pattern match | L1 | Code | Opengrep, Bandit. Find Security Bugs' `PREDICTABLE_RANDOM` for Java |
+| T01-12 | XML parser that resolves external entities | CWE-611 | Pattern match | L1 | Code | Opengrep, Roslyn security analyzers. Find Security Bugs' `XXE_*` for Java |
+| T01-13 | Open redirect: untrusted input selects a redirect target | CWE-601 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `UNVALIDATED_REDIRECT` for Java |
+| T01-14 | State-changing endpoint without the cross-site request forgery protection that its siblings have | CWE-352 | Outlier check, pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `SPRING_CSRF_PROTECTION_DISABLED` for Java |
+| T01-15 | TLS certificate validation disabled | CWE-295 | Pattern match | L1 | Code | Opengrep, Bandit. Find Security Bugs' `WEAK_TRUST_MANAGER` and `WEAK_HOSTNAME_VERIFIER` for Java |
+| T01-16 | Request model bound directly to a stored entity, which permits over-posting | CWE-915 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `ENTITY_MASS_ASSIGNMENT` for Java |
+| T01-17 | Dynamic code execution, such as `eval` or `new Function`, on untrusted input | CWE-95 | Data-flow analysis | L1 | Code | Opengrep, Bandit. Find Security Bugs' `SPEL_INJECTION`, `EL_INJECTION`, and `SCRIPT_ENGINE_INJECTION` for Java |
+| T01-18 | Regular expression with catastrophic backtracking | CWE-1333 | Pattern match, fuzz test | L1 | Code | Step 3. Find Security Bugs' `REDOS` for Java |
+| T01-19 | Session cookie without the `Secure`, `HttpOnly`, or `SameSite` attribute | CWE-614, CWE-1004 | Pattern match | L1 | Code | Opengrep. Live form: T13-11. Find Security Bugs' `INSECURE_COOKIE` and `HTTPONLY_COOKIE` for Java |
 | T01-20 | Prototype pollution: untrusted object keys such as `__proto__` reach a merge or an assignment | CWE-1321 | Data-flow analysis | L1 | Code | Opengrep |
 | T01-21 | Archive extracted without limits on total size, compression ratio, or entry count (a "zip bomb") | CWE-409 | Pattern match | L2 | Code | Opengrep rule |
 | T01-22 | Archive entry whose path leaves the target folder (a "zip slip") | CWE-22 | Data-flow analysis | L1 | Code | Opengrep |
@@ -194,11 +194,11 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-24 | Image decoded without a limit on its pixel dimensions | CWE-770 | Pattern match | L2 | Code | Opengrep rule |
 | T01-25 | File upload checked only by its name or its declared content type, or stored where the server can run it | CWE-434 | Pattern match, outlier check | L2 | Code | Opengrep rule |
 | T01-26 | Uploaded document processed with active content turned on: Office macros, PDF scripts, or an unrestricted ImageMagick or Ghostscript policy | CWE-94 | Pattern match, configuration query | L2 | Code | Opengrep rule. Step 3 for converter policies |
-| T01-27 | Template injection: untrusted input becomes part of a server-side template | CWE-1336 | Data-flow analysis | L1 | Code | Opengrep. The FreeMarker template check, for `?interpret`, `?eval`, `?new`, and `?api`. The Velocity template check, for `#evaluate` or `$render.eval` on a value, and for reflection |
-| T01-28 | LDAP or NoSQL query injection | CWE-90, CWE-943 | Data-flow analysis | L1 | Code | Opengrep |
-| T01-29 | Log injection: untrusted input with line breaks reaches a log | CWE-117 | Data-flow analysis | L2 | Code | Opengrep rule |
+| T01-27 | Template injection: untrusted input becomes part of a server-side template | CWE-1336 | Data-flow analysis | L1 | Code | Opengrep. The FreeMarker template check, for `?interpret`, `?eval`, `?new`, and `?api`. The Velocity template check, for `#evaluate` or `$render.eval` on a value, and for reflection. Find Security Bugs' `TEMPLATE_INJECTION_*` for Java code that builds a template |
+| T01-28 | LDAP or NoSQL query injection | CWE-90, CWE-943 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `LDAP_INJECTION` for Java |
+| T01-29 | Log injection: untrusted input with line breaks reaches a log | CWE-117 | Data-flow analysis | L2 | Code | Opengrep rule. Find Security Bugs' `CRLF_INJECTION_LOGS` for Java |
 | T01-30 | Token validation that accepts the `none` algorithm, or skips the signature, issuer, audience, or expiry check | CWE-347 | Pattern match | L2 | Code | Opengrep rule |
-| T01-31 | Secret or token compared with an operation that is not constant-time | CWE-208 | Pattern match | L2 | Code | Opengrep rule |
+| T01-31 | Secret or token compared with an operation that is not constant-time | CWE-208 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `UNSAFE_HASH_EQUALS` for Java |
 | T01-32 | Type or method selected by reflection from untrusted input | CWE-470 | Data-flow analysis | L2 | Code | Opengrep rule |
 | T01-33 | Role or permission that the code declares but never checks, or a check that always succeeds. Also a permission that a check requires but no seed, migration, or configuration defines | CWE-285 | Specification comparison, outlier check | L3 | Code | Custom. The last case is from H-06 |
 | T01-34 | Quantum-vulnerable public-key algorithm, such as RSA, ECDSA, or ECDH, in the code. Reported as an inventory, not as a defect | CWE-327 | Pattern match | L2 | Code | Opengrep rule. Step 3 for a cryptographic bill of materials tool |
@@ -240,6 +240,8 @@ Rows T02-17, T08-13, and T16-11 were added on 17 December 2026, when ForePass be
 
 PMD joined 13 rows on 21 December 2026 (#450). Each of its 63 default rules serves one of them, and the rows list the rules. No new row was needed.
 
+SpotBugs and Find Security Bugs joined 30 rows on 21 December 2026 (#448). Each row names example patterns. A pattern that no row holds keeps the category of its SpotBugs category, as [SpotBugs for Java](../../docs/forepass/java-spotbugs.md) lists. No new row was needed.
+
 The Java properties check of 19 December 2026 reports to row T19-01 (#456). Four defects fail when the application runs. They are a file that Java rejects, a key that never applies, a message that `MessageFormat` garbles, and a theme reference that names no theme. A missing translation is a note in the same row. No new row was needed.
 
 > NOTE: T02-08 matters for ForePass itself as well as for each target. The Trivy incident of March 2026 changed 75 of 76 version tags of a GitHub Action. A workflow that pins actions by commit was not affected by the tag change.
@@ -265,15 +267,15 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java |
+| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java. SpotBugs' concurrency patterns, such as `IS2_INCONSISTENT_SYNC` |
 | T04-02 | Synchronous wait on asynchronous code, such as `.Result` or `.Wait()`, which can exhaust the thread pool | CWE-400 | Pattern match | L1 | Code | Roslyn analyzers. Rule identifiers to confirm in step 3 |
 | T04-03 | Asynchronous method that returns `void` in C# | None | Pattern match | L1 | Code | Roslyn analyzers |
 | T04-04 | Cancellation token that a method receives but does not pass on | None | Pattern match | L1 | Code | Roslyn analyzers |
 | T04-05 | Promise or task that the code starts and never awaits | None | Pattern match | L1 | Code | typescript-eslint, Roslyn analyzers |
 | T04-06 | Blocking call inside an asynchronous path, such as synchronous file input in Node.js or in Python `asyncio` | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
-| T04-09 | Check-then-act race, where a state changes between the check and the use | CWE-367 | Pattern match, systematic test | L2 | Code | Opengrep rule. Partly checkable. PMD's `NonThreadSafeSingleton` for Java |
+| T04-09 | Check-then-act race, where a state changes between the check and the use | CWE-367 | Pattern match, systematic test | L2 | Code | Opengrep rule. Partly checkable. PMD's `NonThreadSafeSingleton` for Java. SpotBugs' `LI_LAZY_INIT_STATIC` for Java |
 | T04-10 | Handler that is not idempotent but receives retried messages or requests | None | Outlier check | L3 | Code | Custom. Partly checkable |
-| T04-11 | Defect in the design of a workflow or a concurrency protocol, such as a deadlock or a lost message | None | Model check | P | Code | TLA+. Proposal P-03. PMD's `UseNotifyAllInsteadOfNotify` and `DontCallThreadRun` for Java |
+| T04-11 | Defect in the design of a workflow or a concurrency protocol, such as a deadlock or a lost message | None | Model check | P | Code | TLA+. Proposal P-03. PMD's `UseNotifyAllInsteadOfNotify` and `DontCallThreadRun` for Java. SpotBugs' `RU_INVOKE_RUN` and `NO_NOTIFY_NOT_NOTIFYALL` |
 | T04-13 | Wrong kind of lock: a process-local lock on a resource that several instances share, a lock on a public object or a string, or locks taken in different orders | CWE-667, CWE-833 | Pattern match | L2 | Code | Opengrep rule, Roslyn analyzers. Partly checkable |
 | T04-14 | Request-scoped value captured by a longer-lived object, such as a shared service that depends on a scoped service | CWE-488 | Pattern match | L2 | Code | Opengrep rule. Review. From H-09 |
 | T04-15 | Response to an asynchronous request written to shared state after a newer request, so that an old answer replaces a new one | CWE-362 | Pattern match | L3 | Code | Custom. Partly checkable. Review. From H-11 |
@@ -290,7 +292,7 @@ T04-07, T04-08, and T04-12 moved to category 17 on 8 December 2026.
 | T05-04 | Code and specification disagree: an operation exists in one and not in the other | None | Specification comparison | L2 | Code | Step 3. Needs a specification generated from the code |
 | T05-05 | Operation without a version in its path or header | None | Specification lint | L2 | Code | Spectral or vacuum rule |
 | T05-06 | Serialization setting that differs from sibling types, such as casing, null handling, or enum form | None | Outlier check | L3 | Code | Custom |
-| T05-08 | Response that returns a stored entity instead of a response model, which exposes internal fields | OWASP API3:2023 | Pattern match, outlier check | L2 | Code | Opengrep rule |
+| T05-08 | Response that returns a stored entity instead of a response model, which exposes internal fields | OWASP API3:2023 | Pattern match, outlier check | L2 | Code | Opengrep rule. Find Security Bugs' `ENTITY_LEAK` for Java |
 | T05-09 | Error response that does not use the standard error format of the API | None | Specification lint, runtime probe | L2 | Code, live | Spectral or vacuum rule |
 | T05-10 | Failure hidden by a default or substitute value, or an exception caught and discarded. The section "Severity of hidden failures (H-13)" sets the severity | CWE-390, CWE-1069 | Pattern match, data-flow analysis | L2 | Code | Opengrep, Ruff, .NET analyzers, ESLint. From H-13. PMD's `EmptyCatchBlock`, `ReturnFromFinallyBlock`, and `DoNotThrowExceptionInFinally` for Java |
 | T05-11 | Error handler that maps a broad exception type to a client error status, or a client error to a server error | CWE-755 | Pattern match | L2 | Code | Opengrep rule. Review. From H-14 |
@@ -304,12 +306,12 @@ T05-07 moved to category 17 on 8 December 2026.
 | T06-01 | Exact or renamed repeated code | None | Clone detection | L1 | Code | jscpd version 5, PMD CPD |
 | T06-02 | Repeated code with small variations | None | Clone detection | L1 | Code | jscpd version 5, PMD CPD |
 | T06-03 | Method, file, or nesting depth above the limits in the guides | None | Metric threshold | L1 | Code | `scripts/metrics/` |
-| T06-04 | Dead code: unused functions, unused exports, unreachable statements | None | Pattern match | L1 | Code | Step 3. SQLFluff ST03 for an unused common table expression. plpgsql_check for an unused variable or parameter, and unreachable code, in a PL/pgSQL function. PMD's unused-code rules for Java |
+| T06-04 | Dead code: unused functions, unused exports, unreachable statements | None | Pattern match | L1 | Code | Step 3. SQLFluff ST03 for an unused common table expression. plpgsql_check for an unused variable or parameter, and unreachable code, in a PL/pgSQL function. PMD's unused-code rules for Java. SpotBugs' `DLS_DEAD_LOCAL_STORE`, `UPM_UNCALLED_PRIVATE_METHOD`, and `URF_UNREAD_FIELD` |
 | T06-05 | Excess code: more code than the task needs | None | AI exploration | L1 | Code | ponytail audit command (usefulness not tested). Partly checkable. SQLFluff AM01 for `DISTINCT` with `GROUP BY` |
 | T06-06 | Commented-out code | None | Pattern match | L2 | Code | Opengrep rule |
 | T06-07 | String literal in a conditional where a constant or an enum belongs | None | Pattern match | L2 | Code | Opengrep rule |
 | T06-08 | Functions with the same structure that differ in one operation, which one function with a parameter could replace | None | Clone detection | L3 | Code | Step 3. Partly checkable |
-| T06-09 | Use of a deprecated API, library call, or workflow command, such as Go's `ioutil.ReadAll` or the GitHub Actions command `::set-output` | CWE-477 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. actionlint for GitHub Actions workflows. hadolint for `MAINTAINER` in Dockerfiles. Added on 17 December 2026. PMD's `UnsupportedJdkApiUsage`, `AvoidCallingFinalize`, and `PrimitiveWrapperInstantiation` for Java |
+| T06-09 | Use of a deprecated API, library call, or workflow command, such as Go's `ioutil.ReadAll` or the GitHub Actions command `::set-output` | CWE-477 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. actionlint for GitHub Actions workflows. hadolint for `MAINTAINER` in Dockerfiles. Added on 17 December 2026. PMD's `UnsupportedJdkApiUsage`, `AvoidCallingFinalize`, and `PrimitiveWrapperInstantiation` for Java. SpotBugs' `DM_NUMBER_CTOR` and `FI_EXPLICIT_INVOCATION` for Java |
 
 The name jscpd suggests JavaScript, but the tool reads many languages, including C#, Java, Go, and Python. PMD CPD also reads these languages. Research step 3 must measure the quality of each tool for each tier 1 language.
 
@@ -339,7 +341,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T08-09 | Response time that increases past a limit under load | None | Runtime probe | L1 | Live, read-write | k6 |
 | T08-10 | File, stream, or request body read fully into memory without a size limit | CWE-770 | Pattern match | L2 | Code | Opengrep rule. PMD's `UseIOStreamsWithApacheCommonsFileItem` for Java |
 | T08-11 | Cache entry that a write does not invalidate, so that readers see old data | None | Outlier check | L3 | Code | Custom. Partly checkable |
-| T08-12 | Resource acquired and never released in the matching destroy or dispose path, such as a timer, an event listener, a connection, or a disposable object | CWE-772 | Pattern match, data-flow analysis | L1 | Code | Opengrep, .NET analyzers. Review. From H-12. PMD's `CloseResource` for Java |
+| T08-12 | Resource acquired and never released in the matching destroy or dispose path, such as a timer, an event listener, a connection, or a disposable object | CWE-772 | Pattern match, data-flow analysis | L1 | Code | Opengrep, .NET analyzers. Review. From H-12. PMD's `CloseResource` for Java. SpotBugs' `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, and `OBL_UNSATISFIED_OBLIGATION` |
 | T08-13 | Container in a Compose file without a memory, CPU, or process limit | CWE-770 | Configuration query | L1 | Code | A ForePass check of the project that Docker Compose resolves, and KICS Docker Compose queries, which read only a file with a `version` key. Added on 17 December 2026 |
 
 ### Category 9: data handling and privacy
@@ -349,7 +351,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T09-01 | Personal data or a secret written to a log | CWE-532 | Data-flow analysis | L2 | Code | Opengrep rule |
 | T09-02 | Personal data sent to a third party, such as an analytics service or a model provider | CWE-359 | Data-flow analysis | L3 | Code | Custom. Needs a list of personal-data fields |
 | T09-03 | Sensitive data in a URL query string | CWE-598 | Pattern match, runtime probe | L2 | Code, live | Opengrep rule, ZAP baseline scan |
-| T09-04 | Error response that shows a stack trace or internal detail | CWE-209 | Pattern match, runtime probe | L1 | Code, live | Opengrep, ZAP baseline scan |
+| T09-04 | Error response that shows a stack trace or internal detail | CWE-209 | Pattern match, runtime probe | L1 | Code, live | Opengrep, ZAP baseline scan. Find Security Bugs' `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` for Java |
 | T09-05 | Resource type without a deletion path | None | Outlier check | L3 | Code | Custom. Partly checkable |
 | T09-06 | Cache key without the tenant identifier that sibling cache keys have | CWE-639 | Outlier check | L3 | Code | Custom |
 | T09-07 | Hard delete of user data in a product whose rule is soft delete | None | Pattern match, outlier check | L2 | Code | Opengrep rule |
@@ -519,7 +521,7 @@ The user added this category on 16 December 2026, in decision D32 of the brief. 
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T19-01 | Likely logic defect that a code pattern shows. Examples are `^` used as a power and a comparison that is always true or always false. Others are a nil check after its guarded use, a sort comparison that is not a strict order, and a path built by joining strings | CWE-480, CWE-570, CWE-571, CWE-476 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. ESLint core and typescript-eslint rules for JavaScript and TypeScript. The .NET analyzers, Roslynator, and three compiler warnings for C#. Ruff for Python. ShellCheck for shell scripts. actionlint for GitHub Actions workflows. hadolint for Dockerfiles. Docker Compose `config` and a ForePass port check for Compose files. SQLFluff for SQL. plpgsql_check for the body of each PL/pgSQL function. Jinja, Nunjucks, Handlebars, and ejs-lint for template files, each compiling without rendering, and djLint's template defect rules. The .NET build for Razor files. The FreeMarker template check, for a Keycloak `msg` default that never shows and a message key that no bundle defines. The FreeMarker parse, with FreeMarker 2.3.35 in the template's output format. The Velocity template check, for a macro call that no template defines. The Velocity parse, with Velocity 2.5 and a stub for each custom directive. PMD's logic rules for Java, 34 of them, such as `BrokenNullCheck` and `ImplicitSwitchFallThrough` |
+| T19-01 | Likely logic defect that a code pattern shows. Examples are `^` used as a power and a comparison that is always true or always false. Others are a nil check after its guarded use, a sort comparison that is not a strict order, and a path built by joining strings | CWE-480, CWE-570, CWE-571, CWE-476 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. ESLint core and typescript-eslint rules for JavaScript and TypeScript. The .NET analyzers, Roslynator, and three compiler warnings for C#. Ruff for Python. ShellCheck for shell scripts. actionlint for GitHub Actions workflows. hadolint for Dockerfiles. Docker Compose `config` and a ForePass port check for Compose files. SQLFluff for SQL. plpgsql_check for the body of each PL/pgSQL function. Jinja, Nunjucks, Handlebars, and ejs-lint for template files, each compiling without rendering, and djLint's template defect rules. The .NET build for Razor files. The FreeMarker template check, for a Keycloak `msg` default that never shows and a message key that no bundle defines. The FreeMarker parse, with FreeMarker 2.3.35 in the template's output format. The Velocity template check, for a macro call that no template defines. The Velocity parse, with Velocity 2.5 and a stub for each custom directive. PMD's logic rules for Java, 34 of them, such as `BrokenNullCheck` and `ImplicitSwitchFallThrough`. SpotBugs' correctness patterns for Java, such as `NP_ALWAYS_NULL` |
 | T19-02 | Code that does not parse on the lowest language version that the target declares, such as a `match` statement in a Python project whose `requires-python` allows 3.9 | None | Pattern match | L1 | Code | Ruff, with the `target-version` or `requires-python` of each folder. Added on 17 December 2026 |
 | T19-03 | Plugin registration that fails when the host loads it. Examples are a `META-INF/services` line that Java's `ServiceLoader` cannot load, and a line whose class is missing or is not a subtype of the service. Other examples are a Keycloak provider factory that no services file names, and two factories of one SPI with the same id | None | Pattern match | L3 | Code | The Java services check. Added on 19 December 2026 |
 | T19-04 | Plugin built against a host version other than the one it deploys into, such as a Keycloak provider whose `pom.xml` names another version than the Dockerfile's base image. Keycloak marks some SPIs as internal, which any release can change | None | Configuration query | L3 | Code | The Keycloak version check. Added on 19 December 2026 |

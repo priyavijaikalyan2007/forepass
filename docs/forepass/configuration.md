@@ -122,6 +122,9 @@ This rule stops one global file from widening access to every target.
 | `pmd_extra_rules` | Neutral | Global or per-target | The lists join |
 | `pmd_close_resource_types` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `pmd_close_resource_allowed_methods` | Neutral | Global or per-target | The lists join |
+| `spotbugs_skip` | Neutral | Global or per-target | The lists join |
+| `spotbugs_threshold` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `spotbugs_effort` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -278,6 +281,22 @@ In a pattern, `_` stands for one parameter of any type, and `_*` stands for
 any parameters. A pattern can name one parameter type, but not two, because
 PMD reads the list with commas between the entries.
 
+Three settings change what SpotBugs reports. Each default is SpotBugs' own.
+See [SpotBugs for Java](java-spotbugs.md#settings).
+
+- `spotbugs_skip` omits SpotBugs categories or bug patterns, such as
+  `"MALICIOUS_CODE"` or `"EI_EXPOSE_REP"`. The default omits nothing. A name
+  that is neither fails the SpotBugs run.
+- `spotbugs_threshold` is SpotBugs' confidence threshold: `"high"`,
+  `"medium"`, or `"low"`. The default is `"medium"`.
+- `spotbugs_effort` is SpotBugs' analysis effort: `"min"`, `"default"`, or
+  `"max"`. The default is `"default"`.
+
+```toml
+spotbugs_skip = ["MALICIOUS_CODE", "CT_CONSTRUCTOR_THROW"]
+spotbugs_threshold = "low"
+```
+
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
 there, so the default, false, skips them. Set it when a build runs those
@@ -394,6 +413,7 @@ binary files.
 | .NET | `[SuppressMessage(...)]` | A `Justification` that is not empty |
 | PMD | `NOPMD` in a `//` or `/*` comment, in a `.java` file | Any words after the marker |
 | Java, for PMD, and javac for some values | `@SuppressWarnings` with `"PMD"`, `"PMD.<rule>"`, `"all"`, `"unused"`, `"serial"`, or `"fallthrough"`, in a `.java` file | A trailing `//` comment |
+| SpotBugs | `@SuppressFBWarnings`, and SpotBugs' old `edu.umd.cs.findbugs.annotations.SuppressWarnings`, in a `.java` file | A `justification` that is not empty |
 
 ESLint, ShellCheck, hadolint, .NET, and PMD's `NOPMD` comment define a place for a reason. For a Java annotation, ForePass reads a trailing `//` comment, as for a .NET pragma. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.
@@ -427,7 +447,7 @@ comment removed.
 ### What each tool can do in the strict modes
 
 ForePass can make each tool that it runs ignore its own comments, except a
-plpgsql_check pragma, as the limits below describe:
+plpgsql_check pragma and a SpotBugs annotation, as the limits below describe:
 
 | Tool | How ForePass ignores its comments |
 |---|---|
@@ -448,12 +468,15 @@ plpgsql_check pragma, as the limits below describe:
 | detect-secrets | The allowlist filter is disabled |
 | .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
 | PMD | PMD lists each suppressed violation in its report, and ForePass keeps it |
+| SpotBugs | None. SpotBugs reads its annotation from the class file, and its own ordering rules keep that check enabled |
 
-Two limits apply. A ForePass comment covers only its own line and the line
+Three limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as
 `PERFORM plpgsql_check_pragma('disable:check');`, as a statement of the
 function, so no mode disables it. Each such pragma is still a suppression
-comment finding.
+comment finding. SpotBugs honors `@SuppressFBWarnings` in every mode, as
+[SpotBugs for Java](java-spotbugs.md#comments) explains, and each annotation is
+still a finding.
 
 ### Ignore files of each tool
 
@@ -465,6 +488,7 @@ Some tools read an ignore file from the target:
 - `.eslintignore` for ESLint
 - `.secrets.baseline` for detect-secrets
 - `.sqlfluffignore` for SQLFluff
+- an XML filter file for SpotBugs, whose root is `<FindBugsFilter>`, by any name
 
 Such a file only hides
 findings, with no trace in the code. ForePass applies none of them, in every
