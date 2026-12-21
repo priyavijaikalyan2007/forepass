@@ -28,8 +28,10 @@ PMD has 191 active Java rules in the five categories that ForePass uses:
 projects, all 191 gave 4,825 findings in main code and 17,088 in tests.
 
 So ForePass runs 63 of them by default. Each one finds a defect that a row of
-the ForePass taxonomy holds, and its sampled findings on public code held up.
-On the same projects, the 63 gave 137 findings in main code and 407 in tests.
+the ForePass taxonomy holds. On the same projects, the 63 gave 137 findings in
+main code and 407 in tests. 28 of the 63 fired there, and their sampled
+findings held up. The other 35 never fired there, so an image test plants a
+true case for each, and checks that it fires.
 
 | Row | What the rules find | Rules |
 |---|---|---|
@@ -97,9 +99,11 @@ The list replaces the default, so it names the default types too. The value
 
 ## Levels
 
-A rule whose finding is a defect whenever it fires is an error, so a new
-finding fails a run. A planted true case and a near miss test each of them,
-without a classpath. These are `BrokenNullCheck`, `MisplacedNullCheck`,
+Nine rules report code that cannot do what it says, such as a null check
+that cannot guard or a comparison with NaN. They are errors, so a new finding
+fails a run. An image test plants a true case and a near miss for each, with
+no classpath, and only the true case fires. None of them fired on the eight
+public projects. These are `BrokenNullCheck`, `MisplacedNullCheck`,
 `ComparisonWithNaN`, `JumbledIncrementer`, `ClassCastExceptionWithToArray`,
 `CollectionTypeMismatch`, `IdempotentOperations`, `ReturnFromFinallyBlock`,
 and `DoubleCheckedLocking`.
@@ -174,10 +178,10 @@ The setting `inline_suppressions` decides whether PMD honors them. The
 default, `always`, honors them. The modes `forepass` and `never` report each
 suppressed violation, and its message says which form hid it.
 
-In every mode, each such comment and annotation in a `.java` file is a finding of rule
-`forepass.suppression-comment`. javac honors the same `@SuppressWarnings`
-values, so that finding calls the annotation a Java suppression, not a PMD
-one. A trailing `//` comment after the annotation is its reason. See
+In every mode, each such comment and annotation in a `.java` file is a
+finding of rule `forepass.suppression-comment`. javac honors `"serial"`
+and `"fallthrough"` for its own warnings, so that finding calls the
+annotation a Java suppression, not a PMD one. A trailing `//` comment after the annotation is its reason. See
 [Configuration](configuration.md).
 
 A ForePass comment works too:

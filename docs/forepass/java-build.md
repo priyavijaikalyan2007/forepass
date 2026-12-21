@@ -162,7 +162,8 @@ class file:
 | `maven.buildNumber.revisionOnScmFailure=unknown` | buildnumber-maven-plugin | `${buildNumber}` is `unknown` |
 | `maven.gitcommitid.skip=true` | git-commit-id-maven-plugin | The plugin does not run |
 
-Spotless with `ratchetFrom` also reads git. The setting below skips it.
+Spotless can need git too. On one public project, it failed in the copy
+because it found no git repository. The setting below skips it.
 
 Some plugins download a tool or a bundle while they run, so they fail with no
 network. Spotless downloads its formatter, and the remote resources plugin

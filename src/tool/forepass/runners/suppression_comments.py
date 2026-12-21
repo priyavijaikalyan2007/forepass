@@ -237,7 +237,8 @@ def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> l
         if annotation is not None:
             hit = _pmd_annotation(lines, index, annotation.end())
             if hit is not None:
-                # javac and PMD both honor these values, so the label is Java, not one tool.
+                # PMD honors these values, and javac honors "serial" and "fallthrough". So the label is Java, not
+                # one tool.
                 hits.append(CommentHit("java", "@SuppressWarnings", number, hit))
     return hits
 

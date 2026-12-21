@@ -403,7 +403,9 @@ each rule's findings on public code was read:
 
 The user chose on 21 December 2026 to run the 63 rules by default, with the
 setting `pmd_extra_rules` for more. On the same eight projects, the 63 gave
-137 findings in main code and 407 in tests.
+137 findings in main code and 407 in tests. 28 of the 63 fired there. The other 35
+never fired, including the nine error rules. An image test plants a true case
+for each of the 35 and checks that it fires in the pinned image.
 
 Two more choices came from the runs:
 
@@ -442,12 +444,15 @@ fixed:
   work folder.
 - The copy has no `.git` folder, so the buildnumber plugin failed in
   keycloak-orgs. The compile now gives that plugin a fallback revision, and
-  skips the git-commit-id plugin.
+  skips the git-commit-id plugin. A planted project with both plugins now
+  compiles. keycloak-orgs then failed in Spotless, which found no git
+  repository. The setting `java_build_skip_plugins` skips it, as the user
+  chose.
 
 The suppression comment check now finds 165 `@SuppressWarnings` annotations on
 the eight projects, 155 of them without a reason. Most are `"serial"` (90) and
-`"unused"` (63). javac honors them too, so the finding calls each one a Java
-suppression. None of the eight projects has a `NOPMD` comment.
+`"unused"` (63). javac honors `"serial"` and `"fallthrough"` too, but
+not `"all"`, so the finding calls each one a Java suppression. None of the eight projects has a `NOPMD` comment.
 
 ## Keycloak disclosures of December 2026
 

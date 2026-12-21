@@ -379,7 +379,7 @@ binary files.
 | .NET | `#pragma warning disable` | A trailing `//` comment |
 | .NET | `[SuppressMessage(...)]` | A `Justification` that is not empty |
 | PMD | `NOPMD` in a `//` or `/*` comment, in a `.java` file | Any words after the marker |
-| Java, for javac and PMD | `@SuppressWarnings` with `"PMD"`, `"PMD.<rule>"`, `"all"`, `"unused"`, `"serial"`, or `"fallthrough"`, in a `.java` file | A trailing `//` comment |
+| Java, for PMD, and javac for some values | `@SuppressWarnings` with `"PMD"`, `"PMD.<rule>"`, `"all"`, `"unused"`, `"serial"`, or `"fallthrough"`, in a `.java` file | A trailing `//` comment |
 
 ESLint, ShellCheck, hadolint, .NET, and PMD's `NOPMD` comment define a place for a reason. For a Java annotation, ForePass reads a trailing `//` comment, as for a .NET pragma. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.

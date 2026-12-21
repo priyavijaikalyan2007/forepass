@@ -168,23 +168,144 @@ _ERROR_CASES = (
 )
 
 
-def test_each_error_rule_fires_on_its_defect_and_not_on_a_near_miss(tmp_path: Path) -> None:
+# The default rules that never fired on the eight public projects, other than the error rules. A planted case shows
+# that each of them fires in the pinned image. A marker can name two rules, when both apply to one line.
+_NEVER_FIRED_MAIN = (
+    'package p;\n'
+    '\n'
+    'import java.math.BigDecimal;\n'
+    'import javax.crypto.spec.IvParameterSpec;\n'
+    'import javax.crypto.spec.SecretKeySpec;\n'
+    'import org.apache.commons.fileupload.FileItem;\n'
+    'import sun.misc.Unsafe; // TRUE UnsupportedJdkApiUsage\n'
+    '\n'
+    'public class F {\n'
+    '    Unsafe unsafe() { return null; }\n'
+    '    private static F instance;\n'
+    '\n'
+    '    void fin() throws Throwable { finalize(); } // TRUE AvoidCallingFinalize\n'
+    '    BigDecimal dec() { return new BigDecimal(0.1); } // TRUE AvoidDecimalLiteralsInBigDecimalConstructor\n'
+    '    int unary(int a) { return - -a; } // TRUE AvoidMultipleUnaryOperators\n'
+    '    void floats() { for (float f = 0; f < 1; f += 0.1f) { } } // TRUE DontUseFloatTypeForLoopIndices\n'
+    '    protected void finalize(int a) { } // TRUE FinalizeOverloaded\n'
+    '    void F() { } // TRUE MethodWithSameNameAsEnclosingClass\n'
+    "    StringBuffer buffer() { return new StringBuffer('c'); } // TRUE StringBufferInstantiationWithChar\n"
+    '    int hashcode() { return 1; } // TRUE SuspiciousHashcodeMethodName\n'
+    '    void always() { if (true) { unary(1); } } // TRUE UnconditionalIfStatement\n'
+    '    void label() { unused: for (int i = 0; i < 1; i++) { } } // TRUE UnusedLabel\n'
+    '    byte[] upload(FileItem item) { return item.get(); } // TRUE UseIOStreamsWithApacheCommonsFileItem\n'
+    '    synchronized void wake() { notify(); } // TRUE UseNotifyAllInsteadOfNotify\n'
+    '    static F get() {\n'
+    '        if (instance == null) { instance = new F(); } // TRUE NonThreadSafeSingleton\n'
+    '        return instance;\n'
+    '    }\n'
+    '    void sw(int a) {\n'
+    '        switch (a) {\n'
+    '            case 1: unary(1); break;\n'
+    '            other: unary(2); // TRUE NonCaseLabelInSwitch UnusedLabel\n'
+    '        }\n'
+    '    }\n'
+    '    byte[] key() throws Exception {\n'
+    '        SecretKeySpec spec = new SecretKeySpec("0123456789abcdef".getBytes(), "AES"); // TRUE HardCodedCryptoKey\n'
+    '        return spec.getEncoded();\n'
+    '    }\n'
+    '    void iv() {\n'
+    '        byte[] iv = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}; // TRUE InsecureCryptoIv\n'
+    '        new IvParameterSpec(iv);\n'
+    '    }\n'
+    '}\n'
+    '\n'
+    'class G {\n'
+    '    public Object clone() throws CloneNotSupportedException { // TRUE CloneMethodMustImplementCloneable\n'
+    '        return super.clone();\n'
+    '    }\n'
+    '}\n'
+    '\n'
+    'class H implements Cloneable {\n'
+    '    public Object clone() { return new H(); } // TRUE ProperCloneImplementation\n'
+    '}\n'
+    '\n'
+    'class K {\n'
+    '    public boolean equals(Object o) { return o == this; } // TRUE OverrideBothEqualsAndHashcode\n'
+    '}\n'
+    '\n'
+    'class L {\n'
+    '    String name() { return "ok"; }\n'
+    '    boolean same(String a) {\n'
+    '        return a != null && name().equals(a); // TRUE UnusedNullCheckInEquals\n'
+    '    }\n'
+    '}\n'
+)
+
+_NEVER_FIRED_TEST = (
+    'package p;\n'
+    '\n'
+    'import junit.framework.TestCase;\n'
+    'import org.junit.Test;\n'
+    'import org.junit.Assert;\n'
+    '\n'
+    'public class FTest extends TestCase {\n'
+    '    public void setup() { } // TRUE JUnitSpelling\n'
+    '    public static junit.framework.Test suite() { return null; }\n'
+    '}\n'
+    '\n'
+    'class GTest {\n'
+    '    public void tearDown() { } // TRUE UnitTestShouldUseAfterAnnotation\n'
+    '    public void setUp() { } // TRUE UnitTestShouldUseBeforeAnnotation\n'
+    '    @Test\n'
+    '    public void t() { Assert.assertTrue(true); } // TRUE UnnecessaryBooleanAssertion\n'
+    '}\n'
+    '\n'
+    'class HTest extends TestCase {\n'
+    '    public junit.framework.Test suite() { return null; } // TRUE JUnitStaticSuite\n'
+    '}\n'
+)
+
+
+def _planted(tmp_path: Path, files: dict[str, str]) -> tuple[list[tuple[str, int, str, str]], list]:
+    """Runs PMD on planted files, and returns the findings and the rules that the "// TRUE" markers name."""
     target = tmp_path / "t"
-    (target / "src/main/java/p").mkdir(parents=True)
-    (target / "src/main/java/p/E.java").write_text(_ERROR_CASES, encoding="utf-8")
+    for name, text in files.items():
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_text(text, encoding="utf-8")
     context = base.RunnerContext(
         target_path=target, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
     )
     result = pmd.PmdRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner()).run(context)
     assert result.status is base.RunnerStatus.RAN, result.message
     found = sorted(
-        (item["locations"][0]["physicalLocation"]["region"]["startLine"], item["ruleId"].split(".")[-1], item["level"])
+        (
+            item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            item["locations"][0]["physicalLocation"]["region"]["startLine"],
+            item["ruleId"].split(".")[-1],
+            item["level"],
+        )
         for item in result.sarif["runs"][0]["results"]
     )
-    wanted = [
-        (number, line.split("// TRUE ")[1], "error")
-        for number, line in enumerate(_ERROR_CASES.splitlines(), 1)
+    wanted = sorted(
+        (name, number, rule)
+        for name, text in files.items()
+        for number, line in enumerate(text.splitlines(), 1)
         if "// TRUE " in line
-    ]
-    assert found == wanted
-    assert {rule for _, rule, _ in wanted} == set(pmd.ERROR_RULES)
+        for rule in line.split("// TRUE ")[1].split()
+    )
+    return found, wanted
+
+
+def test_each_default_rule_that_never_fired_on_public_code_fires_on_a_planted_case(tmp_path: Path) -> None:
+    found, wanted = _planted(
+        tmp_path, {"src/main/java/p/F.java": _NEVER_FIRED_MAIN, "src/test/java/p/FTest.java": _NEVER_FIRED_TEST}
+    )
+    assert [(name, number, rule) for name, number, rule, _level in found] == wanted
+    assert len({rule for _, _, rule in wanted}) == 26
+
+
+def test_each_error_rule_fires_on_its_defect_and_not_on_a_near_miss(tmp_path: Path) -> None:
+    found, wanted = _planted(tmp_path, {"src/main/java/p/E.java": _ERROR_CASES})
+    assert found == [(name, number, rule, "error") for name, number, rule in wanted]
+    assert {rule for _, _, rule in wanted} == set(pmd.ERROR_RULES)
+
+
+def test_a_clean_target_runs_with_no_finding(tmp_path: Path) -> None:
+    found, wanted = _planted(tmp_path, {"src/main/java/p/C.java": "package p;\n\nclass C {\n}\n"})
+    assert found == [] and wanted == []
