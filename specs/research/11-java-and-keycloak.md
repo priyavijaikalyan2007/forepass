@@ -626,6 +626,131 @@ Nine more facts came from the runs:
 gave the same 126 findings in both, because it honors its annotations either
 way.
 
+### Error Prone and NullAway, with Task #449
+
+Task #449 runs Error Prone 2.54.0 and NullAway 0.14.4 on 21 December 2026.
+They run in the image `forepass/errorprone:2.54.0` on the approved Temurin base. Error
+Prone 2.54.0 was published on 14 December 2026, so it meets the seven-day
+rule. It needs JDK 21 or newer. The approval of 20 December 2026 names both
+tools. The image checks six jars from Maven Central, each by SHA-256 and by
+its PGP signature:
+
+- Error Prone's `error_prone_core`, signed by Liam Miller-Cushon's key
+  `EE0CA873074092F806F59B65D364ABAA39A47320`, "Error Prone releases". The
+  `KEYS.txt` of Google's turbine project lists the same key.
+- EISOP's `dataflow-errorprone` 3.41.0-eisop1, the version that Error Prone's
+  parent pom names. Werner Dietl's key
+  `7186BBF993566D8C2F4F7ED7D945E643368FEF62` signed it in December 2023. The
+  key expired in 2021, so gpg reports an expired key.
+- NullAway, signed by the Uber Open Source Program key
+  `0C435808EE750CC72A8BA847136EA64D9C8C7A0F`, made on 9 October 2026.
+  NullAway 0.14.0 and earlier used key `2F73DAE490984549`. A release workflow
+  joined NullAway's repository on 25 September 2026, in pull request #1892,
+  and releases from 0.14.3 on use the new key.
+- The Checker Framework's `dataflow-nullaway` and `checker-qual` 4.3.1, which
+  NullAway 0.14.4 names. The signer is the key
+  `19BEAB2D799C020F17C69126B16698A4ADF4D638`, "Checker Framework (Official
+  Release)".
+- JSpecify 1.0.1, signed by Chris Povirk's key
+  `41CD49B4EF5876F9E9F691DABAC30622339994C4`. His GitHub account lists this
+  key.
+
+Gradle's own dependency verification file trusts the EISOP, NullAway, and
+Checker Framework keys for these groups.
+
+Error Prone runs inside javac, so ForePass compiles each module again in its
+own pass. Three facts decided how:
+
+- Error Prone's install page names `-XDcompilePolicy=simple` and
+  `--should-stop=ifError=FLOW`. On JDK 21 it also needs
+  `-XDaddTypeAnnotationsToSymbol=true`, which the page's command-line example
+  omits. Without it, Error Prone stops with an error.
+- javac's `-XDrawDiagnostics` names only a file's base name. So ForePass's own
+  small driver in the image calls javac with a diagnostic listener, and writes
+  each diagnostic with its full path.
+- javac stops after 100 errors and 100 warnings. The pass raises both limits.
+
+The pass needs each module's javac options, such as its release and its
+annotation processors. So ForePass's own build runs javac in its own process,
+through a wrapper that copies each argument file. Maven's compiler plugin then
+passes one `@file` argument, which plexus-compiler writes with javac's
+escapes. A POM that sets `fork` to `false` keeps javac in Maven's JVM, so no
+argument file exists. Commons Lang, through `commons-parent`, does this. The
+pass then compiles each source folder against the module's classes and
+classpath, at the module's release.
+
+The wrapper passes Maven's own JVM options to javac, with `-J`. Gson's
+`.mvn/jvm.config` holds the `--add-exports` options that its own Error Prone
+run needs. Without them, Gson's build failed in the wrapper's javac. Rebuilds
+of Maven Resolver and Maven Surefire gave the same class folders as before.
+
+The pass ran the authors' default set on the seven public builds of the
+SpotBugs section. It gave 1,245 findings in main code, and none was an error.
+The user chose on 21 December 2026 to give each check a taxonomy row, and to
+let its category set its level. So 1,150 are notes and 95 are warnings. The
+other choices were Error Prone's own levels, or a warning for each finding.
+
+The most common notes were `MissingOverride` with 183, `MissingSummary` with
+124, `InlineMeSuggester` with 107, and `ReferenceEquality` with 106. The most
+common warnings were `StringCaseLocaleUsage` with 15 and `StringSplitter` with
+13.
+
+At first `InvalidBlockTag` gave 707 findings. Maven Resolver declares tags such
+as `noextend` for the Javadoc tool, in the `tags` of `maven-javadoc-plugin`,
+and 704 of the findings named such tags. The other three named `@returns`, a
+real typo. So the pass reads the declared tags and omits their findings. The
+user chose category 6 and the level note for the 21 Javadoc checks, in the new
+row T06-17.
+
+Three checks are errors: `EqualsNaN`, `SelfAssignment`, and
+`InfiniteRecursion`. On the planted cases of the SpotBugs image test, each
+fired only on the true case of its SpotBugs twin. Three checks fired on the
+planted code that works, so they are warnings. `DoubleCheckedLocking` fired on
+the object whose fields are all final. `EqualsIncompatibleType` and
+`CollectionIncompatibleType` fired on the two classes whose `equals` accepts
+each other.
+
+The planted pairs of PMD and SpotBugs ran through the pass. Error Prone
+reported 16 checks at the line of their pair, such as `EqualsNull`,
+`FallThrough`, and `UnusedVariable`. In seven, each tool reports exactly one
+defect, so a suppression of one covers the others. Each check takes the
+category of its PMD rule or SpotBugs pattern, so `BoxedPrimitiveConstructor`
+moved to T06-09.
+
+`DoNotCall` fired at the `Thread.run` call, and the removal
+warning at the `finalize` call. Neither merges, because each also reports
+other code. Error Prone reported none of the lazy initialization, float loop,
+`toArray` cast, `notify`, uncalled method, null check, resource, or static IV
+pairs.
+
+NullAway ran on none of the seven builds, because their main code has no
+nullness annotation. One `@Nullable` import of keycloak-orgs is in a test
+file. Two more public projects checked both triggers:
+
+| Project | Trigger | NullAway findings |
+|---|---|---|
+| jsoup | JSpecify's `@NullMarked`, in 7 files | 105 |
+| google-java-format | `@Nullable` imports in 3 packages | 84 |
+
+NullAway checks its own `@SuppressWarnings` names before it reports, per its
+`ErrorBuilder`, and no option disables this. So it honors them in every
+inline mode, and the runner's note says so. Error Prone itself honors
+`-XepIgnoreSuppressionAnnotations` in the modes `forepass` and `never`.
+
+Gson runs Error Prone in its own build. Its flags enable 47 checks that are off
+by default, and disable 6. Per decision D36, the pass runs the 47 too, and
+still runs the 6. It takes a target's own NullAway packages the same way. On
+Gson the pass gave 2 findings.
+
+Three more facts came from the runs:
+
+- jsoup's build ran Animal Sniffer, which downloads an API signature, so it
+  failed with no network. The setting `java_build_skip_plugins` now skips it.
+- A second pass in one output folder failed on OrbStack, which kept a stale
+  view of the removed job folder. Each pass now makes a new folder.
+- No secret value reaches a message. The pass masks each string literal of a
+  message, and a planted test checks the SARIF and the note.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the

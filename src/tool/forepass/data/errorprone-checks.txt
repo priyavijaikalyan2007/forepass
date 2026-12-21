@@ -1,0 +1,666 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4b8e1f2a-6c9d-4e37-a5b0-d1f7c3e82a46
+# Created: 2026
+#
+# Each built-in check of Error Prone 2.54.0: its name, its default severity, "on" when Error Prone runs it by default
+# or "off", then "tags=" with its tags, "names=" with its other names, and "unsuppressible" when no @SuppressWarnings
+# turns it off. ForePassChecks in the image forepass/errorprone:2.54.0 prints these lines. The Error Prone runner
+# checks the setting errorprone_skip against them, the suppression finder reads the names, and an image test checks
+# that they match the image. NullAway is a plugin, not a built-in check, so it is not listed.
+ASTHelpersSuggestions WARNING on
+AddNullMarkedToClass SUGGESTION off
+AddNullMarkedToPackageInfo SUGGESTION off
+AddressSelection WARNING on
+AlmostExhaustiveTestParameter SUGGESTION off
+AlmostJavadoc WARNING on tags=Style
+AlreadyChecked WARNING on
+AlwaysThrows ERROR on
+AmbiguousMethodReference WARNING on
+AndroidInjectionBeforeSuper ERROR on
+AnnotateFormatMethod WARNING on tags=FragileCode
+AnnotationMirrorToString SUGGESTION off
+AnnotationPosition WARNING off
+AnnotationValueToString SUGGESTION off
+ArgumentSelectionDefectChecker WARNING on
+ArrayEquals ERROR on
+ArrayFillIncompatibleType ERROR on
+ArrayHashCode ERROR on
+ArrayRecordComponent WARNING on
+ArrayToString ERROR on
+ArraysAsListPrimitiveArray ERROR on
+AssertEqualsArgumentOrderChecker WARNING on
+AssertFalse WARNING off
+AssertSameIncompatible WARNING on
+AssertThrowsBlockToExpression WARNING on
+AssertThrowsMinimizer WARNING on
+AssertThrowsMultipleStatements WARNING on
+AssertionFailureIgnored WARNING on tags=LikelyError
+AssignmentExpression WARNING on
+AssistedInjectAndInjectOnConstructors WARNING off
+AssistedInjectAndInjectOnSameConstructor WARNING on
+AsyncCallableReturnsNull ERROR on
+AsyncFunctionReturnsNull ERROR on
+AttemptedNegativeZero WARNING on
+AutoFactoryAtInject ERROR off
+AutoValueBoxedValues WARNING on
+AutoValueBuilderDefaultsInConstructor ERROR on
+AutoValueConstructorOrderChecker ERROR on
+AutoValueFinalMethods WARNING on
+AutoValueImmutableFields WARNING on names=mutable
+AutoValueSubclassLeaked WARNING on
+AvoidCommonTypeNames WARNING on tags=Style names=JavaLangClash
+AvoidObjectArrays WARNING off
+AvoidValueSetter WARNING on
+BadAnnotationImplementation ERROR on
+BadComparable WARNING on tags=FragileCode
+BadImport WARNING on
+BadInstanceof WARNING on tags=Simplification
+BadShiftAmount ERROR on
+BanClassLoader ERROR off
+BanJNDI ERROR on
+BanSerializableRead ERROR off
+BareDotMetacharacter WARNING on names=InvalidPatternSyntax
+BigDecimalEquals WARNING on
+BigDecimalLiteralDouble WARNING on
+BinderIdentityRestoredDangerously WARNING off tags=FragileCode
+BindingToUnqualifiedCommonType WARNING off
+BooleanLiteral WARNING on
+BooleanParameter SUGGESTION off
+BootclasspathShadowing WARNING off names=PlatformClassShadowing
+BoxedPrimitiveConstructor WARNING on tags=Performance
+BoxedPrimitiveEquality ERROR on names=NumericEquality
+BoxingComparator WARNING on
+BugPatternNaming WARNING on
+BuilderReturnThis WARNING off
+BundleDeserializationCast ERROR on
+ByteBufferBackingArray WARNING on
+CacheLoaderNull WARNING on
+CanIgnoreReturnValueSuggester WARNING off
+CannotMockFinalClass WARNING off
+CannotMockMethod WARNING off names=CannotMockFinalMethod,MockitoBadFinalMethod
+CanonicalDuration WARNING on
+CatchAndPrintStackTrace WARNING on
+CatchFail WARNING on
+CatchingUnchecked WARNING off
+ChainedAssertionLosesContext WARNING on
+ChainingConstructorIgnoresParameter ERROR on
+CharacterGetNumericValue WARNING on
+CheckNotNullMultipleTimes ERROR on
+CheckReturnValue ERROR on names=ResultOfMethodCallIgnored,ReturnValueIgnored
+CheckedExceptionNotThrown WARNING off
+ClassCanBeStatic WARNING on tags=Performance,Style names=InnerClassMayBeStatic
+ClassInitializationDeadlock WARNING on
+ClassName ERROR off names=TopLevelName
+ClassNamedLikeTypeParameter SUGGESTION off tags=Style
+ClassNewInstance WARNING on tags=FragileCode
+ClasspathShadowing WARNING off
+CloseableProvides WARNING on
+ClosingStandardOutputStreams WARNING on
+CollectionIncompatibleType ERROR on
+CollectionToArraySafeParameter ERROR on
+CollectorShouldNotUseState WARNING on
+ComparableAndComparator WARNING on
+ComparableType ERROR on
+CompareToZero ERROR on
+ComparingThisWithNull ERROR on
+ComparisonContractViolated ERROR off
+ComparisonOutOfRange ERROR on
+CompatibleWithAnnotationMisuse ERROR on
+CompileTimeConstant ERROR on
+ComplexBooleanConstant WARNING on
+ComputeIfAbsentAmbiguousReference ERROR on
+ConditionalExpressionNumericPromotion ERROR on
+ConstantField SUGGESTION off tags=Style
+ConstantOverflow ERROR on
+ConstantPatternCompile WARNING off
+DaggerProvidesNull ERROR on
+DangerousLiteralNull ERROR on
+DateChecker WARNING on
+DateFormatConstant WARNING on tags=FragileCode
+DeadException ERROR on names=ThrowableInstanceNeverThrown
+DeadThread ERROR on
+DeduplicateConstants ERROR off
+DeeplyNested WARNING on
+DefaultCharset WARNING on tags=FragileCode
+DefaultLocale WARNING off
+DefaultPackage WARNING on
+DepAnn ERROR off names=dep-ann
+DeprecatedVariable WARNING on
+DereferenceWithNullBranch ERROR on
+DifferentNameButSame WARNING off tags=Style
+DirectInvocationOnMock WARNING on
+DiscardedPostfixExpression ERROR on
+DiscouragedHashKey WARNING on
+DistinctVarargsChecker WARNING on
+DoNotCall ERROR on
+DoNotCallSuggester WARNING on
+DoNotClaimAnnotations WARNING on
+DoNotMock ERROR on
+DoNotMockAutoValue WARNING on
+DoubleBraceInitialization ERROR on
+DoubleCheckedLocking WARNING on tags=FragileCode
+DuplicateAssertion WARNING on
+DuplicateBranches WARNING on
+DuplicateDateFormatField WARNING on
+DuplicateMapKeys ERROR on
+DurationFrom ERROR on
+DurationGetTemporalUnit ERROR on
+DurationTemporalUnit ERROR on
+DurationToLongTimeUnit ERROR on
+EffectivelyPrivate WARNING on
+EmptyBlockTag WARNING on
+EmptyCatch WARNING on tags=Style
+EmptyIf ERROR off names=empty
+EmptySetMultibindingContributions WARNING on
+EmptyTopLevelDeclaration WARNING on
+EnumOrdinal WARNING on
+EqualsBrokenForNull WARNING off
+EqualsGetClass WARNING on tags=FragileCode
+EqualsHashCode ERROR on tags=FragileCode
+EqualsIncompatibleType WARNING on
+EqualsMissingNullable SUGGESTION off
+EqualsNaN ERROR on
+EqualsNull ERROR on tags=FragileCode
+EqualsReference ERROR on
+EqualsUnsafeCast WARNING on
+EqualsUsingHashCode WARNING on tags=FragileCode
+EqualsWrongThing ERROR on
+ErroneousBitwiseExpression WARNING on
+ErroneousThreadPoolConstructorChecker WARNING on
+EscapedEntity WARNING on
+ExpectedExceptionChecker WARNING off
+ExpensiveLenientFormatString WARNING on names=PreconditionsExpensiveString
+ExplicitArrayForVarargs WARNING off
+ExposedPrivateType WARNING on
+ExtendingJUnitAssert WARNING on
+ExtendsAutoValue ERROR off
+ExtendsObject WARNING on
+FallThrough WARNING on names=fallthrough
+FieldCanBeFinal SUGGESTION off
+FieldCanBeLocal SUGGESTION off names=Unused,unused
+FieldCanBeStatic SUGGESTION off
+FieldMissingNullable SUGGESTION off
+Finalize WARNING on
+Finally WARNING on tags=FragileCode names=ThrowFromFinallyBlock,finally
+FloatCast WARNING on
+FloatingPointAssertionWithinEpsilon WARNING on tags=Simplification
+FloatingPointLiteralPrecision WARNING on tags=Style
+FloggerArgumentToString WARNING on
+FloggerFormatString ERROR on names=FormatString
+FloggerLogString ERROR on
+FloggerLogVarargs ERROR on
+FloggerLogWithCause WARNING off
+FloggerMessageFormat WARNING off
+FloggerPerWithoutRateLimit WARNING on
+FloggerRedundantIsEnabled WARNING off
+FloggerRequiredModifiers WARNING off
+FloggerSplitLogStatement ERROR on
+FloggerStringConcatenation WARNING on
+FloggerWithCause WARNING off
+FloggerWithoutCause WARNING off
+ForEachIterable SUGGESTION off
+ForOverride ERROR on
+FormatString ERROR on
+FormatStringAnnotation ERROR on
+FormatStringShouldUsePlaceholders WARNING on
+FragmentInjection WARNING on tags=LikelyError
+FragmentNotInstantiable WARNING on tags=LikelyError names=ValidFragment
+FromTemporalAccessor ERROR on
+FunctionalInterfaceClash WARNING off
+FunctionalInterfaceMethodChanged ERROR on
+FutureReturnValueIgnored WARNING on tags=FragileCode
+FutureTransformAsync WARNING on
+FuturesGetCheckedIllegalExceptionType ERROR on
+FuzzyEqualsShouldNotBeUsedInEqualsMethod ERROR on
+GetClassOnAnnotation ERROR on
+GetClassOnClass ERROR on
+GetClassOnEnum WARNING on tags=FragileCode
+GuardedBy ERROR on names=GuardedByChecker
+GuiceAssistedInjectScoping ERROR on
+GuiceAssistedParameters ERROR on
+GuiceInjectOnFinalField ERROR on
+GuiceNestedCombine WARNING on
+HardCodedSdCardPath WARNING off names=SdCardPath
+HashCodeInObjectsHash WARNING on
+HashtableContains ERROR on
+HidingField WARNING on names=OvershadowingSubclassFields,hiding
+ICCProfileGetInstance WARNING on tags=Performance
+IdentifierName WARNING off names=MemberName
+IdentityBinaryExpression ERROR on names=SelfEquality
+IdentityHashMapBoxing ERROR on
+IdentityHashMapUsage WARNING on
+IfChainToSwitch WARNING on
+IgnoredPureGetter WARNING on
+Immutable ERROR on
+ImmutableAnnotationChecker WARNING on tags=LikelyError names=Immutable
+ImmutableEnumChecker WARNING on names=Immutable
+ImmutableMemberCollection SUGGESTION off
+ImmutableRefactoring SUGGESTION off
+ImmutableSetForContains SUGGESTION off
+ImplementAssertionWithChaining SUGGESTION off
+ImpossibleNullComparison ERROR on names=ProtoFieldNullComparison
+Incomparable ERROR on
+IncompatibleArgumentType ERROR on
+IncompatibleModifiers ERROR on
+InconsistentCapitalization WARNING on
+InconsistentHashCode WARNING on tags=FragileCode
+InconsistentOverloads WARNING off
+IncorrectMainMethod WARNING on
+IncrementInForLoopAndHeader WARNING on
+IndexOfChar ERROR on
+InexactVarargsConditional ERROR on
+InfiniteRecursion ERROR on
+InheritDoc WARNING on tags=Style
+InitializeInline WARNING off
+InjectInvalidTargetingOnScopingAnnotation WARNING on
+InjectMoreThanOneScopeAnnotationOnClass ERROR on names=MoreThanOneScopeAnnotationOnClass
+InjectOnBugCheckers WARNING on
+InjectOnConstructorOfAbstractClass WARNING on
+InjectOnMemberAndConstructor ERROR on
+InjectScopeAnnotationOnInterfaceOrAbstractClass WARNING on
+InjectedConstructorAnnotations WARNING on
+InlineFormatString WARNING on
+InlineMeInliner WARNING on tags=JavaInlineMe
+InlineMeSuggester WARNING on
+InlineMeValidator ERROR on unsuppressible
+InlineTrivialConstant WARNING on
+InputStreamSlowMultibyteRead WARNING on tags=Performance
+InsecureCryptoUsage ERROR off names=InsecureCipherMode
+InstanceOfAndCastMatchWrongType WARNING on
+InstantTemporalUnit ERROR on
+IntFloatConversion WARNING on
+IntLiteralCast WARNING on
+IntLongMath WARNING on tags=FragileCode
+InterfaceWithOnlyStatics WARNING off
+InterruptedExceptionSwallowed WARNING off
+InterruptedInCatchBlock WARNING on
+Interruption WARNING off
+InvalidBlockTag WARNING on
+InvalidInlineTag WARNING on
+InvalidJavaTimeConstant ERROR on
+InvalidLink WARNING on
+InvalidParam WARNING on
+InvalidPatternSyntax ERROR on
+InvalidSnippet WARNING on
+InvalidThrows WARNING on
+InvalidThrowsLink WARNING on tags=Style
+InvalidTimeZoneID ERROR on
+InvalidZoneId ERROR on
+IsInstanceIncompatibleType ERROR on
+IsInstanceOfClass ERROR on
+IsLoggableTagLength ERROR on
+IterableAndIterator WARNING on tags=FragileCode
+IterablePathParameter ERROR off
+JUnit3FloatingPointComparisonWithoutDelta WARNING on
+JUnit3TestNotRun ERROR on
+JUnit4ClassAnnotationNonStatic ERROR on
+JUnit4ClassUsedInJUnit3 WARNING on
+JUnit4EmptyMethods WARNING on
+JUnit4SetUpNotRun ERROR on
+JUnit4TearDownNotRun ERROR on
+JUnit4TestNotRun ERROR on
+JUnit4TestsNotRunWithinEnclosed ERROR on
+JUnitAmbiguousTestClass WARNING on
+JUnitAssertSameCheck ERROR on
+JUnitIncompatibleType WARNING on
+JUnitMethodInvoked WARNING on
+JUnitParameterMethodNotFound ERROR on
+Java8ApiChecker ERROR off
+JavaDurationGetSecondsGetNano WARNING on
+JavaDurationGetSecondsToToSeconds WARNING on
+JavaDurationWithNanos WARNING on
+JavaDurationWithSeconds WARNING on
+JavaInstantGetSecondsGetNano WARNING on
+JavaLocalDateTimeGetNano WARNING on
+JavaLocalTimeGetNano WARNING on
+JavaPeriodGetDays WARNING on
+JavaTimeDefaultTimeZone WARNING on
+JavaUtilDate WARNING on
+JavaxInjectOnAbstractMethod ERROR on
+JavaxInjectOnFinalField WARNING on
+JdkObsolete WARNING on
+JodaConstructors WARNING on
+JodaDateTimeConstants WARNING on
+JodaDurationWithMillis WARNING on
+JodaInstantWithMillis WARNING on
+JodaNewPeriod WARNING on
+JodaPlusMinusLong WARNING on
+JodaTimeConverterManager WARNING on
+JodaToSelf ERROR on
+JodaWithDurationAddedLong WARNING on
+LabelledBreakTarget ERROR on
+LambdaFunctionalInterface SUGGESTION off
+LenientFormatStringValidation ERROR on
+ListRemoveAmbiguous WARNING on
+LiteByteStringUtf8 ERROR on
+LiteEnumValueOf WARNING on
+LiteProtoToString WARNING on
+LocalDateTemporalAmount ERROR on
+LockNotBeforeTry WARNING on tags=FragileCode
+LockOnBoxedPrimitive ERROR on
+LockOnNonEnclosingClassLiteral WARNING on
+LogicalAssignment WARNING on tags=LikelyError
+LongDoubleConversion WARNING on
+LongFloatConversion WARNING on
+LongLiteralLowerCaseSuffix ERROR off
+LoopConditionChecker ERROR on
+LoopOverCharArray WARNING on
+LoopToTestParameter SUGGESTION off
+LossyPrimitiveCompare ERROR on
+MalformedInlineTag WARNING on
+MathAbsoluteNegative WARNING on names=MathAbsoluteRandom
+MathRoundIntLong ERROR on
+MemoizeConstantVisitorStateLookups WARNING on
+MemorySegmentReferenceEquality ERROR on
+MethodCanBeStatic SUGGESTION off names=static-method
+MisformattedTestData WARNING on
+MislabeledAndroidString ERROR on
+MisleadingEmptyVarargs ERROR on
+MisleadingEscapedSpace ERROR on
+MisplacedScopeAnnotations ERROR on
+MissingBraces SUGGESTION off tags=Style
+MissingCasesInEnumSwitch WARNING on
+MissingDefault WARNING off
+MissingFail WARNING on names=missing-fail
+MissingImplementsComparable WARNING on
+MissingJavadoc WARNING off
+MissingOverride WARNING on tags=Style
+MissingRefasterAnnotation WARNING on tags=LikelyError
+MissingRuntimeRetention ERROR off names=InjectScopeOrQualifierAnnotationRetention
+MissingSummary WARNING on
+MissingSuperCall ERROR on
+MissingTestCall ERROR on
+MisusedDayOfYear ERROR on
+MisusedWeekYear ERROR on
+MixedArrayDimensions SUGGESTION off tags=Style
+MixedDescriptors ERROR on
+MixedMutabilityReturnType WARNING on
+MockIllegalThrows WARNING on
+MockNotUsedInProduction WARNING on
+MockitoDoSetup WARNING off
+MockitoUsage ERROR on
+ModifiedButNotUsed WARNING on
+ModifyCollectionInEnhancedForLoop WARNING on
+ModifySourceCollectionInStream WARNING on
+ModifyingCollectionWithItself ERROR on
+MoreThanOneInjectableConstructor ERROR on names=InjectMultipleAtInjectConstructors,inject-constructors
+MoreThanOneQualifier ERROR off names=InjectMoreThanOneQualifier
+MultiVariableDeclaration SUGGESTION off tags=Style
+MultimapKeys WARNING on
+MultipleNullnessAnnotations WARNING on
+MultipleParallelOrSequentialCalls WARNING on
+MultipleTopLevelClasses SUGGESTION off tags=Style names=TopLevel
+MultipleUnaryOperatorsInMethodCall WARNING on
+MustBeClosedChecker ERROR on names=MustBeClosed
+MutableGuiceModule WARNING off
+MutablePublicArray WARNING on
+NCopiesOfChar ERROR on
+NamedLikeContextualKeyword WARNING on
+NarrowCalculation WARNING on
+NarrowingCompoundAssignment WARNING on tags=FragileCode
+NegativeBoolean WARNING off
+NegativeCharLiteral WARNING on
+NestedInstanceOfConditions WARNING on
+NewFileSystem WARNING on
+NoAllocation ERROR off
+NoCanIgnoreReturnValueOnClasses ERROR on unsuppressible
+NonApiType WARNING on
+NonAtomicVolatileUpdate WARNING on tags=FragileCode
+NonCanonicalStaticImport ERROR on
+NonCanonicalStaticMemberImport WARNING off
+NonCanonicalType WARNING on
+NonFinalCompileTimeConstant ERROR on
+NonFinalStaticField WARNING off
+NonOverridingEquals WARNING on tags=FragileCode
+NonRuntimeAnnotation ERROR on
+NotJavadoc WARNING on
+NullArgumentForNonNullParameter ERROR on
+NullNeedsCastForVarargs ERROR on
+NullOptional WARNING on
+NullTernary ERROR on
+NullableConstructor WARNING on tags=Style
+NullableOnContainingClass ERROR on
+NullableOptional WARNING on
+NullablePrimitive WARNING on tags=Style
+NullablePrimitiveArray WARNING on tags=Style
+NullableTypeParameter WARNING on
+NullableVoid WARNING on tags=Style
+NullableWildcard WARNING on
+ObjectEqualsForPrimitives WARNING on tags=Performance
+ObjectToString WARNING on
+ObjectsHashCodePrimitive WARNING on
+OperatorPrecedence WARNING on tags=Style
+OptionalEquality ERROR on
+OptionalMapToOptional WARNING on
+OptionalMapUnusedValue ERROR on
+OptionalNotPresent WARNING on
+OptionalOfRedundantMethod ERROR on
+OrphanedFormatString WARNING on
+OutlineNone WARNING on
+OverlappingQualifierAndScopeAnnotation ERROR on
+OverrideThrowableToString WARNING on
+Overrides WARNING on names=overrides
+OverridesGuiceInjectableMethod WARNING on
+OverridesJavaxInjectableMethod ERROR on
+OverridingMethodInconsistentArgumentNamesChecker WARNING on
+PackageInfo ERROR on
+PackageLocation SUGGESTION off tags=Style names=PackageName unsuppressible
+ParameterComment SUGGESTION off
+ParameterMissingNullable SUGGESTION off
+ParameterName WARNING on
+ParametersButNotParameterized ERROR on
+ParcelableCreator ERROR on
+PatternMatchingInstanceof WARNING on
+PeriodFrom ERROR on
+PeriodGetTemporalUnit ERROR on
+PeriodTimeMath ERROR on
+PreconditionsCheckNotNullRepeated WARNING on
+PreconditionsInvalidPlaceholder ERROR on tags=LikelyError
+PreferCharsetOverload WARNING on
+PreferInstanceofOverGetKind WARNING on
+PreferJavaTimeOverload WARNING off names=PreferDurationOverload
+PreferPreconditions WARNING off
+PreferThrowsTag WARNING on
+PreferredInterfaceType WARNING off names=MutableConstantField,MutableMethodReturnType
+PrimitiveArrayPassedToVarargsMethod WARNING off
+PrimitiveAtomicReference WARNING on
+PrivateConstructorForNoninstantiableModule SUGGESTION off
+PrivateConstructorForUtilityClass SUGGESTION off
+PrivateSecurityContractProtoAccess ERROR on
+ProtectedMembersInFinalClass WARNING on
+ProtoBuilderReturnValueIgnored ERROR on
+ProtoDurationGetSecondsGetNano WARNING on
+ProtoStringFieldReferenceEquality ERROR on
+ProtoTimestampGetSecondsGetNano WARNING on
+ProtoTruthMixedDescriptors ERROR on
+ProtocolBufferOrdinal ERROR on
+ProvidesMethodOutsideOfModule ERROR on
+PublicApiNamedStreamShouldReturnStream SUGGESTION off
+QualifierOrScopeOnInjectMethod WARNING on tags=LikelyError
+QualifierWithTypeUse WARNING off tags=FragileCode
+RandomCast ERROR on
+RandomModInteger ERROR on
+ReachabilityFenceUsage WARNING on
+RecordAccessorInCompactConstructor ERROR on
+RecordComponentAccessorAnnotationConflict WARNING off
+RecordComponentOverride WARNING on
+RectIntersectReturnValueIgnored ERROR on
+RedundantControlFlow WARNING on
+RedundantNullCheck WARNING off
+RedundantOverride WARNING off
+RedundantSetterCall ERROR on tags=FragileCode names=ProtoRedundantSet
+RedundantThrows WARNING off
+RefactorSwitch WARNING on
+ReferenceEquality WARNING on tags=FragileCode
+RefersToDaggerCodegen ERROR off
+RemoveUnusedImports SUGGESTION off tags=Style
+RequireNonNullRefactoring SUGGESTION off
+RequiredModifiers ERROR on
+RestrictedApi ERROR on
+RethrowReflectiveOperationExceptionAsLinkageError WARNING on
+ReturnAtTheEndOfVoidFunction WARNING on
+ReturnFromVoid WARNING on tags=Style
+ReturnMissingNullable SUGGESTION off
+ReturnValueIgnored ERROR on names=CheckReturnValue,ResultOfMethodCallIgnored
+ReturnsNullCollection SUGGESTION off
+RobolectricShadowDirectlyOn WARNING on
+RuleNotRun WARNING on
+RxReturnValueIgnored WARNING on
+SameNameButDifferent WARNING on
+ScannerUseDelimiter WARNING on
+ScopeOnModule SUGGESTION off
+SelfAlwaysReturnsThis WARNING on
+SelfAssertion ERROR on names=TruthSelfEquals
+SelfAssignment ERROR on
+SelfComparison ERROR on
+SelfEquals ERROR on
+SelfSet WARNING on
+SetUnrecognized ERROR on
+ShortCircuitBoolean WARNING on tags=FragileCode
+ShouldHaveEvenArgs ERROR on
+SimplifyTestParameter SUGGESTION off
+SingleTestParameter SUGGESTION off
+SingleValueTestParameter SUGGESTION off
+SizeGreaterThanOrEqualsZero ERROR on
+StatementSwitchToExpressionSwitch WARNING on
+StaticAssignmentInConstructor WARNING on
+StaticAssignmentOfThrowable WARNING on
+StaticGuardedByInstance WARNING on tags=FragileCode
+StaticMockMember WARNING on
+StaticOrDefaultInterfaceMethod ERROR off
+StaticQualifiedUsingExpression ERROR off tags=FragileCode names=StaticAccessedFromInstance,static,static-access
+StreamResourceLeak WARNING on names=FilesLinesLeak
+StreamToIterable WARNING on tags=FragileCode
+StreamToString ERROR on
+StringBuilderInitWithChar ERROR on
+StringCaseLocaleUsage WARNING on
+StringCharset WARNING on
+StringConcatToTextBlock WARNING on
+StringFormatWithLiteral WARNING off
+StringJoin ERROR on
+StringSplitter WARNING on
+StronglyTypeByteString WARNING off
+StronglyTypeTime WARNING off
+SubstringOfZero ERROR on
+SunApi WARNING off
+SuperCallToObjectMethod WARNING on tags=LikelyError names=SuperEqualsIsObjectEquals
+SuppressWarningsDeprecated ERROR on
+SuppressWarningsWithoutExplanation WARNING off tags=Style
+SwigMemoryLeak WARNING on
+SwitchDefault SUGGESTION off tags=Style
+SymbolToString SUGGESTION off
+SynchronizeOnNonFinalField WARNING on tags=FragileCode
+SystemConsoleNull WARNING on
+SystemExitOutsideMain ERROR off
+SystemOut WARNING off tags=LikelyError
+TemporalAccessorGetChronoField ERROR on
+TestExceptionChecker ERROR off
+TestParametersNotInitialized ERROR on
+TheoryButNoTheories ERROR on
+ThreadBuilderNameWithPlaceholder ERROR on tags=LikelyError
+ThreadJoinLoop WARNING on
+ThreadLocalUsage WARNING on
+ThreadPriorityCheck WARNING on
+ThreeLetterTimeZoneID WARNING on
+ThrowIfUncheckedKnownChecked ERROR on
+ThrowIfUncheckedKnownUnchecked WARNING on
+ThrowNull ERROR on
+ThrowSpecificExceptions WARNING off
+ThrowableEqualsHashCode WARNING on
+ThrowsUncheckedException SUGGESTION off
+TimeInStaticInitializer WARNING on
+TimeUnitConversionChecker WARNING on
+TimeUnitMismatch WARNING off
+ToStringReturnsNull WARNING on
+TooManyParameters WARNING off
+TraditionalJavadocToMarkdown SUGGESTION off
+TraditionalSwitchExpression WARNING on
+TransientMisuse WARNING off
+TreeToString ERROR on
+TruthAssertExpected WARNING on tags=Style
+TruthConstantAsserts WARNING on tags=FragileCode
+TruthContainsExactlyElementsInUsage WARNING off tags=Refactoring
+TruthGetOrDefault WARNING on
+TruthIncompatibleType WARNING on
+TryFailRefactoring SUGGESTION off tags=Refactoring
+TryFailThrowable ERROR on
+TryWithResourcesVariable WARNING off
+TypeEquals WARNING on
+TypeNameShadowing WARNING on tags=Style
+TypeParameterNaming SUGGESTION off
+TypeParameterQualifier ERROR on unsuppressible
+TypeParameterShadowing WARNING on tags=Style
+TypeParameterUnusedInFormals WARNING on tags=FragileCode
+TypeToString SUGGESTION off
+URLEqualsHashCode WARNING on tags=FragileCode
+UndefinedEquals WARNING on names=ArrayAsKeyOfSetOrMap,CollectionUndefinedEquality
+UnescapedEntity WARNING off
+UngroupedOverloads SUGGESTION off
+UnicodeDirectionalityCharacters ERROR on
+UnicodeEscape WARNING on
+UnicodeInCode ERROR on
+UnnamedVariable WARNING on
+UnnecessarilyFullyQualified WARNING off
+UnnecessarilyUsedValue WARNING off
+UnnecessarilyVisible WARNING off names=RestrictInjectVisibility
+UnnecessaryAnonymousClass WARNING off
+UnnecessaryAssignment WARNING on
+UnnecessaryAsync WARNING on
+UnnecessaryBoxedAssignment SUGGESTION off
+UnnecessaryBoxedVariable SUGGESTION off
+UnnecessaryBreakInSwitch WARNING on
+UnnecessaryCheckNotNull ERROR on names=PreconditionsCheckNotNull,PreconditionsCheckNotNullPrimitive
+UnnecessaryCopy WARNING on
+UnnecessaryDefaultInEnumSwitch WARNING off
+UnnecessaryFinal WARNING off
+UnnecessaryLambda WARNING on
+UnnecessaryLongToIntConversion WARNING on
+UnnecessaryMethodInvocationMatcher WARNING on
+UnnecessaryMethodReference WARNING on
+UnnecessaryOptionalGet WARNING off
+UnnecessaryParentheses WARNING on
+UnnecessaryQualifier WARNING on
+UnnecessarySemicolon WARNING off
+UnnecessarySetDefault SUGGESTION off
+UnnecessaryStaticImport SUGGESTION off tags=Style
+UnnecessaryStringBuilder WARNING on
+UnnecessaryTestMethodPrefix WARNING off
+UnnecessaryTypeArgument ERROR on
+UnrecognisedJavadocTag WARNING on
+UnsafeFinalization WARNING on
+UnsafeLocaleUsage WARNING off
+UnsafeReflectiveConstructionCast WARNING on tags=FragileCode
+UnsafeWildcard ERROR on
+UnsynchronizedOverridesSynchronized WARNING on tags=FragileCode
+UnusedAnonymousClass ERROR on
+UnusedCollectionModifiedInPlace ERROR on
+UnusedException WARNING off tags=Style
+UnusedLabel WARNING on
+UnusedMethod WARNING on names=Unused,UnusedParameters,unused
+UnusedNestedClass WARNING on names=unused
+UnusedTypeParameter WARNING on
+UnusedVariable WARNING on names=UnusedParameters,unused
+UrlInSee WARNING off
+UseBinds WARNING on
+UseCorrectAssertInTests ERROR off
+UseEnumSwitch SUGGESTION off
+UsingJsr305CheckReturnValue WARNING off
+ValueClassEquals WARNING on tags=FragileCode
+ValueClassIdentity ERROR off
+Var WARNING off
+VarTypeName ERROR on
+VarWithPrimitive SUGGESTION off
+VariableNameSameAsType WARNING on
+Varifier WARNING off
+VoidMissingNullable SUGGESTION off
+VoidUsed WARNING on
+WaitNotInLoop WARNING on tags=FragileCode
+WakelockReleasedDangerously WARNING on tags=FragileCode
+WildcardImport SUGGESTION off tags=Style
+WrongOneof ERROR on
+XorPower ERROR on
+YodaCondition WARNING off
+ZoneIdOfZ ERROR on

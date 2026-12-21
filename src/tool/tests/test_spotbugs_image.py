@@ -371,8 +371,11 @@ def test_pmd_and_spotbugs_report_each_shared_issue_at_one_line(tmp_path: Path) -
     lines = sorted({(name, line) for name, line, _ in wanted})
     joined = {(item.uri, item.start_line) for item in merged if set(item.tools) == {"pmd", "spotbugs"}}
     assert [item for item in lines if item not in joined] == []
+    # The groups that hold a PMD rule. Error Prone's lines are in its own image test.
+    with_pmd = {key for rule_id, key in categories.SAME_ISSUE_RULES.items() if rule_id.startswith("pmd.")}
     groups = {
-        rule_id.split(".")[-1] for rule_id, key in categories.SAME_ISSUE_RULES.items() if key.startswith("java-")
+        rule_id.split(".")[-1] for rule_id, key in categories.SAME_ISSUE_RULES.items()
+        if key in with_pmd and key.startswith("java-") and rule_id.startswith(("pmd.", "spotbugs."))
     }
     assert groups == {rule for _, _, rule in wanted}
 

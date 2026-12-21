@@ -125,6 +125,8 @@ This rule stops one global file from widening access to every target.
 | `spotbugs_skip` | Neutral | Global or per-target | The lists join |
 | `spotbugs_threshold` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `spotbugs_effort` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `errorprone_skip` | Neutral | Global or per-target | The lists join |
+| `nullaway_annotated_packages` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -297,6 +299,22 @@ spotbugs_skip = ["MALICIOUS_CODE", "CT_CONSTRUCTOR_THROW"]
 spotbugs_threshold = "low"
 ```
 
+Two settings change what the Error Prone pass reports. See
+[Error Prone for Java](java-errorprone.md#settings) and
+[NullAway for Java](java-nullaway.md).
+
+- `errorprone_skip` omits Error Prone checks, such as `"InvalidBlockTag"`.
+  The value `"NullAway"` disables NullAway, and `"deprecation"` omits javac's
+  deprecation warnings. A name that is none of these fails the Error Prone run.
+- `nullaway_annotated_packages` names the Java packages that NullAway checks,
+  with their subpackages. By default ForePass chooses them from the nullness
+  annotations of the code. An empty list is not allowed.
+
+```toml
+errorprone_skip = ["InvalidBlockTag", "deprecation"]
+nullaway_annotated_packages = ["org.example"]
+```
+
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
 there, so the default, false, skips them. Set it when a build runs those
@@ -446,8 +464,9 @@ comment removed.
 
 ### What each tool can do in the strict modes
 
-ForePass can make each tool that it runs ignore its own comments, except a
-plpgsql_check pragma and a SpotBugs annotation, as the limits below describe:
+ForePass can make each tool that it runs ignore its own comments, with three
+exceptions. They are a plpgsql_check pragma, a SpotBugs annotation, and a
+NullAway annotation, as the limits below describe:
 
 | Tool | How ForePass ignores its comments |
 |---|---|
@@ -469,6 +488,8 @@ plpgsql_check pragma and a SpotBugs annotation, as the limits below describe:
 | .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
 | PMD | PMD lists each suppressed violation in its report, and ForePass keeps it |
 | SpotBugs | None. SpotBugs reads its annotation from the class file, and its own ordering rules keep that check enabled |
+| Error Prone | `-XepIgnoreSuppressionAnnotations`, which also covers javac's deprecation warnings in the pass |
+| NullAway | None. NullAway checks its own `@SuppressWarnings` names before it reports |
 
 Three limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as
@@ -476,7 +497,8 @@ below, so it cannot cover a block. And plpgsql_check reads a pragma, such as
 function, so no mode disables it. Each such pragma is still a suppression
 comment finding. SpotBugs honors `@SuppressFBWarnings` in every mode, as
 [SpotBugs for Java](java-spotbugs.md#comments) explains, and each annotation is
-still a finding.
+still a finding. NullAway honors `@SuppressWarnings("NullAway")` in every mode,
+as [NullAway for Java](java-nullaway.md#comments) explains.
 
 ### Ignore files of each tool
 

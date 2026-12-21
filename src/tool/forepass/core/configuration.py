@@ -96,6 +96,9 @@ SPOTBUGS_CATEGORY_NAMES = (
 SPOTBUGS_THRESHOLDS = ("high", "medium", "low")
 SPOTBUGS_EFFORTS = ("min", "default", "max")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
+# An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
+_ERRORPRONE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,99}")
+_JAVA_PACKAGE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,30}")
 PMD_CLOSE_RESOURCE_TYPES = (
     "java.lang.AutoCloseable",
     "java.sql.Connection",
@@ -197,6 +200,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "spotbugs_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "spotbugs_threshold": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "spotbugs_effort": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "errorprone_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "nullaway_annotated_packages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -690,6 +695,47 @@ class Configuration:
         """
         return _as_choice("spotbugs_effort", self.raw.get("spotbugs_effort", "default"), SPOTBUGS_EFFORTS)
 
+    def errorprone_skip(self) -> tuple[str, ...]:
+        """Returns the Error Prone checks that the Error Prone runner turns off, such as "MissingSummary".
+
+        The list is empty by default, so Error Prone runs each check that it turns on by default. The name
+        "NullAway" turns NullAway off, and "deprecation" turns off javac's deprecation warnings.
+
+        Raises:
+            ForePassError: If an entry is not a check name.
+        """
+        value = self.raw.get("errorprone_skip")
+        if value is None:
+            return ()
+        entries = _as_list("errorprone_skip", value)
+        if any(not isinstance(item, str) or _ERRORPRONE_NAME.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'errorprone_skip' expects a list of Error Prone check names, such as"
+                f' ["MissingSummary", "NullAway"]. It got {value!r}.'
+            )
+        return tuple(dict.fromkeys(entries))
+
+    def nullaway_annotated_packages(self) -> tuple[str, ...] | None:
+        """Returns the packages that NullAway checks as annotated, or None when unset.
+
+        When unset, NullAway runs only on code with nullness annotations: on `@NullMarked` code, or else on the
+        packages of the files that use a `@Nullable` annotation. A list turns NullAway on for the packages that it
+        names and their subpackages, with or without annotations.
+
+        Raises:
+            ForePassError: If an entry is not a Java package name.
+        """
+        value = self.raw.get("nullaway_annotated_packages")
+        if value is None:
+            return None
+        entries = _as_list("nullaway_annotated_packages", value)
+        if not entries or any(not isinstance(item, str) or _JAVA_PACKAGE.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'nullaway_annotated_packages' expects a list of one or more Java package names, such"
+                f' as ["org.example"]. It got {value!r}.'
+            )
+        return tuple(dict.fromkeys(entries))
+
     def velocity_block_directives(self) -> frozenset[str]:
         """Returns the Velocity directives with a body and an `#end` that the target's Java source does not define.
 
@@ -1101,6 +1147,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "java_build_maven_config": lambda key, value: _as_maven_config(key, value),
     "spotbugs_threshold": lambda key, value: _as_choice(key, value, SPOTBUGS_THRESHOLDS),
     "spotbugs_effort": lambda key, value: _as_choice(key, value, SPOTBUGS_EFFORTS),
+    "nullaway_annotated_packages": lambda key, value: Configuration(raw={key: value}).nullaway_annotated_packages(),
 }
 
 
@@ -1121,6 +1168,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "pmd_close_resource_types": lambda config: config.pmd_close_resource_types(),
     "pmd_close_resource_allowed_methods": lambda config: config.pmd_close_resource_allowed_methods(),
     "spotbugs_skip": lambda config: config.spotbugs_skip(),
+    "errorprone_skip": lambda config: config.errorprone_skip(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 

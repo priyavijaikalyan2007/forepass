@@ -286,7 +286,9 @@ See [Configuration](configuration.md).
 
 ## Overlaps with PMD
 
-PMD and SpotBugs find some of the same defects. Per decision D40, both run,
+PMD and SpotBugs find some of the same defects. Error Prone finds some of them
+too, as [Error Prone for Java](java-errorprone.md#overlaps-with-pmd-and-spotbugs)
+lists. Per decision D40, both run,
 and the merged view counts an issue once when both report it at one line. An
 image test plants each pair, and checks that both tools report it at the same
 line.

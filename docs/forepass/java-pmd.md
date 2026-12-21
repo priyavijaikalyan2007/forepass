@@ -264,11 +264,13 @@ runner's note says how to build it.
 
 ## Overlaps
 
-SpotBugs and Error Prone find some of the same defects, such as an unclosed
-resource. Per decision D40, each tool runs, and the merged view counts an issue
-once when both report it at one line. [SpotBugs for Java](java-spotbugs.md#overlaps-with-pmd)
-lists each PMD rule and its SpotBugs pattern. The keys for Error Prone come with
-it, in #449.
+SpotBugs and Error Prone find some of the same defects as PMD, such as an
+unclosed resource or a comparison with NaN. Per decision D40, each tool runs,
+and the merged view counts an issue once when they report it at one line.
+[SpotBugs for Java](java-spotbugs.md#overlaps-with-pmd) lists each PMD rule and
+its SpotBugs pattern.
+[Error Prone for Java](java-errorprone.md#overlaps-with-pmd-and-spotbugs) lists
+each Error Prone check with its PMD rule and its SpotBugs pattern.
 
 ## Run it
 

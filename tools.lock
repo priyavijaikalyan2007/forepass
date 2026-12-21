@@ -95,6 +95,17 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/spotbugs:4.10.5"
 
+# Error Prone and NullAway run in a javac pass over the Java build (#449). Their self-built image holds Error Prone
+# 2.54.0 with EISOP's dataflow library, and NullAway 0.14.4 with the Checker Framework's dataflow library and
+# JSpecify, on the approved Temurin 21 base, each jar checked by SHA-256 and by its signing key. Error Prone and
+# JSpecify are Apache-2.0, NullAway is MIT, and the dataflow libraries are GPL-2.0 with the Classpath Exception.
+# containers/errorprone/build.sh builds it.
+[tools.errorprone]
+version = "2.54.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/errorprone:2.54.0"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

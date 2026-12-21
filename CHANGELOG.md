@@ -15,6 +15,17 @@ Created: 2026
 
 ### Added
 
+- Error Prone 2.54.0 checks Java code in a javac pass over the Java build, from a self-built image (#449). It runs the 497 checks that the authors enable by default. Each finding takes the level of its ForePass category, so maintainability and performance checks are notes. Three checks that report code that cannot work are errors. Each finding names its taxonomy row.
+- NullAway 0.14.4 runs in the same pass (#449). It checks code that JSpecify's `@NullMarked` marks, or the packages of files that use a `@Nullable` annotation. The setting `nullaway_annotated_packages` names the packages instead.
+- javac's deprecation warnings report calls to deprecated and removed APIs as notes in row T06-09 (#449, part of #434).
+- The setting `errorprone_skip` disables Error Prone checks, NullAway, or the deprecation warnings (#449). A name that is none of these fails the Error Prone run.
+- The pass runs each check that a target's own Error Prone flags enable, and takes the packages of the target's own NullAway options (#449). It still runs the checks that the target disables, and the runner's note names them.
+- The merged view counts an issue once when Error Prone, PMD, or SpotBugs report it at one line (#449). 16 Error Prone checks have a twin or an overlap.
+- The suppression comment check counts `@SuppressWarnings` values that name an Error Prone check, NullAway, or a deprecation lint (#449).
+- The taxonomy has row T06-17, for a malformed documentation comment, which Error Prone's Javadoc checks find (#449).
+- ForePass's own Java build runs javac through a wrapper that copies javac's arguments, so the Error Prone pass uses each module's own options (#449). The wrapper passes Maven's JVM options, such as those of `.mvn/jvm.config`, to javac.
+- The setting `java_build_skip_plugins` also skips Animal Sniffer, which downloads an API signature (#449).
+
 - SpotBugs 4.10.5, with Find Security Bugs 1.14.0, checks the classes of the Java build, from a self-built image (#448). It runs the patterns that the authors enable by default. Each finding takes the level of its ForePass category, so malicious code, bad practice, style, and performance are notes. Six patterns that report code that cannot work are errors. Each finding names its taxonomy row.
 - The settings `spotbugs_skip`, `spotbugs_threshold`, and `spotbugs_effort` change what SpotBugs reports (#448). A name in `spotbugs_skip` that is not a SpotBugs category or bug pattern fails the SpotBugs run.
 - The merged view counts an issue once when PMD and SpotBugs report it at one line (#448). 28 PMD rules have a SpotBugs twin or overlap.

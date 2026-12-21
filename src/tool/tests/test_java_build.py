@@ -496,3 +496,31 @@ def test_a_failed_parent_pom_and_the_skip_setting_are_named(tmp_path: Path) -> N
     build = stage.result(context)
     assert "The parent pom(s) failed first: parent: boom." in build.message
     assert "java_build_skip_plugins = true" in build.message
+
+
+def test_the_compile_records_each_javac_call_and_each_module_keeps_its_own(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    stage.result(context)
+    compile_script = next(script for script in _scripts(runtime) if " compile " in script)
+    assert all(f"-D{item}" in compile_script for item in jb.RECORD_PROPERTIES)
+    assert jb.parse_javac_record('"-d"\n"/work/src/a/target/classes"\n\n"-Xlint:all"\n') == [
+        "-d", "/work/src/a/target/classes", "-Xlint:all",
+    ]
+    workdir = tmp_path / "records" / "scratch" / "java-build"
+    folder = workdir / "meta" / "javac"
+    folder.mkdir(parents=True)
+    (folder / "1.args").write_text(
+        '"-d"\n"/work/src/a/target/classes/"\n"-classpath"\n"/opt/forepass/m2/x.jar"\n"/work/src/a/A.java"\n'
+    )
+    (folder / "2.args").write_text('"-d"\n"/work/src/a/target/test-classes"\n"/work/src/a/T.java"\n')
+    (folder / "3.args").write_text('"-version"\n')
+    records = jb._javac_records(workdir)
+    assert set(records) == {"/work/src/a/target/classes", "/work/src/a/target/test-classes"}
+    assert records["/work/src/a/target/classes"][0][3] == "/work/deps/opt/forepass/m2/x.jar"
+    module = jb.JavaModule(folder="a", classes=workdir / "src" / "a" / "target" / "classes")
+    recorded = jb._with_records(module, {"a": "/work/src/a/target/classes"}, records)
+    assert len(recorded.javac) == 1 and recorded.javac[0][-1] == "/work/src/a/A.java"
+    failed = jb.JavaModule(folder="a", classes=None, reason="no")
+    assert jb._with_records(failed, {"a": "/work/src/a/target/classes"}, records).javac == ()
+    assert jb._with_records(module, {}, records).javac == ()

@@ -398,6 +398,8 @@ PMD_EXTRA_CATEGORIES = {
 # ForePass category: malicious code, bad practice, style, and performance are maintainability or performance, so
 # they are notes per decision D33.
 SPOTBUGS_RULE_PREFIX = "spotbugs."
+# The Error Prone runner names each check `errorprone.<check>`, such as `errorprone.ReturnValueIgnored`.
+ERRORPRONE_RULE_PREFIX = "errorprone."
 SPOTBUGS_CATEGORIES = {
     "correctness": "19",
     "mt_correctness": "4",
@@ -784,13 +786,46 @@ _SPOTBUGS_PMD_OVERLAPS = {
 }
 
 
+# The SpotBugs patterns that Error Prone alone also reports, at the same line, as planted cases show.
+_SPOTBUGS_ERRORPRONE_TWINS = {
+    "java-infinite-recursion": ("InfiniteRecursion", "correctness.IL_INFINITE_RECURSIVE_LOOP"),
+    "java-double-checked-locking": ("DoubleCheckedLocking", "mt_correctness.DC_DOUBLECHECK"),
+}
+_SPOTBUGS_ERRORPRONE_OVERLAPS = {
+    "java-equals-unrelated-types": ("EqualsIncompatibleType", "correctness.EC_UNRELATED_TYPES"),
+}
+# The Error Prone check of each PMD and SpotBugs group above that reports the group's defect at the same line, as
+# the planted cases of both image tests show. Error Prone's check takes the group's category.
+_ERRORPRONE_SAME_ISSUES = {
+    "EqualsNull": "java-equals-null",
+    "EqualsNaN": "java-nan-comparison",
+    "SelfAssignment": "java-self-assignment",
+    "FallThrough": "java-switch-fallthrough",
+    "StringCaseLocaleUsage": "java-case-conversion-locale",
+    "LoopConditionChecker": "java-infinite-loop",
+    "CollectionIncompatibleType": "java-collection-type-mismatch",
+    "BoxedPrimitiveConstructor": "java-wrapper-constructor",
+    "BigDecimalLiteralDouble": "java-bigdecimal-from-double",
+    "EqualsHashCode": "java-equals-without-hashcode",
+    "UnusedVariable": "java-dead-store",
+    "StaticAssignmentInConstructor": "java-static-write",
+    "NonOverridingEquals": "java-equals-signature",
+}
+
+
 def _java_same_issue_rules() -> dict[str, str]:
-    """Returns the rule of each PMD and SpotBugs pair or group, by its issue key."""
+    """Returns the rule of each PMD, SpotBugs, and Error Prone pair or group, by its issue key."""
     rules: dict[str, str] = {}
     for key, (pmd_rule, *patterns) in {**_SPOTBUGS_PMD_TWINS, **_SPOTBUGS_PMD_OVERLAPS}.items():
         rules[f"{PMD_RULE_PREFIX}{pmd_rule}"] = key
         for pattern in patterns:
             rules[_spotbugs_rule(*pattern.split("."))] = key
+    for key, (check, *patterns) in {**_SPOTBUGS_ERRORPRONE_TWINS, **_SPOTBUGS_ERRORPRONE_OVERLAPS}.items():
+        rules[f"{ERRORPRONE_RULE_PREFIX}{check}"] = key
+        for pattern in patterns:
+            rules[_spotbugs_rule(*pattern.split("."))] = key
+    for check, key in _ERRORPRONE_SAME_ISSUES.items():
+        rules[f"{ERRORPRONE_RULE_PREFIX}{check}"] = key
     return rules
 
 
@@ -837,7 +872,7 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 # The groups that only merge findings at one line in the merged view. Each rule
 # of such a group reports many defects, so a suppression or an accepted risk of
 # one rule never covers another rule of the group.
-MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS})
+MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS})
 
 
 def same_issue_key(rule_id: str) -> str:
@@ -1086,6 +1121,8 @@ class CategoryMap:
             return _pmd_category(rule_id)
         if tool_name == "spotbugs":
             return _spotbugs_category(rule_id)
+        if tool_name == "errorprone":
+            return _errorprone_category(rule_id)
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
@@ -1200,6 +1237,203 @@ def _pmd_category(rule_id: str) -> str | None:
     if known is not None and known[0] == pmd_category:
         return known[1][1:3].lstrip("0")
     return PMD_EXTRA_CATEGORIES.get(pmd_category)
+
+
+# The Error Prone runner names each check `errorprone.<check>`, such as `errorprone.ReturnValueIgnored`, and javac's
+# deprecation lint `javac.deprecation` and `javac.removal`. Each check has a taxonomy row, and its row gives its
+# category.
+_ERRORPRONE_CHECKS_FILE = Path(__file__).resolve().parents[1] / "data" / "errorprone-checks.txt"
+_ERRORPRONE_LINT_ROWS = {"javac.deprecation": "T06-09", "javac.removal": "T06-09"}
+# A check that Error Prone rates ERROR is a likely logic defect, row T19-01, and any other check a maintainability
+# defect, row T06-16, unless the table below names its row. The user chose on 21 December 2026 that each check takes
+# the level of its row's category, and that the Javadoc checks are maintainability notes, row T06-17.
+_ERRORPRONE_SEVERITY_ROWS = {"ERROR": "T19-01", "WARNING": "T06-16", "SUGGESTION": "T06-16"}
+_ERRORPRONE_GROUPED_ROWS: dict[str, tuple[str, ...]] = {
+    "T01-06": ("BanJNDI", "BanSerializableRead"),
+    "T01-10": ("InsecureCryptoUsage",),
+    "T01-17": ("BanClassLoader",),
+    "T01-41": (
+        "BinderIdentityRestoredDangerously", "FragmentInjection", "PrivateSecurityContractProtoAccess",
+        "UnicodeDirectionalityCharacters",
+    ),
+    "T04-01": (
+        "CollectorShouldNotUseState", "DateFormatConstant", "DoubleCheckedLocking", "GuardedBy", "Immutable",
+        "NonAtomicVolatileUpdate", "PrimitiveAtomicReference", "StaticGuardedByInstance", "ThreadLocalUsage",
+        "UnsynchronizedOverridesSynchronized",
+    ),
+    "T04-05": ("FutureReturnValueIgnored", "RxReturnValueIgnored"),
+    "T04-11": (
+        "ClassInitializationDeadlock", "DeadThread", "ErroneousThreadPoolConstructorChecker", "InterruptedInCatchBlock",
+        "InterruptedExceptionSwallowed", "Interruption", "LockNotBeforeTry", "ReachabilityFenceUsage",
+        "ThreadJoinLoop", "ThreadPriorityCheck", "UnsafeFinalization", "WaitNotInLoop",
+    ),
+    "T04-13": ("LockOnBoxedPrimitive", "LockOnNonEnclosingClassLiteral", "SynchronizeOnNonFinalField"),
+    "T05-10": ("DeadException", "EmptyCatch", "Finally", "UnusedException"),
+    "T06-01": ("DuplicateBranches",),
+    "T06-03": ("DeeplyNested", "TooManyParameters"),
+    "T06-04": (
+        "ModifiedButNotUsed", "RemoveUnusedImports", "UnusedLabel", "UnusedMethod", "UnusedNestedClass",
+        "UnusedTypeParameter", "UnusedVariable",
+    ),
+    "T06-05": (
+        "AssertThrowsBlockToExpression", "AssertThrowsMinimizer", "AssertThrowsMultipleStatements", "BooleanLiteral",
+        "CanonicalDuration", "DeduplicateConstants", "DeprecatedVariable", "EmptyTopLevelDeclaration",
+        "ExpectedExceptionChecker", "ExplicitArrayForVarargs", "ExtendsObject", "FieldCanBeLocal", "ForEachIterable",
+        "FutureTransformAsync", "GuiceNestedCombine", "HashCodeInObjectsHash", "IfChainToSwitch", "IgnoredPureGetter",
+        "InjectOnConstructorOfAbstractClass", "InlineFormatString", "InlineTrivialConstant", "IntLiteralCast",
+        "JavaDurationGetSecondsToToSeconds", "JodaToSelf", "JUnit4EmptyMethods", "LambdaFunctionalInterface",
+        "MethodCanBeStatic", "OptionalMapUnusedValue", "PatternMatchingInstanceof",
+        "PreconditionsCheckNotNullRepeated", "PreferInstanceofOverGetKind", "RecordComponentOverride",
+        "RedundantControlFlow", "RedundantOverride", "RedundantThrows", "RefactorSwitch", "RequireNonNullRefactoring",
+        "ReturnAtTheEndOfVoidFunction", "ScopeOnModule", "StatementSwitchToExpressionSwitch", "StringConcatToTextBlock",
+        "StringFormatWithLiteral", "ThrowIfUncheckedKnownUnchecked", "ThrowsUncheckedException",
+        "TraditionalSwitchExpression", "TruthContainsExactlyElementsInUsage", "TryFailRefactoring",
+        "TryWithResourcesVariable", "UnnamedVariable", "UnnecessarilyFullyQualified", "UnnecessarilyUsedValue",
+        "UnnecessaryAnonymousClass", "UnnecessaryAssignment", "UnnecessaryAsync", "UnnecessaryBoxedAssignment",
+        "UnnecessaryBreakInSwitch", "UnnecessaryFinal", "UnnecessaryLambda", "UnnecessaryMethodInvocationMatcher",
+        "UnnecessaryMethodReference", "UnnecessaryOptionalGet", "UnnecessaryParentheses", "UnnecessaryQualifier",
+        "UnnecessarySemicolon", "UnnecessarySetDefault", "UnnecessaryStaticImport", "UnnecessaryStringBuilder",
+        "UnnecessaryTestMethodPrefix", "UnnecessaryTypeArgument", "UseEnumSwitch", "Varifier",
+    ),
+    "T06-09": (
+        "BoxedPrimitiveConstructor", "ClassNewInstance", "Finalize", "InlineMeInliner", "JavaUtilDate", "JdkObsolete",
+        "RobolectricShadowDirectlyOn",
+        "SunApi",
+    ),
+    "T06-10": (
+        "AutoValueImmutableFields", "FieldCanBeFinal", "ImmutableAnnotationChecker", "ImmutableEnumChecker",
+        "ImmutableMemberCollection", "MutableGuiceModule", "MutablePublicArray", "NonFinalStaticField",
+    ),
+    "T06-12": (
+        "AlreadyChecked", "BadInstanceof", "ImpossibleNullComparison", "OptionalOfRedundantMethod",
+        "RedundantNullCheck", "UnnecessaryCheckNotNull",
+    ),
+    "T06-13": (
+        "ArrayRecordComponent", "BadAnnotationImplementation", "CacheLoaderNull", "ComparableAndComparator",
+        "ComparableType", "ComparisonContractViolated", "DoNotClaimAnnotations", "EqualsBrokenForNull",
+        "EqualsGetClass", "EqualsMissingNullable", "EqualsUnsafeCast",
+        "EqualsUsingHashCode", "InconsistentHashCode", "IterableAndIterator", "MissingImplementsComparable",
+        "MissingSuperCall", "OverrideThrowableToString", "Overrides", "SelfAlwaysReturnsThis",
+        "SuperCallToObjectMethod", "ThrowableEqualsHashCode", "ToStringReturnsNull", "ValueClassEquals",
+    ),
+    "T06-14": (
+        "CatchAndPrintStackTrace", "CatchingUnchecked", "CheckedExceptionNotThrown",
+        "RethrowReflectiveOperationExceptionAsLinkageError", "ThrowSpecificExceptions",
+    ),
+    "T06-15": (
+        "AvoidCommonTypeNames", "BadImport", "BooleanParameter", "BugPatternNaming", "ClassName",
+        "ClassNamedLikeTypeParameter", "DifferentNameButSame", "HidingField", "IdentifierName",
+        "InconsistentCapitalization", "NamedLikeContextualKeyword", "NegativeBoolean", "NonCanonicalStaticImport",
+        "NonCanonicalStaticMemberImport", "NonCanonicalType", "OverridingMethodInconsistentArgumentNamesChecker",
+        "PackageLocation", "ParameterComment", "ParameterName", "PublicApiNamedStreamShouldReturnStream",
+        "SameNameButDifferent", "TypeNameShadowing", "TypeParameterNaming", "TypeParameterShadowing",
+        "VariableNameSameAsType", "VarTypeName",
+    ),
+    "T06-17": (
+        "AlmostJavadoc", "DepAnn", "EmptyBlockTag", "EscapedEntity", "InheritDoc", "InvalidBlockTag",
+        "InvalidInlineTag", "InvalidLink", "InvalidParam", "InvalidSnippet", "InvalidThrows", "InvalidThrowsLink",
+        "MalformedInlineTag", "MissingSummary", "NotJavadoc", "PreferThrowsTag", "ReturnFromVoid",
+        "TraditionalJavadocToMarkdown", "UnescapedEntity", "UnrecognisedJavadocTag", "UrlInSee",
+    ),
+    "T08-12": ("CloseableProvides", "MustBeClosedChecker", "StreamResourceLeak", "SwigMemoryLeak",
+               "WakelockReleasedDangerously"),
+    "T08-14": (
+        "BoxingComparator", "ClassCanBeStatic", "ConstantPatternCompile",
+        "EmptySetMultibindingContributions", "ExpensiveLenientFormatString", "FieldCanBeStatic",
+        "FloggerArgumentToString", "FloggerStringConcatenation", "FormatStringShouldUsePlaceholders",
+        "ICCProfileGetInstance", "ImmutableSetForContains", "InputStreamSlowMultibyteRead", "LoopOverCharArray",
+        "MemoizeConstantVisitorStateLookups", "NoAllocation", "ObjectEqualsForPrimitives", "ScannerUseDelimiter",
+        "SymbolToString", "TypeToString", "UnnecessaryBoxedVariable", "UnnecessaryCopy", "UseBinds",
+    ),
+    "T10-02": (
+        "AssertSameIncompatible", "DuplicateAssertion", "FloatingPointAssertionWithinEpsilon",
+        "JUnit3FloatingPointComparisonWithoutDelta", "JUnitAssertSameCheck", "JUnitIncompatibleType", "SelfAssertion",
+        "TruthConstantAsserts", "TruthIncompatibleType",
+    ),
+    "T10-06": ("MissingJavadoc",),
+    "T10-09": (
+        "AssertionFailureIgnored", "CatchFail", "DirectInvocationOnMock", "JUnit3TestNotRun",
+        "JUnit4ClassAnnotationNonStatic", "JUnit4ClassUsedInJUnit3", "JUnit4SetUpNotRun", "JUnit4TearDownNotRun",
+        "JUnit4TestNotRun", "JUnit4TestsNotRunWithinEnclosed", "JUnitAmbiguousTestClass",
+        "JUnitParameterMethodNotFound",
+        "MisleadingEmptyVarargs", "MissingFail", "MissingTestCall", "MockitoUsage", "MockNotUsedInProduction",
+        "ParametersButNotParameterized", "RuleNotRun", "TestExceptionChecker", "TestParametersNotInitialized",
+        "TheoryButNoTheories", "TryFailThrowable",
+    ),
+    "T11-04": (
+        "BadComparable", "ConditionalExpressionNumericPromotion", "ConstantOverflow",
+        "FloatingPointLiteralPrecision", "IntFloatConversion", "IntLongMath", "LongDoubleConversion",
+        "LongFloatConversion", "LossyPrimitiveCompare", "MathAbsoluteNegative", "MathRoundIntLong", "NarrowCalculation",
+        "NarrowingCompoundAssignment", "NegativeCharLiteral", "TimeUnitConversionChecker",
+        "UnnecessaryLongToIntConversion",
+    ),
+    "T11-08": ("DefaultCharset", "DefaultLocale", "UnsafeLocaleUsage"),
+    "T11-09": ("InvalidTimeZoneID", "JavaTimeDefaultTimeZone", "ThreeLetterTimeZoneID"),
+    "T18-05": ("OutlineNone",),
+    "T19-01": (
+        # Twins of PMD and SpotBugs rules of row T19-01, so the merged view keeps one category.
+        "BigDecimalLiteralDouble", "EqualsHashCode", "EqualsNull", "NonOverridingEquals",
+        "StaticAssignmentInConstructor",
+        "StringCaseLocaleUsage",
+        "ArgumentSelectionDefectChecker", "AssistedInjectAndInjectOnConstructors",
+        "AssistedInjectAndInjectOnSameConstructor", "AttemptedNegativeZero", "BareDotMetacharacter", "BigDecimalEquals",
+        "ByteBufferBackingArray", "CannotMockFinalClass", "CannotMockMethod", "CharacterGetNumericValue",
+        "ClosingStandardOutputStreams", "DateChecker", "DistinctVarargsChecker", "DuplicateDateFormatField",
+        "EqualsIncompatibleType", "ErroneousBitwiseExpression", "FallThrough", "FloggerMessageFormat",
+        "FloggerPerWithoutRateLimit", "FragmentNotInstantiable", "IncorrectMainMethod", "IncrementInForLoopAndHeader",
+        "InjectedConstructorAnnotations", "InjectInvalidTargetingOnScopingAnnotation",
+        "InjectScopeAnnotationOnInterfaceOrAbstractClass", "InstanceOfAndCastMatchWrongType",
+        "JavaDurationGetSecondsGetNano", "JavaInstantGetSecondsGetNano", "JavaLocalDateTimeGetNano",
+        "JavaLocalTimeGetNano", "JavaPeriodGetDays", "JavaxInjectOnFinalField", "ListRemoveAmbiguous",
+        "LogicalAssignment", "MissingCasesInEnumSwitch", "MissingRefasterAnnotation", "MockIllegalThrows",
+        "ModifyCollectionInEnhancedForLoop", "ModifySourceCollectionInStream", "MultimapKeys",
+        "NestedInstanceOfConditions", "NewFileSystem", "NullOptional", "ObjectsHashCodePrimitive",
+        "OptionalMapToOptional", "OptionalNotPresent", "OrphanedFormatString", "OverridesGuiceInjectableMethod",
+        "ProtoDurationGetSecondsGetNano", "ProtoTimestampGetSecondsGetNano", "QualifierOrScopeOnInjectMethod",
+        "QualifierWithTypeUse", "SelfSet", "StringSplitter", "SystemConsoleNull", "TimeInStaticInitializer",
+        "TimeUnitMismatch",
+    ),
+    "T19-02": ("Java8ApiChecker", "StaticOrDefaultInterfaceMethod"),
+}
+# The checks that an ERROR rating puts in row T19-01, but whose finding marks no logic defect: a style or design rule,
+# such as `DoubleBraceInitialization`, or a rule of a library's own usage. They are maintainability defects.
+_ERRORPRONE_ERROR_MAINTAINABILITY = (
+    "DoNotMock", "DoubleBraceInitialization", "ExtendsAutoValue", "ForOverride", "IterablePathParameter",
+    "LabelledBreakTarget", "LongLiteralLowerCaseSuffix", "NoCanIgnoreReturnValueOnClasses", "PackageInfo",
+    "RefersToDaggerCodegen", "RestrictedApi", "StaticQualifiedUsingExpression", "SystemExitOutsideMain",
+    "UnicodeInCode", "UseCorrectAssertInTests", "ZoneIdOfZ",
+)
+
+
+def _errorprone_rows() -> dict[str, str]:
+    rows: dict[str, str] = {}
+    for line in _ERRORPRONE_CHECKS_FILE.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, severity, *_ = line.split()
+            rows[name] = _ERRORPRONE_SEVERITY_ROWS.get(severity, "T06-16")
+    for name in _ERRORPRONE_ERROR_MAINTAINABILITY:
+        rows[name] = "T06-16"
+    for row, names in _ERRORPRONE_GROUPED_ROWS.items():
+        for name in names:
+            rows[name] = row
+    # NullAway is a plugin, not a built-in check. A null dereference that it finds is a logic defect.
+    rows["NullAway"] = "T19-01"
+    return rows
+
+
+ERRORPRONE_ROWS: dict[str, str] = _errorprone_rows()
+
+
+def errorprone_row(rule_id: str) -> str | None:
+    """Returns the taxonomy row of an Error Prone check or a javac lint, or None when it has none."""
+    if rule_id in _ERRORPRONE_LINT_ROWS:
+        return _ERRORPRONE_LINT_ROWS[rule_id]
+    return ERRORPRONE_ROWS.get(rule_id.removeprefix(ERRORPRONE_RULE_PREFIX))
+
+
+def _errorprone_category(rule_id: str) -> str | None:
+    row = errorprone_row(rule_id)
+    return row[1:3].lstrip("0") if row else None
 
 
 def _spotbugs_category(rule_id: str) -> str | None:

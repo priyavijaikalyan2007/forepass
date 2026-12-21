@@ -68,5 +68,8 @@ RUN set -eu; \
 # read-only root. So the home folder and the local repository point at the
 # writable work mount, which the runner sets per run.
 ENV MAVEN_HOME=/opt/maven
+# The javac wrapper that records the arguments of each compile, for the Error Prone pass (#449). It runs the
+# JDK's own javac after the record.
+COPY --chmod=0755 javac-record /opt/forepass/bin/javac
 
 RUN mvn --version

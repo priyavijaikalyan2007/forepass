@@ -149,6 +149,17 @@ its `jvm.config`, such as for memory or module options, can fail without it.
 Second, with no network, Maven compiles the copy and writes each module's
 classpath. Your project's plugins and annotation processors run in this step.
 
+The compile runs javac in its own process, through a small wrapper in the
+image. The wrapper copies javac's arguments into the work folder, so the Error
+Prone pass can compile each module with the same options. It sets the
+properties `maven.compiler.fork=true` and `maven.compiler.executable`, and
+passes Maven's own JVM options to javac. These options include the ones in
+`.mvn/jvm.config`, such as the `--add-exports` options that a build with a
+javac plugin needs. A POM that sets the compiler's `fork` to `false` keeps
+javac inside Maven, so no arguments are copied. The Error Prone pass then
+compiles the module's source folders, as
+[Error Prone for Java](java-errorprone.md#how-the-pass-compiles) explains.
+
 Maven reads a dependency that ForePass's image already holds, such as
 commons-lang3, from the image's own repository. No other container sees that
 repository. So after the compile, ForePass copies each such jar into the work
@@ -172,8 +183,8 @@ Spotless can need git too. On one public project, it failed in the copy
 because it found no git repository. The setting below skips it.
 
 Some plugins download a tool or a bundle while they run, so they fail with no
-network. Spotless downloads its formatter, and the remote resources plugin
-downloads license bundles. By default the compile runs each plugin, as your
+network. Spotless downloads its formatter, the remote resources plugin
+downloads license bundles, and Animal Sniffer downloads an API signature. By default the compile runs each plugin, as your
 build does. These plugins change no class file, so the tools do not need them.
 To skip them, by their own skip properties, set:
 
@@ -193,6 +204,7 @@ The setting skips these plugins:
 | `japicmp.skip` | japicmp |
 | `maven.javadoc.skip` | Maven Javadoc |
 | `remoteresources.skip` | Maven Remote Resources |
+| `animal.sniffer.skip` | Animal Sniffer |
 
 A module that does not compile is skipped by the tools, and the summary gives
 Maven's reason. Two common reasons:
@@ -248,8 +260,13 @@ outside the work folder.
   each registered class implements its service, and lines that name a class of
   a dependency jar.
 
-More tools, such as SpotBugs and Error Prone, read the build as they are
-added.
+- [PMD for Java](java-pmd.md): the classpath of each module, for its type
+  checks.
+- [SpotBugs for Java](java-spotbugs.md): the classes and the classpath of
+  each module.
+- [Error Prone for Java](java-errorprone.md) and
+  [NullAway for Java](java-nullaway.md): the copied javac arguments, the
+  classes, and the classpath of each module.
 
 ## What ForePass reads from the build
 

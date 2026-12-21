@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 1a7d5e93-2c4b-4f86-b0d7-e35c9a6f4128
+# Created: 2026
+
+# COMPONENT: errorprone image build
+# PURPOSE: Build the self-built Error Prone image: Temurin 21 with Error Prone 2.54.0 and NullAway 0.14.4.
+# SECURITY: The base is pinned by digest. Each jar is checked by SHA-256 and by its PGP signature.
+
+set -Eeuo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
+tag="forepass/errorprone:2.54.0"
+
+printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
+"${runtime}" build --tag "${tag}" "${here}"
+printf 'Built %s\n' "${tag}" >&2

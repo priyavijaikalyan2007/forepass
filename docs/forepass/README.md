@@ -113,6 +113,11 @@ The `diff` command compares two finished runs. This page and the pages below gro
   defects, and unclosed resources in the classes of the Java build. With Find
   Security Bugs, it finds injection, weak cryptography, and XML external
   entities too. It runs from a self-built image.
+- [Error Prone for Java](java-errorprone.md): logic, concurrency,
+  maintainability, documentation, and test defects, and deprecated calls, in a
+  javac pass over the Java build. It runs from a self-built image.
+- [NullAway for Java](java-nullaway.md): null dereferences in code that marks
+  which values can be null, in the same pass.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.

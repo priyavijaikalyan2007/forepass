@@ -40,6 +40,10 @@ The stage takes the first path that applies:
 3. No build. The tools that read class files skip, and the message names the
    settings that turn the build on.
 
+ForePass's own build compiles through a javac wrapper in its image. The wrapper
+records the arguments of each javac call, so the Error Prone pass compiles each
+module with the build's own options, annotation processors, and sources.
+
 The download goals of ForePass's own build come from its image, which holds
 them at the versions below, checked against Maven Central when the image was
 built. Maven reads them through its chained local repository, behind the
@@ -93,6 +97,8 @@ PLUGIN_SKIPS = (
     "japicmp.skip",
     "maven.javadoc.skip",
     "remoteresources.skip",
+    # animal-sniffer-maven-plugin 1.28 and 1.30.0: its check downloads an API signature, and changes no class file.
+    "animal.sniffer.skip",
 )
 
 # The copy has no .git folder, so a plugin that reads the git revision fails in it. The build gives the buildnumber
@@ -103,6 +109,14 @@ PLUGIN_SKIPS = (
 # git-commit-id-maven-plugin 10.1.1 and git-commit-id-plugin 4.9.10.
 NO_GIT_REVISION = "0" * 40
 NO_GIT_PROPERTIES = (f"maven.buildNumber.revisionOnScmFailure={NO_GIT_REVISION}", "maven.gitcommitid.skip=true")
+
+# ForePass's build runs javac through a wrapper in its image, which records the arguments of each compile in
+# /work/meta/javac and then runs the JDK's javac. The Error Prone pass reads the records, so it compiles each module
+# with the build's own options, annotation processors, and sources. The names are the user properties `fork` and
+# `executable` in the descriptor of the compiler plugin, which plexus-compiler then calls with one "@file" argument.
+JAVAC_RECORD = "/opt/forepass/bin/javac"
+RECORD_PROPERTIES = ("maven.compiler.fork=true", f"maven.compiler.executable={JAVAC_RECORD}")
+_RECORDS = "meta/javac"
 
 # The class folders that a build writes: Maven's, then Gradle's for Java.
 _CLASS_FOLDERS = ("target/classes", "build/classes/java/main")
@@ -162,7 +176,11 @@ _COPY_IMAGE_JARS = (
     f"case \"$entry\" in {_IMAGE_REPOSITORY}/*) copy=\"/work/deps$entry\"; "
     "mkdir -p \"$(dirname \"$copy\")\" && cp \"$entry\" \"$copy\" && printf '%s\\n' \"$copy\" ;; "
     "\"\") ;; *) printf '%s\\n' \"$entry\" ;; esac; "
-    "done >\"$file.forepass\" && mv \"$file.forepass\" \"$file\"; done"
+    "done >\"$file.forepass\" && mv \"$file.forepass\" \"$file\"; done; "
+    # The records of the javac wrapper can name the same jars, on a classpath or a processor path.
+    f"cat /work/{_RECORDS}/*.args 2>/dev/null | tr ':\"' '\\n\\n' | grep '^{_IMAGE_REPOSITORY}/' | sort -u | "
+    "while IFS= read -r entry; do copy=\"/work/deps$entry\"; "
+    "[ -f \"$entry\" ] && mkdir -p \"$(dirname \"$copy\")\" && cp \"$entry\" \"$copy\"; done; true"
 )
 
 
@@ -178,6 +196,9 @@ class JavaModule:
         release: The Java release that the module compiles for, such as "17", or None when unknown.
         reason: Why the module did not compile, or "" when it did.
         classpath_known: Whether the build wrote the module's classpath. An empty classpath is known.
+        javac: The arguments of each javac call that compiled the module, as the javac wrapper of ForePass's build
+            recorded them, with container paths under /work. It is empty for the target's own build, and when the
+            build did not call javac through the wrapper.
     """
 
     folder: str
@@ -187,6 +208,7 @@ class JavaModule:
     release: str | None = None
     reason: str = ""
     classpath_known: bool = True
+    javac: tuple[tuple[str, ...], ...] = ()
 
     @property
     def built(self) -> bool:
@@ -353,6 +375,7 @@ class JavaBuildStage:
         if self.config.java_build_maven_config() == "drop":
             dropped = _drop_maven_config(workdir / "src")
         modules: list[JavaModule] = []
+        project_outputs: dict[str, str] = {}
         failures: list[str] = []
         parents: list[str] = []
         configured = self.config.java_build_profiles()
@@ -360,6 +383,7 @@ class JavaBuildStage:
         activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
         skips = "".join(f" -D{name}=true" for name in PLUGIN_SKIPS) if self.config.java_build_skip_plugins() else ""
         skips += "".join(f" -D{item}" for item in NO_GIT_PROPERTIES)
+        skips += "".join(f" -D{item}" for item in RECORD_PROPERTIES)
         for index, pom in enumerate(poms):
             effective = workdir / "meta" / f"effective-{index}.xml"
             log = workdir / "logs" / f"resolve-{index}.log"
@@ -421,6 +445,9 @@ class JavaBuildStage:
                 module = _own_module(workdir, project, reasons, first_error) if project.packaging != "pom" else None
                 if module is not None:
                     modules.append(module)
+                    project_outputs[module.folder] = project.output_directory
+        records = _javac_records(workdir)
+        modules = [_with_records(module, project_outputs, records) for module in modules]
         result = _own_result(image, poms, modules, failures, workdir, profiles, dropped)
         notes = ""
         if parents:
@@ -640,6 +667,54 @@ def _own_module(
         sources=sources,
         release=project.release,
     )
+
+
+def _javac_records(workdir: Path) -> dict[str, list[tuple[str, ...]]]:
+    """Returns the recorded javac calls of ForePass's build, by the class folder that each call writes."""
+    folder = workdir / _RECORDS
+    records: dict[str, list[tuple[str, ...]]] = {}
+    if not folder.is_dir():
+        return records
+    for path in sorted(folder.glob("*.args")):
+        args = parse_javac_record(_read_inside(path))
+        output = next((args[index + 1] for index, arg in enumerate(args[:-1]) if arg == "-d"), None)
+        if output is not None:
+            records.setdefault(output.rstrip("/"), []).append(tuple(_from_image(arg) for arg in args))
+    return records
+
+
+# The escapes of a quoted argument in a javac argument file, per the Tokenizer of javac's CommandLine in JDK 21.
+# plexus-compiler's quoteArgument writes a backslash, a quote, and each of these characters with them.
+_ARGFILE_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "f": "\f"}
+
+
+def parse_javac_record(text: str) -> list[str]:
+    """Returns the arguments of a plexus-compiler argument file, which writes each one quoted, on its own line.
+
+    A quoted argument keeps javac's escapes: a backslash before n, r, t, or f is that character, and a backslash
+    before any other character is that character.
+    """
+    args: list[str] = []
+    for line in text.splitlines():
+        if len(line) >= 2 and line.startswith('"') and line.endswith('"'):
+            args.append(re.sub(r"\\(.)", lambda match: _ARGFILE_ESCAPES.get(match.group(1), match.group(1)),
+                               line[1:-1]))
+        elif line.strip():
+            args.append(line.strip())
+    return args
+
+
+def _from_image(arg: str) -> str:
+    """Returns an argument with each jar of the image's repository at its copy under /work/deps."""
+    return arg.replace(f"{_IMAGE_REPOSITORY}/", f"{_WORK}/deps{_IMAGE_REPOSITORY}/")
+
+
+def _with_records(
+    module: JavaModule, outputs: dict[str, str], records: dict[str, list[tuple[str, ...]]]
+) -> JavaModule:
+    output = outputs.get(module.folder, "").rstrip("/")
+    calls = records.get(output) if output else None
+    return dataclasses.replace(module, javac=tuple(calls)) if calls and module.built else module
 
 
 def _module_folder(workdir: Path, project: _Project) -> str:

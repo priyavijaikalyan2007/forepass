@@ -57,7 +57,7 @@ Draft 2 answers the twelve comments that the user made on Draft 1. The user also
 
 This document is the output of research step 1. It assigns each known issue to one of 19 categories, and to a detection method and a level. The brief defines 15 categories. The user added categories 16, 17, and 18 on 8 December 2026, and category 19 on 16 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
-The taxonomy contains 234 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
+The taxonomy contains 235 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
 
 Each check is a universal check or a taste check. Universal checks cover security, correctness, and data handling, and they are on by default. Taste checks cover style, naming, comments, markers, limits, and test conventions. They are off by default, and the target configuration turns them on.
 
@@ -173,7 +173,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-03 | Command injection: untrusted input reaches a shell or process call | CWE-78 | Data-flow analysis | L1 | Code | Opengrep, Bandit. actionlint for untrusted input in a GitHub Actions `run:` step. Find Security Bugs' `COMMAND_INJECTION` for Java |
 | T01-04 | Path traversal: untrusted input selects a file path | CWE-22 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `PATH_TRAVERSAL_IN` and `PATH_TRAVERSAL_OUT` for Java. Find Security Bugs' `WEAK_FILENAMEUTILS` for a file name with a null byte |
 | T01-05 | Server-side request forgery: untrusted input selects an outbound URL | CWE-918 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `URLCONNECTION_SSRF_FD` for Java |
-| T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. Find Security Bugs' `OBJECT_DESERIALIZATION` and `JACKSON_UNSAFE_DESERIALIZATION` for Java |
+| T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. Find Security Bugs' `OBJECT_DESERIALIZATION` and `JACKSON_UNSAFE_DESERIALIZATION` for Java. Error Prone's `BanJNDI` for Java |
 | T01-07 | Secret in source code, in git history, or in a committed configuration file. Examples are `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, and a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import. The Cloud Run check for a plain variable whose name says it holds a secret. PMD's `HardCodedCryptoKey` for Java. Find Security Bugs' `HARD_CODE_PASSWORD` and `HARD_CODE_KEY` for Java |
 | T01-08 | Endpoint without the authorization attribute that its sibling endpoints have | CWE-862 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T01-09 | Data query without the tenant filter that sibling queries have | CWE-639 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
@@ -208,7 +208,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-38 | Network connection in code without TLS, or with a weak TLS setting. Examples are a plain socket, a weak SSL context, and an HTTP client that cannot use TLS 1.2 | CWE-319, CWE-326 | Pattern match | L1 | Code | Find Security Bugs' `UNENCRYPTED_SOCKET` and `SSL_CONTEXT` for Java. Added on 21 December 2026 |
 | T01-39 | File, component, or permission grant broader than the code needs. Examples are a world-writable file, a broadcast that any app can receive, and a web view that exposes code to scripts | CWE-732, CWE-276, CWE-749 | Pattern match | L1 | Code | Find Security Bugs' `OVERLY_PERMISSIVE_FILE_PERMISSION` and its Android patterns for Java. Added on 21 December 2026 |
 | T01-40 | Entry point or untrusted input source that the code reads, such as a web endpoint or a request header. A finding marks a place to review, not a defect | CWE-20, CWE-807 | Pattern match | L1 | Code | Find Security Bugs' `SERVLET_PARAMETER` and `JAXRS_ENDPOINT` for Java. Added on 21 December 2026 |
-| T01-41 | Code security defect that no other row holds. Examples are an anonymous directory bind, untrusted data stored in a session, and sensitive data in a cookie | CWE-501, CWE-315, CWE-539 | Pattern match | L1 | Code | Find Security Bugs' `LDAP_ANONYMOUS` and `TRUST_BOUNDARY_VIOLATION` for Java. Added on 21 December 2026 |
+| T01-41 | Code security defect that no other row holds. Examples are an anonymous directory bind, untrusted data stored in a session, and sensitive data in a cookie | CWE-501, CWE-315, CWE-539 | Pattern match | L1 | Code | Find Security Bugs' `LDAP_ANONYMOUS` and `TRUST_BOUNDARY_VIOLATION` for Java. Added on 21 December 2026. Error Prone's `UnicodeDirectionalityCharacters` for Java |
 
 ### Category 2: supply chain and system security
 
@@ -249,6 +249,8 @@ SpotBugs and Find Security Bugs joined 52 rows on 21 December 2026 (#448). Each 
 
 A recount the same day found 220 rows before these, not 221, and 85 at L1, not 86. The counts table now holds the recount. A pattern keeps the level of its SpotBugs category, unless a PMD rule for the same defect sits in another category.
 
+Error Prone and NullAway joined 28 rows on 21 December 2026 (#449), through the checks that Error Prone runs by default. Each of its 654 checks has a row, and [Error Prone for Java](../../docs/forepass/java-errorprone.md) lists them by row. Row T06-17 was added the same day in category 6, as the user chose, for a malformed documentation comment. Each check takes the level of its category. Checks in categories 6 and 8 are notes, and checks in the other categories are warnings. Three logic checks are errors.
+
 The Java properties check of 19 December 2026 reports to row T19-01 (#456). Four defects fail when the application runs. They are a file that Java rejects, a key that never applies, a message that `MessageFormat` garbles, and a theme reference that names no theme. A missing translation is a note in the same row. No new row was needed.
 
 > NOTE: T02-08 matters for ForePass itself as well as for each target. The Trivy incident of March 2026 changed 75 of 76 version tags of a GitHub Action. A workflow that pins actions by commit was not affected by the tag change.
@@ -274,16 +276,16 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java. SpotBugs' concurrency patterns, such as `IS2_INCONSISTENT_SYNC` |
+| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java. SpotBugs' concurrency patterns, such as `IS2_INCONSISTENT_SYNC`. Error Prone's `GuardedBy` and `DoubleCheckedLocking` for Java |
 | T04-02 | Synchronous wait on asynchronous code, such as `.Result` or `.Wait()`, which can exhaust the thread pool | CWE-400 | Pattern match | L1 | Code | Roslyn analyzers. Rule identifiers to confirm in step 3 |
 | T04-03 | Asynchronous method that returns `void` in C# | None | Pattern match | L1 | Code | Roslyn analyzers |
 | T04-04 | Cancellation token that a method receives but does not pass on | None | Pattern match | L1 | Code | Roslyn analyzers |
-| T04-05 | Promise or task that the code starts and never awaits | None | Pattern match | L1 | Code | typescript-eslint, Roslyn analyzers |
+| T04-05 | Promise or task that the code starts and never awaits | None | Pattern match | L1 | Code | typescript-eslint, Roslyn analyzers. Error Prone's `FutureReturnValueIgnored` for Java |
 | T04-06 | Blocking call inside an asynchronous path, such as synchronous file input in Node.js or in Python `asyncio` | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
 | T04-09 | Check-then-act race, where a state changes between the check and the use | CWE-367 | Pattern match, systematic test | L2 | Code | Opengrep rule. Partly checkable. PMD's `NonThreadSafeSingleton` for Java. SpotBugs' `LI_LAZY_INIT_STATIC` for Java |
 | T04-10 | Handler that is not idempotent but receives retried messages or requests | None | Outlier check | L3 | Code | Custom. Partly checkable |
-| T04-11 | Defect in the design of a workflow or a concurrency protocol, such as a deadlock or a lost message | None | Model check | P | Code | TLA+. Proposal P-03. PMD's `UseNotifyAllInsteadOfNotify` and `DontCallThreadRun` for Java. SpotBugs' `RU_INVOKE_RUN` and `NO_NOTIFY_NOT_NOTIFYALL` |
-| T04-13 | Wrong kind of lock, such as a process-local lock on a resource that several instances share. Other examples are a lock on a public object or a string, and locks taken in different orders | CWE-667, CWE-833 | Pattern match | L2 | Code | Opengrep rule, Roslyn analyzers. Partly checkable. SpotBugs' `DL_SYNCHRONIZATION_ON_SHARED_CONSTANT` and Find Security Bugs' `USO_` and `USBC_` patterns for Java |
+| T04-11 | Defect in the design of a workflow or a concurrency protocol, such as a deadlock or a lost message | None | Model check | P | Code | TLA+. Proposal P-03. PMD's `UseNotifyAllInsteadOfNotify` and `DontCallThreadRun` for Java. SpotBugs' `RU_INVOKE_RUN` and `NO_NOTIFY_NOT_NOTIFYALL`. Error Prone's `DeadThread` and `WaitNotInLoop` for Java |
+| T04-13 | Wrong kind of lock, such as a process-local lock on a resource that several instances share. Other examples are a lock on a public object or a string, and locks taken in different orders | CWE-667, CWE-833 | Pattern match | L2 | Code | Opengrep rule, Roslyn analyzers. Partly checkable. SpotBugs' `DL_SYNCHRONIZATION_ON_SHARED_CONSTANT` and Find Security Bugs' `USO_` and `USBC_` patterns for Java. Error Prone's `SynchronizeOnNonFinalField` and `LockOnBoxedPrimitive` for Java |
 | T04-14 | Request-scoped value captured by a longer-lived object, such as a shared service that depends on a scoped service | CWE-488 | Pattern match | L2 | Code | Opengrep rule. Review. From H-09 |
 | T04-15 | Response to an asynchronous request written to shared state after a newer request, so that an old answer replaces a new one | CWE-362 | Pattern match | L3 | Code | Custom. Partly checkable. Review. From H-11 |
 
@@ -301,7 +303,7 @@ T04-07, T04-08, and T04-12 moved to category 17 on 8 December 2026.
 | T05-06 | Serialization setting that differs from sibling types, such as casing, null handling, or enum form | None | Outlier check | L3 | Code | Custom |
 | T05-08 | Response that returns a stored entity instead of a response model, which exposes internal fields | OWASP API3:2023 | Pattern match, outlier check | L2 | Code | Opengrep rule. Find Security Bugs' `ENTITY_LEAK` for Java |
 | T05-09 | Error response that does not use the standard error format of the API | None | Specification lint, runtime probe | L2 | Code, live | Spectral or vacuum rule |
-| T05-10 | Failure hidden by a default or substitute value, or an exception caught and discarded. The section "Severity of hidden failures (H-13)" sets the severity | CWE-390, CWE-1069 | Pattern match, data-flow analysis | L2 | Code | Opengrep, Ruff, .NET analyzers, ESLint. From H-13. PMD's `EmptyCatchBlock`, `ReturnFromFinallyBlock`, and `DoNotThrowExceptionInFinally` for Java. SpotBugs' `DE_MIGHT_IGNORE` and `DE_MIGHT_DROP` for Java |
+| T05-10 | Failure hidden by a default or substitute value, or an exception caught and discarded. The section "Severity of hidden failures (H-13)" sets the severity | CWE-390, CWE-1069 | Pattern match, data-flow analysis | L2 | Code | Opengrep, Ruff, .NET analyzers, ESLint. From H-13. PMD's `EmptyCatchBlock`, `ReturnFromFinallyBlock`, and `DoNotThrowExceptionInFinally` for Java. SpotBugs' `DE_MIGHT_IGNORE` and `DE_MIGHT_DROP` for Java. Error Prone's `EmptyCatch` and `Finally` for Java |
 | T05-11 | Error handler that maps a broad exception type to a client error status, or a client error to a server error | CWE-755 | Pattern match | L2 | Code | Opengrep rule. Review. From H-14 |
 
 T05-07 moved to category 17 on 8 December 2026.
@@ -310,22 +312,23 @@ T05-07 moved to category 17 on 8 December 2026.
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T06-01 | Exact or renamed repeated code | None | Clone detection | L1 | Code | jscpd version 5, PMD CPD. SpotBugs' `DB_DUPLICATE_SWITCH_CLAUSES` for Java |
+| T06-01 | Exact or renamed repeated code | None | Clone detection | L1 | Code | jscpd version 5, PMD CPD. SpotBugs' `DB_DUPLICATE_SWITCH_CLAUSES` for Java. Error Prone's `DuplicateBranches` for Java |
 | T06-02 | Repeated code with small variations | None | Clone detection | L1 | Code | jscpd version 5, PMD CPD |
-| T06-03 | Method, file, or nesting depth above the limits in the guides | None | Metric threshold | L1 | Code | `scripts/metrics/` |
-| T06-04 | Dead code: unused functions, unused exports, unreachable statements | None | Pattern match | L1 | Code | Step 3. SQLFluff ST03 for an unused common table expression. plpgsql_check for an unused variable or parameter, and unreachable code, in a PL/pgSQL function. PMD's unused-code rules for Java. SpotBugs' `DLS_DEAD_LOCAL_STORE`, `UPM_UNCALLED_PRIVATE_METHOD`, and `URF_UNREAD_FIELD`. SpotBugs' `UC_USELESS_OBJECT` and `UCF_USELESS_CONTROL_FLOW` for Java |
-| T06-05 | Excess code: more code than the task needs | None | AI exploration | L1 | Code | ponytail audit command (usefulness not tested). Partly checkable. SQLFluff AM01 for `DISTINCT` with `GROUP BY`. SpotBugs' `RI_REDUNDANT_INTERFACES` and `US_USELESS_SUPPRESSION_ON_METHOD` for Java |
+| T06-03 | Method, file, or nesting depth above the limits in the guides | None | Metric threshold | L1 | Code | `scripts/metrics/`. Error Prone's `DeeplyNested` for Java |
+| T06-04 | Dead code: unused functions, unused exports, unreachable statements | None | Pattern match | L1 | Code | Step 3. SQLFluff ST03 for an unused common table expression. plpgsql_check for an unused variable or parameter, and unreachable code, in a PL/pgSQL function. PMD's unused-code rules for Java. SpotBugs' `DLS_DEAD_LOCAL_STORE`, `UPM_UNCALLED_PRIVATE_METHOD`, and `URF_UNREAD_FIELD`. SpotBugs' `UC_USELESS_OBJECT` and `UCF_USELESS_CONTROL_FLOW` for Java. Error Prone's `UnusedMethod` and `UnusedVariable` for Java |
+| T06-05 | Excess code: more code than the task needs | None | AI exploration | L1 | Code | ponytail audit command (usefulness not tested). Partly checkable. SQLFluff AM01 for `DISTINCT` with `GROUP BY`. SpotBugs' `RI_REDUNDANT_INTERFACES` and `US_USELESS_SUPPRESSION_ON_METHOD` for Java. Error Prone's `UnnecessaryParentheses` and `ExtendsObject` for Java |
 | T06-06 | Commented-out code | None | Pattern match | L2 | Code | Opengrep rule |
 | T06-07 | String literal in a conditional where a constant or an enum belongs | None | Pattern match | L2 | Code | Opengrep rule |
 | T06-08 | Functions with the same structure that differ in one operation, which one function with a parameter could replace | None | Clone detection | L3 | Code | Step 3. Partly checkable |
-| T06-09 | Use of a deprecated API, library call, or workflow command, such as Go's `ioutil.ReadAll` or the GitHub Actions command `::set-output` | CWE-477 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. actionlint for GitHub Actions workflows. hadolint for `MAINTAINER` in Dockerfiles. Added on 17 December 2026. PMD's `UnsupportedJdkApiUsage`, `AvoidCallingFinalize`, and `PrimitiveWrapperInstantiation` for Java. SpotBugs' `DM_NUMBER_CTOR` and `FI_EXPLICIT_INVOCATION` for Java. SpotBugs' finalizer patterns, because JEP 421 deprecated finalization for removal, and `UNS_UNSAFE_CALL` |
-| T06-10 | Internal state that other code can change. A method returns or stores a mutable object, array, or buffer that the class keeps, or a field is public or static and not final | CWE-374, CWE-766, CWE-500 | Pattern match | L1 | Code | SpotBugs' `EI_EXPOSE_REP`, `EI_EXPOSE_REP2`, and `MS_SHOULD_BE_FINAL` for Java. Added on 21 December 2026 |
+| T06-09 | Use of a deprecated API, library call, or workflow command, such as Go's `ioutil.ReadAll` or the GitHub Actions command `::set-output` | CWE-477 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. actionlint for GitHub Actions workflows. hadolint for `MAINTAINER` in Dockerfiles. Added on 17 December 2026. PMD's `UnsupportedJdkApiUsage`, `AvoidCallingFinalize`, and `PrimitiveWrapperInstantiation` for Java. SpotBugs' `DM_NUMBER_CTOR` and `FI_EXPLICIT_INVOCATION` for Java. SpotBugs' finalizer patterns, because JEP 421 deprecated finalization for removal, and `UNS_UNSAFE_CALL`. Error Prone's `InlineMeInliner` and `BoxedPrimitiveConstructor` for Java. javac's deprecation and removal warnings for Java, which ForePass enables with `-Xlint:deprecation` |
+| T06-10 | Internal state that other code can change. A method returns or stores a mutable object, array, or buffer that the class keeps, or a field is public or static and not final | CWE-374, CWE-766, CWE-500 | Pattern match | L1 | Code | SpotBugs' `EI_EXPOSE_REP`, `EI_EXPOSE_REP2`, and `MS_SHOULD_BE_FINAL` for Java. Added on 21 December 2026. Error Prone's `MutablePublicArray` and `ImmutableEnumChecker` for Java |
 | T06-11 | Class that other code in the same process can subvert. Examples are a constructor that throws, which a finalizer attack can use, and an overridable method called from a constructor | CWE-470, CWE-302 | Pattern match | L1 | Code | SpotBugs' `CT_CONSTRUCTOR_THROW` and `MC_OVERRIDABLE_METHOD_CALL_IN_CONSTRUCTOR` for Java. Added on 21 December 2026 |
-| T06-12 | Redundant check that the code's own flow already decides. Examples are a null check of a value known to be non-null, and an `instanceof` that always holds | CWE-570, CWE-571 | Pattern match | L1 | Code | SpotBugs' `RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE` and `UC_USELESS_CONDITION` for Java. Added on 21 December 2026 |
-| T06-13 | Object method or serialization code that breaks its documented contract, such as `equals`, `compareTo`, `clone`, an iterator, or a serializable class | CWE-580, CWE-486 | Pattern match | L1 | Code | SpotBugs' `EQ_CHECK_FOR_OPERAND_NOT_COMPATIBLE_WITH_THIS` and `SE_NO_SERIALVERSIONID` for Java. Added on 21 December 2026 |
-| T06-14 | Error handling that is too broad, or that misses a failure. Examples are a catch of `Exception` that the code does not throw, and an ignored result of `read` | CWE-252, CWE-396, CWE-397 | Pattern match | L1 | Code | SpotBugs' `REC_CATCH_EXCEPTION` and `RR_NOT_CHECKED` for Java. Added on 21 December 2026 |
-| T06-15 | Name that misleads the reader. Examples are a class named like an exception that is not one, and a name that a later Java version reserves | None | Pattern match | L1 | Code | SpotBugs' `NM_CLASS_NOT_EXCEPTION` and `NM_FUTURE_KEYWORD_USED_AS_IDENTIFIER` for Java. Added on 21 December 2026 |
-| T06-16 | Maintainability defect in a code construct that no other row holds, because the construct is confusing or prone to error. Examples are a reference comparison of strings and a floating-point equality test | CWE-595, CWE-1077 | Pattern match | L1 | Code | SpotBugs' `ES_COMPARING_STRINGS_WITH_EQ` and `FE_FLOATING_POINT_EQUALITY` for Java. Added on 21 December 2026 |
+| T06-12 | Redundant check that the code's own flow already decides. Examples are a null check of a value known to be non-null, and an `instanceof` that always holds | CWE-570, CWE-571 | Pattern match | L1 | Code | SpotBugs' `RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE` and `UC_USELESS_CONDITION` for Java. Added on 21 December 2026. Error Prone's `AlreadyChecked` and `BadInstanceof` for Java |
+| T06-13 | Object method or serialization code that breaks its documented contract, such as `equals`, `compareTo`, `clone`, an iterator, or a serializable class | CWE-580, CWE-486 | Pattern match | L1 | Code | SpotBugs' `EQ_CHECK_FOR_OPERAND_NOT_COMPATIBLE_WITH_THIS` and `SE_NO_SERIALVERSIONID` for Java. Added on 21 December 2026. Error Prone's `EqualsGetClass` and `ComparableAndComparator` for Java |
+| T06-14 | Error handling that is too broad, or that misses a failure. Examples are a catch of `Exception` that the code does not throw, and an ignored result of `read` | CWE-252, CWE-396, CWE-397 | Pattern match | L1 | Code | SpotBugs' `REC_CATCH_EXCEPTION` and `RR_NOT_CHECKED` for Java. Added on 21 December 2026. Error Prone's `CatchAndPrintStackTrace` for Java |
+| T06-15 | Name that misleads the reader. Examples are a class named like an exception that is not one, and a name that a later Java version reserves | None | Pattern match | L1 | Code | SpotBugs' `NM_CLASS_NOT_EXCEPTION` and `NM_FUTURE_KEYWORD_USED_AS_IDENTIFIER` for Java. Added on 21 December 2026. Error Prone's `HidingField` and `BadImport` for Java |
+| T06-16 | Maintainability defect in a code construct that no other row holds, because the construct is confusing or prone to error. Examples are a reference comparison of strings and a floating-point equality test | CWE-595, CWE-1077 | Pattern match | L1 | Code | SpotBugs' `ES_COMPARING_STRINGS_WITH_EQ` and `FE_FLOATING_POINT_EQUALITY` for Java. Added on 21 December 2026. Error Prone's `ReferenceEquality` and `OperatorPrecedence` for Java |
+| T06-17 | Documentation comment that is malformed or that does not match the code. Examples are an unknown block tag, a `@param` tag for a parameter that does not exist, and a missing summary | None | Pattern match | L1 | Code | Error Prone's Javadoc checks, such as `MissingSummary`, `InvalidParam`, and `InvalidBlockTag`, for Java. Added on 21 December 2026 |
 
 The name jscpd suggests JavaScript, but the tool reads many languages, including C#, Java, Go, and Python. PMD CPD also reads these languages. Research step 3 must measure the quality of each tool for each tier 1 language.
 
@@ -355,9 +358,9 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T08-09 | Response time that increases past a limit under load | None | Runtime probe | L1 | Live, read-write | k6 |
 | T08-10 | File, stream, or request body read fully into memory without a size limit | CWE-770 | Pattern match | L2 | Code | Opengrep rule. PMD's `UseIOStreamsWithApacheCommonsFileItem` for Java |
 | T08-11 | Cache entry that a write does not invalidate, so that readers see old data | None | Outlier check | L3 | Code | Custom. Partly checkable |
-| T08-12 | Resource acquired and never released in the matching destroy or dispose path, such as a timer, an event listener, a connection, or a disposable object | CWE-772 | Pattern match, data-flow analysis | L1 | Code | Opengrep, .NET analyzers. Review. From H-12. PMD's `CloseResource` for Java. SpotBugs' `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, and `OBL_UNSATISFIED_OBLIGATION` |
+| T08-12 | Resource acquired and never released in the matching destroy or dispose path, such as a timer, an event listener, a connection, or a disposable object | CWE-772 | Pattern match, data-flow analysis | L1 | Code | Opengrep, .NET analyzers. Review. From H-12. PMD's `CloseResource` for Java. SpotBugs' `OS_OPEN_STREAM`, `ODR_OPEN_DATABASE_RESOURCE`, and `OBL_UNSATISFIED_OBLIGATION`. Error Prone's `MustBeClosedChecker` and `StreamResourceLeak` for Java |
 | T08-13 | Container in a Compose file without a memory, CPU, or process limit | CWE-770 | Configuration query | L1 | Code | A ForePass check of the project that Docker Compose resolves, and KICS Docker Compose queries, which read only a file with a `version` key. Added on 17 December 2026 |
-| T08-14 | Avoidable work that a code pattern shows. Examples are a value boxed and then unboxed, string concatenation in a loop, and a `keySet` loop that looks up each value | None | Pattern match | L1 | Code | SpotBugs' `SBSC_USE_STRINGBUFFER_CONCATENATION` and `WMI_WRONG_MAP_ITERATOR` for Java. Added on 21 December 2026 |
+| T08-14 | Avoidable work that a code pattern shows. Examples are a value boxed and then unboxed, string concatenation in a loop, and a `keySet` loop that looks up each value | None | Pattern match | L1 | Code | SpotBugs' `SBSC_USE_STRINGBUFFER_CONCATENATION` and `WMI_WRONG_MAP_ITERATOR` for Java. Added on 21 December 2026. Error Prone's `ClassCanBeStatic` and `BoxingComparator` for Java |
 
 ### Category 9: data handling and privacy
 
@@ -380,14 +383,14 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
 | T10-01 | Test with no assertion | None | Pattern match | L1 | Code | Step 3 |
-| T10-02 | Test that asserts a constant or a value it just set | None | Pattern match | L2 | Code | Opengrep rule. PMD's `UnnecessaryBooleanAssertion` for Java |
+| T10-02 | Test that asserts a constant or a value it just set | None | Pattern match | L2 | Code | Opengrep rule. PMD's `UnnecessaryBooleanAssertion` for Java. Error Prone's `DuplicateAssertion` for Java |
 | T10-03 | Skipped or disabled test without a reason | None | Pattern match | L2 | Code | Opengrep rule |
 | T10-04 | Code coverage below the limit in the rule settings | None | Metric threshold | L1 | Code | Reads a coverage report when the target has one. Without a report, no finding (Q2) |
 | T10-05 | Tests that do not fail when the code changes, measured by a mutation test | None | Mutation test | L1 | Mutation run | Step 3, such as Stryker, mutmut, and PIT (Q4) |
 | T10-06 | Public interface without a documentation comment | None | Pattern match | L1 | Code | Roslyn analyzers, Step 3 for other languages |
 | T10-07 | Document that names a command, option, or path that does not exist | None | Specification comparison | L3 | Code | Custom. Partly checkable |
 | T10-08 | Broken link in a document | None | Pattern match | L1 | Code | Step 3 |
-| T10-09 | Assertion that never runs. Examples are one in a callback that the test does not await, and one in a loop over a collection that can be empty | None | Pattern match | L2 | Code | Opengrep rule, ESLint. Review. From H-21. PMD's rules for a Java test or set-up method that never runs |
+| T10-09 | Assertion that never runs. Examples are one in a callback that the test does not await, and one in a loop over a collection that can be empty | None | Pattern match | L2 | Code | Opengrep rule, ESLint. Review. From H-21. PMD's rules for a Java test or set-up method that never runs. Error Prone's `JUnit4TestNotRun` and `AssertionFailureIgnored` for Java |
 | T10-10 | Document that names a package version that the registry does not list, or an interface name that the code does not export | None | Advisory lookup, specification comparison | L2 | Code | Custom. Review. From H-22 |
 
 ### Category 11: input handling
@@ -397,12 +400,12 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T11-01 | Parser or decoder that fails on unusual input | CWE-20 | Fuzz test | P | Code | SharpFuzz, Atheris, Jazzer.js. Proposal P-01 |
 | T11-02 | Validator that accepts a malformed value | CWE-20 | Property-based test | P | Code | Hypothesis, fast-check, FsCheck. Proposal P-01. Find Security Bugs' `NORMALIZATION_AFTER_VALIDATION` and `MODIFICATION_AFTER_VALIDATION` for Java |
 | T11-03 | Request model without the validation that sibling request models have | CWE-20 | Outlier check | L3 | Code | Custom. Find Security Bugs' `STRUTS_FORM_VALIDATION` for Java |
-| T11-04 | Lossy conversion: integer overflow, truncation, or loss of decimal precision | CWE-190, CWE-197, CWE-681 | Pattern match, property-based test | L2 | Code | Opengrep rule. Partly checkable. Find Security Bugs' `BAD_HEXA_CONVERSION` for Java |
+| T11-04 | Lossy conversion: integer overflow, truncation, or loss of decimal precision | CWE-190, CWE-197, CWE-681 | Pattern match, property-based test | L2 | Code | Opengrep rule. Partly checkable. Find Security Bugs' `BAD_HEXA_CONVERSION` for Java. Error Prone's `NarrowingCompoundAssignment` and `ConstantOverflow` for Java |
 | T11-05 | Input that causes a server error response | CWE-248 | API fuzz test | L1 | Code (runtime). Live, read-write | Schemathesis |
 | T11-06 | Response that does not match its specification for generated input | None | API fuzz test | L1 | Code (runtime). Live, read-write | Schemathesis |
 | T11-07 | String field without a maximum length in the specification | CWE-1284 | Specification lint | L2 | Code | Spectral or vacuum rule |
-| T11-08 | Identifier compared with case sensitivity in one place and without it in another, or with culture-specific rules | CWE-178 | Pattern match, outlier check | L2 | Code | Roslyn analyzers, Opengrep rule |
-| T11-09 | Comparison of zone-aware and naive date values, or a deprecated naive UTC call | None | Pattern match | L1 | Code | Ruff, Opengrep rule. Review. From H-23 |
+| T11-08 | Identifier compared with case sensitivity in one place and without it in another, or with culture-specific rules | CWE-178 | Pattern match, outlier check | L2 | Code | Roslyn analyzers, Opengrep rule. Error Prone's `DefaultCharset` for Java |
+| T11-09 | Comparison of zone-aware and naive date values, or a deprecated naive UTC call | None | Pattern match | L1 | Code | Ruff, Opengrep rule. Review. From H-23. Error Prone's `JavaTimeDefaultTimeZone` and `InvalidTimeZoneID` for Java |
 
 ### Category 12: guide conformance
 
@@ -524,7 +527,7 @@ Automated tools cannot judge many WCAG criteria, such as whether alternative tex
 | T18-02 | Animation that ignores the user's reduced-motion setting | WCAG 2.3.3 | Runtime probe, pattern match | L2 | Live, code | Step 3. From H-27 |
 | T18-03 | Control state, such as disabled or expanded, that assistive technology cannot detect | WCAG 4.1.2 | Runtime probe, pattern match | L1 | Live, code | axe-core, eslint-plugin-jsx-a11y. Partly checkable. From H-27 |
 | T18-04 | Image without alternative text | WCAG 1.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core |
-| T18-05 | Interactive element that a keyboard cannot reach or operate | WCAG 2.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core. Partly checkable |
+| T18-05 | Interactive element that a keyboard cannot reach or operate | WCAG 2.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core. Partly checkable. Error Prone's `OutlineNone` for Java |
 | T18-06 | Form field without a label | WCAG 1.3.1, 3.3.2 | Pattern match, runtime probe | L1 | Code, live | axe-core, eslint-plugin-jsx-a11y |
 | T18-07 | Page without a language attribute or a title | WCAG 3.1.1, 2.4.2 | Runtime probe | L1 | Live | axe-core, Lighthouse |
 
@@ -536,7 +539,7 @@ The user added this category on 16 December 2026, in decision D32 of the brief. 
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T19-01 | Likely logic defect that a code pattern shows. Examples are `^` used as a power and a comparison that is always true or always false. Others are a nil check after its guarded use, a sort comparison that is not a strict order, and a path built by joining strings | CWE-480, CWE-570, CWE-571, CWE-476 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. ESLint core and typescript-eslint rules for JavaScript and TypeScript. The .NET analyzers, Roslynator, and three compiler warnings for C#. Ruff for Python. ShellCheck for shell scripts. actionlint for GitHub Actions workflows. hadolint for Dockerfiles. Docker Compose `config` and a ForePass port check for Compose files. SQLFluff for SQL. plpgsql_check for the body of each PL/pgSQL function. Jinja, Nunjucks, Handlebars, and ejs-lint for template files, each compiling without rendering, and djLint's template defect rules. The .NET build for Razor files. The FreeMarker template check, for a Keycloak `msg` default that never shows and a message key that no bundle defines. The FreeMarker parse, with FreeMarker 2.3.35 in the template's output format. The Velocity template check, for a macro call that no template defines. The Velocity parse, with Velocity 2.5 and a stub for each custom directive. PMD's logic rules for Java, 34 of them, such as `BrokenNullCheck` and `ImplicitSwitchFallThrough`. SpotBugs' correctness patterns for Java, such as `NP_ALWAYS_NULL`. SpotBugs' `DB_DUPLICATE_BRANCHES`, `SE_BAD_FIELD`, and `ASE_ASSERTION_WITH_SIDE_EFFECT` for Java |
+| T19-01 | Likely logic defect that a code pattern shows. Examples are `^` used as a power and a comparison that is always true or always false. Others are a nil check after its guarded use, a sort comparison that is not a strict order, and a path built by joining strings | CWE-480, CWE-570, CWE-571, CWE-476 | Pattern match | L1 | Code | Opengrep with `dgryski-semgrep-go` for Go. ESLint core and typescript-eslint rules for JavaScript and TypeScript. The .NET analyzers, Roslynator, and three compiler warnings for C#. Ruff for Python. ShellCheck for shell scripts. actionlint for GitHub Actions workflows. hadolint for Dockerfiles. Docker Compose `config` and a ForePass port check for Compose files. SQLFluff for SQL. plpgsql_check for the body of each PL/pgSQL function. Jinja, Nunjucks, Handlebars, and ejs-lint for template files, each compiling without rendering, and djLint's template defect rules. The .NET build for Razor files. The FreeMarker template check, for a Keycloak `msg` default that never shows and a message key that no bundle defines. The FreeMarker parse, with FreeMarker 2.3.35 in the template's output format. The Velocity template check, for a macro call that no template defines. The Velocity parse, with Velocity 2.5 and a stub for each custom directive. PMD's logic rules for Java, 34 of them, such as `BrokenNullCheck` and `ImplicitSwitchFallThrough`. SpotBugs' correctness patterns for Java, such as `NP_ALWAYS_NULL`. SpotBugs' `DB_DUPLICATE_BRANCHES`, `SE_BAD_FIELD`, and `ASE_ASSERTION_WITH_SIDE_EFFECT` for Java. Error Prone's `EqualsNaN`, `SelfAssignment`, and `InfiniteRecursion` for Java. NullAway for Java code that marks nullness |
 | T19-02 | Code that does not parse on the lowest language version that the target declares, such as a `match` statement in a Python project whose `requires-python` allows 3.9 | None | Pattern match | L1 | Code | Ruff, with the `target-version` or `requires-python` of each folder. Added on 17 December 2026 |
 | T19-03 | Plugin registration that fails when the host loads it. Examples are a `META-INF/services` line that Java's `ServiceLoader` cannot load, and a line whose class is missing or is not a subtype of the service. Other examples are a Keycloak provider factory that no services file names, and two factories of one SPI with the same id | None | Pattern match | L3 | Code | The Java services check. Added on 19 December 2026 |
 | T19-04 | Plugin built against a host version other than the one it deploys into, such as a Keycloak provider whose `pom.xml` names another version than the Dockerfile's base image. Keycloak marks some SPIs as internal, which any release can change | None | Configuration query | L3 | Code | The Keycloak version check. Added on 19 December 2026 |
@@ -989,7 +992,7 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | 3. AI-specific security | 10 |
 | 4. Concurrency correctness | 12 |
 | 5. Contracts and interfaces | 10 |
-| 6. Maintainability | 16 |
+| 6. Maintainability | 17 |
 | 7. Architecture conformance | 6 |
 | 8. Performance and resource use | 14 |
 | 9. Data handling and privacy | 11 |
@@ -1003,11 +1006,11 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | 17. Data integrity | 15 |
 | 18. Accessibility | 7 |
 | 19. Logic correctness | 4 |
-| Total | 234 |
+| Total | 235 |
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 99 | 41 |
+| L1 | 100 | 41 |
 | L2 | 81 | 129 |
 | L3 | 49 | 27 |
 | P | 4 | 0 |

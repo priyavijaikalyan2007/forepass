@@ -40,6 +40,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.runners import base, exclusions, tool_settings
+from forepass.runners.code_security import errorprone
 from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
@@ -168,10 +169,14 @@ _SUPPRESS_MESSAGE = re.compile(r"\b(?P<marker>SuppressMessage)\s*\(")
 # PMD's NOPMD marker, in a comment on the line of the violation. PMD keeps the words after it as the reason.
 _NOPMD = re.compile(r"(?://|/\*).*?\b(?P<marker>NOPMD)\b(?P<rest>.*)")
 # A Java @SuppressWarnings annotation. PMD honors the values "PMD" and "PMD.<rule>", "all", and the JDK's "unused",
-# "serial", and "fallthrough" for the rules that they name, per its JavaAnnotationSuppressor.
+# "serial", and "fallthrough" for the rules that they name, per its JavaAnnotationSuppressor. The javac pass of
+# Error Prone, NullAway, and javac's deprecation lint honors the values below.
 _SUPPRESS_WARNINGS = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\s*\(")
 _JAVA_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _PMD_SUPPRESS_VALUES = frozenset({"PMD", "all", "unused", "serial", "fallthrough"})
+# Error Prone honors "all" and each name of a check, NullAway its own names, and javac its deprecation lint names,
+# per Error Prone's SuppressionInfo. ForePass runs all three in its javac pass.
+_JAVAC_PASS_VALUES = errorprone.suppression_names()
 _JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
 # SpotBugs' annotation, which it reads from the class file. Its `justification` element is the reason. SpotBugs also
 # honors any annotation whose name ends in SuppressWarnings and that the class file keeps, such as the old
@@ -280,13 +285,15 @@ def _annotation_end(window: str) -> int:
 def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None:
     """Reads a @SuppressWarnings annotation that starts on a line, after its "(".
 
-    Returns whether a trailing comment after the annotation gives a reason, or None when PMD honors none of its
-    values.
+    Returns whether a trailing comment after the annotation gives a reason, or None when neither PMD nor the javac
+    pass honors any of its values.
     """
     window = "\n".join([lines[index][start:], *lines[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
     end = window.find(")")
     values = [match.group(1) for match in _JAVA_STRING.finditer(window[: end if end >= 0 else len(window)])]
-    if not any(value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") for value in values):
+    if not any(
+        value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") or value in _JAVAC_PASS_VALUES for value in values
+    ):
         return None
     after = window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
     _, separator, reason = after.partition("//")

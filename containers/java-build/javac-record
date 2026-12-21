@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 9b2e4f71-3c8a-4d05-a6e1-7f4c2b9d8e30
+# Created: 2026
+
+# COMPONENT: javac-record
+# PURPOSE: Records the arguments of each javac call of ForePass's own build, then runs the JDK's javac.
+# SECURITY: It copies the argument file into the work mount and changes nothing else. The Error Prone pass reads
+#           the copy, so it compiles each module with the options, processors, and sources of the build.
+#
+# Maven's compiler plugin calls this script in place of javac when ForePass's build sets maven.compiler.fork and
+# maven.compiler.executable. The plugin, through plexus-compiler, first calls it with -version, then once per
+# compile with one argument, "@file", which names a file of quoted arguments, one on each line.
+
+set -u
+for arg in "$@"; do
+  case "$arg" in
+    @*)
+      mkdir -p /work/meta/javac
+      copy=$(mktemp /work/meta/javac/XXXXXXXX)
+      cp "${arg#@}" "$copy" && mv "$copy" "$copy.args"
+      ;;
+  esac
+done
+# Without the fork, javac runs inside Maven's JVM, which takes the options of MAVEN_OPTS. Maven's launcher puts the
+# options of the project's .mvn/jvm.config in front of them, and exports MAVEN_OPTS, so this script sees both. Each
+# option goes to the forked javac's JVM through -J, split on white space as the launcher splits it. A build that
+# runs a javac plugin, such as Error Prone, needs the --add-exports options of its jvm.config.
+set -f
+for option in ${MAVEN_OPTS:-}; do
+  set -- "$@" "-J$option"
+done
+exec /opt/java/openjdk/bin/javac "$@"
