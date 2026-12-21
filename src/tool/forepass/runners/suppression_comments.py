@@ -74,6 +74,8 @@ _TOOL_LABELS = {
     "dclint": "dclint",
     "kics": "KICS",
     "djlint": "djLint",
+    "pmd": "PMD",
+    "java": "Java",
     "forepass": "ForePass",
 }
 
@@ -162,6 +164,13 @@ _GITLEAKS = re.compile(r"(?P<marker>gitleaks:allow)\b(?P<rest>.*)")
 _DETECT_SECRETS = re.compile(r"(?P<marker>pragma:\s*allowlist(?:\s+nextline)?\s+secret)\b(?P<rest>.*)")
 _PRAGMA = re.compile(r"#\s*pragma\s+warning\s+(?P<marker>disable)\b(?P<rest>.*)")
 _SUPPRESS_MESSAGE = re.compile(r"\b(?P<marker>SuppressMessage)\s*\(")
+# PMD's NOPMD marker, in a comment on the line of the violation. PMD keeps the words after it as the reason.
+_NOPMD = re.compile(r"(?://|/\*).*?\b(?P<marker>NOPMD)\b(?P<rest>.*)")
+# A Java @SuppressWarnings annotation. PMD honors the values "PMD" and "PMD.<rule>", "all", and the JDK's "unused",
+# "serial", and "fallthrough" for the rules that they name, per its JavaAnnotationSuppressor.
+_SUPPRESS_WARNINGS = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\s*\(")
+_JAVA_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_PMD_SUPPRESS_VALUES = frozenset({"PMD", "all", "unused", "serial", "fallthrough"})
 _JUSTIFICATION = re.compile(r"Justification\s*=\s*\"(?P<text>[^\"]*)\"")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
 # The files that are XML, where a comment cannot hold `--`: Maven, MSBuild, .NET configuration and
@@ -202,12 +211,13 @@ class CommentHit:
     rule: str | None = None
 
 
-def scan_lines(lines: Sequence[str], xml: bool = False) -> list[CommentHit]:
+def scan_lines(lines: Sequence[str], xml: bool = False, java: bool = False) -> list[CommentHit]:
     """Finds each suppression comment in the lines of one file.
 
     Args:
         lines: The lines of a file, without line endings.
         xml: Whether the file is XML, where the words after a ForePass comment's rule are its reason.
+        java: Whether the file is Java source, the only files that ForePass's PMD run reads.
 
     Returns:
         One hit for each comment, in line order.
@@ -215,7 +225,7 @@ def scan_lines(lines: Sequence[str], xml: bool = False) -> list[CommentHit]:
     hits: list[CommentHit] = []
     for index, line in enumerate(lines):
         number = index + 1
-        hits.extend(_line_hits(line, number, xml))
+        hits.extend(_line_hits(line, number, xml, java))
         attribute = _SUPPRESS_MESSAGE.search(line)
         if attribute is not None:
             window = " ".join(lines[index:index + 1 + _ATTRIBUTE_LOOKAHEAD])
@@ -223,7 +233,29 @@ def scan_lines(lines: Sequence[str], xml: bool = False) -> list[CommentHit]:
             justification = _JUSTIFICATION.search(window)
             has_reason = justification is not None and bool(justification.group("text").strip())
             hits.append(CommentHit("dotnet", "SuppressMessage", number, has_reason))
+        annotation = _SUPPRESS_WARNINGS.search(line) if java else None
+        if annotation is not None:
+            hit = _pmd_annotation(lines, index, annotation.end())
+            if hit is not None:
+                # javac and PMD both honor these values, so the label is Java, not one tool.
+                hits.append(CommentHit("java", "@SuppressWarnings", number, hit))
     return hits
+
+
+def _pmd_annotation(lines: Sequence[str], index: int, start: int) -> bool | None:
+    """Reads a @SuppressWarnings annotation that starts on a line, after its "(".
+
+    Returns whether a trailing comment after the annotation gives a reason, or None when PMD honors none of its
+    values.
+    """
+    window = "\n".join([lines[index][start:], *lines[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
+    end = window.find(")")
+    values = [match.group(1) for match in _JAVA_STRING.finditer(window[: end if end >= 0 else len(window)])]
+    if not any(value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") for value in values):
+        return None
+    after = window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
+    _, separator, reason = after.partition("//")
+    return bool(separator) and _has_words(reason)
 
 
 class SuppressionCommentRunner:
@@ -306,7 +338,10 @@ def _review_finding(path: Path, relative: str, result: tool_settings.Review) -> 
     )
     if below_root:
         # hadolint, gitleaks, and dclint read this file only at the target root, so ForePass does too.
-        message = f"{article} {label} settings file below the target root. ForePass reads it only at the root, so it applies none of this file."
+        message = (
+            f"{article} {label} settings file below the target root. ForePass reads it only at the root, so it"
+            " applies none of this file."
+        )
     elif result.tool == "dclint" and path.name.endswith(tool_settings.DCLINT_SCRIPT_SUFFIXES):
         message = (
             f"{article} {label} settings file in JavaScript or TypeScript. ForePass never runs code from a target,"
@@ -318,7 +353,10 @@ def _review_finding(path: Path, relative: str, result: tool_settings.Review) -> 
         message = f"{article} {label} settings file that ForePass could not read, so ForePass applies none of it."
     else:
         used = f"ForePass applies {_join(result.kept)} from it, and " if result.kept else "ForePass "
-        message = f"{article} {label} settings file. {used}does not apply {_join(result.hiding)}, which would hide findings."
+        message = (
+            f"{article} {label} settings file. {used}does not apply {_join(result.hiding)}, which would hide"
+            " findings."
+        )
     return sarif.Finding(
         rule_id=FILE_RULE_ID,
         message=f"{message} To keep a finding out of the failures, add it to forepass-risks.toml.",
@@ -337,7 +375,7 @@ def _join(keys: Sequence[str]) -> str:
     return ", ".join(quoted[:-1]) + f", and {quoted[-1]}"
 
 
-def _line_hits(line: str, number: int, xml: bool = False) -> Iterator[CommentHit]:
+def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) -> Iterator[CommentHit]:
     """Yields the comment hits on one line, except a SuppressMessage attribute."""
     forepass = _FOREPASS.search(line)
     if forepass is not None:
@@ -363,7 +401,10 @@ def _line_hits(line: str, number: int, xml: bool = False) -> Iterator[CommentHit
         ("gitleaks", _GITLEAKS, _free_reason),
         ("detect-secrets", _DETECT_SECRETS, _free_reason),
         ("dotnet", _PRAGMA, _pragma_reason),
+        ("pmd", _NOPMD, _free_reason),
     ):
+        if tool == "pmd" and not java:
+            continue
         match = pattern.search(line)
         if match is not None:
             marker = re.sub(r"\s+", " ", match.group("marker"))
@@ -470,7 +511,8 @@ def _findings_for(relative: str, lines: Sequence[str]) -> list[sarif.Finding]:
     """Builds one finding for each comment in a file, with a fingerprint that survives a move."""
     findings: list[sarif.Finding] = []
     seen: dict[tuple[str, str], int] = {}
-    for hit in scan_lines(lines, xml=relative.lower().endswith(XML_SUFFIXES)):
+    lowered = relative.lower()
+    for hit in scan_lines(lines, xml=lowered.endswith(XML_SUFFIXES), java=lowered.endswith(".java")):
         digest = hashlib.sha256(lines[hit.line - 1].strip().encode("utf-8")).hexdigest()[:16]
         occurrence = seen.get((hit.marker, digest), 0)
         seen[(hit.marker, digest)] = occurrence + 1

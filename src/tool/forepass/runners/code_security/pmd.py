@@ -1,0 +1,392 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4038fbf2-1a1b-4ac9-829f-9c57edf8a668
+# Created: 2026
+
+# COMPONENT: ForePassPmdRunner
+# PURPOSE: Runs PMD 7.30.0 on the target's Java source with ForePass's rule set, and returns SARIF.
+# RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassJavaBuild]] [[ForePassCategories]]
+# FLOW: code track -> PmdRunner.run -> file list, rule set, classpath -> container -> JSON report -> SARIF
+# SECURITY: Scans offline in a hardened container, as a user that is not root, with the target and the build's work
+#           folder mounted read only. ForePass writes the rule set, so a rule set file of the target changes nothing.
+
+"""The PMD runner, task #450.
+
+PMD reads Java source, so it runs without a build. ForePass passes its own rule
+set: the rules of `categories.PMD_RULES`, each of which serves a taxonomy row.
+The setting `pmd_extra_rules` adds other rules, or whole PMD categories.
+
+When the Java build stage compiled the target, PMD gets each built module's
+classpath and classes, so its typed rules can resolve the target's types. The
+classpath of all modules goes to one run.
+
+PMD reads the files that ForePass lists: each `.java` file in the scan scope,
+except a file under a `resources` folder of `src`. Maven and Gradle copy such a
+file as a resource and never compile it, so it is a fixture, such as a sample
+project of a test.
+
+PMD keeps each violation that a `// NOPMD` comment or a
+`@SuppressWarnings("PMD...")` annotation hides in its report, as suppressed. The
+default inline mode drops those. The modes "forepass" and "never" report them.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+from forepass.core import configuration, container, line_keys, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
+from forepass.runners import base, scan_inputs, scan_scope
+from forepass.runners.code_security import java_build
+
+TOOL_ID = "pmd"
+PMD_VERSION = "7.30.0"
+_MOUNT = "/src"
+_WORK = "/work"
+_RULESET = "pmd-rules.xml"
+_FILE_LIST = "pmd-files.txt"
+_CLASSPATH = "pmd-classpath.txt"
+_INFO_URI = "https://docs.pmd-code.org/pmd-doc-7.30.0/pmd_rules_java.html"
+_TIMEOUT_SECONDS = 3600.0
+# The JDK of the image. PMD resolves the platform's own types from it, and warns when the classpath does not name it.
+_JRT = "/opt/java/openjdk/lib/jrt-fs.jar"
+_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
+# PMD's exit codes: 0 with no violation, 4 with violations, and 5 when a file did not parse. Other codes mean PMD
+# did not run, such as 1 for an error and 2 for a bad command line.
+_REPORTED_EXITS = (0, 4, 5)
+# A Java file under a resources folder of src: Maven and Gradle copy it, and never compile it.
+_RESOURCE = re.compile(r"(^|/)src/[^/]+/resources/")
+
+# The rules whose finding is a defect for certain when it fires: the code cannot do what it says. They are errors,
+# so a new one fails a run. Each other rule is a warning, or a note in a note category, per decision D33. EqualsNull
+# is a warning, because a test of the equals contract calls `equals(null)` on purpose.
+ERROR_RULES = frozenset(
+    {
+        "BrokenNullCheck",
+        "ClassCastExceptionWithToArray",
+        "CollectionTypeMismatch",
+        "ComparisonWithNaN",
+        "DoubleCheckedLocking",
+        "IdempotentOperations",
+        "JumbledIncrementer",
+        "MisplacedNullCheck",
+        "ReturnFromFinallyBlock",
+    }
+)
+
+# The rule properties that ForePass sets. An empty catch block with a comment explains itself. A resource is a
+# `Closeable` or a JDBC object: PMD's default, any `AutoCloseable`, also takes objects that hold no resource, such as a
+# JAX-RS `Response` that a server builds.
+RULE_PROPERTIES = {
+    "EmptyCatchBlock": {"allowCommentedBlocks": "true"},
+    "CloseResource": {"types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES)},
+}
+
+# PMD names a category in its report by a title. Its documentation link names the category file.
+_CATEGORY_TITLES = {
+    "Best Practices": "bestpractices",
+    "Code Style": "codestyle",
+    "Design": "design",
+    "Documentation": "documentation",
+    "Error Prone": "errorprone",
+    "Multithreading": "multithreading",
+    "Performance": "performance",
+    "Security": "security",
+}
+_CATEGORY_LINK = re.compile(r"pmd_rules_java_(?P<category>[a-z]+)\.html")
+
+
+def rule_set(extra: tuple[str, ...] = (), close_resource_types: tuple[str, ...] | None = None) -> str:
+    """Returns ForePass's PMD rule set: the default rules, then each extra rule or category of the setting.
+
+    Args:
+        extra: The entries of the setting pmd_extra_rules.
+        close_resource_types: The types of the setting pmd_close_resource_types, or None for the default.
+    """
+    properties = dict(RULE_PROPERTIES)
+    if close_resource_types is not None:
+        properties["CloseResource"] = {"types": ",".join(close_resource_types)}
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<ruleset name="forepass" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"'
+        ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+        ' xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0'
+        ' https://pmd.sourceforge.io/ruleset_2_0_0.xsd">',
+        "  <description>The rules that ForePass runs. ForePass writes this file for each run.</description>",
+    ]
+    for name, (pmd_category, _row) in sorted(categories.PMD_RULES.items()):
+        lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", properties.get(name)))
+    defaults = {name: pmd_category for name, (pmd_category, _row) in categories.PMD_RULES.items()}
+    for entry in extra:
+        pmd_category, _, name = entry.partition("/")
+        if name:
+            if defaults.get(name) != pmd_category:
+                lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", None))
+            continue
+        # A whole category, without the default rules that it holds, so each of them runs once, with its properties.
+        excluded = sorted(rule for rule, owner in defaults.items() if owner == pmd_category)
+        lines.append(f"  <rule ref={quoteattr(f'category/java/{pmd_category}.xml')}>")
+        lines.extend(f"    <exclude name={quoteattr(rule)}/>" for rule in excluded)
+        lines.append("  </rule>")
+    lines.append("</ruleset>")
+    return "\n".join(lines) + "\n"
+
+
+def _rule_line(ref: str, properties: dict[str, str] | None) -> str:
+    if not properties:
+        return f"  <rule ref={quoteattr(ref)}/>"
+    values = "".join(
+        f"<property name={quoteattr(key)} value={quoteattr(value)}/>" for key, value in sorted(properties.items())
+    )
+    return f"  <rule ref={quoteattr(ref)}><properties>{values}</properties></rule>"
+
+
+def java_files(root: Path, scope: scan_scope.ScanScope) -> tuple[list[str], int]:
+    """Returns the Java files for PMD, and how many it leaves out because they sit under a resources folder."""
+    files, resources = [], 0
+    for relative in scan_scope.scoped_files(root, scope):
+        if not relative.endswith(".java") or any(char in relative for char in "\n\r"):
+            continue
+        if _RESOURCE.search(relative):
+            resources += 1
+            continue
+        files.append(relative)
+    return files, resources
+
+
+@dataclass(frozen=True)
+class Report:
+    """The parts of PMD's JSON report that ForePass reads."""
+
+    findings: list[sarif.Finding]
+    suppressed: int
+    unparsed: list[str]
+    configuration_errors: list[str]
+    readable: bool = True
+
+
+def to_findings(
+    stdout: str,
+    source_root: Path | None,
+    honor_in_source: bool = True,
+    note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
+) -> Report:
+    """Converts PMD's JSON report into findings.
+
+    Args:
+        stdout: PMD's standard output, its JSON report.
+        source_root: The target root, read to key each finding on its source line. None keeps no key.
+        honor_in_source: Whether to drop a violation that a NOPMD comment or a suppression annotation hides.
+        note_categories: The categories reported as notes.
+    """
+    try:
+        report = json.loads(stdout)
+    except json.JSONDecodeError:
+        return Report([], 0, [], [], readable=False)
+    if not isinstance(report, dict) or not isinstance(report.get("files"), list):
+        return Report([], 0, [], [], readable=False)
+    category_map = categories.CategoryMap()
+    findings = list(_violations(report.get("files"), category_map, note_categories, ""))
+    suppressed = list(_violations(report.get("suppressedViolations"), category_map, note_categories, "suppressed"))
+    if not honor_in_source:
+        findings.extend(suppressed)
+    unparsed = [
+        str(item.get("filename", "")) for item in _records(report.get("processingErrors")) if item.get("filename")
+    ]
+    configuration_errors = [
+        f"{item.get('rule', '?')} ({item.get('message', '')})" for item in _records(report.get("configurationErrors"))
+    ]
+    return Report(line_keys.with_line_keys(findings, source_root), len(suppressed), unparsed, configuration_errors)
+
+
+def _records(value: object) -> list[dict]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _violations(files: object, category_map: categories.CategoryMap, note_categories: frozenset[str], kind: str):
+    for record in _records(files):
+        uri = str(record.get("filename", "")).removeprefix(_MOUNT + "/").lstrip("/")
+        for violation in _records(record.get("violations")):
+            name = str(violation.get("rule", ""))
+            pmd_category = _category_of(violation)
+            if not uri or not name or pmd_category is None:
+                continue
+            rule_id = f"{categories.PMD_RULE_PREFIX}{pmd_category}.{name}"
+            level = "error" if name in ERROR_RULES else "warning"
+            if category_map.category_of(TOOL_ID, rule_id) in note_categories:
+                level = "note"
+            message = str(violation.get("description", "")).strip() or name
+            if kind:
+                nopmd = violation.get("suppressiontype") == "nopmd"
+                how = "a NOPMD comment" if nopmd else "a @SuppressWarnings annotation"
+                message += f" PMD reported it as suppressed by {how}, which this inline mode does not honor."
+            line = violation.get("beginline")
+            yield sarif.Finding(
+                rule_id=rule_id,
+                message=message,
+                uri=uri,
+                start_line=line if isinstance(line, int) and line > 0 else None,
+                level=level,
+            )
+
+
+def _category_of(violation: dict) -> str | None:
+    """Returns the PMD category file of a violation, such as "errorprone"."""
+    link = _CATEGORY_LINK.search(str(violation.get("externalInfoUrl", "")))
+    if link is not None:
+        return link.group("category")
+    return _CATEGORY_TITLES.get(str(violation.get("ruleset", "")))
+
+
+class PmdRunner:
+    """Runs PMD on the target's Java source, from a self-built image."""
+
+    def __init__(
+        self,
+        lock: tool_lock.ToolLock,
+        config: Configuration,
+        command_runner: process.CommandRunner,
+        build: java_build.JavaBuildStage | None = None,
+    ) -> None:
+        self._lock = lock
+        self._config = config
+        self._command_runner = command_runner
+        self._build = build
+
+    @property
+    def name(self) -> str:
+        """Returns the unique runner name, which is the tool identifier."""
+        return TOOL_ID
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the pinned tool identifier."""
+        return TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Runs PMD on the target's Java files and returns the result."""
+        try:
+            locked = self._lock.get(TOOL_ID)
+            extra = self._config.pmd_extra_rules()
+        except ForePassError as error:
+            return _result(base.RunnerStatus.SKIPPED, f"PMD did not run: {error}")
+        root = context.target_path.resolve()
+        files, resources = java_files(root, context.scope)
+        if not files:
+            return _result(base.RunnerStatus.SKIPPED, "The target has no Java file, so PMD did not run.")
+
+        mounts = [container.Mount(source=root, target=_MOUNT, read_only=True)]
+        scan_inputs.write(context.layout, _RULESET, rule_set(extra, self._config.pmd_close_resource_types()))
+        # PMD splits each line of its file list at commas, so a path with a comma goes on the command line instead.
+        listed = [path for path in files if "," not in path]
+        inputs = scan_inputs.write(context.layout, _FILE_LIST, "".join(f"{_MOUNT}/{path}\n" for path in listed))
+        command = [
+            "check",
+            "--rulesets", scan_inputs.container_path(_RULESET),
+            "--file-list", scan_inputs.container_path(_FILE_LIST),
+            "--relativize-paths-with", _MOUNT,
+            "--format", "json",
+            "--show-suppressed",
+            "--no-cache",
+            "--no-progress",
+            "--encoding", "UTF-8",
+        ]
+        built, build_note = self._built_modules(context)
+        if built:
+            build, modules = built
+            entries = [
+                build.container_path(path)
+                for module in modules
+                for path in (module.classes, *module.classpath)
+                if path is not None
+            ]
+            entries = list(dict.fromkeys(entries)) + [_JRT]
+            scan_inputs.write(context.layout, _CLASSPATH, "".join(f"{entry}\n" for entry in entries))
+            command += ["--aux-classpath", f"file:{scan_inputs.container_path(_CLASSPATH)}"]
+            mounts.append(container.Mount(source=build.workdir, target=_WORK, read_only=True))
+        commas = [f"{_MOUNT}/{path}" for path in files if "," in path]
+        if commas:
+            command += ["--", *commas]
+        argv = container.build_run_command(
+            runtime=self._config.container_runtime(),
+            image=locked.source or locked.digest,
+            command=command,
+            mounts=[*mounts, inputs, *base.scope_masks(context, _MOUNT)],
+            network=container.NETWORK_NONE,
+            workdir=container.CONTAINER_TMP,
+            env={**container.TMP_HOME_ENV, "PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS": "true"},
+        )
+        try:
+            result = self._command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
+        except process.CommandNotFoundError as error:
+            return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
+        except process.CommandTimeoutError as error:
+            return _result(base.RunnerStatus.FAILED, str(error))
+
+        if result.exit_code not in _REPORTED_EXITS:
+            stderr = result.stderr.lower()
+            if any(marker in stderr for marker in _IMAGE_MISSING_MARKERS):
+                return _result(
+                    base.RunnerStatus.SKIPPED, "The PMD image is not built. Build it with containers/pmd/build.sh."
+                )
+            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            return _result(base.RunnerStatus.FAILED, f"PMD did not run: {detail}")
+
+        report = to_findings(
+            result.stdout,
+            root,
+            honor_in_source=base.honors_tool_comments(context),
+            note_categories=self._config.note_categories(),
+        )
+        if not report.readable:
+            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            return _result(base.RunnerStatus.FAILED, f"PMD wrote no report that ForePass can read: {detail}")
+        rules = len(categories.PMD_RULES)
+        message = (
+            f"PMD {PMD_VERSION} read {len(files)} Java file(s) with {rules} default rule(s)"
+            f"{' and the setting pmd_extra_rules' if extra else ''}, and reported {len(report.findings)} finding(s)."
+        )
+        if built:
+            message += f" It resolved types with the classpath of {len(built[1])} built module(s)."
+        else:
+            message += f" {build_note} So the rules that need the target's types know only the JDK's."
+        if resources:
+            message += f" It omitted {resources} Java file(s) under a resources folder, which no build compiles."
+        if report.suppressed:
+            verb = "honored" if base.honors_tool_comments(context) else "reported"
+            message += f" It {verb} {report.suppressed} violation(s) that a NOPMD comment or an annotation suppressed."
+        if report.unparsed:
+            shown = ", ".join(repr(name) for name in report.unparsed[:3])
+            message += f" It could not parse {len(report.unparsed)} file(s): {shown}."
+        if report.configuration_errors:
+            # PMD runs the other rules when one rule lacks a property, such as LoosePackageCoupling in "design".
+            shown = "; ".join(item[:200] for item in report.configuration_errors[:3])
+            message += (
+                f" {len(report.configuration_errors)} rule(s) did not run, because they need a property that"
+                f" ForePass does not set: {shown}."
+            )
+        log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+
+    def _built_modules(self, context: base.RunnerContext) -> tuple[tuple | None, str]:
+        """Returns the build and its compiled modules, or None and why there are none."""
+        if self._build is None:
+            return None, "No Java build ran."
+        build = self._build.result(context)
+        modules = build.built_modules
+        if build.path == "none":
+            return None, "No Java build ran."
+        if not modules or build.workdir is None:
+            return None, "The Java build compiled no module."
+        return (build, modules), ""
+
+
+def _result(status: base.RunnerStatus, message: str) -> base.RunnerResult:
+    """Returns a result with no SARIF."""
+    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=None, message=message)

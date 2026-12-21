@@ -405,7 +405,10 @@ def test_the_compile_runs_each_plugin_unless_the_setting_skips_them(tmp_path: Pa
     kept = FakeRuntime()
     stage, context = _stage(tmp_path / "kept", _GRANT, kept)
     stage.result(context)
-    assert not any(".skip=true" in script for script in _scripts(kept))
+    assert not any(f"-D{name}=true" in script for script in _scripts(kept) for name in jb.PLUGIN_SKIPS)
+    kept_compile = next(script for script in _scripts(kept) if " compile " in script)
+    # The copy has no .git folder, so the git plugins get their fallback in every build.
+    assert all(f"-D{item}" in kept_compile for item in jb.NO_GIT_PROPERTIES)
     with pytest.raises(ForePassError):
         Configuration(raw={"java_build_skip_plugins": "yes"}).java_build_skip_plugins()
 

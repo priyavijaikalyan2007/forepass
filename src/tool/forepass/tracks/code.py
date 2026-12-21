@@ -55,6 +55,7 @@ from forepass.runners.code_security.freemarker_parse import FreeMarkerParseRunne
 from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.java_properties import JavaPropertiesRunner
 from forepass.runners.code_security.java_services import JavaServicesRunner
+from forepass.runners.code_security.pmd import PmdRunner
 from forepass.runners.code_security.keycloak_version import KeycloakVersionRunner
 from forepass.runners.code_security.kics import KicsRunner
 from forepass.runners.code_security.template_js import TemplateJsRunner
@@ -177,6 +178,9 @@ def run_code_track(
     java_build = JavaBuildStage(lock=resolved_lock, config=resolved_config, command_runner=runner)
     registry.register(JavaBuildRunner(java_build))
     registry.register(JavaServicesRunner(build=java_build))
+    registry.register(
+        PmdRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
+    )
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(FreeMarkerParseRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(VelocityTemplateRunner(config=resolved_config))
@@ -314,7 +318,9 @@ def _load_config_and_scope(
     The per-folder exclusions join the scope last.
     """
     skip_dirs = exclusions.DEFAULT_EXCLUDE_DIRS
-    base_files = configuration.load(target_path, global_path=global_path, skip_dirs=skip_dirs, skip_folder=lambda _: True)
+    base_files = configuration.load(
+        target_path, global_path=global_path, skip_dirs=skip_dirs, skip_folder=lambda _: True
+    )
     scope = scan_scope.resolve(target_path, config=base_files.config, lock=lock, command_runner=runner)
     loaded = configuration.load(target_path, global_path=global_path, skip_dirs=skip_dirs, skip_folder=scope.excludes)
     scope = dataclasses.replace(scope, exclude_paths=loaded.config.exclude_paths())

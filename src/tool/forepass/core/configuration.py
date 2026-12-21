@@ -81,6 +81,16 @@ _THEME_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 _FREEMARKER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A Velocity macro or directive name: a letter or underscore, then letters, digits, or underscores.
 _VELOCITY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
+# PMD's Java rule categories, and an extra rule as a category alone or as `category/RuleName`.
+PMD_JAVA_CATEGORIES = (
+    "bestpractices", "codestyle", "design", "documentation", "errorprone", "multithreading", "performance", "security",
+)
+# The default resource types of PMD's CloseResource rule in ForePass. PMD's own default is any AutoCloseable, which
+# includes objects that a framework owns, such as a KeycloakSession from a context or a JAX-RS Response that a server
+# builds.
+PMD_CLOSE_RESOURCE_TYPES = ("java.io.Closeable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet")
+_JAVA_TYPE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]{0,99}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,99}){0,30}")
+_PMD_EXTRA_RULE = re.compile(r"(?P<category>[a-z]+)(?:/(?P<rule>[A-Z][A-Za-z0-9]{0,99}))?")
 # A Velocity escaping method: a context name and a method name, such as "esc.html".
 _VELOCITY_ESCAPER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}\.[A-Za-z_][A-Za-z0-9_]{0,99}")
 
@@ -161,6 +171,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "velocity_escapers": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_html_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_block_directives": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "pmd_extra_rules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    "pmd_close_resource_types": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -551,6 +563,50 @@ class Configuration:
                     f' method name, such as "html.escape". It got {name!r}.'
                 )
         return frozenset(names)
+
+    def pmd_extra_rules(self) -> tuple[str, ...]:
+        """Returns the PMD rules and categories that the PMD runner adds to its default rules.
+
+        Each entry is a PMD Java category, such as "performance", or one rule of it, such as
+        "bestpractices/SystemPrintln". The list is empty by default.
+
+        Raises:
+            ForePassError: If an entry names no PMD Java category, or is not a category and a rule name.
+        """
+        value = self.raw.get("pmd_extra_rules")
+        if value is None:
+            return ()
+        entries = []
+        for entry in _as_list("pmd_extra_rules", value):
+            match = _PMD_EXTRA_RULE.fullmatch(entry) if isinstance(entry, str) else None
+            if match is None or match.group("category") not in PMD_JAVA_CATEGORIES:
+                raise ForePassError(
+                    "The setting 'pmd_extra_rules' expects a list of PMD Java categories, or of rules as a category,"
+                    f' a slash, and a rule name, such as "performance" or "bestpractices/SystemPrintln". The'
+                    f" categories are {', '.join(PMD_JAVA_CATEGORIES)}. It got {entry!r}."
+                )
+            entries.append(entry)
+        return tuple(dict.fromkeys(entries))
+
+    def pmd_close_resource_types(self) -> tuple[str, ...]:
+        """Returns the types that PMD's CloseResource rule checks, as fully qualified Java names.
+
+        The default is `java.io.Closeable` and the JDBC `Connection`, `Statement`, and `ResultSet`. A list in the
+        setting replaces it, such as ["java.lang.AutoCloseable"] for PMD's own default.
+
+        Raises:
+            ForePassError: If the list is empty, or an entry is not a Java type name.
+        """
+        value = self.raw.get("pmd_close_resource_types")
+        if value is None:
+            return PMD_CLOSE_RESOURCE_TYPES
+        entries = _as_list("pmd_close_resource_types", value)
+        if not entries or any(not isinstance(item, str) or _JAVA_TYPE.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'pmd_close_resource_types' expects a list of fully qualified Java type names, such as"
+                f' ["java.io.Closeable", "jakarta.ws.rs.client.Client"]. It got {value!r}.'
+            )
+        return tuple(dict.fromkeys(entries))
 
     def velocity_block_directives(self) -> frozenset[str]:
         """Returns the Velocity directives with a body and an `#end` that the target's Java source does not define.
@@ -977,6 +1033,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "velocity_escapers": lambda config: config.velocity_escapers(),
     "velocity_html_templates": lambda config: config.velocity_html_templates(),
     "velocity_block_directives": lambda config: config.velocity_block_directives(),
+    "pmd_extra_rules": lambda config: config.pmd_extra_rules(),
+    "pmd_close_resource_types": lambda config: config.pmd_close_resource_types(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 

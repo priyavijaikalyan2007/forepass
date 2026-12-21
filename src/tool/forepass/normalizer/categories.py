@@ -322,6 +322,76 @@ CLOUD_RUN_RULE_CATEGORIES = {
 }
 
 # The prefix of each plpgsql_check rule identifier, such as
+# The PMD rules that the PMD runner enables by default. Each maps to its PMD category and to the taxonomy row that
+# it serves. A rule is here only when a row holds its defect and sampled findings on public code held up, as research
+# step 11 records. The rest of PMD's Java rules are style or speed advice, and the setting pmd_extra_rules adds them.
+PMD_RULE_PREFIX = "pmd."
+PMD_RULES: dict[str, tuple[str, str]] = {
+    **{
+        name: ("errorprone", "T19-01")
+        for name in (
+            "AssignmentToNonFinalStatic", "AvoidDecimalLiteralsInBigDecimalConstructor", "AvoidMultipleUnaryOperators",
+            "AvoidUsingOctalValues", "BrokenNullCheck", "ClassCastExceptionWithToArray",
+            "CloneMethodMustImplementCloneable", "CollectionTypeMismatch", "ComparisonWithNaN",
+            "ConfusingArgumentToVarargsMethod", "DontUseFloatTypeForLoopIndices", "EqualsNull", "FinalizeOverloaded",
+            "IdempotentOperations", "IdenticalConditionalBranches", "ImplicitSwitchFallThrough",
+            "InvalidLogMessageFormat", "JumbledIncrementer", "MethodWithSameNameAsEnclosingClass",
+            "MisplacedNullCheck", "NonCaseLabelInSwitch", "NonSerializableClass", "OverrideBothEqualsAndHashcode",
+            "OverrideBothEqualsAndHashCodeOnComparable", "ProperCloneImplementation", "SimpleDateFormatNeedsLocale",
+            "StringBufferInstantiationWithChar", "SuspiciousEqualsMethodName", "SuspiciousHashcodeMethodName",
+            "SuspiciousOctalEscape", "UnconditionalIfStatement", "UnusedNullCheckInEquals",
+            "UseLocaleWithCaseConversions",
+        )
+    },
+    **{
+        name: ("errorprone", "T05-10")
+        for name in ("EmptyCatchBlock", "ReturnFromFinallyBlock", "DoNotThrowExceptionInFinally")
+    },
+    "CloseResource": ("errorprone", "T08-12"),
+    "MissingStaticMethodInNonInstantiatableClass": ("errorprone", "T06-04"),
+    "UnsupportedJdkApiUsage": ("errorprone", "T06-09"),
+    "AvoidCallingFinalize": ("errorprone", "T06-09"),
+    "UnnecessaryBooleanAssertion": ("errorprone", "T10-02"),
+    **{
+        name: ("errorprone", "T10-09")
+        for name in ("JUnitJupiterTestNoPrivateModifier", "JUnitSpelling", "JUnitStaticSuite")
+    },
+    "DoubleCheckedLocking": ("multithreading", "T04-01"),
+    "UnsynchronizedStaticFormatter": ("multithreading", "T04-01"),
+    "NonThreadSafeSingleton": ("multithreading", "T04-09"),
+    "UseNotifyAllInsteadOfNotify": ("multithreading", "T04-11"),
+    "DontCallThreadRun": ("multithreading", "T04-11"),
+    "HardCodedCryptoKey": ("security", "T01-07"),
+    "InsecureCryptoIv": ("security", "T01-10"),
+    "UseIOStreamsWithApacheCommonsFileItem": ("performance", "T08-10"),
+    "CheckResultSet": ("bestpractices", "T19-01"),
+    "AvoidMessageDigestField": ("bestpractices", "T04-01"),
+    **{
+        name: ("bestpractices", "T06-04")
+        for name in (
+            "UnusedAssignment", "UnusedFormalParameter", "UnusedLabel", "UnusedLocalVariable", "UnusedPrivateField",
+            "UnusedPrivateMethod",
+        )
+    },
+    "PrimitiveWrapperInstantiation": ("bestpractices", "T06-09"),
+    **{
+        name: ("bestpractices", "T10-09")
+        for name in ("UnitTestShouldUseAfterAnnotation", "UnitTestShouldUseBeforeAnnotation")
+    },
+}
+# The category of a rule that the setting pmd_extra_rules adds, from its PMD category. No taxonomy row holds these
+# rules. The style categories go to guide conformance, where research step 11 placed them.
+PMD_EXTRA_CATEGORIES = {
+    "errorprone": "19",
+    "multithreading": "4",
+    "security": "1",
+    "performance": "8",
+    "bestpractices": "6",
+    "codestyle": "12",
+    "design": "12",
+    "documentation": "12",
+}
+
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
 # Rules of different tools that report the same issue. Each tool runs its own
@@ -609,6 +679,8 @@ class CategoryMap:
             return _CODE_SECURITY if rule_id.startswith(_ESLINT_SECURITY_PREFIXES) else None
         if tool_name == "dotnet":
             return _dotnet_category(rule_id)
+        if tool_name == "pmd":
+            return _pmd_category(rule_id)
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
@@ -710,6 +782,19 @@ class CategoryMap:
         if pack == _GO_PACK:
             return _GO_RULE_CATEGORIES.get(rule_id)
         return _CODE_SECURITY if pack in _OPENGREP_SECURITY_PACKS else None
+
+
+def _pmd_category(rule_id: str) -> str | None:
+    """Returns the category of a PMD rule: from its taxonomy row, or from its PMD category for an extra rule.
+
+    The PMD runner names each rule `pmd.<category>.<rule>`, such as `pmd.errorprone.EmptyCatchBlock`, so the
+    category of an extra rule is known without the setting.
+    """
+    pmd_category, _, name = rule_id.removeprefix(PMD_RULE_PREFIX).partition(".")
+    known = PMD_RULES.get(name)
+    if known is not None and known[0] == pmd_category:
+        return known[1][1:3].lstrip("0")
+    return PMD_EXTRA_CATEGORIES.get(pmd_category)
 
 
 def _dotnet_category(rule_id: str) -> str | None:

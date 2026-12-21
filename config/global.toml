@@ -71,6 +71,14 @@
 # velocity_block_directives = []
 # velocity_substituted_templates = []
 
+# The PMD setting. pmd_extra_rules adds PMD Java rules to the 63 that ForePass
+# runs by default, as a category such as "performance", or as a category and a
+# rule such as "bestpractices/SystemPrintln".
+# pmd_extra_rules = []
+# pmd_close_resource_types names the types that PMD's CloseResource rule
+# checks. A list replaces the default, which this line shows.
+# pmd_close_resource_types = ["java.io.Closeable", "java.sql.Connection", "java.sql.Statement", "java.sql.ResultSet"]
+
 # The Maven setting. maven_test_fixtures makes the Maven build check read the
 # Maven files in src/test and src/it, which it skips by default.
 # maven_test_fixtures = false

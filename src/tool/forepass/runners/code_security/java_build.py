@@ -95,6 +95,12 @@ PLUGIN_SKIPS = (
     "remoteresources.skip",
 )
 
+# The copy has no .git folder, so a plugin that reads the git revision fails in it. The build gives the buildnumber
+# plugin a revision to use when git fails, and skips the git-commit-id plugin. Neither changes a class file. The
+# names are the user properties in each plugin's descriptor: buildnumber-maven-plugin 3.4.1, and
+# git-commit-id-maven-plugin 10.1.1 and git-commit-id-plugin 4.9.10.
+NO_GIT_PROPERTIES = ("maven.buildNumber.revisionOnScmFailure=unknown", "maven.gitcommitid.skip=true")
+
 # The class folders that a build writes: Maven's, then Gradle's for Java.
 _CLASS_FOLDERS = ("target/classes", "build/classes/java/main")
 
@@ -350,6 +356,7 @@ class JavaBuildStage:
         profiles = list(configured) if configured is not None else _module_profiles(target, context)
         activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
         skips = "".join(f" -D{name}=true" for name in PLUGIN_SKIPS) if self.config.java_build_skip_plugins() else ""
+        skips += "".join(f" -D{item}" for item in NO_GIT_PROPERTIES)
         for index, pom in enumerate(poms):
             effective = workdir / "meta" / f"effective-{index}.xml"
             log = workdir / "logs" / f"resolve-{index}.log"
@@ -734,8 +741,8 @@ def _own_result(
         shown = "; ".join(f"/{module.folder or ''}: {module.reason}" for module in failed[:3])
         parts.append(
             f" {len(failed)} module(s) did not compile, so the tools that read class files skip them: {shown}."
-            " A dependency from a private repository cannot download. The target's own build, with"
-            " java_build_command and java_build_image, can build such a module."
+            " If a module needs a dependency from a private repository, which ForePass's build cannot download,"
+            " the target's own build, with java_build_command and java_build_image, can build it."
         )
     if failures:
         parts.append(f" Maven could not read {len(failures)} project(s): {'; '.join(failures[:3])}.")

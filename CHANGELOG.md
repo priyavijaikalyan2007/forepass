@@ -15,12 +15,19 @@ Created: 2026
 
 ### Added
 
+- PMD 7.30.0 checks Java source, from a self-built image (#450). It runs 63 rules that serve a taxonomy row. They find logic defects, swallowed exceptions, unclosed resources, concurrency defects, hard-coded crypto keys, dead code, deprecated APIs, and tests that never run. It uses the classpath of the Java build when it ran.
+- The setting `pmd_extra_rules` adds PMD rules or whole PMD categories (#450).
+- The setting `pmd_close_resource_types` names the types that PMD's `CloseResource` rule checks (#450).
+- The suppression comment check finds PMD's `NOPMD` comment, and the Java `@SuppressWarnings` values that javac and PMD honor (#450).
+
 - The Velocity parse uses Velocity 2.5 to parse each `.vm` and `.vtl` template (#455). It reports `velocity.syntax-error`. It registers each custom directive of the target's Java code, so a template that uses one parses as it does in the application.
 - The settings `velocity_block_directives` and `velocity_substituted_templates` are new (#455).
 
 - The FreeMarker parse uses FreeMarker 2.3.35 to parse each `.ftl`, `.ftlh`, and `.ftlx` template (#454). It uses the output format that the application sets, and reports `freemarker.syntax-error`. The setting `freemarker_output_format` names the format for a `.ftl` file outside a Keycloak theme.
 
 ### Fixed
+
+- ForePass's own Java build compiles a project that uses the buildnumber or git-commit-id plugin (#447). These plugins read git, and the copy has no `.git` folder.
 
 - ForePass's own Java build keeps each classpath jar that Maven reads from the image's own repository (#447). It copies the jar into the work folder, so the tools that read the classpath get it. Before, such a jar was omitted.
 - The FreeMarker checks keep each folder of a Keycloak theme. A theme that `keycloak-themes.json` names was lost when another folder held the same theme with a `theme.properties` file (#454).

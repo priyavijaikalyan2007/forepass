@@ -1,0 +1,190 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 223298e2-f65a-4ef1-97fe-f9ddc9bf4981
+# Created: 2026
+
+# COMPONENT: ForePassJavaImageTests
+# PURPOSE: Runs the self-built Java tool images on planted code, and checks ForePass's rule lists against them.
+# RELATES: [[ForePassPmdRunner]] [[ForePassCategories]]
+# FLOW: pytest -> planted targets -> real container runs -> results
+# SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1, offline, on planted code under pytest's temporary folder.
+
+import os
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.normalizer import categories
+from forepass.runners import base, scan_scope
+from forepass.runners.code_security import pmd
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
+)
+
+_LOCK = tool_lock.load(Path(__file__).resolve().parents[3] / "tools.lock")
+_NS = {"r": "http://pmd.sourceforge.net/ruleset/2.0.0"}
+
+
+def _pmd_rule_files() -> dict[str, str]:
+    """Returns the text of each Java category file in the pinned PMD image."""
+    script = (
+        "cd /tmp && jar xf /opt/pmd/lib/pmd-java-7.30.0.jar category/java"
+        " && for f in category/java/*.xml; do printf '@@%s\\n' \"$f\"; cat \"$f\"; done"
+    )
+    done = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp", "--entrypoint", "sh",
+         _LOCK.get("pmd").source, "-c", script],
+        capture_output=True, text=True, check=True,
+    )
+    parts = re.split(r"^@@category/java/([a-z]+)\.xml\n", done.stdout, flags=re.M)
+    return {parts[index]: parts[index + 1] for index in range(1, len(parts) - 1, 2)}
+
+
+def test_each_default_pmd_rule_is_in_the_pinned_image_and_not_deprecated() -> None:
+    files = _pmd_rule_files()
+    assert set(files) >= {"errorprone", "multithreading", "security", "performance", "bestpractices"}
+    for name, (pmd_category, _row) in categories.PMD_RULES.items():
+        root = ET.fromstring(files[pmd_category])
+        rule = next((item for item in root.findall("r:rule", _NS) if item.get("name") == name), None)
+        assert rule is not None, f"{pmd_category}/{name}"
+        assert rule.get("ref") is None and rule.get("deprecated") != "true", name
+
+
+def test_the_pmd_image_reports_planted_defects(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    for name, text in {
+        "src/main/java/p/A.java": (
+            "package p;\n"
+            "public class A {\n"
+            "    boolean f(String s) { return s.equals(null); }\n"
+            "    void g() { try { Integer.parseInt(\"1\"); } catch (NumberFormatException e) { } }\n"
+            "    void h() { try { Integer.parseInt(\"1\"); } catch (NumberFormatException e) { } }"
+            " // NOPMD - planted\n"
+            "    void i() { try { Integer.parseInt(\"1\"); } catch (NumberFormatException e) {\n"
+            "        // a comment explains the empty block\n"
+            "    } }\n"
+            "    void j() { System.out.println(\"x\"); }\n"
+            "}\n"
+        ),
+        "src/main/java/p/B.java": "package p;\npublic class B { void f( { }\n",
+        "src/main/java/a,b/D.java": "class D { boolean f(String s) { return s.equals(null); } }\n",
+        "src/test/resources/fixture/src/main/java/C.java": (
+            "class C { boolean f(String s) { return s.equals(null); } }\n"
+        ),
+    }.items():
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_text(text, encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+
+    def run(raw: dict, mode: str = "always") -> base.RunnerResult:
+        context = base.RunnerContext(
+            target_path=target, layout=layout, scope=scan_scope.ScanScope(), inline_suppressions=mode
+        )
+        return pmd.PmdRunner(_LOCK, Configuration(raw=raw), process.SubprocessRunner()).run(context)
+
+    def found(result: base.RunnerResult) -> list[tuple[str, int, str]]:
+        return sorted(
+            (item["ruleId"], item["locations"][0]["physicalLocation"]["region"]["startLine"], item["level"])
+            for item in result.sarif["runs"][0]["results"]
+        )
+
+    result = run({})
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert found(result) == [
+        ("pmd.errorprone.EmptyCatchBlock", 4, "warning"),
+        ("pmd.errorprone.EqualsNull", 1, "warning"),
+        ("pmd.errorprone.EqualsNull", 3, "warning"),
+    ]
+    assert "could not parse 1 file(s): 'src/main/java/p/B.java'" in result.message
+    assert "omitted 1 Java file(s) under a resources folder" in result.message
+    assert "honored 1 violation(s)" in result.message
+    strict = run({}, mode="never")
+    assert ("pmd.errorprone.EmptyCatchBlock", 5, "warning") in found(strict)
+    extra = run({"pmd_extra_rules": ["bestpractices/SystemPrintln"]})
+    assert ("pmd.bestpractices.SystemPrintln", 9, "note") in found(extra)
+    misspelled = run({"pmd_extra_rules": ["bestpractices/SystemPrintn"]})
+    assert misspelled.status is base.RunnerStatus.FAILED and "SystemPrintn" in misspelled.message
+    design = run({"pmd_extra_rules": ["design"]})
+    assert design.status is base.RunnerStatus.RAN and "LoosePackageCoupling" in design.message
+
+
+# Each error rule's true case carries "// TRUE <rule>". Each other method is a near miss that must not fire.
+_ERROR_CASES = (
+    'package p;\n'
+    '\n'
+    'import java.util.List;\n'
+    'import org.lib.Bar;\n'
+    'import org.lib.Foo;\n'
+    '\n'
+    'public class E {\n'
+    '    private Object cached;\n'
+    '    private volatile Object safe;\n'
+    '    private int x;\n'
+    '\n'
+    '    boolean broken(String s) { return s != null || s.length() > 0; } // TRUE BrokenNullCheck\n'
+    '    boolean fine(String s) { return s != null && s.length() > 0; }\n'
+    '    boolean misplaced(String s) { return s.length() > 0 && s != null; } // TRUE MisplacedNullCheck\n'
+    '    boolean nan(double d) { return d == Double.NaN; } // TRUE ComparisonWithNaN\n'
+    '    boolean notNan(double d) { return Double.isNaN(d); }\n'
+    '    void jumbled() {\n'
+    '        for (int i = 0; i < 3; i++) {\n'
+    '            for (int j = 0; j < 3; i++) { } // TRUE JumbledIncrementer\n'
+    '        }\n'
+    '    }\n'
+    '    void nested() { for (int i = 0; i < 3; i++) { for (int j = 0; j < 3; j++) { } } }\n'
+    '    Integer[] cast(List<Integer> list) {\n'
+    '        return (Integer[]) list.toArray(); // TRUE ClassCastExceptionWithToArray\n'
+    '    }\n'
+    '    Integer[] typed(List<Integer> list) { return list.toArray(new Integer[0]); }\n'
+    '    boolean mismatch(List<String> names) {\n'
+    '        return names.contains(Integer.valueOf(1)); // TRUE CollectionTypeMismatch\n'
+    '    }\n'
+    '    boolean match(List<String> names) { return names.contains("a"); }\n'
+    '    boolean unknown(List<Foo> foos, Bar bar) { return foos.contains(bar); }\n'
+    '    boolean unknownObject(List<Foo> foos, Object o) { return foos.contains(o); }\n'
+    '    void same() { x = x; } // TRUE IdempotentOperations\n'
+    '    void set(int x) { this.x = x; }\n'
+    '    int fin() { try { return 1; } finally { return 2; } } // TRUE ReturnFromFinallyBlock\n'
+    '    int tryReturn() { try { return 1; } finally { x++; } }\n'
+    '    void lambdaInFinally() { try { x++; } finally { Runnable r = () -> { return; }; r.run(); } }\n'
+    '    int anonInFinally() { try { return 1; } finally { new Object() { int f() { return 3; } }.f(); } }\n'
+    '    Object dcl() { // TRUE DoubleCheckedLocking\n'
+    '        if (cached == null) { synchronized (this) { if (cached == null) { cached = new Object(); } } }\n'
+    '        return cached;\n'
+    '    }\n'
+    '    Object dclVolatile() {\n'
+    '        if (safe == null) { synchronized (this) { if (safe == null) { safe = new Object(); } } }\n'
+    '        return safe;\n'
+    '    }\n'
+    '}\n'
+)
+
+
+def test_each_error_rule_fires_on_its_defect_and_not_on_a_near_miss(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    (target / "src/main/java/p").mkdir(parents=True)
+    (target / "src/main/java/p/E.java").write_text(_ERROR_CASES, encoding="utf-8")
+    context = base.RunnerContext(
+        target_path=target, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    )
+    result = pmd.PmdRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner()).run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = sorted(
+        (item["locations"][0]["physicalLocation"]["region"]["startLine"], item["ruleId"].split(".")[-1], item["level"])
+        for item in result.sarif["runs"][0]["results"]
+    )
+    wanted = [
+        (number, line.split("// TRUE ")[1], "error")
+        for number, line in enumerate(_ERROR_CASES.splitlines(), 1)
+        if "// TRUE " in line
+    ]
+    assert found == wanted
+    assert {rule for _, rule, _ in wanted} == set(pmd.ERROR_RULES)

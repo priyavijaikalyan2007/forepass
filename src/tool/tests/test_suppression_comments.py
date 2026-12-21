@@ -111,6 +111,31 @@ def test_a_suppress_message_attribute_reads_its_justification() -> None:
     ]
 
 
+def test_pmd_s_nopmd_comment_and_suppression_annotations_are_found() -> None:
+    lines = [
+        "int x = 1; // NOPMD - reflection reads the field",
+        "int y = 2; /* NOPMD */",
+        '@SuppressWarnings("PMD.UnusedPrivateField") // a test fixture',
+        "@SuppressWarnings({",
+        '    "unchecked",',
+        '    "PMD.CloseResource"})',
+        '@SuppressWarnings("unchecked")',
+        '@java.lang.SuppressWarnings(value = "all")',
+        '@SuppressWarnings("unused")',
+        'String s = "NOPMD";',
+    ]
+    assert suppression_comments.scan_lines(lines) == []
+    hits = suppression_comments.scan_lines(lines, java=True)
+    assert [(hit.tool, hit.marker, hit.line, hit.has_reason) for hit in hits] == [
+        ("pmd", "NOPMD", 1, True),
+        ("pmd", "NOPMD", 2, False),
+        ("java", "@SuppressWarnings", 3, True),
+        ("java", "@SuppressWarnings", 4, False),
+        ("java", "@SuppressWarnings", 8, False),
+        ("java", "@SuppressWarnings", 9, False),
+    ]
+
+
 def test_a_forepass_comment_names_its_rule() -> None:
     hit = suppression_comments.scan_lines(["# forepass:ignore bandit.B602 -- reviewed"])[0]
     assert hit.rule == "bandit.B602"
@@ -272,7 +297,9 @@ def test_a_root_only_settings_file_below_the_root_is_a_note_that_it_does_not_app
     (target / "svc" / name).write_text("", encoding="utf-8")
     result = suppression_comments.SuppressionCommentRunner().run(_context(tmp_path, target))
     (item,) = result.sarif["runs"][0]["results"]
-    assert item["message"]["text"].startswith(f"A {label} settings file below the target root. ForePass reads it only at the root")
+    assert item["message"]["text"].startswith(
+        f"A {label} settings file below the target root. ForePass reads it only at the root"
+    )
 
 
 @pytest.mark.parametrize(

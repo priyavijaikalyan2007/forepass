@@ -78,6 +78,14 @@ source = "forepass/freemarker:2.3.35"
 
 # The Velocity parse runs Velocity 2.5, with commons-lang3 3.20.0 and slf4j-api 2.0.20, in a self-built image on
 # the approved Temurin 21 base. containers/velocity/build.sh builds it.
+# PMD reads Java source. Its self-built image holds the whole PMD 7.30.0 distribution, on the approved Temurin 21
+# base, checked by SHA-256 and by the PMD release key. containers/pmd/build.sh builds it.
+[tools.pmd]
+version = "7.30.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/pmd:7.30.0"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

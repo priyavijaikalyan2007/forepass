@@ -153,6 +153,17 @@ commons-lang3, from the image's own repository. No other container sees that
 repository. So after the compile, ForePass copies each such jar into the work
 folder, and each tool gets the whole classpath.
 
+The copy has no `.git` folder, so a plugin that reads the git revision fails
+in it. So the compile always sets two properties. Neither plugin changes a
+class file:
+
+| Property | Plugin | Effect |
+|---|---|---|
+| `maven.buildNumber.revisionOnScmFailure=unknown` | buildnumber-maven-plugin | `${buildNumber}` is `unknown` |
+| `maven.gitcommitid.skip=true` | git-commit-id-maven-plugin | The plugin does not run |
+
+Spotless with `ratchetFrom` also reads git. The setting below skips it.
+
 Some plugins download a tool or a bundle while they run, so they fail with no
 network. Spotless downloads its formatter, and the remote resources plugin
 downloads license bundles. By default the compile runs each plugin, as your

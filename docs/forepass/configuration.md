@@ -119,6 +119,8 @@ This rule stops one global file from widening access to every target.
 | `velocity_html_templates` | Neutral | Global or per-target | The lists join |
 | `velocity_block_directives` | Neutral | Global or per-target | The lists join |
 | `velocity_substituted_templates` | Neutral | Global or per-target | The lists join |
+| `pmd_extra_rules` | Neutral | Global or per-target | The lists join |
+| `pmd_close_resource_types` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -249,6 +251,19 @@ velocity_block_directives = ["traverse"]
 velocity_substituted_templates = ["mapping-templates/**/*.vtl"]
 ```
 
+The setting `pmd_extra_rules` adds PMD Java rules to the 63 that ForePass
+runs by default. An entry is a PMD category, or a category and one of its
+rules. See [PMD for Java](java-pmd.md).
+
+```toml
+pmd_extra_rules = ["performance", "bestpractices/SystemPrintln"]
+```
+
+The setting `pmd_close_resource_types` names the types that PMD's
+`CloseResource` rule checks. The default is `java.io.Closeable` and the JDBC
+`Connection`, `Statement`, and `ResultSet`. A list replaces the default, so
+`["java.lang.AutoCloseable"]` gives PMD's own default.
+
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
 there, so the default, false, skips them. Set it when a build runs those
@@ -363,8 +378,10 @@ binary files.
 | detect-secrets | `pragma: allowlist secret` and `pragma: allowlist nextline secret` | Any words after the marker |
 | .NET | `#pragma warning disable` | A trailing `//` comment |
 | .NET | `[SuppressMessage(...)]` | A `Justification` that is not empty |
+| PMD | `NOPMD` in a `//` or `/*` comment, in a `.java` file | Any words after the marker |
+| Java, for javac and PMD | `@SuppressWarnings` with `"PMD"`, `"PMD.<rule>"`, `"all"`, `"unused"`, `"serial"`, or `"fallthrough"`, in a `.java` file | A trailing `//` comment |
 
-ESLint, ShellCheck, hadolint, and .NET define a place for a reason. The other tools have
+ESLint, ShellCheck, hadolint, .NET, and PMD's `NOPMD` comment define a place for a reason. For a Java annotation, ForePass reads a trailing `//` comment, as for a .NET pragma. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.
 
 ### The ForePass comment
@@ -416,6 +433,7 @@ plpgsql_check pragma, as the limits below describe:
 | gitleaks | `--ignore-gitleaks-allow` |
 | detect-secrets | The allowlist filter is disabled |
 | .NET | The compiler marks a suppressed result in its log, and ForePass keeps it |
+| PMD | PMD lists each suppressed violation in its report, and ForePass keeps it |
 
 Two limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as

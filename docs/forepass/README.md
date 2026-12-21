@@ -105,6 +105,10 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Maven build files](maven-build.md): moving versions, plugins without a
   version, plain HTTP, TLS and checksum checks disabled, and build
   extensions, checked inside ForePass.
+- [PMD for Java](java-pmd.md): logic defects, swallowed exceptions, unclosed
+  resources, concurrency defects, hard-coded crypto keys, and dead code in Java
+  source, from a self-built image. It uses the classpath of the Java build when
+  it ran.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.
