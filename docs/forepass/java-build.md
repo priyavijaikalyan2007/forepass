@@ -159,8 +159,13 @@ class file:
 
 | Property | Plugin | Effect |
 |---|---|---|
-| `maven.buildNumber.revisionOnScmFailure=unknown` | buildnumber-maven-plugin | `${buildNumber}` is `unknown` |
+| `maven.buildNumber.revisionOnScmFailure=0000000000000000000000000000000000000000` | buildnumber-maven-plugin | `${buildNumber}` is forty zeros |
 | `maven.gitcommitid.skip=true` | git-commit-id-maven-plugin | The plugin does not run |
+
+The forty zeros have the form of a git commit ID. Git uses this value for
+"no object". So a plugin or a resource that reads the value as a commit ID
+still works. The git-commit-id plugin has no property for a fallback value, so
+the compile skips it.
 
 Spotless can need git too. On one public project, it failed in the copy
 because it found no git repository. The setting below skips it.

@@ -409,6 +409,7 @@ def test_the_compile_runs_each_plugin_unless_the_setting_skips_them(tmp_path: Pa
     kept_compile = next(script for script in _scripts(kept) if " compile " in script)
     # The copy has no .git folder, so the git plugins get their fallback in every build.
     assert all(f"-D{item}" in kept_compile for item in jb.NO_GIT_PROPERTIES)
+    assert f"-Dmaven.buildNumber.revisionOnScmFailure={'0' * 40}" in kept_compile
     with pytest.raises(ForePassError):
         Configuration(raw={"java_build_skip_plugins": "yes"}).java_build_skip_plugins()
 

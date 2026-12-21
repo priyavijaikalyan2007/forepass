@@ -96,10 +96,13 @@ PLUGIN_SKIPS = (
 )
 
 # The copy has no .git folder, so a plugin that reads the git revision fails in it. The build gives the buildnumber
-# plugin a revision to use when git fails, and skips the git-commit-id plugin. Neither changes a class file. The
+# plugin a revision to use when git fails: forty zeros, the form of a git commit ID that git itself uses for "no
+# object". A plugin or a filtered resource that parses the value as a commit ID still works. The build skips the
+# git-commit-id plugin, which has no user property for a fallback value. Neither changes a class file. The
 # names are the user properties in each plugin's descriptor: buildnumber-maven-plugin 3.4.1, and
 # git-commit-id-maven-plugin 10.1.1 and git-commit-id-plugin 4.9.10.
-NO_GIT_PROPERTIES = ("maven.buildNumber.revisionOnScmFailure=unknown", "maven.gitcommitid.skip=true")
+NO_GIT_REVISION = "0" * 40
+NO_GIT_PROPERTIES = (f"maven.buildNumber.revisionOnScmFailure={NO_GIT_REVISION}", "maven.gitcommitid.skip=true")
 
 # The class folders that a build writes: Maven's, then Gradle's for Java.
 _CLASS_FOLDERS = ("target/classes", "build/classes/java/main")
