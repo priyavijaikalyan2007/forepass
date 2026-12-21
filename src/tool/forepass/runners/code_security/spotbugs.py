@@ -35,6 +35,7 @@ because it reads the annotation from the class file, and its own ordering rules
 keep the detector that reads it on. The suppression finder reports each one.
 """
 
+import functools
 import json
 import re
 from dataclasses import dataclass, field
@@ -87,14 +88,25 @@ ERROR_PATTERNS = frozenset(
 )
 
 
-def known_patterns() -> dict[str, str]:
-    """Returns the SpotBugs category of each bug pattern of the pinned SpotBugs and Find Security Bugs."""
-    patterns = {}
+@functools.cache
+def _pattern_table() -> dict[str, tuple[str, str | None]]:
+    """Returns the SpotBugs category and the CWE of each bug pattern of the pinned tools, from the pattern file."""
+    table: dict[str, tuple[str, str | None]] = {}
     for line in PATTERNS_FILE.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
-            category, _, pattern = line.partition(" ")
-            patterns[pattern] = category
-    return patterns
+            category, pattern, *cwe = line.split()
+            table[pattern] = (category, cwe[0] if cwe else None)
+    return table
+
+
+def known_patterns() -> dict[str, str]:
+    """Returns the SpotBugs category of each bug pattern of the pinned SpotBugs and Find Security Bugs."""
+    return {pattern: category for pattern, (category, _) in _pattern_table().items()}
+
+
+def known_cwes() -> dict[str, str]:
+    """Returns the CWE number of each bug pattern of the pinned tools that has one."""
+    return {pattern: cwe for pattern, (_, cwe) in _pattern_table().items() if cwe}
 
 
 def skip_filter(entries: tuple[str, ...]) -> str:
@@ -181,7 +193,7 @@ def to_findings(
         if category_map.category_of(TOOL_ID, rule_id) in note_categories and level != "error":
             level = "note"
         line = location.get("region", {}).get("startLine")
-        cwe = _cwe_of(rule)
+        cwe = _cwe_of(rule) or known_cwes().get(pattern)
         row = categories.spotbugs_row(rule_id, cwe)
         findings.append(
             sarif.Finding(

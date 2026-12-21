@@ -11,6 +11,7 @@
 # FLOW: pytest -> planted sources -> javac in the image -> real SpotBugs and PMD runs -> results
 # SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1, offline, on planted code under pytest's temporary folder.
 
+import functools
 import json
 import os
 import subprocess
@@ -34,8 +35,9 @@ _LOCK = tool_lock.load(Path(__file__).resolve().parents[3] / "tools.lock")
 _SOURCES = "src/main/java"
 
 
-def _bug_patterns() -> dict[str, str]:
-    """Returns the SpotBugs category of each bug pattern in the pinned image, from both plugins' findbugs.xml."""
+@functools.cache
+def _pattern_table() -> dict[str, tuple[str, str | None]]:
+    """Returns the SpotBugs category and the CWE of each bug pattern in the pinned image, from each findbugs.xml."""
     script = (
         "cd /tmp && jar xf /opt/spotbugs/lib/spotbugs.jar findbugs.xml && cat findbugs.xml && printf '\\n@@\\n'"
         " && rm findbugs.xml && jar xf /opt/findsecbugs/findsecbugs-plugin.jar findbugs.xml && cat findbugs.xml"
@@ -45,11 +47,16 @@ def _bug_patterns() -> dict[str, str]:
          _LOCK.get("spotbugs").source, "-c", script],
         capture_output=True, text=True, check=True,
     )
-    patterns: dict[str, str] = {}
+    patterns: dict[str, tuple[str, str | None]] = {}
     for part in done.stdout.split("\n@@\n"):
         for item in ET.fromstring(part.strip()).findall("BugPattern"):
-            patterns[item.get("type")] = item.get("category")
+            patterns[item.get("type")] = (item.get("category"), item.get("cweid"))
     return patterns
+
+
+def _bug_patterns() -> dict[str, str]:
+    """Returns the SpotBugs category of each bug pattern in the pinned image."""
+    return {pattern: category for pattern, (category, _) in _pattern_table().items()}
 
 
 def test_each_pattern_that_forepass_names_is_in_the_pinned_image() -> None:
@@ -66,6 +73,7 @@ def test_each_pattern_that_forepass_names_is_in_the_pinned_image() -> None:
 def test_the_pattern_list_matches_the_image_and_each_pattern_has_a_decided_row() -> None:
     patterns = _bug_patterns()
     assert spotbugs.known_patterns() == patterns
+    assert spotbugs.known_cwes() == {pattern: cwe for pattern, (_, cwe) in _pattern_table().items() if cwe}
     category_map = categories.CategoryMap()
     for pattern, spotbugs_category in patterns.items():
         rule_id = f"spotbugs.{spotbugs_category.lower()}.{pattern}"
@@ -78,16 +86,7 @@ def test_the_pattern_list_matches_the_image_and_each_pattern_has_a_decided_row()
 
 
 def test_each_pattern_has_a_row_in_its_category_or_reports_no_defect() -> None:
-    script = "cd /tmp && jar xf JAR findbugs.xml && cat findbugs.xml"
-    patterns: dict[str, tuple[str, str | None]] = {}
-    for jar in ("/opt/spotbugs/lib/spotbugs.jar", "/opt/findsecbugs/findsecbugs-plugin.jar"):
-        done = subprocess.run(
-            ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp", "--entrypoint", "sh",
-             _LOCK.get("spotbugs").source, "-c", script.replace("JAR", jar)],
-            capture_output=True, text=True, check=True,
-        )
-        for item in ET.fromstring(done.stdout.strip()).findall("BugPattern"):
-            patterns[item.get("type")] = (item.get("category"), item.get("cweid"))
+    patterns = _pattern_table()
     category_map = categories.CategoryMap()
     unplaced, misplaced = [], []
     for pattern, (spotbugs_category, cwe) in patterns.items():
@@ -183,7 +182,8 @@ _ERROR_CASES = (
     "\n"
     "    boolean broken(String s) { return s != null || s.length() > 0; } // TRUE NP_ALWAYS_NULL\n"
     "    boolean fine(String s) { return s != null && s.length() > 0; }\n"
-    "    boolean late(String s) { return s.length() > 0 && s != null; }\n"
+    "    boolean late(String s) { return s.length() > 0 && s != null; }"
+    " // WARNING RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE\n"
     "    boolean early(String s) { return s != null && s.length() > 0; }\n"
     "    boolean nan(double d) { return d == Double.NaN; } // TRUE FE_TEST_IF_EQUAL_TO_NOT_A_NUMBER\n"
     "    boolean notNan(double d) { return Double.isNaN(d); }\n"

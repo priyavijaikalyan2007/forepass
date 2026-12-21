@@ -57,7 +57,7 @@ Draft 2 answers the twelve comments that the user made on Draft 1. The user also
 
 This document is the output of research step 1. It assigns each known issue to one of 19 categories, and to a detection method and a level. The brief defines 15 categories. The user added categories 16, 17, and 18 on 8 December 2026, and category 19 on 16 December 2026. The document also sorts the rules in the instructions template into rules that a tool can check and rules that a tool cannot check.
 
-The taxonomy contains 235 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
+The taxonomy contains 234 known issues in 19 categories, 7 cross-track issues, and 4 kinds of proposal. It also sorts 212 guide rules. A tool can check 124 of them, and it can check 73 in part. A tool cannot check the other 15. Of the 212 guide rules, 59 are universal and 153 are taste.
 
 Each check is a universal check or a taste check. Universal checks cover security, correctness, and data handling, and they are on by default. Taste checks cover style, naming, comments, markers, limits, and test conventions. They are off by default, and the target configuration turns them on.
 
@@ -245,7 +245,9 @@ Rows T02-17, T08-13, and T16-11 were added on 17 December 2026, when ForePass be
 
 PMD joined 13 rows on 21 December 2026 (#450). Each of its 63 default rules serves one of them, and the rows list the rules. No new row was needed.
 
-SpotBugs and Find Security Bugs joined 52 rows on 21 December 2026 (#448). Each row names example patterns, and [SpotBugs for Java](../../docs/forepass/java-spotbugs.md) lists the rest. Rows T01-37 to T01-41, T06-10 to T06-16, and T08-14 were added the same day, so that each bug pattern has a row. The user chose grouped rows over a category alone. A pattern keeps the level of its SpotBugs category, unless a PMD rule for the same defect sits in another category.
+SpotBugs and Find Security Bugs joined 52 rows on 21 December 2026 (#448). Each row names example patterns, and [SpotBugs for Java](../../docs/forepass/java-spotbugs.md) lists the rest. Rows T01-37 to T01-41, T06-10 to T06-16, and T08-14 were added the same day, so that each bug pattern has a row. The user chose grouped rows over a category alone.
+
+A recount the same day found 220 rows before these, not 221, and 85 at L1, not 86. The counts table now holds the recount. A pattern keeps the level of its SpotBugs category, unless a PMD rule for the same defect sits in another category.
 
 The Java properties check of 19 December 2026 reports to row T19-01 (#456). Four defects fail when the application runs. They are a file that Java rejects, a key that never applies, a message that `MessageFormat` garbles, and a theme reference that names no theme. A missing translation is a note in the same row. No new row was needed.
 
@@ -1001,11 +1003,11 @@ The first table counts the guide rules in each group by the columns "Check" and 
 | 17. Data integrity | 15 |
 | 18. Accessibility | 7 |
 | 19. Logic correctness | 4 |
-| Total | 235 |
+| Total | 234 |
 
 | Level | Known issues | Guide rules |
 |---|---|---|
-| L1 | 100 | 41 |
+| L1 | 99 | 41 |
 | L2 | 81 | 129 |
 | L3 | 49 | 27 |
 | P | 4 | 0 |

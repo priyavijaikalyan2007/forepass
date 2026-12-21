@@ -228,6 +228,7 @@ def test_each_finding_names_its_taxonomy_row_where_one_holds_it(tmp_path: Path) 
         _rule("SERVLET_PARAMETER", "SECURITY", cwe="20"),
         _rule("EI_EXPOSE_REP", "MALICIOUS_CODE"),
         _rule("RU_INVOKE_RUN", "MT_CORRECTNESS"),
+        _rule("XXE_DOCUMENT", "SECURITY"),
     ]
     results = [_result(rule["id"], index, "p/A.java", index + 1) for index, rule in enumerate(rules)]
     stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
@@ -242,6 +243,8 @@ def test_each_finding_names_its_taxonomy_row_where_one_holds_it(tmp_path: Path) 
         "SERVLET_PARAMETER": "T01-40",
         "EI_EXPOSE_REP": "T06-10",
         "RU_INVOKE_RUN": "T04-11",
+        # The log names no CWE for this rule, so the pattern file gives CWE-611.
+        "XXE_DOCUMENT": "T01-12",
     }
 
 
