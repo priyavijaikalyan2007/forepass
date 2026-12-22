@@ -17,13 +17,13 @@ and resource leaks. ForePass runs it over each module that the Java build
 compiled, so it runs only after the Java build stage. See
 [Java build](java-build.md).
 
-Infer is off by default. The setting `infer = true` enables it:
+Infer runs by default. The setting `infer = false` skips it:
 
 ```toml
-infer = true
+infer = false
 ```
 
-When Infer is off, the report's list of what the run did not test names it.
+When Infer is skipped, the report's list of what the run did not test names it.
 
 A finding's rule is `infer.<issue type>`, such as
 `infer.THREAD_SAFETY_VIOLATION`. The issue type is Infer's own name, which
@@ -121,11 +121,10 @@ another file, the finding is at that call.
 
 | Setting | Values | Default |
 |---|---|---|
-| `infer` | `true` or `false` | `false` |
+| `infer` | `true` or `false` | `true` |
 | `infer_skip` | Infer issue types to omit | None |
 
 ```toml
-infer = true
 infer_skip = ["NULLPTR_DEREFERENCE"]
 ```
 

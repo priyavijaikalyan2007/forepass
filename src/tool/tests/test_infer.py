@@ -89,13 +89,15 @@ def _rows(result: base.RunnerResult) -> list[tuple[str, str, int | None, str, st
     ]
 
 
-def test_infer_is_off_by_default_and_names_the_setting(tmp_path: Path) -> None:
+def test_infer_runs_by_default_and_the_setting_skips_it(tmp_path: Path) -> None:
+    assert Configuration(raw={}).infer() is True
     runner = _FakeCommandRunner()
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
     context = base.RunnerContext(target_path=tmp_path, layout=layout)
-    result = infer.InferRunner(_LOCK, Configuration(raw={}), runner, build=_FakeStage(tmp_path / "w")).run(context)
+    off = Configuration(raw={"infer": False})
+    result = infer.InferRunner(_LOCK, off, runner, build=_FakeStage(tmp_path / "w")).run(context)
     assert result.status is base.RunnerStatus.SKIPPED
-    assert "infer = true" in result.message
+    assert "infer = false" in result.message
     assert runner.calls == []
 
 

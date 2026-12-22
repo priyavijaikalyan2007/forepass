@@ -7,7 +7,7 @@
 
 # COMPONENT: ForePassInferRunner
 # PURPOSE: Runs Infer 1.3.0 over the javac calls of the Java build, for data races, deadlocks, null dereferences, and
-#   leaks, and returns SARIF. It runs only when the setting `infer` turns it on.
+#   leaks, and returns SARIF. It runs by default, and the setting `infer = false` skips it.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassJavaBuild]] [[ForePassJavacCalls]] [[ForePassCategories]]
 # FLOW: code track -> InferRunner.run -> built modules -> javac jobs -> container: capture each, analyze once -> SARIF
 # SECURITY: Runs offline in a hardened container, as a user that is not root, with the build's work folder mounted
@@ -358,7 +358,7 @@ class InferRunner:
         if not on:
             return _result(
                 base.RunnerStatus.SKIPPED,
-                "Infer is off by default. The setting infer = true turns it on.",
+                "Infer did not run, because the setting infer = false skips it.",
             )
         unknown = [name for name in skip if name not in categories.INFER_ROWS]
         if unknown:

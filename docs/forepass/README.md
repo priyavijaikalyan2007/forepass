@@ -121,7 +121,7 @@ The `diff` command compares two finished runs. This page and the pages below gro
   which values can be null, in the same pass.
 - [Infer for Java](java-infer.md): data races, deadlocks, null dereferences,
   and resource leaks, across methods and modules of the Java build. It runs
-  from a self-built image, and is off by default.
+  from a self-built image. The setting `infer = false` skips it.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.

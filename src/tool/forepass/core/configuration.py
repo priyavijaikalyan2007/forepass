@@ -738,12 +738,13 @@ class Configuration:
         return tuple(dict.fromkeys(entries))
 
     def infer(self) -> bool:
-        """Returns whether the Infer runner runs. The default is false, because Infer is slow (#459).
+        """Returns whether the Infer runner runs. The default is true. The user decided on 22 December 2026 that
+        turning Infer off is the user's choice, through `infer = false`.
 
         Raises:
             ForePassError: If the value is not a boolean.
         """
-        value = self.raw.get("infer", False)
+        value = self.raw.get("infer", True)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'infer' expects true or false.")
         return value

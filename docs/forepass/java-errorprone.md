@@ -269,7 +269,7 @@ counts the issue once, but a suppression of one does not cover the others:
 | `GuardedBy` | None | `IS2_INCONSISTENT_SYNC`, `UG_SYNC_SET_UNSYNC_GET` |
 | `NullAway` | None | `NP_NULL_ON_SOME_PATH`, `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` |
 
-Infer, when the setting `infer` enables it, joins the last two groups with its
+Infer joins the last two groups with its
 race and null dereference. The image test plants a case of each check, with
 Error Prone's `@GuardedBy` and JSpecify's `@NullMarked`, at the line of SpotBugs. See
 [Infer for Java](java-infer.md#overlaps-with-spotbugs-and-pmd).

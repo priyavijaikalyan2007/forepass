@@ -327,13 +327,13 @@ errorprone_suppressions = "everywhere"
 
 Two settings control Infer. See [Infer for Java](java-infer.md#settings).
 
-- `infer` enables Infer's pass over the Java build. The default, false,
-  skips it, and the report says so.
+- `infer` controls Infer's pass over the Java build. The default, true, runs
+  it. The value false skips it, and the report says so.
 - `infer_skip` omits Infer issue types, such as `"THREAD_SAFETY_VIOLATION"`.
   A name that is not an Infer issue type fails the Infer run.
 
 ```toml
-infer = true
+infer = false
 infer_skip = ["NULLPTR_DEREFERENCE"]
 ```
 
@@ -571,7 +571,7 @@ target.
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
 | dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule enabled, with the options that dclint 3.1.0 accepts for it. A higher level. More `prohibitedTags`, which ForePass adds to the default tags | A rule disabled or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
 | djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
-| Infer | `.inferconfig` at the target root, when the setting `infer` enables Infer | A checker set to `true`, `enable-issue-type`, and the taint options `pulse-taint-sources`, `pulse-taint-sinks`, `pulse-taint-propagators`, and `pulse-taint-policies` | Every other option, such as a checker set to `false`, `disable-issue-type`, a path list, `pulse-taint-sanitizers`, and `pulse-taint-config` |
+| Infer | `.inferconfig` at the target root, unless the setting `infer = false` skips Infer | A checker set to `true`, `enable-issue-type`, and the taint options `pulse-taint-sources`, `pulse-taint-sinks`, `pulse-taint-propagators`, and `pulse-taint-policies` | Every other option, such as a checker set to `false`, `disable-issue-type`, a path list, `pulse-taint-sanitizers`, and `pulse-taint-config` |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 ForePass also drops each setting of a file that this table does not name. An example is an output format, which ForePass sets for itself. ForePass also

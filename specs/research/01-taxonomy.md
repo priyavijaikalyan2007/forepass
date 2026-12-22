@@ -276,7 +276,7 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java. SpotBugs' concurrency patterns, such as `IS2_INCONSISTENT_SYNC`. Error Prone's `GuardedBy` and `DoubleCheckedLocking` for Java. Infer's RacerD for Java, with `THREAD_SAFETY_VIOLATION` and the other race types, when the setting `infer` enables it (#459) |
+| T04-01 | Data race on shared state | CWE-362 | Data-flow analysis | L1 | Code | Infer# (maintenance state unknown). PMD's `DoubleCheckedLocking`, `UnsynchronizedStaticFormatter`, and `AvoidMessageDigestField` for Java. SpotBugs' concurrency patterns, such as `IS2_INCONSISTENT_SYNC`. Error Prone's `GuardedBy` and `DoubleCheckedLocking` for Java. Infer's RacerD for Java, with `THREAD_SAFETY_VIOLATION` and the other race types (#459) |
 | T04-02 | Synchronous wait on asynchronous code, such as `.Result` or `.Wait()`, which can exhaust the thread pool | CWE-400 | Pattern match | L1 | Code | Roslyn analyzers. Rule identifiers to confirm in step 3 |
 | T04-03 | Asynchronous method that returns `void` in C# | None | Pattern match | L1 | Code | Roslyn analyzers |
 | T04-04 | Cancellation token that a method receives but does not pass on | None | Pattern match | L1 | Code | Roslyn analyzers |

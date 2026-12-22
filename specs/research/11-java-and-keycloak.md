@@ -143,7 +143,7 @@ step covers it. "Other track" names the track that covers it.
 | 1, code security | Find Security Bugs, Opengrep with new Java and Keycloak rules, PMD "security" | Not applicable | Custom pattern checks. Row T01-27 for the Java side | The secret scanners, today | Custom, and the secret scanners today |
 | 2, supply chain | Not applicable | osv-scanner (#98), Dependency-Check, custom Maven checks, the Keycloak version check | Not applicable | Not applicable | Custom: image digest. The Dockerfile has hadolint today |
 | 3, AI-specific security | Gap. No Java rules. The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
-| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone. Infer, off by default (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
+| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone, Infer (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
 | 7, architecture conformance | Not surveyed. It depends on the map reading Java | Not applicable | Not applicable | Not applicable | Not applicable |
@@ -890,8 +890,10 @@ level.
 
 ### Infer, with Task #459
 
-Task #459 runs Infer 1.3.0 on 22 December 2026, off by default, as the issue
-asks. Q14 made Infer its own Task. The setting `infer = true` enables it.
+Task #459 runs Infer 1.3.0 on 22 December 2026. Q14 made Infer its own Task.
+The issue asked for Infer off by default. The user chose on 22 December 2026 to
+run it by default, because skipping it is the user's choice. The setting
+`infer = false` skips it.
 
 Infer 1.3.0 was published on 12 May 2026. Its release has an archive for Linux x86_64 and none for arm64. So the image
 `forepass/infer:1.3.0` is built for linux/amd64 on the approved Temurin index
@@ -939,7 +941,7 @@ guarded by Spring's `Assert.notNull` and Guava's `Strings.isNullOrEmpty`, which
 Infer does not read.
 
 The issue called Infer slow, but these runs do not show
-it. The default stays off, as issue #459 set it.
+it. So the user turned Infer on by default.
 
 Per D40, three merge-only groups take Infer's issue types, at the lines of the
 planted run. Races pair with `IS2_INCONSISTENT_SYNC` and
