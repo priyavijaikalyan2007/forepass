@@ -81,6 +81,8 @@ _TOOL_LABELS = {
     "djlint": "djLint",
     "pmd": "PMD",
     "spotbugs": "SpotBugs",
+    "infer": "Infer",
+    "pit": "PIT",
     "java": "Java",
     "forepass": "ForePass",
 }

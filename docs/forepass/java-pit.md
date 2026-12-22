@@ -73,7 +73,7 @@ ForePass's own Maven build with tests. The build compiles the tests with
 grant `network = { maven = "resolve" }` in the target's `forepass.toml`, as
 the [Java build](java-build.md) does. The target's own build command does not
 write the test classpath, so PIT skips a target that sets
-`java_build_command`.
+`java_build_command`. Task #468 covers that case.
 
 JUnit 5 and later run on the JUnit Platform. A tool that runs the tests itself
 needs the platform's launcher, and Surefire downloads it only while the tests
@@ -87,9 +87,18 @@ processor count. The setting `pit_timeout_minutes` limits each module, and its
 default is 240 minutes. PIT writes its report as it goes, so a module that runs
 out of time keeps the mutants that PIT finished.
 
-PIT skips each failing test, and the note names it. A line that only a failing
-test runs shows as `pit.no-coverage`. A test that needs a network or a
-container engine fails in PIT's container.
+PIT runs the tests in the module's folder, as Surefire does, so a test can
+open its files by a relative path.
+
+PIT skips each failing test, and the note names it. A test that needs a network
+or a container engine fails in PIT's container, such as a test that starts
+Testcontainers.
+
+PIT measures coverage without the failing tests. So in a module
+with a skipped test, a `pit.no-coverage` finding says that no passing test
+runs the line. A skipped test may run it. When no test of a module
+passes, the module gives no finding per line. The note names the problem
+instead.
 
 ```sh
 containers/pit/build.sh

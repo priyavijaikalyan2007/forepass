@@ -28,6 +28,7 @@ Created: 2026
 
 ### Fixed
 
+- The suppression finder stopped the code track on a Java file with an `@infer-ignore` comment or an `@SuppressLint` annotation. Infer had no label in its table (#459). PIT's annotations had the same defect before release (#460).
 - A container that ran out of time kept running, because the command runner killed only the runtime's client. Each container now has a name, and the runner stops it by that name (#460).
 
 ### Changed

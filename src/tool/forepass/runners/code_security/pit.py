@@ -282,8 +282,13 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
              no_coverage: bool) -> tuple[list[sarif.Finding], int]:
     """Returns one finding per line with an undetected mutant, and how many such lines had no source file."""
     lines: dict[tuple[str, int], list[Mutant]] = defaultdict(list)
+    skipped: dict[str, int] = {}
     unplaced: set[tuple[str, int]] = set()
     for run in runs:
+        if run.problem:
+            # A module where no test passed, such as one whose tests all need a container engine, says nothing about
+            # its lines, so its note names the problem instead.
+            continue
         sources = modules[run.folder].sources
         for mutant in run.mutants:
             if mutant.status not in _UNDETECTED:
@@ -293,6 +298,7 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
                 unplaced.add((mutant.mutated_class, mutant.line))
                 continue
             lines[(path, mutant.line)].append(mutant)
+            skipped[path] = len(run.failed_tests)
     result: list[sarif.Finding] = []
     for (path, line), mutants in sorted(lines.items()):
         survived = [mutant for mutant in mutants if mutant.status == "SURVIVED"]
@@ -307,6 +313,12 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
         changes = "; ".join(changes.split("; ")[:_MAX_LISTED]) + more
         if survived:
             message = f"The tests run this line, but none fails when PIT makes {len(survived)} change(s): {changes}."
+        elif skipped.get(path):
+            # PIT skips a failing test before it measures coverage, so a line that only such a test runs shows here.
+            message = (
+                f"No passing test runs this line, so no test fails when PIT makes {len(mutants)} change(s): {changes}."
+                f" PIT skipped {skipped[path]} failing test(s) of this module, which may run it."
+            )
         else:
             message = f"No test runs this line, so no test fails when PIT makes {len(mutants)} change(s): {changes}."
         first = listed[0]
@@ -465,7 +477,8 @@ class PitRunner:
         tool_classpath = "/opt/pit/lib/*" + (":/opt/pit/junit5/*" if uses_platform(module.classpath) else "")
         script = (
             f"java -cp '{tool_classpath}' {_MAIN} {' '.join(shlex.quote(item) for item in arguments)} 2>&1"
-            f" | {{ grep -E '^>>|SEVERE : Description|{_NO_TESTS_MARKER}|Exception' > {_OUT}/log.txt || true; }};"
+            f" | {{ grep --line-buffered -E '^>>|SEVERE : Description|{_NO_TESTS_MARKER}|Exception|PitError|Caused by'"
+            f" > {_OUT}/log.txt || true; }};"
             " exit ${PIPESTATUS[0]}"
         )
         argv = container.build_run_command(
@@ -477,7 +490,8 @@ class PitRunner:
                 container.Mount(source=out, target=_OUT, read_only=False),
             ],
             network=container.NETWORK_NONE,
-            workdir=container.CONTAINER_TMP,
+            # Surefire runs the tests in the module folder, so a test that opens a file by a relative path finds it.
+            workdir=f"{_WORK}/src/{module.folder}".rstrip("/"),
             env=container.TMP_HOME_ENV,
             entrypoint="bash",
             hostname="localhost",
@@ -496,13 +510,38 @@ class PitRunner:
         log = _read(out / "log.txt")
         run.mutants = read_mutations(_read(out / "report" / "mutations.xml"))
         run.failed_tests = failed_tests(log)
-        if result is not None and result.exit_code != 0 and not run.mutants:
+        if run.failed_tests and run.mutants and all(mutant.status == "NO_COVERAGE" for mutant in run.mutants):
+            run.problem = (
+                f"no test passed in PIT's container, and PIT skipped {len(run.failed_tests)} failing test(s), so"
+                " the run says nothing about the module's lines. A test that needs a network or a container engine"
+                " fails there"
+            )
+        elif result is not None and result.exit_code != 0 and not run.mutants:
             if _NO_TESTS_MARKER in log.lower():
                 run.problem = "PIT could not run any of its tests"
+            elif uses_platform(module.classpath) and not any(
+                path.name.startswith("junit-platform-launcher-") for path in module.classpath
+            ):
+                run.problem = (
+                    "the build could not copy the JUnit Platform launcher, which PIT needs to run JUnit 5 tests."
+                    " The build log launcher.log says why"
+                )
             else:
-                tail = log.strip().splitlines()[-1:] or [result.stderr.strip()[:200]]
-                run.problem = masking.mask_secrets(tail[0][:200]) or f"exit code {result.exit_code}"
+                run.problem = _error_line(log, result.stderr) or f"exit code {result.exit_code}"
         return run
+
+
+_ERROR_LINE = re.compile(r"(?:PitError|Caused by|Exception in thread)\S*:?\s*(?P<text>.*)")
+
+
+def _error_line(log: str, stderr: str) -> str:
+    """Returns the first line of PIT's error, such as its PitError, and not a stack frame."""
+    lines = [line.strip() for line in (log + "\n" + stderr).splitlines() if line.strip()]
+    for line in lines:
+        match = _ERROR_LINE.search(line)
+        if match is not None:
+            return masking.mask_secrets(line[match.start():][:200])
+    return masking.mask_secrets(lines[-1][:200]) if lines else ""
 
 
 def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced: int, unknown: Sequence[str],

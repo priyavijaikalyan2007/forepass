@@ -304,3 +304,49 @@ def test_a_mutate_run_writes_under_its_slice_and_records_its_track(tmp_path: Pat
     record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert record["track"] == "mutate" and record["slice"] == {"modules": [], "classes": ["org.a.*"]}
     assert not list((tmp_path / "out").glob("run-*"))
+
+
+def test_a_line_that_only_a_skipped_test_may_run_says_so(tmp_path: Path) -> None:
+    run = pit.ModuleRun(folder="", mutants=pit.read_mutations(_report(
+        _mutation("KILLED", 5), _mutation("NO_COVERAGE", 14, method="clamp"),
+    )), failed_tests=["demo.NeedsEngineTest.start()"])
+    found, _ = pit.findings([run], {"": _module(tmp_path)}, tmp_path / "t", no_coverage=True)
+    assert [item.message for item in found] == [
+        "No passing test runs this line, so no test fails when PIT makes 1 change(s): negated conditional in clamp."
+        " PIT skipped 1 failing test(s) of this module, which may run it."
+    ]
+
+
+def test_a_module_where_no_test_passed_is_a_problem_and_not_a_finding_per_line(tmp_path: Path) -> None:
+    log = "PIT >> SEVERE : Description [testClass=demo.ItTest, name=[class:demo.ItTest]/[method:db()]]"
+    runner = _Runner(_report(_mutation("NO_COVERAGE", 9), _mutation("NO_COVERAGE", 5)), log)
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert result.sarif["runs"][0]["results"] == []
+    assert result.status is base.RunnerStatus.FAILED
+    assert "PIT did not finish the root module: no test passed in PIT's container" in result.message
+    assert runner.calls[0][runner.calls[0].index("--workdir") + 1] == "/work/src"
+
+
+def test_a_failed_module_names_pits_error_and_not_a_stack_frame(tmp_path: Path) -> None:
+    log = "\n".join([
+        "Exception in thread \"main\" org.pitest.util.PitError: Coverage generation minion exited abnormally!",
+        "\tat org.pitest.util.Unchecked.translateCheckedException(Unchecked.java:20)",
+    ])
+    result = _run(tmp_path, _Runner("", log, exit_code=1), _build(tmp_path))
+    assert "PIT did not finish the root module: Exception in thread" in result.message
+    assert "Unchecked.java" not in result.message
+
+
+def test_each_java_suppression_becomes_a_finding_with_its_tool_label() -> None:
+    lines = [
+        "// @infer-ignore NULLPTR_DEREFERENCE",
+        '@SuppressLint("Null Dereference")',
+        "@DoNotMutate",
+        "@CoverageIgnore",
+        '@SuppressFBWarnings("NP")',
+        "int x = 1; // NOPMD",
+        '@SuppressWarnings("PMD.UnusedLocalVariable")',
+    ]
+    found = suppression_comments._findings_for("src/A.java", lines)
+    labels = [item.message.split(" suppression comment")[0] for item in found]
+    assert labels == ["A Infer", "A Infer", "A PIT", "A PIT", "A SpotBugs", "A PMD", "A Java"]

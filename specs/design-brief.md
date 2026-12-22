@@ -39,7 +39,7 @@ Draft 5 folds in the five review comments of 12 December 2026 and records one ne
 
 ## Amendments to Draft 5
 
-These decisions of 16 to 18 December 2026 change Draft 5. Decisions D26, D29 to D38, D41, and D42 record them.
+These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to D38, and D41 to D43 record them.
 
 | # | Section | Change |
 |---|---|---|
@@ -56,6 +56,7 @@ These decisions of 16 to 18 December 2026 change Draft 5. Decisions D26, D29 to 
 | 11 | Selected tools, Configuration | plpgsql_check runs the target's SQL in a throwaway PostgreSQL database in a hardened, offline container. The setting `postgres_image` names the base image, and the user builds plpgsql_check onto it. The setting `sql_schema_order` or `sql_schema_command` tells ForePass how to build the schema. Without one, the runner skips |
 | 12 | Language tiers, Selected tools, Research plan | Java moves from tier 2 to tier 1, with Maven and what the sample identity provider builds on Keycloak: its extensions, its FreeMarker themes, its Java properties files, its service registrations, and its Cloud Run service file. Apache Velocity templates join too, at the user's request, because they are common in Java projects. A new research step 11 surveys the tools. This replaces the tier 2 place that Java took on 9 December 2026 |
 | 13 | Selected tools, Configuration | Java tools that read compiled code get it from the target's own build command when its settings name one, else from ForePass's own build when the grant `[network] maven = "resolve"` is set. Without either, only the source tools run. Decision D42 records it |
+| 14 | Command-line interface, Mutation testing | Mutation testing runs in its own command, `forepass mutate`, and PIT runs there by default. A run can cover a slice of the target, by module or by class, and each slice keeps its own runs and baseline |
 
 ## Summary
 
@@ -198,6 +199,7 @@ The command is `forepass`. A Python package supplies the entry point. The root o
 | Command | Purpose |
 |---|---|
 | `forepass code <FOLDER>` | Run the code track against a folder |
+| `forepass mutate <FOLDER> [--module <FOLDER>] [--classes <GLOB>]` | Run mutation tests against a folder, or a slice of it |
 | `forepass live <URL> --profile read-only` | Run the live track against a deployed service |
 | `forepass cloud gcp:<PROJECT_OR_ORG>` | Run the cloud track against a cloud account |
 | `forepass artifact <PACKAGE>` | Run the artifact track against a built package |
@@ -555,6 +557,8 @@ Mutation testing is a separate category of run. It works on a copy of the target
 
 The candidate tools are StrykerJS for JavaScript and TypeScript, Stryker.NET for C#, mutmut for Python, and PIT for Java.
 
+The command `forepass mutate` runs it, per decision D43. PIT runs for Java today. It builds with ForePass's own Maven build, which compiles the tests on a copy of the target. A target whose settings name its own build command is not yet covered (#468).
+
 ## AI exploration
 
 AI exploration uses a language model that plans tests, runs them, and reports what it found. Its purpose is to reach defect classes that fixed rules detect poorly, such as broken tenant isolation and abuse of business logic.
@@ -844,6 +848,7 @@ These decisions were made on 12 December 2026, in a review of the brief:
 | D40 | When tools of different origin check the same issue, ForePass runs each check. The merged view of a run counts a finding once when the rules of `categories.SAME_ISSUE_RULES` report it at one file and one line, and names each tool. ForePass leaves out only a tool that is a fork of another, or a rule that reimplements another tool, since they do the same thing | If one tool stops reporting an issue, such as after an update, another still does. Each tool also finds cases that the other misses, such as Compose with override files and dclint in a project that Compose rejected. The user decided this on 17 December 2026 |
 | D41 | Java is a tier 1 language, with Maven and with the Keycloak extensions, FreeMarker templates, Java properties files, service registrations, and Cloud Run service files of the sample identity provider. Velocity templates are in scope too. Each applicable category needs a runner for them | New problems with Java, and with Keycloak above all, showed that the universal security checks alone are not enough. The identity provider decides who can sign in. Velocity is common in Java projects. The user decided on 18 December 2026, and added Velocity the same day |
 | D42 | ForePass gets compiled Java code in this order. First, the target's own build command and image, when the target's settings name them. ForePass runs that command in a container under the rules of D38. Second, ForePass's own build in its pinned JDK image, when the grant `[network] maven = "resolve"` is set. Third, no build: only the source tools run, and the report names the setting that turns on the others. Error Prone and NullAway always run in ForePass's own javac pass, with the classpath of the build | The target knows best how it builds, as with `sql_schema_command` for PL/pgSQL. ForePass's own build covers a target that names no command. Error Prone and NullAway must run inside javac, so a finished build alone cannot feed them. The user decided on 18 December 2026 |
+| D43 | Mutation testing runs in its own command, `forepass mutate`, where each mutation tool runs by default. A run can cover a slice of the target: some modules, some classes, or both. Each slice keeps its own runs, under `mutate/<slice>/` in the output folder, and compares only with the last run of the same slice | A mutation run reruns the tests for each change of the code, so it takes far longer than the code track. On one public library, PIT was not done after an hour. Slices let a large target be tested one part at a time. The user decided this on 22 December 2026 |
 
 These open decisions were closed on 10 November 2026:
 
