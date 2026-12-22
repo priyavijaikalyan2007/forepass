@@ -35,6 +35,10 @@ _FINGERPRINT_KEY = "forepass/v1"
 
 # The SARIF result property that carries the taxonomy category.
 CATEGORY_PROPERTY = "forepass/category"
+# The runner of each finding, so a later run can tell when that runner did not run.
+RUNNER_PROPERTY = "forepass/runner"
+# The unit of a runner that a finding belongs to, such as one fuzz test, which the runner can report as unchecked.
+UNIT_PROPERTY = "forepass/unit"
 
 # The rule of a suppression comment finding. No comment can hide one.
 _COMMENT_RULE = "forepass.suppression-comment"
@@ -173,6 +177,8 @@ class NormalizationReport:
     Attributes:
         findings: The present findings, labeled against the baseline.
         fixed: The fingerprints of the baseline findings that are gone.
+        unchecked: The fingerprints of the baseline findings that this run did not look for, since their runner did
+            not run, or could not check their unit. They are neither present nor fixed.
         suppressed: The findings that a suppression removed.
         fixed_entries: The earlier (tool, result) of each fixed finding, when
             the baseline held the earlier results.
@@ -191,6 +197,7 @@ class NormalizationReport:
     expired_risks: list[RiskEntry] = field(default_factory=list)
     unmatched_risks: list[RiskEntry] = field(default_factory=list)
     newly_accepted: list[str] = field(default_factory=list)
+    unchecked: list[str] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed."""
@@ -345,6 +352,8 @@ def normalize(
     expired: list[RiskEntry] = []
     newly_accepted: list[str] = []
 
+    not_run = {result.tool_id for result in results if result.status is not base.RunnerStatus.RAN}
+    partial = {result.tool_id: result.unchecked_units for result in results if result.unchecked_units}
     for result in results:
         for tool_name, sarif_result in _iter_results(result):
             fingerprint = _fingerprint_of(sarif_result)
@@ -367,10 +376,11 @@ def normalize(
             state, changes = _state_against(baseline, fingerprint, sarif_result)
             category = categories.category_of(tool_name, rule_id) if categories is not None else None
             annotated = {**sarif_result, "baselineState": _SARIF_BASELINE_STATE[state]}
+            properties = sarif_result.get("properties")
+            base_properties = properties if isinstance(properties, dict) else {}
+            annotated["properties"] = {**base_properties, RUNNER_PROPERTY: result.tool_id}
             if category is not None:
-                properties = sarif_result.get("properties")
-                base_properties = properties if isinstance(properties, dict) else {}
-                annotated["properties"] = {**base_properties, CATEGORY_PROPERTY: category}
+                annotated["properties"][CATEGORY_PROPERTY] = category
             entry = register.get(fingerprint)
             accepted = entry is not None and not entry.expired_on(day)
             if entry is not None and accepted:
@@ -389,12 +399,19 @@ def normalize(
     findings, shared = _share_acceptance(findings, accepted_risks)
     accepted_risks += shared
 
-    fixed = sorted(set(baseline) - seen)
+    gone = sorted(set(baseline) - seen)
+    unchecked = [
+        fingerprint
+        for fingerprint in gone
+        if isinstance(baseline, Mapping) and _unchecked(baseline[fingerprint], not_run, partial)
+    ]
+    fixed = [fingerprint for fingerprint in gone if fingerprint not in set(unchecked)]
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
     unmatched = [entry for entry in register.entries if entry.fingerprint not in seen]
     return NormalizationReport(
         findings=findings,
         fixed=fixed,
+        unchecked=unchecked,
         suppressed=suppressed,
         fixed_entries=fixed_entries,
         accepted_risks=accepted_risks,
@@ -492,6 +509,22 @@ def _state_against(
         return FindingState.EXISTING, ()
     changes = comparison.changes_between(baseline[fingerprint][1], sarif_result)
     return (FindingState.UPDATED, changes) if changes else (FindingState.EXISTING, ())
+
+
+def _unchecked(entry: comparison.Entry, not_run: set[str], partial: Mapping[str, frozenset[str]]) -> bool:
+    """Returns whether an earlier finding's runner did not run, or could not check its unit, in this run.
+
+    A finding names its runner in its properties. An earlier finding without the property falls back to its tool's
+    name, which is the runner's identifier for each runner but the template runner.
+    """
+    tool_name, result = entry
+    properties = result.get("properties")
+    properties = properties if isinstance(properties, dict) else {}
+    runner = str(properties.get(RUNNER_PROPERTY) or tool_name)
+    if runner in not_run:
+        return True
+    unit = properties.get(UNIT_PROPERTY)
+    return unit is not None and str(unit) in partial.get(runner, frozenset())
 
 
 def _iter_results(result: base.RunnerResult):

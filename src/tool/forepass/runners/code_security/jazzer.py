@@ -79,6 +79,10 @@ _INPUTS = "/inputs"
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
 _HARNESS = "fuzzerTestOneInput"
+# A plain Java binary name and method name. A name from a crafted class file that is not one, such as one with a
+# path separator, names no fuzz test, since each name becomes a folder of the fuzz state.
+_CLASS_NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
+_METHOD_NAME = re.compile(r"[A-Za-z_$][\w$]*")
 _ACC_ANNOTATION = 0x2000
 _MAX_CLASS_BYTES = 16 * 1024 * 1024
 _MAX_LOG_BYTES = 4 * 1024 * 1024
@@ -221,7 +225,11 @@ def discover(roots: Iterable[Path], module: str) -> list[FuzzTest]:
         if item.header.is_interface:
             continue
         class_name = item.header.name.replace("/", ".")
+        if not _CLASS_NAME.fullmatch(class_name):
+            continue
         for method in item.methods:
+            if not _METHOD_NAME.fullmatch(method.name):
+                continue
             if markers.intersection(method.annotations) and not item.header.is_abstract:
                 tests.add(FuzzTest(module=module, class_name=class_name, method=method.name))
             elif method.name == _HARNESS and method.is_public and method.is_static:
@@ -395,7 +403,7 @@ def _finding(test: FuzzTest, failure: Failure, frame: tuple[str, str, str, int],
         where = f" The stack in the target's code runs through {shown}.{where}"
     detail = masking.mask_secrets(failure.text.split("\\n")[0].split("\n")[0][:200]).strip()
     security = _SECURITY_ISSUE.fullmatch(failure.exception)
-    properties: dict[str, str] = {"forepass/row": ROW}
+    properties: dict[str, str] = {"forepass/row": ROW, "forepass/unit": test.name}
     if failure.kind == "timeout":
         rule, level = RULE_TIMEOUT, "warning"
         message = f"Fuzz test {test.name} found an input that runs past the time limit of one input.{where}"
@@ -538,7 +546,10 @@ class JazzerRunner:
         problems = [run for run in runs if run.problem]
         status = base.RunnerStatus.FAILED if len(problems) == len(runs) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, found, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message)
+        # A fuzz test with a problem did not look for its earlier failures, so they are not fixed.
+        unchecked = frozenset(run.test.name for run in problems)
+        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
+                                 unchecked_units=unchecked)
 
     def _chosen(self, build: java_build.JavaBuild) -> tuple[list[java_build.JavaModule], list[str]]:
         """Returns the compiled modules of the slice, and the slice's names that match no module."""
@@ -578,7 +589,7 @@ class JazzerRunner:
             return run
         for folder in (stored, corpus, out):
             folder.mkdir(parents=True, exist_ok=True)
-        _seed(mountpoint.with_name(".forepass-committed-corpus") / test.folder, corpus)
+        _seed(mountpoint / test.folder, corpus, (build.workdir / "src").resolve() if build.workdir else corpus)
         entries = [path for path in (module.test_classes, module.classes) if path is not None] + list(classpath)
         cp = ":".join(["/opt/jazzer/*", *(build.container_path(path) for path in entries)])
         heap = memory * 3 // 4
@@ -774,10 +785,11 @@ class _Step:
 
 
 def _mountpoint(build: java_build.JavaBuild, module: java_build.JavaModule) -> Path:
-    """Makes the folder in the build's copy where the corpus mounts, `.cifuzz-corpus` in the module folder.
+    """Returns the folder in the build's copy where the corpus mounts, `.cifuzz-corpus` in the module folder.
 
-    JUnit's Jazzer keeps the corpus in `.cifuzz-corpus` of its working folder. A corpus that the project commits
-    there moves aside, to seed ForePass's corpus. The copy is ForePass's own, so the change stays in the scratch.
+    JUnit's Jazzer keeps the corpus in `.cifuzz-corpus` of its working folder. A corpus that the project keeps there
+    stays in place: it seeds ForePass's corpus first, and the mount then covers it. A rename there, just before a
+    container starts, left a stale read-only folder in the container in a real run, so nothing is renamed.
 
     Raises:
         ForePassError: If the module folder resolves outside the build's copy.
@@ -789,24 +801,30 @@ def _mountpoint(build: java_build.JavaBuild, module: java_build.JavaModule) -> P
     if not folder.is_relative_to(source):
         raise ForePassError(f"the module folder {module.folder} resolves outside the build's copy")
     point = folder / ".cifuzz-corpus"
-    committed = folder / ".forepass-committed-corpus"
-    if not committed.exists():
-        # The first fuzz test of the module moves the project's corpus aside, once. The folder stays, even empty, so
-        # each later fuzz test mounts on the same folder.
-        if point.is_symlink() or (point.exists() and not point.is_dir()):
-            point.unlink()
-        elif point.is_dir():
-            point.rename(committed)
-        committed.mkdir(exist_ok=True)
+    if point.is_symlink() or (point.exists() and not point.is_dir()):
+        point.unlink()
     point.mkdir(exist_ok=True)
     return point
 
 
-def _seed(committed: Path, corpus: Path) -> None:
-    """Copies the regular files of a committed corpus into ForePass's corpus, without links or large files."""
-    if committed.is_symlink() or not committed.is_dir():
+def _seed(committed: Path, corpus: Path, root: Path) -> None:
+    """Copies the regular files of a committed corpus into ForePass's corpus, without links or large files.
+
+    The corpus folder must resolve inside the build's copy, so a link at any level of its path reads nothing.
+    """
+    # The path ends in the corpus folder, the class folder, and the method folder. None may be a link.
+    node = committed
+    for _level in range(3):
+        if node.is_symlink():
+            return
+        node = node.parent
+    try:
+        resolved = committed.resolve(strict=True)
+    except (OSError, RuntimeError):
         return
-    for path in committed.iterdir():
+    if not resolved.is_relative_to(root) or not resolved.is_dir():
+        return
+    for path in resolved.iterdir():
         if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_SEED_BYTES:
             continue
         target = corpus / path.name
@@ -862,8 +880,8 @@ def _summary(runs: Sequence[TestRun], found: Sequence[sarif.Finding], unplaced: 
     if stopped:
         shown = ", ".join(f"{run.test.name} ({run.stopped_early})" for run in stopped[:_MAX_NAMED])
         message += (
-            f" Jazzer stops a fuzz test at its first timeout or out-of-memory input, so {len(stopped)} fuzz test(s)"
-            f" stopped early: {shown}."
+            f" libFuzzer stops a fuzz test at its first timeout, or when it passes the memory limit, so"
+            f" {len(stopped)} fuzz test(s) stopped early: {shown}."
         )
     for run in runs:
         if run.timed_out:

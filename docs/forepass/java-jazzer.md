@@ -114,10 +114,11 @@ ForePass runs three steps for each fuzz test, each in a hardened container:
    dropped, and the note counts it. An input whose replay does not run is
    stored for the next run.
 
-Jazzer stops a fuzz test at its first timeout or out-of-memory input, since
-libFuzzer ends the process there. The note names each fuzz test that stopped
-early. A failing exception does not stop it, and Jazzer goes on to look for
-more failures, up to 100.
+libFuzzer stops a fuzz test at its first timeout, and when the process passes
+the memory limit. The note names each fuzz test that stopped early. A failing
+exception does not stop it, and Jazzer goes on to look for more failures, up
+to 100. A Java heap error is such an exception, since the JVM's heap is three
+quarters of the memory limit.
 
 ## The fuzz state
 

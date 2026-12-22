@@ -1084,8 +1084,16 @@ Facts from runs and from Jazzer's sources:
   `StackOverflowError` as `FuzzerSecurityIssueLow`. The titles are "Out of
   memory (use '-Xmx...' to reproduce)" and "Stack overflow (use '-Xss...' to
   reproduce)".
-  A planted allocation loop gave the first. The runner reads them as an
-  out-of-memory input and a crash. A planted run showed the OS command injection detector firing again.
+  A planted allocation loop gave the first, and Jazzer went on fuzzing after
+  it. The runner reads them as an out-of-memory input and a crash.
+- JUnit's Jazzer keeps its corpus in `.cifuzz-corpus` of its working folder.
+  So the runner mounts the fuzz state's corpus there, in the module folder of
+  the build's copy. A rename of that folder just before a container started
+  left a stale read-only folder in the container, on Docker under OrbStack. So
+  the runner seeds from a committed corpus in place, and mounts over it.
+- libFuzzer's own memory limit also ends the process, with "ERROR: libFuzzer:
+  out-of-memory". No planted run reached that limit before the heap limit, so
+  the runner's reading of that line is not yet checked on a real run. A planted run showed the OS command injection detector firing again.
 - The titles of the bug detectors come from the class files of Jazzer 0.30.0.
   The bait class `jaz.Zer` reports "Remote Code Execution". The expression
   language and template detectors have no title of their own. Their payloads

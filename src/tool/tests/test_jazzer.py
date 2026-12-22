@@ -360,6 +360,8 @@ def test_a_new_failing_input_that_fails_again_is_a_finding_and_is_stored(tmp_pat
     assert sorted(path.name for path in stored.iterdir()) == [name]
     results = result.sarif["runs"][0]["results"]
     assert [item["ruleId"] for item in results] == [jazzer.RULE_CRASH]
+    assert results[0]["properties"]["forepass/unit"] == "demo.ParserFuzzTest::parse"
+    assert result.unchecked_units == frozenset()
     assert "1 failing input(s) did not fail again on replay" in result.message
     assert "The root module names Jazzer 0.29.1" in result.message
     assert "parameter(s) disabled_hooks of the junit-platform.properties of the root module" in result.message
@@ -458,6 +460,8 @@ def test_a_replay_that_did_not_run_keeps_the_stored_input_and_stops_the_fuzz_tes
     assert (stored / name).is_file()
     assert len(runner.calls) == 1 and "fixed" not in result.message and "pass now" not in result.message
     assert "could not replay 1 stored failing input(s)" in result.message and "no fuzz test" in result.message
+    # The fuzz test did not look for its earlier failures, so the comparison does not count them as fixed.
+    assert result.unchecked_units == frozenset({"demo.ParserFuzzTest::parse"})
 
 
 def test_a_new_input_whose_replay_did_not_run_is_stored_for_the_next_run(tmp_path: Path) -> None:
@@ -484,7 +488,7 @@ def test_the_targets_ignored_tokens_are_replaced_in_each_step(tmp_path: Path) ->
     assert fresh.calls[0][-1].count("--ignore=") == 1 and "--ignore= " in fresh.calls[0][-1]
 
 
-def test_a_committed_corpus_seeds_the_corpus_and_moves_aside(tmp_path: Path) -> None:
+def test_a_committed_corpus_seeds_the_corpus_and_stays_in_place(tmp_path: Path) -> None:
     build = _build(tmp_path)
     committed = tmp_path / "work/src/.cifuzz-corpus/demo.ParserFuzzTest/parse"
     committed.mkdir(parents=True)
@@ -493,10 +497,29 @@ def test_a_committed_corpus_seeds_the_corpus_and_moves_aside(tmp_path: Path) -> 
     _run(tmp_path, _Runner(), build)
     corpus = tmp_path / _STATE / "corpus/.cifuzz-corpus/demo.ParserFuzzTest/parse"
     assert sorted(path.name for path in corpus.iterdir()) == ["seed-1"]
+    # The committed corpus stays in place, and the mount covers it. A later fuzz test mounts on the same folder.
     point = tmp_path / "work/src/.cifuzz-corpus"
-    assert list(point.iterdir()) == []
-    # A later fuzz test of the module mounts on the same folder, and does not move it aside again.
     inode = point.stat().st_ino
-    module = build.modules[0]
-    assert jazzer._mountpoint(build, module).stat().st_ino == inode
-    assert (tmp_path / "work/src/.forepass-committed-corpus/demo.ParserFuzzTest/parse/seed-1").is_file()
+    assert jazzer._mountpoint(build, build.modules[0]).stat().st_ino == inode
+    assert (point / "demo.ParserFuzzTest/parse/seed-1").is_file()
+
+
+def test_a_linked_corpus_folder_seeds_nothing(tmp_path: Path) -> None:
+    outside = tmp_path / "outside" / "parse"
+    outside.mkdir(parents=True)
+    (outside / "secret").write_bytes(b"x")
+    build = _build(tmp_path)
+    committed = tmp_path / "work/src/.cifuzz-corpus"
+    committed.mkdir(parents=True)
+    # A link at the class folder level points the seed read out of the build's copy.
+    (committed / "demo.ParserFuzzTest").symlink_to(tmp_path / "outside", target_is_directory=True)
+    _run(tmp_path, _Runner(), build)
+    corpus = tmp_path / _STATE / "corpus/.cifuzz-corpus/demo.ParserFuzzTest/parse"
+    assert list(corpus.iterdir()) == []
+
+
+def test_a_class_name_that_is_not_a_java_name_names_no_fuzz_test(tmp_path: Path) -> None:
+    folder = tmp_path / "classes"
+    _write(folder, "demo/Evil", _class_file("demo/../../Evil", (("parse", "([B)V", 0, (_FUZZ_TEST,)),)))
+    _write(folder, "demo/Odd", _class_file("demo/Odd", (("lambda/x", "([B)V", 0, (_FUZZ_TEST,)),)))
+    assert jazzer.discover([folder], "") == []

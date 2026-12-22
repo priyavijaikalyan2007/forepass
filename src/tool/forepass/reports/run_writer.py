@@ -114,6 +114,9 @@ def _summary_markdown(
         f"- fixed: {counts['fixed']}",
         "",
     ]
+    if report.unchecked:
+        # A runner that did not run, or a unit that it could not check, says nothing about its earlier findings.
+        lines[-1:-1] = [f"- not checked: {len(report.unchecked)}, since their runner or unit did not run"]
     lines += ["## Findings by level", ""]
     lines += [f"- {level}: {levels[level]}" for level in _LEVELS]
     lines += ["", *category_table(merged)]
@@ -162,7 +165,10 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
         names = ", ".join(f"`{_cell(name)}`" for name in inputs.unread_settings)
         lines += ["## Settings with no effect", ""]
         pronoun = "it" if len(inputs.unread_settings) == 1 else "them"
-        lines.append(f"The configuration sets {names}. No command that ForePass runs reads {pronoun} yet, so the run ignored {pronoun}.")
+        lines.append(
+            f"The configuration sets {names}. No command that ForePass runs reads {pronoun} yet, so the run"
+            f" ignored {pronoun}."
+        )
         lines.append("")
     return lines
 

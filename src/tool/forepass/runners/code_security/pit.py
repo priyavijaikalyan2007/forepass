@@ -278,10 +278,16 @@ def source_path(mutant: Mutant, sources: Iterable[str], root: Path) -> str | Non
     return None
 
 
+def unit_of(folder: str) -> str:
+    """Returns the unit name of a module, its folder, or "." for the root module."""
+    return folder or "."
+
+
 def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule], root: Path,
              no_coverage: bool) -> tuple[list[sarif.Finding], int]:
     """Returns one finding per line with an undetected mutant, and how many such lines had no source file."""
     lines: dict[tuple[str, int], list[Mutant]] = defaultdict(list)
+    units: dict[tuple[str, int], str] = {}
     skipped: dict[str, int] = {}
     unplaced: set[tuple[str, int]] = set()
     for run in runs:
@@ -298,6 +304,7 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
                 unplaced.add((mutant.mutated_class, mutant.line))
                 continue
             lines[(path, mutant.line)].append(mutant)
+            units[(path, mutant.line)] = unit_of(run.folder)
             skipped[path] = len(run.failed_tests)
     result: list[sarif.Finding] = []
     for (path, line), mutants in sorted(lines.items()):
@@ -329,7 +336,7 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
             start_line=line,
             level="warning",
             fingerprint_key=f"{rule}:{first.mutated_class}#{first.method}",
-            properties={"forepass/row": "T10-05"},
+            properties={"forepass/row": "T10-05", "forepass/unit": units[(path, line)]},
         ))
     return result, len(unplaced)
 
@@ -414,7 +421,10 @@ class PitRunner:
         problems = [run for run in runs if run.problem]
         status = base.RunnerStatus.FAILED if len(problems) == len(runs) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, found, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message)
+        # A module with a problem, or one that ran out of time, did not look at each of its earlier lines.
+        unchecked = frozenset(unit_of(run.folder) for run in runs if run.problem or run.timed_out)
+        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
+                                 unchecked_units=unchecked)
 
     def _chosen(self, build: java_build.JavaBuild) -> tuple[list[java_build.JavaModule], list[str]]:
         """Returns the modules of the slice with compiled tests, and the slice's names that match no module."""

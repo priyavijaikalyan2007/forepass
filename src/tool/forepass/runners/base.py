@@ -74,12 +74,16 @@ class RunnerResult:
         status: Whether the runner ran, was skipped, or failed.
         sarif: The SARIF log as a parsed object, or None when nothing ran.
         message: A short, non-sensitive explanation for a skip or a failure.
+        unchecked_units: The units that the runner could not check in this run, such as a fuzz test that did not
+            start. Each finding of a unit names it in its `forepass/unit` property. An earlier finding of an
+            unchecked unit is not fixed, since the run did not look.
     """
 
     tool_id: str
     status: RunnerStatus
     sarif: dict | None
     message: str = ""
+    unchecked_units: frozenset[str] = frozenset()
 
 
 def honors_tool_comments(context: RunnerContext) -> bool:

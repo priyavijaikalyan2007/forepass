@@ -124,6 +124,8 @@ class ParserFuzzTest {
     }
 }
 """,
+    # A corpus that the project keeps seeds ForePass's corpus.
+    ".cifuzz-corpus/demo.ParserFuzzTest/shell/seed-1": "ls",
     # The target turns off the bug detector for OS command injection. Per decision D36, ForePass turns it back on.
     "src/test/resources/junit-platform.properties": (
         "jazzer.disabled_hooks=com.code_intelligence.jazzer.sanitizers.OsCommandInjection\n"
@@ -179,6 +181,7 @@ def test_jazzer_finds_each_planted_failure_and_replays_it_on_the_next_run(tmp_pa
     assert "The root module names Jazzer 0.29.1" in result.message
     assert "parameter(s) disabled_hooks" in result.message
     state = tmp_path / "out" / "fuzz" / "state"
+    assert (state / "corpus" / ".cifuzz-corpus" / "demo.ParserFuzzTest" / "shell" / "seed-1").is_file()
     stored = sorted(path.name for path in (state / "inputs" / "demo.ParserFuzzTest" / "parse").iterdir())
     assert stored and all(name.startswith("crash-") for name in stored)
 

@@ -395,3 +395,32 @@ def test_one_rule_that_fires_twice_at_one_line_stays_two_rows_and_two_acceptance
     entry = RiskEntry(fingerprint=report.findings[0].fingerprint, reason="Known.", review_date=dt.date(2027, 1, 1))
     accepted = normalizer.normalize(results, risks=RiskRegister((entry,)), run_date=dt.date(2026, 12, 18))
     assert [finding.accepted for finding in accepted.findings] == [True, False]
+
+
+def test_each_finding_names_its_runner() -> None:
+    report = normalizer.normalize([_result([_finding("secret.aws", "a.py", "AKIA")])])
+    assert report.findings[0].result["properties"][normalizer.RUNNER_PROPERTY] == "trufflehog"
+
+
+def test_the_earlier_findings_of_a_runner_that_did_not_run_are_not_fixed() -> None:
+    gone = _finding("secret.gcp", "b.py", "GONE")
+    present = _finding("secret.aws", "a.py", "AKIA")
+    skipped = base.RunnerResult(tool_id="gitleaks", status=base.RunnerStatus.SKIPPED, sarif=None, message="no image")
+    baseline = {**_entries(present), _fp(gone, "gitleaks"): ("gitleaks", {"ruleId": "secret.gcp"})}
+    report = normalizer.normalize([_result([present]), skipped], baseline=baseline)
+    assert report.fixed == [] and report.unchecked == [_fp(gone, "gitleaks")]
+    assert report.counts_by_state()["fixed"] == 0
+
+
+def test_the_earlier_findings_of_an_unchecked_unit_are_not_fixed() -> None:
+    def earlier(key: str, unit: str) -> tuple[str, tuple[str, dict]]:
+        finding = _finding("jazzer.crash", "P.java", key)
+        result = {"ruleId": "jazzer.crash", "properties": {normalizer.RUNNER_PROPERTY: "jazzer",
+                                                            normalizer.UNIT_PROPERTY: unit}}
+        return _fp(finding, "jazzer"), ("jazzer", result)
+
+    stalled, fixed = earlier("A", "demo.A::m"), earlier("B", "demo.B::n")
+    ran = base.RunnerResult(tool_id="jazzer", status=base.RunnerStatus.RAN, sarif=sarif.build_log("jazzer", []),
+                            unchecked_units=frozenset({"demo.A::m"}))
+    report = normalizer.normalize([ran], baseline=dict([stalled, fixed]))
+    assert report.unchecked == [stalled[0]] and report.fixed == [fixed[0]]

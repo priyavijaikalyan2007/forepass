@@ -277,6 +277,9 @@ def test_a_timeout_keeps_the_finished_mutants(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.RAN
     assert len(result.sarif["runs"][0]["results"]) == 1
     assert "ran out of time on the root module" in result.message
+    # A module that ran out of time did not look at each earlier line, so those lines are not fixed.
+    assert result.unchecked_units == frozenset({"."})
+    assert result.sarif["runs"][0]["results"][0]["properties"]["forepass/unit"] == "."
 
 
 @pytest.mark.parametrize("build_path, tests, expected", [
@@ -338,6 +341,7 @@ def test_a_module_where_no_test_passed_is_a_problem_and_not_a_finding_per_line(t
     assert result.status is base.RunnerStatus.FAILED
     assert "PIT did not finish the root module: no test passed in PIT's container" in result.message
     assert runner.calls[0][runner.calls[0].index("--workdir") + 1] == "/work/src"
+    assert result.unchecked_units == frozenset({"."})
 
 
 def test_a_failed_module_names_pits_error_and_not_a_stack_frame(tmp_path: Path) -> None:
