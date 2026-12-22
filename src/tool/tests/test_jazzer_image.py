@@ -7,7 +7,7 @@
 
 # COMPONENT: ForePassJazzerImageTests
 # PURPOSE: Runs `forepass fuzz` with the real build and Jazzer images on a planted Maven project with a crash, an OS
-#   command injection, and an endless loop.
+#   command injection, an endless loop, and an allocation loop.
 # RELATES: [[ForePassJazzerRunner]] [[ForePassFuzzTrack]] [[ForePassJavaBuildStage]]
 # SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1. ForePass's own build downloads
 #           JUnit and an older Jazzer from Maven Central under the planted project's network grant. Jazzer itself
@@ -69,6 +69,16 @@ public class Parser {
     public static void run(String command) throws java.io.IOException {
         new ProcessBuilder(command).start();
     }
+
+    public static int grow(byte[] data) {
+        if (data.length > 1 && data[0] == 'M' && data[1] == 'M') {
+            java.util.List<byte[]> kept = new java.util.ArrayList<>();
+            while (true) {
+                kept.add(new byte[1 << 20]);
+            }
+        }
+        return data.length;
+    }
 }
 """
 _FILES = {
@@ -106,6 +116,11 @@ class ParserFuzzTest {
     @FuzzTest
     void spin(String text) {
         Parser.spin(text);
+    }
+
+    @FuzzTest
+    void grow(byte[] data) {
+        Parser.grow(data);
     }
 }
 """,
@@ -152,13 +167,15 @@ def test_jazzer_finds_each_planted_failure_and_replays_it_on_the_next_run(tmp_pa
     assert result.status.name == "RAN", result.message
     found = _findings(first)
     parser = "src/main/java/demo/Parser.java"
-    assert (jazzer.RULE_CRASH, parser, 6, "demo.ParserFuzzTest::parse") in found
+    assert (jazzer.RULE_CRASH, parser, 6, "demo.ParserFuzzTest::parse") in found, result.message
     assert (jazzer.RULE_CRASH, parser, 6, "demo.RawFuzzer::fuzzerTestOneInput") in found
     assert any(rule == jazzer.RULE_TIMEOUT and path == parser and line in (12, 13) for rule, path, line, _t in found)
     security = [item for item in result.sarif["runs"][0]["results"] if item["ruleId"] == jazzer.RULE_SECURITY]
     assert security and security[0]["level"] == "error"
     assert security[0]["properties"]["forepass/row"] == "T01-03"
-    assert "ran 4 fuzz test(s)" in result.message
+    # Jazzer wraps the JVM's OutOfMemoryError as a low-severity issue, and the runner reads it as out of memory.
+    assert (jazzer.RULE_OUT_OF_MEMORY, parser, 25, "demo.ParserFuzzTest::grow") in found
+    assert "ran 5 fuzz test(s)" in result.message
     assert "The root module names Jazzer 0.29.1" in result.message
     assert "parameter(s) disabled_hooks" in result.message
     state = tmp_path / "out" / "fuzz" / "state"

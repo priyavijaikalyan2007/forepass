@@ -189,6 +189,14 @@ def test_a_replay_log_gives_the_failure_or_none() -> None:
     assert jazzer.read_failure("crash-" + "c" * 40, _PASS_LOG) is None
     oom = jazzer.read_failure("crash-" + "d" * 40, "== Java Exception: java.lang.OutOfMemoryError: Java heap space\n")
     assert oom is not None and oom.kind == "oom"
+    # Jazzer wraps the JVM's own errors as a low-severity issue, as a real out-of-memory run showed.
+    issue = "== Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueLow: "
+    wrapped = jazzer.read_failure("crash-" + "d" * 40, issue + "Out of memory (use '-Xmx1728m' to reproduce)\n")
+    assert wrapped is not None and (wrapped.kind, wrapped.exception) == ("oom", "java.lang.OutOfMemoryError")
+    deep = jazzer.read_failure("crash-" + "d" * 40, issue + "Stack overflow (use '-Xss1m' to reproduce)\n")
+    assert deep is not None and (deep.kind, deep.exception) == ("crash", "java.lang.StackOverflowError")
+    regex = jazzer.read_failure("crash-" + "d" * 40, issue + "Stack overflow during pattern compilation\n")
+    assert regex is not None and regex.exception.endswith("FuzzerSecurityIssueLow")
 
 
 def _source(root: Path, relative: str) -> None:
@@ -343,7 +351,10 @@ def test_a_new_failing_input_that_fails_again_is_a_finding_and_is_stored(tmp_pat
                    "-artifact_prefix=/out/new/", "--disabled_hooks="):
         assert option in script
     assert "--instrument" not in script and "--ignore" not in script
-    assert any(item.endswith(":/corpus:rw") for item in fuzz_argv)
+    # The fuzz test runs in the module's folder, as Surefire runs tests, with the corpus mounted where JUnit's
+    # Jazzer keeps it.
+    assert any(item.endswith(":/work/src/.cifuzz-corpus:rw") for item in fuzz_argv)
+    assert fuzz_argv[fuzz_argv.index("--workdir") + 1] == "/work/src"
     assert any(item.endswith(":/inputs:ro") for item in replay_argv)
     stored = tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse"
     assert sorted(path.name for path in stored.iterdir()) == [name]
@@ -370,7 +381,7 @@ def test_stored_inputs_replay_first_and_a_fixed_one_moves_into_the_corpus(tmp_pa
     assert (tmp_path / _STATE / "corpus/.cifuzz-corpus/demo.ParserFuzzTest/parse" / fixed).is_file()
     assert not (stored / fixed).exists()
     # The new input has the same bytes as the stored one, so it is not replayed or reported twice.
-    assert len(runner.calls) == 3
+    assert len(runner.calls) == 2
     assert len(result.sarif["runs"][0]["results"]) == 1
     assert "1 stored failing input(s) pass now, so they moved into the corpus" in result.message
 
@@ -432,3 +443,60 @@ def test_a_fuzz_run_writes_under_its_slice_and_records_its_track(tmp_path: Path)
     assert run_dir.parent.name == pit.Slice(modules=("core",)).key
     record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert record["track"] == "fuzz" and record["slice"] == {"modules": ["core"], "classes": []}
+
+
+_START_ERROR = "Exception in thread \"main\" java.lang.IllegalArgumentException: no fuzz test\n"
+
+
+def test_a_replay_that_did_not_run_keeps_the_stored_input_and_stops_the_fuzz_test(tmp_path: Path) -> None:
+    name = "crash-" + "a" * 40
+    stored = tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse"
+    stored.mkdir(parents=True)
+    (stored / name).write_bytes(b"x")
+    runner = _Runner(replays={name: _START_ERROR})
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert (stored / name).is_file()
+    assert len(runner.calls) == 1 and "fixed" not in result.message and "pass now" not in result.message
+    assert "could not replay 1 stored failing input(s)" in result.message and "no fuzz test" in result.message
+
+
+def test_a_new_input_whose_replay_did_not_run_is_stored_for_the_next_run(tmp_path: Path) -> None:
+    name = "crash-" + "a" * 40
+    runner = _Runner(replays={name: _START_ERROR}, new={name: b"x"})
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert (tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse" / name).is_file()
+    assert result.sarif["runs"][0]["results"] == []
+    assert "1 new failing input(s) could not be replayed" in result.message
+
+
+def test_the_targets_ignored_tokens_are_replaced_in_each_step(tmp_path: Path) -> None:
+    name = "crash-" + "a" * 40
+    stored = tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse"
+    stored.mkdir(parents=True)
+    (stored / name).write_bytes(b"x")
+    runner = _Runner(replays={name: _CRASH_LOG})
+    _run(tmp_path, runner, _build(tmp_path, properties="jazzer.ignore=d86aef84aac98617\n"))
+    replay_script, fuzz_script = runner.calls[0][-1], runner.calls[1][-1]
+    assert "--ignore= " in replay_script
+    assert fuzz_script.count("--ignore=") == 1 and "--ignore=d86aef84aac98617" in fuzz_script
+    fresh = _Runner()
+    _run(tmp_path / "second", fresh, _build(tmp_path / "second", properties="jazzer.ignore=abc\n"))
+    assert fresh.calls[0][-1].count("--ignore=") == 1 and "--ignore= " in fresh.calls[0][-1]
+
+
+def test_a_committed_corpus_seeds_the_corpus_and_moves_aside(tmp_path: Path) -> None:
+    build = _build(tmp_path)
+    committed = tmp_path / "work/src/.cifuzz-corpus/demo.ParserFuzzTest/parse"
+    committed.mkdir(parents=True)
+    (committed / "seed-1").write_bytes(b"FUZ")
+    (committed / "link").symlink_to(tmp_path / "t" / "src/main/java/demo/Parser.java")
+    _run(tmp_path, _Runner(), build)
+    corpus = tmp_path / _STATE / "corpus/.cifuzz-corpus/demo.ParserFuzzTest/parse"
+    assert sorted(path.name for path in corpus.iterdir()) == ["seed-1"]
+    point = tmp_path / "work/src/.cifuzz-corpus"
+    assert list(point.iterdir()) == []
+    # A later fuzz test of the module mounts on the same folder, and does not move it aside again.
+    inode = point.stat().st_ino
+    module = build.modules[0]
+    assert jazzer._mountpoint(build, module).stat().st_ino == inode
+    assert (tmp_path / "work/src/.forepass-committed-corpus/demo.ParserFuzzTest/parse/seed-1").is_file()

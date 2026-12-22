@@ -1074,7 +1074,18 @@ Facts from runs and from Jazzer's sources:
   thread. The line where the dump catches a loop varies between runs, so a
   timeout is keyed by its method.
 - The same option on Jazzer's command line replaces a parameter in
-  `junit-platform.properties`, such as `jazzer.disabled_hooks`. A planted run showed the OS command injection detector firing again.
+  `junit-platform.properties`, such as `jazzer.disabled_hooks`. Jazzer reads
+  the file in this launch mode too. With `jazzer.ignore` set to a crash's
+  token, its replay printed only libFuzzer's "Executed" line, as a pass would.
+  An empty `--ignore=` brought the crash back. So the runner sends the empty
+  option in each step, and a replay passes only on the "Executed" line with no
+  failure.
+- Jazzer's `ExceptionUtils` wraps an `OutOfMemoryError` and a
+  `StackOverflowError` as `FuzzerSecurityIssueLow`. The titles are "Out of
+  memory (use '-Xmx...' to reproduce)" and "Stack overflow (use '-Xss...' to
+  reproduce)".
+  A planted allocation loop gave the first. The runner reads them as an
+  out-of-memory input and a crash. A planted run showed the OS command injection detector firing again.
 - The titles of the bug detectors come from the class files of Jazzer 0.30.0.
   The bait class `jaz.Zer` reports "Remote Code Execution". The expression
   language and template detectors have no title of their own. Their payloads
@@ -1088,9 +1099,11 @@ Runs on public Maven projects, at 30 seconds for each fuzz test:
 
 - OWASP json-sanitizer at `fddfc11`: 1 fuzz test, no failure.
 - ethlo/itu at `8e5d20e`: 5 fuzz tests, after the engine fix. One crash, an
-  `IndexOutOfBoundsException` from the library's argument check. The cause is
-  the test helper. It passes the length of a String with a surrogate pair to
-  its shorter ISO-8859-1 bytes. So each message now names the first three
+  `IndexOutOfBoundsException` from the library's argument check: length 5
+  exceeds an array of 4. The test helper builds the array from the String's
+  ISO-8859-1 bytes, and passes the String's length. The two differ only for a
+  String with a surrogate pair, which ISO-8859-1 encodes as one byte. So the
+  fault is in the test helper, and each message now names the first three
   frames of the target's code.
 - ning/compress at `fd18d51`: 7 fuzz tests, no failure. The project names
   Jazzer 0.28.0, and ForePass ran 0.30.0 in its place.

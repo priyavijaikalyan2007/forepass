@@ -35,7 +35,7 @@ in the compiled main and test classes of each module. Jazzer supplies the
 marker, so ForePass reads two forms:
 
 - A method with Jazzer's JUnit annotation `@FuzzTest`, from the
-  `com.code_intelligence:jazzer-junit` package. An annotation of your own that
+  `com.code-intelligence:jazzer-junit` package. An annotation of your own that
   carries `@FuzzTest` counts too.
 - A class with a `public static void fuzzerTestOneInput(...)` method, Jazzer's
   own harness form. It needs no Jazzer dependency when it takes a `byte[]`.
@@ -62,6 +62,11 @@ Each fuzz test can give several findings, one for each distinct failure.
 | `jazzer.crash` | Warning | 11, row T11-01 | The method throws an exception that the fuzz test does not catch. |
 | `jazzer.timeout` | Warning | 11, row T11-01 | One input runs past the time limit of one input, such as a loop that does not end. |
 | `jazzer.out-of-memory` | Warning | 11, row T11-01 | One input uses more memory than the limit. |
+
+Jazzer reports a `StackOverflowError` and an `OutOfMemoryError` as a
+low-severity issue, with the JVM option that reproduces it. ForePass reports
+them as a crash and as an out-of-memory input, and not as a bug detector
+finding.
 | `jazzer.security-issue` | Error or warning | 1 | One of Jazzer's bug detectors fires. |
 
 A finding sits on the first stack frame in your source folders. That is the
@@ -99,12 +104,15 @@ ForePass runs three steps for each fuzz test, each in a hardened container:
 
 1. It replays each failing input that an earlier run stored. An input that
    still fails gives a finding. An input that passes now moves into the corpus,
-   and the note counts it as fixed.
+   and the note counts it as fixed. A replay passes only when Jazzer ran the
+   input to the end. When a replay does not run, such as when the fuzz test
+   fails to start, each stored input stays, and the fuzz test stops there.
 2. It fuzzes for the time limit. Jazzer skips the failures of step 1, so the
    time goes to new failures.
 3. It replays each new failing input on its own. An input that fails again
    gives a finding, and ForePass stores it. An input that does not fail again is
-   dropped, and the note counts it.
+   dropped, and the note counts it. An input whose replay does not run is
+   stored for the next run.
 
 Jazzer stops a fuzz test at its first timeout or out-of-memory input, since
 libFuzzer ends the process there. The note names each fuzz test that stopped
@@ -124,6 +132,10 @@ The fuzz state lives in `fuzz/state/` under the output folder:
 
 Each slice shares the fuzz state. For a `fuzzerTestOneInput` harness, the
 method folder is `fuzzerTestOneInput`.
+
+Your project can commit a corpus in `.cifuzz-corpus` in a module folder.
+ForePass copies its files into its own corpus, as seeds. It skips links and
+files over 1 MB.
 
 To replay a stored input with your own build, pass its path to a Jazzer run of
 the fuzz test. For a `@FuzzTest`, copy the input into the fuzz test's inputs
@@ -167,6 +179,10 @@ Jazzer runs in the self-built image `forepass/jazzer:0.30.0`, with no network,
 as a non-root user, with a read-only root and no Linux capabilities. It reads a
 read-only copy of the build. It writes only to its scratch folder and to the
 fuzz state.
+
+Jazzer runs in the module's folder, as Surefire runs tests, so a fuzz test can
+open its files by a relative path. The corpus folder mounts at
+`.cifuzz-corpus` in the module folder, where JUnit's Jazzer keeps it.
 
 Jazzer unpacks its native driver into the JVM's temporary folder and loads it.
 So the Jazzer container mounts `/tmp` with programs allowed to run. Every other

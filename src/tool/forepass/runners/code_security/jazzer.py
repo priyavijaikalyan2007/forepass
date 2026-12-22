@@ -47,6 +47,7 @@ findings, and the note names them.
 """
 
 import contextlib
+import dataclasses
 import fnmatch
 import re
 import shlex
@@ -74,7 +75,6 @@ _INFO_URI = "https://github.com/CodeIntelligenceTesting/jazzer"
 _MAIN = "com.code_intelligence.jazzer.Jazzer"
 _WORK = "/work"
 _OUT = "/out"
-_CORPUS = "/corpus"
 _INPUTS = "/inputs"
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
@@ -82,7 +82,8 @@ _HARNESS = "fuzzerTestOneInput"
 _ACC_ANNOTATION = 0x2000
 _MAX_CLASS_BYTES = 16 * 1024 * 1024
 _MAX_LOG_BYTES = 4 * 1024 * 1024
-_MAX_STORED = 50
+# The largest file of a committed corpus that seeds ForePass's corpus.
+_MAX_SEED_BYTES = 1024 * 1024
 _MAX_NAMED = 5
 # The frames of the target's code that a finding's message names.
 _MAX_FRAMES = 3
@@ -102,16 +103,24 @@ _FRAME = re.compile(
 )
 _MAIN_THREAD = re.compile(r"^Thread\[#?\d+,main,")
 _TOKEN = re.compile(r"^DEDUP_TOKEN: (?P<token>[0-9a-f]+)\s*$")
+# libFuzzer's line for an input that it ran to the end, the proof that a replay ran.
+_EXECUTED = re.compile(r"^Executed \S+ in \d+ ms", re.MULTILINE)
 _LIBFUZZER_ERROR = re.compile(r"==\d+== ERROR: libFuzzer: (?P<kind>timeout|out-of-memory)\b(?P<text>.*)$")
 _SECURITY_ISSUE = re.compile(
     r"com\.code_intelligence\.jazzer\.api\.FuzzerSecurityIssue(?P<level>Critical|High|Medium|Low)"
 )
+# Jazzer's ExceptionUtils wraps two JVM errors as a low-severity issue, with the JVM option that reproduces it. They
+# are an out-of-memory input and a crash, not a bug detector's finding.
+_WRAPPED_OOM = re.compile(r"^Out of memory \(use '")
+_WRAPPED_STACK = re.compile(r"^Stack overflow \(use '")
 _PLATFORM_FRAME = ("com.code_intelligence.jazzer.", "java.", "javax.", "jdk.", "sun.", "kotlin.", "org.junit.")
 
 # The Jazzer parameters that hide findings: ignored tokens, turned-off detectors, and code left out of the hooks.
-# The runner sets each one itself when a module's junit-platform.properties sets it.
+# The runner sets each one itself, in each step, when a module's junit-platform.properties sets it. Jazzer reads the
+# file in this launch mode too, and its command line wins. A planted run showed that `jazzer.ignore` hides a stored
+# crash from its replay, and that an empty `--ignore=` brings it back.
 HIDING = {
-    "ignore": None,
+    "ignore": "",
     "keep_going": None,
     "disabled_hooks": "",
     "instrumentation_excludes": "",
@@ -184,6 +193,7 @@ class TestRun:
     timed_out: bool = False
     problem: str = ""
     stopped_early: str = ""
+    unreplayed: int = 0
 
 
 def discover(roots: Iterable[Path], module: str) -> list[FuzzTest]:
@@ -306,6 +316,10 @@ def read_failure(input_name: str, log: str) -> Failure | None:
             collecting = False
     if not failed:
         return None
+    if _SECURITY_ISSUE.fullmatch(exception) and _WRAPPED_OOM.match(text):
+        exception, text = "java.lang.OutOfMemoryError", ""
+    elif _SECURITY_ISSUE.fullmatch(exception) and _WRAPPED_STACK.match(text):
+        exception, text = "java.lang.StackOverflowError", ""
     if kind == "crash" and exception.endswith("OutOfMemoryError"):
         kind = "oom"
     return Failure(input_name=input_name, kind=kind, exception=exception, text=text, frames=tuple(frames),
@@ -553,15 +567,18 @@ class JazzerRunner:
     ) -> TestRun | base.RunnerResult:
         """Runs the three steps on one fuzz test. Returns a result only when the run must stop."""
         run = TestRun(test=test)
+        work = f"{_WORK}/src/{module.folder}".rstrip("/")
         try:
             stored = self._inside(self._state / "inputs" / test.folder)
-            corpus_root = self._inside(self._state / "corpus")
-            corpus = self._inside(corpus_root / ".cifuzz-corpus" / test.folder)
+            corpus_root = self._inside(self._state / "corpus" / ".cifuzz-corpus")
+            corpus = self._inside(corpus_root / test.folder)
+            mountpoint = _mountpoint(build, module)
         except ForePassError as error:
             run.problem = str(error)
             return run
         for folder in (stored, corpus, out):
             folder.mkdir(parents=True, exist_ok=True)
+        _seed(mountpoint.with_name(".forepass-committed-corpus") / test.folder, corpus)
         entries = [path for path in (module.test_classes, module.classes) if path is not None] + list(classpath)
         cp = ":".join(["/opt/jazzer/*", *(build.container_path(path) for path in entries)])
         heap = memory * 3 // 4
@@ -573,18 +590,26 @@ class JazzerRunner:
             common.append(f"--target_method={test.method}")
         common += ["--reproducer_path=/tmp", f"-timeout={input_seconds}", f"-rss_limit_mb={memory}"]
         common += [f"--{name}={value}" for name, value in overrides.items()]
-        work = f"{_WORK}/src/{module.folder}".rstrip("/")
+        step = _Step(build=build, locked=locked, out=out, corpus=corpus_root, workdir=work)
 
-        # Step 1: replay the stored inputs.
+        # Step 1: replay every stored input.
         names = sorted(path.name for path in stored.iterdir()
-                       if _INPUT_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink())[:_MAX_STORED]
+                       if _INPUT_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink())
         ignore: list[str] = []
         if names:
-            replayed = self._replay(context, build, locked, out / "stored", stored, names, common, input_seconds)
+            replayed = self._replay(step, out / "stored", stored, names, common, input_seconds)
             if isinstance(replayed, base.RunnerResult):
                 return replayed
+            missing = [name for name in names if not replayed[name][1]]
+            if missing:
+                # A replay that did not run proves nothing, so each stored input stays, and the fuzz test stops.
+                run.problem = (
+                    f"Jazzer could not replay {len(missing)} stored failing input(s), so their findings do not"
+                    f" appear in this run: {replayed[missing[0]][2] or 'no result'}"
+                )
+                return run
             for name in names:
-                failure = replayed.get(name)
+                failure = replayed[name][0]
                 if failure is None:
                     run.fixed += 1
                     with contextlib.suppress(OSError):
@@ -598,20 +623,19 @@ class JazzerRunner:
         # Step 2: fuzz.
         new = out / "new"
         new.mkdir()
-        fuzz = [*common, f"--keep_going={KEEP_GOING}", f"--max_duration={max(1, int(seconds))}s",
-                f"-max_total_time={max(1, int(seconds))}", f"-artifact_prefix={_OUT}/new/"]
+        fuzz = [item for item in common if not item.startswith("--ignore=")]
+        fuzz += [f"--keep_going={KEEP_GOING}", f"--max_duration={max(1, int(seconds))}s",
+                 f"-max_total_time={max(1, int(seconds))}", f"-artifact_prefix={_OUT}/new/"]
         if ignore or "ignore" in overrides:
             fuzz.append(f"--ignore={','.join(dict.fromkeys(ignore))}")
         if test.method is None:
-            fuzz.append(f"{_CORPUS}/.cifuzz-corpus/{test.folder}")
+            fuzz.append(f"{work}/.cifuzz-corpus/{test.folder}")
         script = (
-            f"cd {_CORPUS} && java @{_OUT}/java.args {' '.join(shlex.quote(item) for item in fuzz)}"
+            f"java @{_OUT}/java.args {' '.join(shlex.quote(item) for item in fuzz)}"
             f" > {_OUT}/fuzz.log 2>&1; echo $? > {_OUT}/fuzz.exit"
         )
         try:
-            result = self._command_runner.run(
-                self._argv(build, locked, script, out, corpus_root, None, work), timeout=seconds + _MARGIN_SECONDS
-            )
+            result = self._command_runner.run(self._argv(step, script, None), timeout=seconds + _MARGIN_SECONDS)
         except process.CommandNotFoundError as error:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
         except process.CommandTimeoutError:
@@ -630,14 +654,18 @@ class JazzerRunner:
             return run
 
         # Step 3: replay each new input on its own, and store each one that fails again.
-        if found:
-            replayed = self._replay(context, build, locked, out / "confirm", new, found, common, input_seconds)
+        fresh = [name for name in found if name not in names]
+        if fresh:
+            replayed = self._replay(step, out / "confirm", new, fresh, common, input_seconds)
             if isinstance(replayed, base.RunnerResult):
                 return replayed
-            for name in found:
-                failure = replayed.get(name)
-                if name in names:
-                    # The same bytes as a stored input, whose replay step 1 already reported.
+            for name in fresh:
+                failure, ran, _error = replayed[name]
+                if not ran:
+                    # The input failed while Jazzer fuzzed, so it stays for the next run's replay.
+                    run.unreplayed += 1
+                    with contextlib.suppress(OSError):
+                        shutil.copy2(new / name, stored / name)
                     continue
                 if failure is None or (failure.token and failure.token in ignore):
                     run.unconfirmed += failure is None
@@ -650,28 +678,30 @@ class JazzerRunner:
 
     def _replay(
         self,
-        context: base.RunnerContext,
-        build: java_build.JavaBuild,
-        locked: tool_lock.LockedTool,
+        step: "_Step",
         out: Path,
         inputs: Path,
         names: Sequence[str],
         common: Sequence[str],
         input_seconds: int,
-    ) -> dict[str, Failure | None] | base.RunnerResult:
-        """Replays each input on its own in one container, and returns the failure of each, or None."""
+    ) -> dict[str, tuple[Failure | None, bool, str]] | base.RunnerResult:
+        """Replays each input on its own in one container.
+
+        Returns, for each input, its failure or None, whether the replay ran, and the error of one that did not. A
+        replay ran when it shows a failure, or libFuzzer's line for an input that it ran to the end.
+        """
         out.mkdir(parents=True)
-        (out / "java.args").write_text(_read(out.parent / "java.args"), encoding="utf-8")
+        (out / "java.args").write_text(_read(step.out / "java.args"), encoding="utf-8")
         args = " ".join(shlex.quote(item) for item in common)
         lines = [
             f"java @{_OUT}/java.args {args} {shlex.quote(f'{_INPUTS}/{name}')} > {shlex.quote(f'{_OUT}/{name}.log')}"
             " 2>&1"
             for name in names
         ]
-        script = "cd /tmp && " + " ; ".join(lines) + " ; true"
+        script = " ; ".join(lines) + " ; true"
         timeout = len(names) * (input_seconds + _REPLAY_SECONDS) + _MARGIN_SECONDS
         try:
-            result = self._command_runner.run(self._argv(build, locked, script, out, None, inputs, None),
+            result = self._command_runner.run(self._argv(dataclasses.replace(step, out=out), script, inputs),
                                               timeout=timeout)
         except process.CommandNotFoundError as error:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
@@ -680,28 +710,32 @@ class JazzerRunner:
         if result is not None and result.exit_code != 0 and _image_missing(result.stderr):
             return _result(base.RunnerStatus.SKIPPED, "The Jazzer image is not built. Build it with"
                                                       " containers/jazzer/build.sh.")
-        return {name: read_failure(name, _read(out / f"{name}.log")) for name in names}
+        outcome: dict[str, tuple[Failure | None, bool, str]] = {}
+        for name in names:
+            log = _read(out / f"{name}.log")
+            failure = read_failure(name, log)
+            ran = failure is not None or _EXECUTED.search(log) is not None
+            outcome[name] = (failure, ran, "" if ran else _error_line(log))
+        return outcome
 
-    def _argv(self, build: java_build.JavaBuild, locked: tool_lock.LockedTool, script: str, out: Path,
-              corpus: Path | None, inputs: Path | None, workdir: str | None) -> list[str]:
-        """Returns the hardened container command of one step."""
-        if build.workdir is None:
+    def _argv(self, step: "_Step", script: str, inputs: Path | None) -> list[str]:
+        """Returns the hardened container command of one step, in the module's folder, as Surefire runs tests."""
+        if step.build.workdir is None:
             raise ForePassError("The Java build has no work folder.")
         mounts = [
-            container.Mount(source=build.workdir, target=_WORK, read_only=True),
-            container.Mount(source=out, target=_OUT, read_only=False),
+            container.Mount(source=step.build.workdir, target=_WORK, read_only=True),
+            container.Mount(source=step.out, target=_OUT, read_only=False),
+            container.Mount(source=step.corpus, target=f"{step.workdir}/.cifuzz-corpus", read_only=False),
         ]
-        if corpus is not None:
-            mounts.append(container.Mount(source=corpus, target=_CORPUS, read_only=False))
         if inputs is not None:
             mounts.append(container.Mount(source=inputs, target=_INPUTS, read_only=True))
         return container.build_run_command(
             runtime=self._config.container_runtime(),
-            image=locked.source or locked.digest,
+            image=step.locked.source or step.locked.digest,
             command=["-c", script],
             mounts=mounts,
             network=container.NETWORK_NONE,
-            workdir=workdir,
+            workdir=step.workdir,
             env=container.TMP_HOME_ENV,
             entrypoint="bash",
             hostname="localhost",
@@ -726,6 +760,59 @@ class JazzerRunner:
             return path.relative_to(self._state.parent.parent).as_posix()
         except ValueError:
             return path.name
+
+
+@dataclass(frozen=True)
+class _Step:
+    """What each container of one fuzz test shares."""
+
+    build: java_build.JavaBuild
+    locked: tool_lock.LockedTool
+    out: Path
+    corpus: Path
+    workdir: str
+
+
+def _mountpoint(build: java_build.JavaBuild, module: java_build.JavaModule) -> Path:
+    """Makes the folder in the build's copy where the corpus mounts, `.cifuzz-corpus` in the module folder.
+
+    JUnit's Jazzer keeps the corpus in `.cifuzz-corpus` of its working folder. A corpus that the project commits
+    there moves aside, to seed ForePass's corpus. The copy is ForePass's own, so the change stays in the scratch.
+
+    Raises:
+        ForePassError: If the module folder resolves outside the build's copy.
+    """
+    if build.workdir is None:
+        raise ForePassError("the Java build has no work folder")
+    source = (build.workdir / "src").resolve()
+    folder = (source / module.folder).resolve() if module.folder else source
+    if not folder.is_relative_to(source):
+        raise ForePassError(f"the module folder {module.folder} resolves outside the build's copy")
+    point = folder / ".cifuzz-corpus"
+    committed = folder / ".forepass-committed-corpus"
+    if not committed.exists():
+        # The first fuzz test of the module moves the project's corpus aside, once. The folder stays, even empty, so
+        # each later fuzz test mounts on the same folder.
+        if point.is_symlink() or (point.exists() and not point.is_dir()):
+            point.unlink()
+        elif point.is_dir():
+            point.rename(committed)
+        committed.mkdir(exist_ok=True)
+    point.mkdir(exist_ok=True)
+    return point
+
+
+def _seed(committed: Path, corpus: Path) -> None:
+    """Copies the regular files of a committed corpus into ForePass's corpus, without links or large files."""
+    if committed.is_symlink() or not committed.is_dir():
+        return
+    for path in committed.iterdir():
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_SEED_BYTES:
+            continue
+        target = corpus / path.name
+        if not target.exists():
+            with contextlib.suppress(OSError):
+                shutil.copy2(path, target)
 
 
 _ERROR_LINE = re.compile(r"(?:ERROR|Exception|Error)\S*:?\s*(?P<text>.*)")
@@ -755,6 +842,12 @@ def _summary(runs: Sequence[TestRun], found: Sequence[sarif.Finding], unplaced: 
     fixed = sum(run.fixed for run in runs)
     if fixed:
         message += f" {fixed} stored failing input(s) pass now, so they moved into the corpus."
+    unreplayed = sum(run.unreplayed for run in runs)
+    if unreplayed:
+        message += (
+            f" {unreplayed} new failing input(s) could not be replayed, so the run stored them for the next run's"
+            " replay and reports them then."
+        )
     unconfirmed = sum(run.unconfirmed for run in runs)
     if unconfirmed:
         message += f" {unconfirmed} failing input(s) did not fail again on replay, so the run dropped them."
