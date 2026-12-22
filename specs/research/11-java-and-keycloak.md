@@ -1045,6 +1045,62 @@ The work found one defect in every containerized runner. On a time limit, the
 command runner killed the runtime's client, and the container kept running.
 Each container now has a name, and the runner stops it by that name.
 
+### Jazzer and `forepass fuzz`, with Task #461
+
+Task #461 adds Jazzer 0.30.0 on 22 December 2026, released 24 February. The
+user chose the same day to run it in its own command, `forepass fuzz`, for 5
+minutes on each fuzz test by default. The user also allowed the Jazzer
+container alone to run programs from its `/tmp`.
+
+Facts from runs and from Jazzer's sources:
+
+- Jazzer unpacks `libjazzer_driver.so` into the JVM's temporary folder and
+  loads it. Under the `/tmp` of every other container, the load fails with
+  "failed to map segment from shared object". With programs allowed, the
+  planted crash took about one second to find.
+- The Maven Central jar holds the native driver for Linux on x86-64 and arm64.
+  Each of the three jars has a valid signature by the key in Jazzer's
+  `deploy/maven.pub`, which its README names.
+- `java -cp ... com.code_intelligence.jazzer.Jazzer --target_class=C
+  --target_method=m` runs one `@FuzzTest` of a class with several. A file
+  argument runs that input once, and the replay gives the same deduplication
+  token as the fuzzing run.
+- With `--keep_going`, Jazzer exits with code 0 even when it found failures.
+  So the runner reads the failing inputs that it wrote, not its exit code.
+  `--ignore` with a token makes Jazzer skip that failure.
+- libFuzzer's own limits are 1,200 seconds for one input and 2,048 MB. The
+  runner sets 25 seconds and 2,560 MB, the limits of OSS-Fuzz.
+- A timeout prints the stack of every JVM thread. The runner reads the main
+  thread. The line where the dump catches a loop varies between runs, so a
+  timeout is keyed by its method.
+- The same option on Jazzer's command line replaces a parameter in
+  `junit-platform.properties`, such as `jazzer.disabled_hooks`. A planted run showed the OS command injection detector firing again.
+- The titles of the bug detectors come from the class files of Jazzer 0.30.0.
+  The bait class `jaz.Zer` reports "Remote Code Execution". The expression
+  language and template detectors have no title of their own. Their payloads
+  load the bait class or run a command.
+- A project can name only `junit-jupiter-api`, and Surefire adds the Jupiter
+  engine while the tests run. Without the engine, Jazzer reads a `@FuzzTest`
+  class as a plain harness and fails. The build now adds the engine, as for
+  PIT's launcher.
+
+Runs on public Maven projects, at 30 seconds for each fuzz test:
+
+- OWASP json-sanitizer at `fddfc11`: 1 fuzz test, no failure.
+- ethlo/itu at `8e5d20e`: 5 fuzz tests, after the engine fix. One crash, an
+  `IndexOutOfBoundsException` from the library's argument check. The cause is
+  the test helper. It passes the length of a String with a surrogate pair to
+  its shorter ISO-8859-1 bytes. So each message now names the first three
+  frames of the target's code.
+- ning/compress at `fd18d51`: 7 fuzz tests, no failure. The project names
+  Jazzer 0.28.0, and ForePass ran 0.30.0 in its place.
+- Jazzer's own `examples/junit` at tag v0.30.0 did not compile, since its pom
+  pins Jazzer 0.24.0 and its source uses newer APIs.
+
+The test of the whole command downloads JUnit and an older Jazzer from Maven
+Central. It runs only with `FOREPASS_IMAGE_TESTS=1` and
+`FOREPASS_NETWORK_TESTS=1`.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
@@ -1973,7 +2029,7 @@ rule, its results are not recorded here.
 | Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
 | PIT | 1.31.0, which #460 pins on 22 December 2026 | 1.31.1, 28 December 2026 |
 | Infer | 1.3.0 | None |
-| Jazzer | 0.30.0 | None |
+| Jazzer | 0.30.0, which #461 pins on 22 December 2026 | None |
 
 Under B3, ForePass's own build needs a JDK image that ForePass pins. The
 Docker official image `eclipse-temurin:21-jdk-noble` is a candidate. Its tag

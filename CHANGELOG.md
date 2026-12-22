@@ -11,6 +11,27 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-23
+
+### Added
+
+- The command `forepass fuzz` runs Jazzer 0.30.0 on the fuzz tests of Java code, from the self-built image `forepass/jazzer:0.30.0` (#461). It finds each method with `@FuzzTest`, and each class with a public static `fuzzerTestOneInput` method, in the compiled classes. Each fuzz test runs for 5 minutes by default.
+- A crash, a timeout, or an out-of-memory input of a fuzz test is a warning, for row T11-01 (#461). A finding of Jazzer's bug detectors, such as OS command injection, is code security. It is an error for critical and high severity, with the row of its detector.
+- The fuzz state in `fuzz/state/` keeps each fuzz test's corpus and failing inputs between runs (#461). Each run replays the stored inputs first, and moves an input that passes now into the corpus. Each new failing input is replayed on its own before it is reported.
+- The settings `fuzz_minutes`, `fuzz_input_seconds`, and `fuzz_memory_mb` set the limits of each fuzz test (#461). The defaults of the last two are the limits of OSS-Fuzz. The options `--module` and `--classes`, and the settings `fuzz_modules` and `fuzz_classes`, run a slice.
+- The Jazzer runner replaces the parameters of a module's `junit-platform.properties` that hide findings, such as `jazzer.disabled_hooks`, and names them, per decision D36 (#461). It runs its own Jazzer in place of the target's, and names the target's version.
+- A Jazzer finding names the first three frames of the target's code in its stack, since the fault can sit in a caller (#461).
+
+### Fixed
+
+- PIT failed on a module that names only `junit-jupiter-api`, with UNKNOWN_ERROR, since Surefire adds the Jupiter engine only while the tests run (#461). ForePass's build with tests now adds that engine and the platform engine, at the versions that Surefire would use. On ethlo/itu, PIT then ran the tests of one package.
+
+### Changed
+
+- The class file reader reads each method and its annotations, besides the header (#461).
+- `forepass mutate` and `forepass fuzz` share the track code that builds a Java target with its tests (#461).
+- A runner can ask for a container whose `/tmp` allows programs to run. Only Jazzer asks, since it loads its native driver from there (#461).
+
 ## 2026-12-22
 
 ### Added

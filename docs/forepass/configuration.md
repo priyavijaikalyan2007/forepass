@@ -137,6 +137,11 @@ This rule stops one global file from widening access to every target.
 | `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_classes` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `fuzz_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `fuzz_input_seconds` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `fuzz_memory_mb` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `fuzz_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `fuzz_classes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -371,6 +376,22 @@ Five settings control PIT in `forepass mutate`. See
 pit_threads = 4
 mutate_modules = ["core"]
 mutate_classes = ["org.example.parser.*"]
+```
+
+Five settings control Jazzer in `forepass fuzz`. See
+[Fuzz testing with Jazzer](java-jazzer.md).
+
+- `fuzz_minutes` sets the fuzzing time of each fuzz test. The default is 5.
+- `fuzz_input_seconds` limits one input. An input that runs longer is a
+  timeout finding. The default is 25, as OSS-Fuzz uses.
+- `fuzz_memory_mb` limits the memory of a fuzz test. The default is 2560, as
+  OSS-Fuzz uses.
+- `fuzz_modules` and `fuzz_classes` give the default slice of a run. The
+  options `--module` and `--classes` replace them for one run.
+
+```toml
+fuzz_minutes = 15
+fuzz_classes = ["org.example.parser.*"]
 ```
 
 The setting `maven_test_fixtures` makes the Maven build check read the Maven

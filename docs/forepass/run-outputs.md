@@ -13,9 +13,13 @@ Created: 2026
 
 Each run writes one folder, `run-<TIME>`, inside the output folder. The default
 output folder is `.forepass/history` inside the target. The option `--out`
-names another folder. A run of `forepass mutate` writes its folder in
-`mutate/<SLICE>/` under the output folder, so it is never the baseline of a
-code run. See [Mutation testing with PIT](java-pit.md).
+names another folder.
+
+A run of `forepass mutate` writes its folder in `mutate/<SLICE>/` under the
+output folder, so it is never the baseline of a code run. See
+[Mutation testing with PIT](java-pit.md). A run of `forepass fuzz` writes its
+folder in `fuzz/<SLICE>/`, and keeps the corpus and the failing inputs of each
+fuzz test in `fuzz/state/`. See [Fuzz testing with Jazzer](java-jazzer.md).
 
 | File | Reader | Content |
 |---|---|---|
@@ -80,8 +84,8 @@ runner reported can reach it.
 |---|---|
 | `schema` | The record format, `forepass-run/1` |
 | `run_id` | The name of the run folder |
-| `track` | The command that made the run, `code` or `mutate` |
-| `slice` | For a mutate run, the `modules` and `classes` of its slice. An empty list covers all |
+| `track` | The command that made the run: `code`, `mutate`, or `fuzz` |
+| `slice` | For a mutate or fuzz run, the `modules` and `classes` of its slice. An empty list covers all |
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |

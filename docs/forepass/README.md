@@ -43,6 +43,9 @@ The `code` command runs today. It runs these tools:
 The `mutate` command runs PIT's mutation tests on Java code, on the whole
 target or on a slice of it. See [Mutation testing with PIT](java-pit.md).
 
+The `fuzz` command runs Jazzer on the fuzz tests of Java code, on all of them
+or on a slice. See [Fuzz testing with Jazzer](java-jazzer.md).
+
 The `diff` command compares two finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
@@ -127,6 +130,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
   from a self-built image. The setting `infer = false` skips it.
 - [Mutation testing with PIT](java-pit.md): `forepass mutate`, which finds the
   lines whose changes no test catches, one slice of a project at a time.
+- [Fuzz testing with Jazzer](java-jazzer.md): `forepass fuzz`, which runs
+  each fuzz test of a project for a set time. It reports each crash, hang, and
+  bug detector finding.
 - [JaCoCo coverage import](java-jacoco.md): the line coverage of each module,
   from the JaCoCo report that the project's own build wrote. A limit setting
   turns low coverage into a finding.
@@ -168,6 +174,7 @@ The command is `forepass`. Each command names a track or an operation.
 forepass --version
 forepass code <FOLDER>        # run the code track against a folder
 forepass mutate <FOLDER>      # run PIT's mutation tests, or --module and --classes for a slice
+forepass fuzz <FOLDER>        # run Jazzer's fuzz tests, or --module and --classes for a slice
 forepass live <URL> --profile read-only
 forepass cloud gcp:<PROJECT_OR_ORG>
 forepass artifact <PACKAGE>

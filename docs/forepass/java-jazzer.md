@@ -1,0 +1,227 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 0cbfb937-bcc1-4f81-96b9-f940de613bbe
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for `forepass fuzz`, Jazzer, its fuzz tests, its findings, its state, and its settings. -->
+
+# Fuzz testing with Jazzer
+
+Jazzer is a coverage-guided fuzzer for Java. A fuzz test feeds generated input
+to one method and watches for a failure. Jazzer learns from the code that each
+input runs, so each try can reach a deeper path. It finds a parser that fails
+on a rare byte, or a loop that never ends. It also finds input that reaches a
+dangerous call, such as a shell command.
+
+Jazzer runs in its own command, `forepass fuzz`, and not in `forepass code`.
+A fuzz test has no natural end, so ForePass stops each one at a time limit, 5
+minutes by default. A project with 12 fuzz tests takes about an hour. Jazzer
+runs by default in `forepass fuzz`.
+
+```bash
+forepass fuzz <FOLDER>
+forepass fuzz <FOLDER> --module core
+forepass fuzz <FOLDER> --classes 'org.example.parser.*'
+```
+
+## Fuzz tests
+
+ForePass does not write fuzz tests. It finds the ones that your project holds,
+in the compiled main and test classes of each module. Jazzer supplies the
+marker, so ForePass reads two forms:
+
+- A method with Jazzer's JUnit annotation `@FuzzTest`, from the
+  `com.code_intelligence:jazzer-junit` package. An annotation of your own that
+  carries `@FuzzTest` counts too.
+- A class with a `public static void fuzzerTestOneInput(...)` method, Jazzer's
+  own harness form. It needs no Jazzer dependency when it takes a `byte[]`.
+
+```java
+class ParserFuzzTest {
+    @FuzzTest
+    void parse(byte[] data) {
+        Parser.parse(data);
+    }
+}
+```
+
+A `@FuzzTest` method can take typed parameters, such as a `String`. Jazzer
+then passes `null` too, unless the parameter carries Jazzer's `@NotNull`. So a
+method that does not expect `null` gives a `NullPointerException` finding.
+
+## What it reports
+
+Each fuzz test can give several findings, one for each distinct failure.
+
+| Rule | Level | Category | Meaning |
+|---|---|---|---|
+| `jazzer.crash` | Warning | 11, row T11-01 | The method throws an exception that the fuzz test does not catch. |
+| `jazzer.timeout` | Warning | 11, row T11-01 | One input runs past the time limit of one input, such as a loop that does not end. |
+| `jazzer.out-of-memory` | Warning | 11, row T11-01 | One input uses more memory than the limit. |
+| `jazzer.security-issue` | Error or warning | 1 | One of Jazzer's bug detectors fires. |
+
+A finding sits on the first stack frame in your source folders. That is the
+line in your code where the failure starts, and not a line of the JDK or a
+library. A failure whose stack has no frame in your code gives no finding,
+and the note counts it. The message names up to three frames of your code in
+the stack, since the fault can sit in a caller. An example is a fuzz test
+that passes a bad length to a method that checks its arguments.
+
+Jazzer's bug detectors run by default. Each one watches a dangerous call and
+fires when generated input controls it. The level follows Jazzer's severity:
+critical and high give an error, and medium and low give a warning. ForePass
+gives the finding the row of the taxonomy that matches the detector:
+
+| Finding | Row |
+|---|---|
+| SQL injection | T01-01 |
+| OS command injection | T01-03 |
+| File path traversal | T01-04 |
+| Server-side request forgery | T01-05 |
+| Script engine injection | T01-17 |
+| Remote code execution | T01-17 |
+| Regular expression injection | T01-18 |
+| LDAP injection | T01-28 |
+
+Jazzer reports remote code execution when generated input makes the code load
+Jazzer's own bait class. Deserialization, a reflective call, or an expression
+language payload can load it. A template injection payload runs a command, so
+it gives an OS command injection finding. The other findings, such as XPath
+injection and remote JNDI lookup, have no row.
+
+## The steps of each fuzz test
+
+ForePass runs three steps for each fuzz test, each in a hardened container:
+
+1. It replays each failing input that an earlier run stored. An input that
+   still fails gives a finding. An input that passes now moves into the corpus,
+   and the note counts it as fixed.
+2. It fuzzes for the time limit. Jazzer skips the failures of step 1, so the
+   time goes to new failures.
+3. It replays each new failing input on its own. An input that fails again
+   gives a finding, and ForePass stores it. An input that does not fail again is
+   dropped, and the note counts it.
+
+Jazzer stops a fuzz test at its first timeout or out-of-memory input, since
+libFuzzer ends the process there. The note names each fuzz test that stopped
+early. A failing exception does not stop it, and Jazzer goes on to look for
+more failures, up to 100.
+
+## The fuzz state
+
+The fuzz state lives in `fuzz/state/` under the output folder:
+
+- `fuzz/state/inputs/<CLASS>/<METHOD>/` holds each failing input. A finding
+  names the input's path, so you can replay it. The file name is the failure's
+  kind and the SHA-1 of its bytes, such as `crash-104aa720...`.
+- `fuzz/state/corpus/.cifuzz-corpus/<CLASS>/<METHOD>/` holds the corpus, the
+  inputs that reached new code. Each run starts from the corpus of the last
+  one, so a short run builds on the progress of earlier runs.
+
+Each slice shares the fuzz state. For a `fuzzerTestOneInput` harness, the
+method folder is `fuzzerTestOneInput`.
+
+To replay a stored input with your own build, pass its path to a Jazzer run of
+the fuzz test. For a `@FuzzTest`, copy the input into the fuzz test's inputs
+folder, such as `src/test/resources/org/example/ParserFuzzTestInputs/parse/`.
+Jazzer's regression mode then runs it as a test.
+
+## Slices
+
+A run can cover some modules, some fuzz test classes, or both:
+
+- `--module <FOLDER>` runs only the fuzz tests of that module, relative to the
+  target root. Use `.` for the root module. Repeat the option for more modules.
+- `--classes <GLOB>` runs only the fuzz tests whose class the glob matches,
+  such as `org.example.parser.*`. A `*` matches any run of characters. Repeat
+  the option for more globs.
+
+The settings `fuzz_modules` and `fuzz_classes` give a default slice. An option
+replaces its setting for that run.
+
+Each slice keeps its own runs, in `fuzz/<SLICE>/` under the output folder. The
+whole target uses `fuzz/all/`, and another slice uses a folder named after a
+short hash of its modules and classes. A run compares only with the last run of
+the same slice. The run record `run.json` gives the track and the slice.
+
+## How it runs
+
+Jazzer needs the compiled tests and their classpath. `forepass fuzz` runs
+ForePass's own Maven build with tests, as [`forepass mutate`](java-pit.md)
+does. It needs the grant `network = { maven = "resolve" }` in the target's
+`forepass.toml`, as the [Java build](java-build.md) does. The target's own
+build command does not write the test classpath, so Jazzer skips a target that
+sets `java_build_command`. Task #468 covers that case for PIT, and the same
+work covers Jazzer.
+
+A `@FuzzTest` runs on the JUnit Platform. The build adds the JUnit jars that
+Surefire adds while the tests run. These are the platform launcher, and the
+Jupiter engine for a project that names only `junit-jupiter-api`. See
+[Mutation testing with PIT](java-pit.md).
+
+Jazzer runs in the self-built image `forepass/jazzer:0.30.0`, with no network,
+as a non-root user, with a read-only root and no Linux capabilities. It reads a
+read-only copy of the build. It writes only to its scratch folder and to the
+fuzz state.
+
+Jazzer unpacks its native driver into the JVM's temporary folder and loads it.
+So the Jazzer container mounts `/tmp` with programs allowed to run. Every other
+ForePass container mounts `/tmp` with them forbidden. The exception holds for
+the Jazzer container only.
+
+The JVM gets three quarters of the memory limit as its heap. The rest leaves
+room for the JVM itself, so a large heap does not give a false out-of-memory
+finding.
+
+ForePass runs the fuzz tests one at a time, so a run takes about the number of
+fuzz tests times `fuzz_minutes`, plus the replays.
+
+```sh
+containers/jazzer/build.sh
+```
+
+The image builds on the approved Temurin 21 base. It holds Jazzer 0.30.0,
+`jazzer-api`, and `jazzer-junit` from Maven Central. Each jar is pinned by its
+SHA-256 and checked against the PGP key that Jazzer's README names, of
+fingerprint `D233B6C6E7EDC0866D486C166054D87C226DFDC2`.
+
+## Your project's own Jazzer
+
+ForePass runs its own Jazzer 0.30.0. It removes your project's `jazzer`,
+`jazzer-api`, and `jazzer-junit` jars from the classpath, and the note names
+the version that your project uses. A fuzz test written for an older Jazzer
+can fail to start with 0.30.0. The note then gives the error and its cause.
+
+JUnit reads Jazzer's parameters from `src/test/resources/junit-platform.properties`,
+as `jazzer.<PARAMETER>`. Per decision D36, ForePass honors the parameters that
+describe the fuzz test, such as `jazzer.instrument` and `jazzer.custom_hooks`.
+It replaces the ones that hide findings, and the note names them:
+
+- `jazzer.ignore`, which skips failures by their deduplication tokens
+- `jazzer.keep_going`
+- `jazzer.disabled_hooks`, which turns bug detectors off
+- `jazzer.instrumentation_excludes` and `jazzer.custom_hook_excludes`
+- `jazzer.autofuzz_ignore` and `jazzer.hooks`
+
+ForePass sets its own time limit, which replaces a `maxDuration` of
+`@FuzzTest`.
+
+## Settings
+
+| Setting | Values | Default |
+|---|---|---|
+| `fuzz_minutes` | A number above 0 | `5` |
+| `fuzz_input_seconds` | A whole number from 1 to 3600 | `25` |
+| `fuzz_memory_mb` | A whole number from 1024 to 65536 | `2560` |
+| `fuzz_modules` | Module folders, relative to the target root | Every module |
+| `fuzz_classes` | Class name globs | Every fuzz test |
+
+The defaults of `fuzz_input_seconds` and `fuzz_memory_mb` are the limits of
+OSS-Fuzz. OSS-Fuzz reports an input that takes more than about 25 seconds or
+2.5 GB of memory.
+
+See [Configuration](configuration.md).

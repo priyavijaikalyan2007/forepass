@@ -6,8 +6,8 @@
 # Created: 2026
 
 # COMPONENT: ForePassJavaClasses
-# PURPOSE: Reads the header of Java class files, from class folders and jars, to walk a class's supertypes.
-# RELATES: [[ForePassJavaServicesCheck]] [[ForePassJavaBuild]]
+# PURPOSE: Reads the header, the methods, and the annotations of Java class files, from class folders and jars.
+# RELATES: [[ForePassJavaServicesCheck]] [[ForePassJavaBuild]] [[ForePassJazzerRunner]]
 # FLOW: ClassIndex(roots) -> header(name) -> is_subtype(name, interface) -> True, False, or None
 # SECURITY: Reads only, in-process, with a size limit on each class file and each jar entry. It runs no class
 #           and follows no link out of the folders it is given.
@@ -16,10 +16,15 @@
 
 The Java Virtual Machine Specification, section 4.1, lays out a class file:
 the magic number `0xCAFEBABE`, two version numbers, the constant pool, the
-access flags, the class, the superclass, and the interfaces. This reader stops
-there, since the walk of a class's supertypes needs nothing more. Section 4.4
-gives the size of each constant pool entry. A `long` or a `double` takes two
+access flags, the class, the superclass, and the interfaces. `read_header`
+stops there, since the walk of a class's supertypes needs nothing more. Section
+4.4 gives the size of each constant pool entry. A `long` or a `double` takes two
 slots.
+
+`read_members` reads on, through the fields and the methods of section 4.1, to
+the class's and each method's annotations, of the attributes
+`RuntimeVisibleAnnotations` and `RuntimeInvisibleAnnotations` of section 4.7.16.
+The fuzz runner finds Jazzer's fuzz tests with it.
 
 A class name here is in the internal form of the class file, such as
 `org/keycloak/authentication/AuthenticatorFactory`, with `$` for a nested
@@ -40,6 +45,10 @@ _ACC_PUBLIC = 0x0001
 # The size, after the tag, of each constant pool entry with a fixed size. Section 4.4 of the specification.
 _FIXED = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4, 12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
 _UTF8, _CLASS, _LONG, _DOUBLE = 1, 7, 5, 6
+_ACC_STATIC = 0x0008
+_ANNOTATION_ATTRIBUTES = ("RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations")
+# The element value tags of section 4.7.16.1 whose value is one constant pool index.
+_CONSTANT_TAGS = frozenset(b"BCDFIJSZsc")
 
 # The packages of the Java platform. A platform class cannot implement a type outside the platform.
 _PLATFORM = ("java/", "javax/", "jdk/", "sun/", "com/sun/")
@@ -87,6 +96,65 @@ def read_header(data: bytes) -> ClassHeader:
     Raises:
         ClassFileError: If the bytes are not a class file that the reader can read.
     """
+    return _read(data, members=False)[0]
+
+
+@dataclass(frozen=True)
+class Method:
+    """One method of a class file.
+
+    Attributes:
+        name: The method's name, such as "parse", or "<init>" for a constructor.
+        descriptor: The method's descriptor, such as "([B)V".
+        access: The access flags.
+        annotations: The descriptors of the method's annotation types, such as
+            "Lcom/code_intelligence/jazzer/junit/FuzzTest;".
+    """
+
+    name: str
+    descriptor: str
+    access: int
+    annotations: tuple[str, ...]
+
+    @property
+    def is_public(self) -> bool:
+        """Returns whether the method is public."""
+        return bool(self.access & _ACC_PUBLIC)
+
+    @property
+    def is_static(self) -> bool:
+        """Returns whether the method is static."""
+        return bool(self.access & _ACC_STATIC)
+
+
+@dataclass(frozen=True)
+class ClassMembers:
+    """The header, the annotations, and the methods of one class file.
+
+    Attributes:
+        header: The class's header.
+        annotations: The descriptors of the class's own annotation types.
+        methods: The class's methods, in file order.
+    """
+
+    header: ClassHeader
+    annotations: tuple[str, ...]
+    methods: tuple[Method, ...]
+
+
+def read_members(data: bytes) -> ClassMembers:
+    """Reads the header, the annotations, and the methods of a class file.
+
+    Raises:
+        ClassFileError: If the bytes are not a class file that the reader can read.
+    """
+    header, members = _read(data, members=True)
+    annotations, methods = members or ((), ())
+    return ClassMembers(header=header, annotations=annotations, methods=methods)
+
+
+def _read(data: bytes, *, members: bool) -> tuple[ClassHeader, tuple[tuple[str, ...], tuple[Method, ...]] | None]:
+    """Reads a class file's header, and its annotations and methods when asked."""
     if len(data) > _MAX_CLASS_BYTES:
         raise ClassFileError("The class file is over 16 MB.")
     try:
@@ -116,7 +184,9 @@ def read_header(data: bytes) -> ClassHeader:
         access, this_index, super_index, interface_count = struct.unpack_from(">HHHH", data, offset)
         offset += 8
         interface_indexes = struct.unpack_from(f">{interface_count}H", data, offset)
-    except (struct.error, IndexError) as error:
+        offset += 2 * interface_count
+        found = _members(data, offset, utf8) if members else None
+    except (struct.error, IndexError, RecursionError) as error:
         raise ClassFileError("The class file ends too early.") from error
 
     def name_of(class_index: int) -> str:
@@ -125,12 +195,84 @@ def read_header(data: bytes) -> ClassHeader:
             raise ClassFileError("The class file names a class that its constant pool does not hold.")
         return name
 
-    return ClassHeader(
+    header = ClassHeader(
         name=name_of(this_index),
         super_name=name_of(super_index) if super_index else None,
         interfaces=tuple(name_of(item) for item in interface_indexes),
         access=access,
     )
+    return header, found
+
+
+def _members(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[tuple[str, ...], tuple[Method, ...]]:
+    """Reads the fields, the methods, and the class attributes that follow the interfaces."""
+    field_count = struct.unpack_from(">H", data, offset)[0]
+    offset += 2
+    for _ in range(field_count):
+        offset, _annotations = _attributes(data, offset + 6, utf8)
+    method_count = struct.unpack_from(">H", data, offset)[0]
+    offset += 2
+    methods: list[Method] = []
+    for _ in range(method_count):
+        access, name_index, descriptor_index = struct.unpack_from(">HHH", data, offset)
+        offset, annotations = _attributes(data, offset + 6, utf8)
+        methods.append(Method(
+            name=utf8.get(name_index, ""),
+            descriptor=utf8.get(descriptor_index, ""),
+            access=access,
+            annotations=annotations,
+        ))
+    _end, class_annotations = _attributes(data, offset, utf8)
+    return class_annotations, tuple(methods)
+
+
+def _attributes(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[int, tuple[str, ...]]:
+    """Reads an attribute table. Returns the offset after it, and the annotation types that it names."""
+    count = struct.unpack_from(">H", data, offset)[0]
+    offset += 2
+    annotations: list[str] = []
+    for _ in range(count):
+        name_index, length = struct.unpack_from(">HI", data, offset)
+        offset += 6
+        end = offset + length
+        if end > len(data):
+            raise ClassFileError("The class file ends too early.")
+        if utf8.get(name_index) in _ANNOTATION_ATTRIBUTES:
+            number = struct.unpack_from(">H", data, offset)[0]
+            position = offset + 2
+            for _ in range(number):
+                annotations.append(utf8.get(struct.unpack_from(">H", data, position)[0], ""))
+                position = _skip_annotation(data, position)
+        offset = end
+    return offset, tuple(annotations)
+
+
+def _skip_annotation(data: bytes, offset: int) -> int:
+    """Returns the offset after one annotation structure of section 4.7.16."""
+    pairs = struct.unpack_from(">H", data, offset + 2)[0]
+    offset += 4
+    for _ in range(pairs):
+        offset = _skip_element_value(data, offset + 2)
+    return offset
+
+
+def _skip_element_value(data: bytes, offset: int) -> int:
+    """Returns the offset after one element value of section 4.7.16.1."""
+    tag = data[offset]
+    offset += 1
+    if tag in _CONSTANT_TAGS:
+        return offset + 2
+    if tag == ord("e"):
+        return offset + 4
+    if tag == ord("@"):
+        return _skip_annotation(data, offset)
+    if tag == ord("["):
+        values = struct.unpack_from(">H", data, offset)[0]
+        offset += 2
+        for _ in range(values):
+            offset = _skip_element_value(data, offset)
+        return offset
+    raise ClassFileError(f"An annotation holds an unknown element value tag {tag}.")
 
 
 class ClassIndex:

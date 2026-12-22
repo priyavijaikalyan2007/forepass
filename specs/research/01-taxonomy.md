@@ -397,7 +397,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T11-01 | Parser or decoder that fails on unusual input | CWE-20 | Fuzz test | P | Code | SharpFuzz, Atheris, Jazzer.js. Proposal P-01 |
+| T11-01 | Parser or decoder that fails on unusual input | CWE-20 | Fuzz test | P | Code | SharpFuzz, Atheris, Jazzer.js. Jazzer for Java, in `forepass fuzz` (#461). Proposal P-01 |
 | T11-02 | Validator that accepts a malformed value | CWE-20 | Property-based test | P | Code | Hypothesis, fast-check, FsCheck. Proposal P-01. Find Security Bugs' `NORMALIZATION_AFTER_VALIDATION` and `MODIFICATION_AFTER_VALIDATION` for Java |
 | T11-03 | Request model without the validation that sibling request models have | CWE-20 | Outlier check | L3 | Code | Custom. Find Security Bugs' `STRUTS_FORM_VALIDATION` for Java |
 | T11-04 | Lossy conversion: integer overflow, truncation, or loss of decimal precision | CWE-190, CWE-197, CWE-681 | Pattern match, property-based test | L2 | Code | Opengrep rule. Partly checkable. Find Security Bugs' `BAD_HEXA_CONVERSION` for Java. Error Prone's `NarrowingCompoundAssignment` and `ConstantOverflow` for Java |

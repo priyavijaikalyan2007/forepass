@@ -31,6 +31,7 @@ from forepass.core.errors import ForePassError
 _COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "code": ("Run the code track against a folder", ("target",)),
     "mutate": ("Run PIT's mutation tests against a folder, or a slice of it", ("target",)),
+    "fuzz": ("Run Jazzer's fuzz tests against a folder, or a slice of it", ("target",)),
     "live": ("Run the live track against a deployed service", ("target",)),
     "cloud": ("Run the cloud track against a cloud account", ("target",)),
     "artifact": ("Run the artifact track against a built package", ("target",)),
@@ -86,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         subparser = subcommands.add_parser(name, help=help_text)
         for positional in positionals:
             subparser.add_argument(positional)
-        if name in ("code", "mutate"):
+        if name in ("code", "mutate", "fuzz"):
             subparser.add_argument("--out", help="Write the run outside the target, in this folder")
             subparser.add_argument(
                 "--baseline",
@@ -113,7 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "forepass, or never. The option can make the configured mode stricter, never looser"
                 ),
             )
-            if name == "mutate":
+            if name in ("mutate", "fuzz"):
                 subparser.add_argument(
                     "--module",
                     action="append",
@@ -129,9 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
                     help=(
                         "Mutate only the classes that this PIT glob matches, such as 'org.example.parser.*'."
                         " Repeat it"
+                        if name == "mutate"
+                        else "Run only the fuzz tests whose class this glob matches, such as 'org.example.*'."
+                        " Repeat it"
                     ),
                 )
-            subparser.set_defaults(handler=_handle_code if name == "code" else _handle_mutate)
+            subparser.set_defaults(handler={"code": _handle_code, "mutate": _handle_mutate, "fuzz": _handle_fuzz}[name])
         elif name == "diff":
             subparser.add_argument(
                 "--out",
@@ -173,6 +177,30 @@ def _handle_mutate(args: argparse.Namespace) -> int:
 
     try:
         outcome = mutate.run_mutate_track(
+            target=args.target,
+            output_root=args.out,
+            baseline=args.baseline,
+            force_success=args.force_success,
+            inline_suppressions=args.allow_inline_suppressions,
+            modules=args.module,
+            classes=args.classes,
+            global_config=args.global_config,
+            progress=_print_progress,
+        )
+    except ForePassError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    _print_code_outcome(outcome)
+    return outcome.exit_code
+
+
+def _handle_fuzz(args: argparse.Namespace) -> int:
+    """Runs the fuzz track and reports where the run was written."""
+    from forepass.tracks import fuzz
+
+    try:
+        outcome = fuzz.run_fuzz_track(
             target=args.target,
             output_root=args.out,
             baseline=args.baseline,

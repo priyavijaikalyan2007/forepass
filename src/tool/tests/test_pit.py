@@ -150,11 +150,24 @@ def test_the_settings_reject_values_of_the_wrong_kind() -> None:
     assert Configuration(raw={}).pit_threads() >= 1
 
 
-def test_the_launcher_is_needed_only_with_the_engine_and_without_the_launcher() -> None:
+def test_the_build_adds_the_junit_jars_that_surefire_adds() -> None:
     engine = Path("/w/m2/junit-platform-engine-1.11.4.jar")
-    assert java_build.launcher_needed([engine, Path("/w/a.jar")]) == "1.11.4"
-    assert java_build.launcher_needed([engine, Path("/w/junit-platform-launcher-1.11.4.jar")]) is None
-    assert java_build.launcher_needed([Path("/w/junit-4.13.2.jar")]) is None
+    jupiter = Path("/w/m2/junit-jupiter-engine-5.11.4.jar")
+    assert java_build.junit_needed([engine, jupiter, Path("/w/a.jar")]) == [
+        "org.junit.platform:junit-platform-launcher:1.11.4"
+    ]
+    assert java_build.junit_needed([engine, jupiter, Path("/w/junit-platform-launcher-1.11.4.jar")]) == []
+    assert java_build.junit_needed([Path("/w/junit-4.13.2.jar")]) == []
+    # A module that names only the Jupiter API gets the engine of the API's version, as Surefire gives it.
+    assert java_build.junit_needed([Path("/w/junit-jupiter-api-5.9.3.jar")]) == [
+        "org.junit.jupiter:junit-jupiter-engine:5.9.3",
+        "org.junit.platform:junit-platform-engine:1.9.3",
+        "org.junit.platform:junit-platform-launcher:1.9.3",
+    ]
+    assert java_build.junit_needed([Path("/w/junit-jupiter-api-6.0.1.jar")])[1:] == [
+        "org.junit.platform:junit-platform-engine:6.0.1",
+        "org.junit.platform:junit-platform-launcher:6.0.1",
+    ]
 
 
 def test_the_suppression_finder_counts_pit_annotations() -> None:

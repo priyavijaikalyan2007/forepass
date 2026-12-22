@@ -497,28 +497,32 @@ class JavaBuildStage:
         return None
 
     def _with_launchers(self, image: str, workdir: Path, modules: list[JavaModule]) -> list[JavaModule]:
-        """Adds the JUnit Platform launcher to each test classpath that has the engine but not the launcher.
+        """Adds the JUnit jars that Surefire adds while the tests run to each test classpath that lacks them.
 
-        A tool that runs JUnit 5 tests itself, such as PIT, needs the launcher at the version of the target's
-        platform. Surefire downloads it while the tests run, so a project's test classpath often lacks it. The copy
-        runs with the network grant of the build, and puts the jar under /work even when the image holds it.
+        A tool that runs JUnit 5 tests itself, such as PIT or Jazzer, needs the JUnit Platform launcher, at the
+        version of the target's platform. When a module names the Jupiter API but no engine, it needs the Jupiter
+        engine too, at the API's version, with the platform engine. Surefire resolves these while the tests run, so a
+        project's test classpath often lacks them. The copy runs with the network grant of the build, and puts the
+        jars under /work even when the image holds them.
         """
-        needed = {module.folder: version for module in modules if (version := launcher_needed(module.classpath))}
-        versions = sorted(set(needed.values()))
-        if not versions:
+        needed = {module.folder: coordinates for module in modules if (coordinates := junit_needed(module.classpath))}
+        wanted = sorted({item for coordinates in needed.values() for item in coordinates})
+        if not wanted:
             return modules
         copies = [
-            f"{_MAVEN} {DEPENDENCY_PLUGIN}:copy -Dartifact={_quote(f'{LAUNCHER}:{version}')}"
-            f" -DoutputDirectory={_WORK}/deps/launcher"
-            for version in versions
+            f"{_MAVEN} {DEPENDENCY_PLUGIN}:copy -Dartifact={_quote(item)} -DoutputDirectory={_WORK}/deps/launcher"
+            for item in wanted
         ]
         self._maven(image, workdir, copies, workdir / "logs" / "launcher.log", network=None, cwd=_WORK)
         result = []
         for module in modules:
-            version = needed.get(module.folder)
-            jar = workdir / "deps" / "launcher" / f"junit-platform-launcher-{version}.jar"
-            if version and jar.is_file():
-                module = dataclasses.replace(module, classpath=(*module.classpath, jar))
+            jars = [
+                jar
+                for item in needed.get(module.folder, ())
+                if (jar := workdir / "deps" / "launcher" / _jar_name(item)).is_file()
+            ]
+            if jars:
+                module = dataclasses.replace(module, classpath=(*module.classpath, *jars))
             result.append(module)
         return result
 
@@ -696,16 +700,40 @@ LAUNCHER = "org.junit.platform:junit-platform-launcher"
 _ENGINE_JAR = re.compile(r"junit-platform-engine-(?P<version>\d[\w.-]*)\.jar")
 
 
-def launcher_needed(classpath: Sequence[Path]) -> str | None:
-    """Returns the JUnit Platform version whose launcher a test classpath lacks, or None when it needs none."""
+JUPITER_ENGINE = "org.junit.jupiter:junit-jupiter-engine"
+PLATFORM_ENGINE = "org.junit.platform:junit-platform-engine"
+_JUPITER_API_JAR = re.compile(r"junit-jupiter-api-(?P<version>\d[\w.-]*)\.jar")
+
+
+def platform_version(jupiter: str) -> str:
+    """Returns the JUnit Platform version of a Jupiter version: 1.x.y for Jupiter 5.x.y, the same from JUnit 6 on."""
+    return "1." + jupiter[2:] if jupiter.startswith("5.") else jupiter
+
+
+def junit_needed(classpath: Sequence[Path]) -> list[str]:
+    """Returns the coordinates of the JUnit jars that Surefire would add to a test classpath that lacks them.
+
+    Per Surefire's documentation of the JUnit Platform, a project that names only the Jupiter API gets the Jupiter
+    engine of the API's version. A tool that runs the tests also needs the platform launcher.
+    """
     names = [path.name for path in classpath]
-    if any(name.startswith("junit-platform-launcher-") for name in names):
-        return None
-    for name in names:
-        match = _ENGINE_JAR.fullmatch(name)
-        if match:
-            return match.group("version")
-    return None
+    needed: list[str] = []
+    platform = next((match.group("version") for name in names if (match := _ENGINE_JAR.fullmatch(name))), None)
+    api = next((match.group("version") for name in names if (match := _JUPITER_API_JAR.fullmatch(name))), None)
+    if api is not None and not any(name.startswith("junit-jupiter-engine-") for name in names):
+        needed.append(f"{JUPITER_ENGINE}:{api}")
+        if platform is None:
+            platform = platform_version(api)
+            needed.append(f"{PLATFORM_ENGINE}:{platform}")
+    if platform is not None and not any(name.startswith("junit-platform-launcher-") for name in names):
+        needed.append(f"{LAUNCHER}:{platform}")
+    return needed
+
+
+def _jar_name(coordinates: str) -> str:
+    """Returns the file name that dependency:copy gives an artifact, such as junit-platform-launcher-1.11.4.jar."""
+    _group, artifact, version = coordinates.split(":")
+    return f"{artifact}-{version}.jar"
 
 
 def _own_module(

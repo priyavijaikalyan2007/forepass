@@ -148,3 +148,11 @@ def test_each_container_gets_a_new_name_unless_one_is_given() -> None:
     assert name != second[second.index("--name") + 1]
     named = _build(name="forepass-fixed")
     assert named[named.index("--name") + 1] == "forepass-fixed"
+
+
+def test_tmp_allows_programs_only_when_asked() -> None:
+    plain = _build()
+    assert plain[plain.index("--tmpfs") + 1] == container.CONTAINER_TMP
+    executable = _build(exec_tmp=True)
+    assert executable[executable.index("--tmpfs") + 1] == f"{container.CONTAINER_TMP}:exec"
+    assert "--read-only" in executable and "ALL" in executable

@@ -76,6 +76,7 @@ def build_run_command(
     hostname: str | None = None,
     platform: str | None = None,
     name: str | None = None,
+    exec_tmp: bool = False,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -103,6 +104,9 @@ def build_run_command(
             keeps the runtime's own choice.
         name: The container's name, or None for a new random name that starts with "forepass-". The command
             runner stops the container by this name when the command times out.
+        exec_tmp: Whether programs may run from the scratch folder /tmp. It is false by default, so /tmp is
+            mounted with the runtime's own noexec option. Only a tool that must unpack and load its own native
+            library there, such as Jazzer, asks for it.
 
     Returns:
         The full argument vector for the runtime.
@@ -128,7 +132,7 @@ def build_run_command(
         "--security-opt",
         "no-new-privileges",
         "--tmpfs",
-        CONTAINER_TMP,
+        f"{CONTAINER_TMP}:exec" if exec_tmp else CONTAINER_TMP,
     ]
 
     if network is not None:

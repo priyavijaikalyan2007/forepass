@@ -1217,6 +1217,10 @@ class CategoryMap:
         if tool_name in ("jacoco", "pit"):
             # Row T10-04 for coverage below the limit, and row T10-05 for code whose change no test catches.
             return _TEST_QUALITY
+        if tool_name == "jazzer":
+            # A finding of Jazzer's bug detectors, such as OS command injection, is code security. A crash, a
+            # timeout, or an out-of-memory input is row T11-01, a parser that fails on unusual input.
+            return _CODE_SECURITY if rule_id == "jazzer.security-issue" else _INPUT_HANDLING
         if tool_name == "java-services":
             # Row T02-18 for a Keycloak dependency that a provider jar can carry. Row T19-03 for a services
             # line that Java cannot load or whose class is missing, an unregistered factory, and two factories

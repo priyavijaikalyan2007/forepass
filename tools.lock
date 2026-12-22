@@ -122,6 +122,12 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/pit:1.31.0"
 
+[tools.jazzer]
+version = "0.30.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/jazzer:0.30.0"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

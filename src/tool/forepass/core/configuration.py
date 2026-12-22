@@ -222,6 +222,13 @@ _SETTINGS: dict[str, SettingSpec] = {
     "pit_timeout_minutes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "mutate_modules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "mutate_classes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The Jazzer settings of `forepass fuzz` (#461): the time of each fuzz test, the limits of one input, and the
+    # default slice of modules and classes.
+    "fuzz_minutes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "fuzz_input_seconds": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "fuzz_memory_mb": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "fuzz_modules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "fuzz_classes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -882,16 +889,76 @@ class Configuration:
         Raises:
             ForePassError: If an entry is not a class name glob.
         """
-        value = self.raw.get("mutate_classes")
+        return _class_globs("mutate_classes", self.raw.get("mutate_classes"))
+
+    def fuzz_minutes(self) -> float:
+        """Returns the fuzzing time of each fuzz test of `forepass fuzz`, in minutes, 5 by default.
+
+        A fuzz test has no natural end, so Jazzer stops at this limit. The user chose 5 minutes on 22 December
+        2026.
+
+        Raises:
+            ForePassError: If the value is not a number above 0.
+        """
+        value = self.raw.get("fuzz_minutes")
         if value is None:
-            return ()
-        entries = _as_list("mutate_classes", value)
-        if any(not isinstance(item, str) or _CLASS_GLOB.fullmatch(item) is None for item in entries):
+            return 5.0
+        number = _as_number("fuzz_minutes", value)
+        if number <= 0:
+            raise ForePassError(f"The setting 'fuzz_minutes' expects a number above 0. It got {value!r}.")
+        return float(number)
+
+    def fuzz_input_seconds(self) -> int:
+        """Returns the time limit of one fuzz input, in seconds, 25 by default, as OSS-Fuzz uses.
+
+        An input that runs longer is a timeout finding.
+
+        Raises:
+            ForePassError: If the value is not a whole number from 1 to 3600.
+        """
+        value = self.raw.get("fuzz_input_seconds")
+        if value is None:
+            return 25
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3600:
             raise ForePassError(
-                f'The setting \'mutate_classes\' expects class name globs, such as ["org.example.parser.*"]. It got'
-                f" {value!r}."
+                f"The setting 'fuzz_input_seconds' expects a whole number from 1 to 3600. It got {value!r}."
             )
-        return tuple(dict.fromkeys(entries))
+        return value
+
+    def fuzz_memory_mb(self) -> int:
+        """Returns the memory limit of a fuzz test, in MB, 2560 by default, as OSS-Fuzz uses.
+
+        A fuzz test that uses more is an out-of-memory finding.
+
+        Raises:
+            ForePassError: If the value is not a whole number from 1024 to 65536.
+        """
+        value = self.raw.get("fuzz_memory_mb")
+        if value is None:
+            return 2560
+        if isinstance(value, bool) or not isinstance(value, int) or not 1024 <= value <= 65536:
+            raise ForePassError(
+                f"The setting 'fuzz_memory_mb' expects a whole number from 1024 to 65536. It got {value!r}."
+            )
+        return value
+
+    def fuzz_modules(self) -> tuple[str, ...]:
+        """Returns the module folders that `forepass fuzz` runs fuzz tests in by default, or () for every module.
+
+        Raises:
+            ForePassError: If an entry is not a relative folder inside the target.
+        """
+        return _relative_folders("fuzz_modules", self.raw.get("fuzz_modules"))
+
+    def fuzz_classes(self) -> tuple[str, ...]:
+        """Returns the class patterns of the fuzz tests that `forepass fuzz` runs by default, or () for every one.
+
+        Each entry is a glob over the class names of fuzz tests, such as "org.example.parser.*".
+
+        Raises:
+            ForePassError: If an entry is not a class name glob.
+        """
+        return _class_globs("fuzz_classes", self.raw.get("fuzz_classes"))
 
     def nullaway_annotated_packages(self) -> tuple[str, ...] | None:
         """Returns the packages that NullAway checks as annotated, or None when unset.
@@ -1357,6 +1424,11 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),
     "mutate_classes": lambda config: config.mutate_classes(),
+    "fuzz_minutes": lambda config: config.fuzz_minutes(),
+    "fuzz_input_seconds": lambda config: config.fuzz_input_seconds(),
+    "fuzz_memory_mb": lambda config: config.fuzz_memory_mb(),
+    "fuzz_modules": lambda config: config.fuzz_modules(),
+    "fuzz_classes": lambda config: config.fuzz_classes(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 
@@ -1522,6 +1594,22 @@ def _relative_prefix(key: str, item: object) -> str:
 
 
 _CLASS_GLOB = re.compile(r"[A-Za-z_$*][\w$.*]*")
+
+
+def _class_globs(key: str, value: object) -> tuple[str, ...]:
+    """Returns a list setting of class name globs, such as "org.example.parser.*".
+
+    Raises:
+        ForePassError: If an entry is not a class name glob.
+    """
+    if value is None:
+        return ()
+    entries = _as_list(key, value)
+    if any(not isinstance(item, str) or _CLASS_GLOB.fullmatch(item) is None for item in entries):
+        raise ForePassError(
+            f'The setting \'{key}\' expects class name globs, such as ["org.example.parser.*"]. It got {value!r}.'
+        )
+    return tuple(dict.fromkeys(entries))
 
 
 def _relative_folders(key: str, value: object) -> tuple[str, ...]:

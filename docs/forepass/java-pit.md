@@ -80,6 +80,11 @@ needs the platform's launcher, and Surefire downloads it only while the tests
 run. So the build copies `junit-platform-launcher`, at the version of the
 target's own platform, under the same grant. JUnit 4 tests need no launcher.
 
+A project can name only `junit-jupiter-api` in its test dependencies. Surefire
+then adds `junit-jupiter-engine` of the same version while the tests run, as
+its documentation of the JUnit Platform says. The build copies that engine and
+`junit-platform-engine` too, so PIT finds the tests.
+
 PIT then runs once per module, in the self-built image `forepass/pit:1.31.0`,
 with no network, as a non-root user. It reads a read-only copy of the build.
 The setting `pit_threads` sets its test threads, and its default is half the

@@ -1,0 +1,434 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: d65ea500-70fc-4a3f-a48a-fefc09af1713
+# Created: 2026
+
+# COMPONENT: ForePassJazzerTests
+# PURPOSE: Tests the Jazzer runner: fuzz test discovery from class files, the replay logs, the findings, the three
+#   steps of each fuzz test, the fuzz settings, and the fuzz track's folders.
+# RELATES: [[ForePassJazzerRunner]] [[ForePassFuzzTrack]] [[ForePassJavaClasses]]
+
+import datetime as dt
+import json
+import re
+import struct
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
+from forepass.runners import base, scan_scope
+from forepass.runners.code_security import java_build, java_classes, jazzer, pit
+from forepass.tracks import fuzz
+
+_FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
+
+
+def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]], ...] = (),
+                access: int = 0x0021, annotations: tuple[str, ...] = ()) -> bytes:
+    """Builds a class file with methods, and annotations whose element values exercise each skip rule."""
+    pool = bytearray()
+    count = 1
+    utf8: dict[str, int] = {}
+
+    def text(value: str) -> int:
+        nonlocal count
+        if value not in utf8:
+            encoded = value.encode()
+            pool.extend(struct.pack(">BH", 1, len(encoded)) + encoded)
+            utf8[value] = count
+            count += 1
+        return utf8[value]
+
+    def klass(value: str) -> int:
+        nonlocal count
+        index = text(value)
+        pool.extend(struct.pack(">BH", 7, index))
+        count += 1
+        return count - 1
+
+    def annotation_table(types: tuple[str, ...]) -> bytes:
+        if not types:
+            return struct.pack(">H", 0)
+        body = bytearray(struct.pack(">H", len(types)))
+        for item in types:
+            # Each annotation carries a string, an enum array, and a nested annotation, as @FuzzTest(maxDuration)
+            # and its kin do.
+            body += struct.pack(">HH", text(item), 3)
+            body += struct.pack(">HBH", text("maxDuration"), ord("s"), text("1m"))
+            body += struct.pack(">HBH", text("modes"), ord("["), 2)
+            body += struct.pack(">BHH", ord("e"), text("LMode;"), text("A"))
+            body += struct.pack(">BHH", ord("e"), text("LMode;"), text("B"))
+            body += struct.pack(">HB", text("inner"), ord("@")) + struct.pack(">HH", text("LInner;"), 1)
+            body += struct.pack(">HBH", text("value"), ord("I"), 1)
+        name_index = text("RuntimeVisibleAnnotations")
+        return struct.pack(">HHI", 1, name_index, len(body)) + bytes(body)
+
+    this_index = klass(name)
+    super_index = klass("java/lang/Object")
+    method_bytes = bytearray(struct.pack(">H", len(methods)))
+    for method_name, descriptor, method_access, types in methods:
+        method_bytes += struct.pack(">HHH", method_access, text(method_name), text(descriptor))
+        method_bytes += annotation_table(types)
+    class_attributes = annotation_table(annotations)
+    header = struct.pack(">IHHH", 0xCAFEBABE, 0, 65, count)
+    return (header + bytes(pool) + struct.pack(">HHHH", access, this_index, super_index, 0)
+            + struct.pack(">H", 0) + bytes(method_bytes) + class_attributes)
+
+
+def _write(folder: Path, name: str, data: bytes) -> None:
+    path = folder / f"{name}.class"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def test_the_member_reader_reads_methods_and_annotations_past_element_values() -> None:
+    data = _class_file("demo/T", (("<init>", "()V", 0x0001, ()), ("parse", "([B)V", 0x0000, (_FUZZ_TEST, "LOther;"))),
+                       annotations=("LTag;",))
+    members = java_classes.read_members(data)
+    assert members.header.name == "demo/T" and members.annotations == ("LTag;",)
+    assert [(m.name, m.descriptor, m.annotations) for m in members.methods] == [
+        ("<init>", "()V", ()), ("parse", "([B)V", (_FUZZ_TEST, "LOther;")),
+    ]
+    assert java_classes.read_header(data).name == "demo/T"
+    with pytest.raises(java_classes.ClassFileError):
+        java_classes.read_members(data[:-3])
+
+
+def test_discovery_finds_each_kind_of_fuzz_test_and_nothing_else(tmp_path: Path) -> None:
+    tests, main = tmp_path / "test-classes", tmp_path / "classes"
+    _write(tests, "demo/ParserFuzzTest", _class_file("demo/ParserFuzzTest", (
+        ("parse", "([B)V", 0x0000, (_FUZZ_TEST,)),
+        ("text", "(Ljava/lang/String;)V", 0x0000, ("LDeepFuzz;",)),
+        ("helper", "()V", 0x0000, ()),
+    )))
+    # An annotation type that carries @FuzzTest marks its methods too.
+    _write(tests, "DeepFuzz", _class_file("DeepFuzz", access=0x2601, annotations=(_FUZZ_TEST,)))
+    _write(main, "demo/RawFuzzer", _class_file("demo/RawFuzzer", (("fuzzerTestOneInput", "([B)V", 0x0009, ()),)))
+    _write(main, "demo/NotStatic", _class_file("demo/NotStatic", (("fuzzerTestOneInput", "([B)V", 0x0001, ()),)))
+    _write(tests, "demo/Base", _class_file("demo/Base", (("parse", "([B)V", 0x0000, (_FUZZ_TEST,)),), access=0x0421))
+    (tests / "demo/Broken.class").write_bytes(b"not a class")
+    found = jazzer.discover([tests, main, tmp_path / "missing"], "core")
+    assert [(test.module, test.name) for test in found] == [
+        ("core", "demo.ParserFuzzTest::parse"),
+        ("core", "demo.ParserFuzzTest::text"),
+        ("core", "demo.RawFuzzer::fuzzerTestOneInput"),
+    ]
+    assert found[2].folder == "demo.RawFuzzer/fuzzerTestOneInput"
+    assert jazzer.in_slice(found[0], ("demo.*",)) and not jazzer.in_slice(found[0], ("org.*",))
+    assert jazzer.in_slice(found[0], ())
+
+
+def test_the_targets_own_jazzer_jars_leave_the_classpath_with_their_version(tmp_path: Path) -> None:
+    jars = [tmp_path / name for name in ("jazzer-junit-0.29.1.jar", "jazzer-0.29.1.jar", "jazzer-api-0.29.1.jar",
+                                         "junit-jupiter-api-5.11.4.jar", "jazzer-extra-1.jar")]
+    kept, version = jazzer.target_jazzer(jars)
+    assert [path.name for path in kept] == ["junit-jupiter-api-5.11.4.jar", "jazzer-extra-1.jar"]
+    assert version == "0.29.1"
+
+
+def test_the_junit_properties_give_each_jazzer_parameter(tmp_path: Path) -> None:
+    (tmp_path / "junit-platform.properties").write_text(
+        "# comment\njazzer.disabled_hooks = a.B:c.D\njazzer.ignore:abc\njunit.other=1\n\njazzer.instrument x.*\n",
+        encoding="utf-8",
+    )
+    assert jazzer.junit_properties(tmp_path) == {"disabled_hooks": "a.B:c.D", "ignore": "abc", "instrument": "x.*"}
+    assert jazzer.junit_properties(None) == {}
+    assert jazzer.junit_properties(tmp_path / "missing") == {}
+
+
+_CRASH_LOG = """INFO: Seed: 1
+jazzer: Running 1 inputs 1 time(s) each.
+
+== Java Exception: java.lang.IllegalStateException: planted crash
+\tat demo.Parser.parse(Parser.java:6)
+\tat demo.ParserFuzzTest.parse(ParserFuzzTest.java:8)
+DEDUP_TOKEN: d86aef84aac98617
+== libFuzzer crashing input ==
+"""
+_SECURITY_LOG = """== Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical: OS Command Injection
+Executing OS commands with attacker-controlled data can lead to remote code execution.
+\tat com.code_intelligence.jazzer.sanitizers.OsCommandInjection.processImplStartHook(OsCommandInjection.kt:60)
+\tat java.lang.ProcessBuilder.start(ProcessBuilder.java:1126)
+\tat demo.Parser.run(Parser.java:18)
+DEDUP_TOKEN: 7d030d7233a4e8d4
+"""
+_TIMEOUT_LOG = """ALARM: working on the last Unit for 4 seconds
+==697== ERROR: libFuzzer: timeout after 4 seconds
+
+Stack traces of all JVM threads:
+Thread[#26,Notification Thread,9,system]
+
+Thread[#1,main,5,main]
+\tat com.code_intelligence.jazzer.runtime.TraceDataFlowNativeCallbacks.traceConstCmpInt(Native Method)
+\tat app//demo.Parser.spin(Parser.java:12)
+\tat java.base@21.0.13.1/java.lang.reflect.Method.invoke(Method.java:580)
+
+Thread[#30,Other,5,main]
+\tat app//demo.Other.run(Other.java:3)
+"""
+_PASS_LOG = "jazzer: Running 1 inputs 1 time(s) each.\nExecuted /inputs/crash-x in 6 ms\n"
+
+
+def test_a_replay_log_gives_the_failure_or_none() -> None:
+    crash = jazzer.read_failure("crash-" + "a" * 40, _CRASH_LOG)
+    assert crash is not None and crash.kind == "crash" and crash.exception == "java.lang.IllegalStateException"
+    assert crash.text == "planted crash" and crash.token == "d86aef84aac98617"
+    assert crash.frames[0] == ("demo.Parser", "parse", "Parser.java", 6) and len(crash.frames) == 2
+    timeout = jazzer.read_failure("timeout-" + "b" * 40, _TIMEOUT_LOG)
+    assert timeout is not None and timeout.kind == "timeout" and timeout.token == ""
+    # Only the main thread's frames count, and the class loader prefix goes.
+    assert [frame[0] for frame in timeout.frames] == [
+        "com.code_intelligence.jazzer.runtime.TraceDataFlowNativeCallbacks", "demo.Parser", "java.lang.reflect.Method",
+    ]
+    assert jazzer.read_failure("crash-" + "c" * 40, _PASS_LOG) is None
+    oom = jazzer.read_failure("crash-" + "d" * 40, "== Java Exception: java.lang.OutOfMemoryError: Java heap space\n")
+    assert oom is not None and oom.kind == "oom"
+
+
+def _source(root: Path, relative: str) -> None:
+    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+    (root / relative).write_text("class X {}\n", encoding="utf-8")
+
+
+def test_findings_sit_on_the_first_target_frame_with_their_rule_row_and_level(tmp_path: Path) -> None:
+    _source(tmp_path, "src/main/java/demo/Parser.java")
+    _source(tmp_path, "src/test/java/demo/ParserFuzzTest.java")
+    test = jazzer.FuzzTest(module="", class_name="demo.ParserFuzzTest", method="parse")
+    crash = jazzer.read_failure("crash-" + "a" * 40, _CRASH_LOG)
+    security = jazzer.read_failure("crash-" + "e" * 40, _SECURITY_LOG)
+    timeout = jazzer.read_failure("timeout-" + "b" * 40, _TIMEOUT_LOG)
+    moved = jazzer.Failure(input_name="timeout-" + "f" * 40, kind="timeout",
+                           frames=(("demo.Parser", "spin", "Parser.java", 13),))
+    lost = jazzer.Failure(input_name="crash-" + "9" * 40, kind="crash", exception="java.lang.Error",
+                          frames=(("lib.Thing", "go", "Thing.java", 3),))
+    run = jazzer.TestRun(test=test, failures=[crash, crash, security, timeout, moved, lost])
+    saved = {(test.name, crash.input_name): "fuzz/state/inputs/demo.ParserFuzzTest/parse/" + crash.input_name}
+    found, unplaced = jazzer.findings([run], ["src/main/java", "src/test/java"], tmp_path, saved)
+    assert unplaced == 1
+    summary = [(item.rule_id, item.level, item.start_line, item.properties.get("forepass/row")) for item in found]
+    # The same token gives one finding, and a timeout at another line of the same method is the same timeout.
+    assert summary == [
+        (jazzer.RULE_CRASH, "warning", 6, "T11-01"),
+        (jazzer.RULE_SECURITY, "error", 18, "T01-03"),
+        (jazzer.RULE_TIMEOUT, "warning", 12, "T11-01"),
+    ]
+    assert found[0].uri == "src/main/java/demo/Parser.java"
+    assert "throws java.lang.IllegalStateException: planted crash" in found[0].message
+    assert "saved at fuzz/state/inputs/demo.ParserFuzzTest/parse/crash-" in found[0].message
+    # The fault can sit in a caller, so the message names the stack in the target's code.
+    assert "runs through Parser.parse line 6, then ParserFuzzTest.parse line 8." in found[0].message
+    assert "runs through" not in found[1].message
+    assert "OS Command Injection, of severity critical" in found[1].message
+    assert found[2].fingerprint_key.endswith(":demo.Parser#spin")
+    assert jazzer.detector_row("Server Side Request Forgery (SSRF)") == "T01-05"
+    assert jazzer.detector_row("XPath Injection") is None
+
+
+def test_the_categories_split_detector_findings_from_crashes() -> None:
+    assert categories.CategoryMap().category_of("jazzer", jazzer.RULE_SECURITY) == "1"
+    assert categories.CategoryMap().category_of("jazzer", jazzer.RULE_CRASH) == "11"
+    assert categories.CategoryMap().category_of("jazzer", jazzer.RULE_TIMEOUT) == "11"
+
+
+def test_the_fuzz_settings_have_defaults_and_reject_values_of_the_wrong_kind() -> None:
+    config = Configuration(raw={})
+    assert (config.fuzz_minutes(), config.fuzz_input_seconds(), config.fuzz_memory_mb()) == (5.0, 25, 2560)
+    assert config.fuzz_modules() == () and config.fuzz_classes() == ()
+    chosen = Configuration(raw={"fuzz_minutes": 0.5, "fuzz_modules": ["core"], "fuzz_classes": ["org.a.*"]})
+    assert (chosen.fuzz_minutes(), chosen.fuzz_modules(), chosen.fuzz_classes()) == (0.5, ("core",), ("org.a.*",))
+    for raw, words in (
+        ({"fuzz_minutes": 0}, "above 0"),
+        ({"fuzz_input_seconds": 0}, "from 1 to 3600"),
+        ({"fuzz_input_seconds": True}, "from 1 to 3600"),
+        ({"fuzz_memory_mb": 512}, "from 1024 to 65536"),
+        ({"fuzz_classes": ["org/a"]}, "class name globs"),
+        ({"fuzz_modules": ["../x"]}, "fuzz_modules"),
+    ):
+        config = Configuration(raw=raw)
+        with pytest.raises(ForePassError, match=re.escape(words)):
+            (config.fuzz_minutes(), config.fuzz_input_seconds(), config.fuzz_memory_mb(), config.fuzz_classes(),
+             config.fuzz_modules())
+    sliced = fuzz.resolve_slice(Configuration(raw={"fuzz_classes": ["org.a.*"]}), ["core"], [])
+    assert sliced == pit.Slice(modules=("core",), classes=("org.a.*",))
+
+
+class _Stage:
+    def __init__(self, build: java_build.JavaBuild) -> None:
+        self.build = build
+
+    def result(self, context: base.RunnerContext) -> java_build.JavaBuild:
+        return self.build
+
+
+class _Runner:
+    """Records each command, and writes what each container step would: replay logs, a fuzz log, new inputs."""
+
+    def __init__(self, replays: dict[str, str] | None = None, new: dict[str, bytes] | None = None,
+                 fuzz_log: str = "Done 100 runs in 1 second(s)\n", fuzz_exit: str = "0", stderr: str = "",
+                 exit_code: int = 0) -> None:
+        self.replays = replays or {}
+        self.new = new or {}
+        self.fuzz_log, self.fuzz_exit, self.stderr, self.exit_code = fuzz_log, fuzz_exit, stderr, exit_code
+        self.calls: list[list[str]] = []
+
+    def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.calls.append(list(argv))
+        out = Path(next(item for item in argv if item.endswith(":/out:rw")).rsplit(":", 2)[0])
+        script = argv[-1]
+        if "fuzz.log" in script:
+            (out / "fuzz.log").write_text(self.fuzz_log, encoding="utf-8")
+            (out / "fuzz.exit").write_text(self.fuzz_exit, encoding="utf-8")
+            for name, data in self.new.items():
+                (out / "new" / name).write_bytes(data)
+        else:
+            for name in re.findall(r"/inputs/([\w\-]+)", script):
+                (out / f"{name}.log").write_text(self.replays.get(name, _PASS_LOG), encoding="utf-8")
+        return process.CommandResult(exit_code=self.exit_code, stdout="", stderr=self.stderr)
+
+
+def _build(tmp_path: Path, path: str = "forepass", properties: str = "") -> java_build.JavaBuild:
+    work = tmp_path / "work"
+    tests, main = work / "src/target/test-classes", work / "src/target/classes"
+    _write(tests, "demo/ParserFuzzTest", _class_file("demo/ParserFuzzTest", (("parse", "([B)V", 0, (_FUZZ_TEST,)),)))
+    _write(main, "demo/Parser", _class_file("demo/Parser"))
+    if properties:
+        (tests / "junit-platform.properties").write_text(properties, encoding="utf-8")
+    _source(tmp_path / "t", "src/main/java/demo/Parser.java")
+    module = java_build.JavaModule(
+        folder="",
+        classes=main,
+        classpath=(work / "m2/jazzer-junit-0.29.1.jar", work / "m2/junit-jupiter-api-5.11.4.jar"),
+        sources=("src/main/java",),
+        test_classes=tests,
+        test_sources=("src/test/java",),
+    )
+    return java_build.JavaBuild(path=path, status=base.RunnerStatus.RAN, message="built", modules=(module,),
+                                workdir=work)
+
+
+def _run(tmp_path: Path, runner: _Runner, build: java_build.JavaBuild,
+         run_slice: pit.Slice = pit.Slice()) -> base.RunnerResult:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out" / "fuzz" / "all", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope(),
+                                 inline_suppressions="always")
+    lock = tool_lock.ToolLock(tools={"jazzer": tool_lock.LockedTool(
+        tool_id="jazzer", version="0.30.0", digest="self-built", license_class="A", source="forepass/jazzer:0.30.0")})
+    config = Configuration(raw={"fuzz_minutes": 1, "fuzz_input_seconds": 5})
+    return jazzer.JazzerRunner(lock, config, runner, _Stage(build), tmp_path / "out" / "fuzz" / "state",
+                               run_slice).run(context)
+
+
+_STATE = Path("out/fuzz/state")
+
+
+def test_a_new_failing_input_that_fails_again_is_a_finding_and_is_stored(tmp_path: Path) -> None:
+    name, flaky = "crash-" + "a" * 40, "crash-" + "c" * 40
+    runner = _Runner(replays={name: _CRASH_LOG}, new={name: b"FUZZ", flaky: b"x"})
+    result = _run(tmp_path, runner, _build(tmp_path, properties="jazzer.disabled_hooks=a.B\njazzer.instrument=x\n"))
+    assert result.status is base.RunnerStatus.RAN, result.message
+    fuzz_argv, replay_argv = runner.calls
+    for argv in runner.calls:
+        assert argv[argv.index("--network") + 1] == "none"
+        assert argv[argv.index("--tmpfs") + 1] == "/tmp:exec"
+        assert f"{tmp_path / 'work'}:/work:ro" in argv
+    script = fuzz_argv[-1]
+    for option in ("--target_class=demo.ParserFuzzTest", "--target_method=parse", "-timeout=5",
+                   "-rss_limit_mb=2560", "--keep_going=100", "--max_duration=60s", "-max_total_time=60",
+                   "-artifact_prefix=/out/new/", "--disabled_hooks="):
+        assert option in script
+    assert "--instrument" not in script and "--ignore" not in script
+    assert any(item.endswith(":/corpus:rw") for item in fuzz_argv)
+    assert any(item.endswith(":/inputs:ro") for item in replay_argv)
+    stored = tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse"
+    assert sorted(path.name for path in stored.iterdir()) == [name]
+    results = result.sarif["runs"][0]["results"]
+    assert [item["ruleId"] for item in results] == [jazzer.RULE_CRASH]
+    assert "1 failing input(s) did not fail again on replay" in result.message
+    assert "The root module names Jazzer 0.29.1" in result.message
+    assert "parameter(s) disabled_hooks of the junit-platform.properties of the root module" in result.message
+    assert not (tmp_path / "out/fuzz/all/run-1/scratch/jazzer").exists()
+
+
+def test_stored_inputs_replay_first_and_a_fixed_one_moves_into_the_corpus(tmp_path: Path) -> None:
+    failing, fixed = "crash-" + "a" * 40, "crash-" + "b" * 40
+    stored = tmp_path / _STATE / "inputs/demo.ParserFuzzTest/parse"
+    stored.mkdir(parents=True)
+    for name in (failing, fixed, "notes.txt"):
+        (stored / name).write_bytes(b"x")
+    runner = _Runner(replays={failing: _CRASH_LOG}, new={failing: b"x"})
+    result = _run(tmp_path, runner, _build(tmp_path))
+    replay_argv, fuzz_argv = runner.calls[:2]
+    assert f"/inputs/{failing}" in replay_argv[-1] and "notes.txt" not in replay_argv[-1]
+    # The known failure's token goes to Jazzer, so the fuzzing time looks for new ones.
+    assert "--ignore=d86aef84aac98617" in fuzz_argv[-1]
+    assert (tmp_path / _STATE / "corpus/.cifuzz-corpus/demo.ParserFuzzTest/parse" / fixed).is_file()
+    assert not (stored / fixed).exists()
+    # The new input has the same bytes as the stored one, so it is not replayed or reported twice.
+    assert len(runner.calls) == 3
+    assert len(result.sarif["runs"][0]["results"]) == 1
+    assert "1 stored failing input(s) pass now, so they moved into the corpus" in result.message
+
+
+def test_a_fuzz_test_that_does_not_start_is_a_problem_with_its_cause(tmp_path: Path) -> None:
+    log = ("Exception in thread \"main\" org.junit.platform.commons.JUnitException: discovery failed\n"
+           "\tat org.junit.X.y(X.java:1)\nCaused by: java.lang.NoSuchMethodError: 'boolean a.B.c()'\n")
+    result = _run(tmp_path, _Runner(fuzz_log=log, fuzz_exit="1"), _build(tmp_path))
+    assert result.status is base.RunnerStatus.FAILED
+    assert "Jazzer did not run demo.ParserFuzzTest::parse" in result.message
+    assert "caused by java.lang.NoSuchMethodError" in result.message
+
+
+def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
+    result = _run(tmp_path, _Runner(stderr="Unable to find image 'forepass/jazzer:0.30.0'", exit_code=125,
+                                    fuzz_log="", fuzz_exit=""), _build(tmp_path))
+    assert result.status is base.RunnerStatus.SKIPPED and "containers/jazzer/build.sh" in result.message
+
+
+@pytest.mark.parametrize("build_path, run_slice, expected", [
+    ("command", pit.Slice(), "needs ForePass's own Maven build"),
+    ("none", pit.Slice(), "no Java build ran"),
+    ("forepass", pit.Slice(classes=("org.*",)), "no compiled module has a fuzz test"),
+    ("forepass", pit.Slice(modules=("web",)), "names no module of the build: web"),
+])
+def test_the_runner_skips_when_it_has_nothing_to_fuzz(tmp_path: Path, build_path: str, run_slice: pit.Slice,
+                                                       expected: str) -> None:
+    result = _run(tmp_path, _Runner(), _build(tmp_path, build_path), run_slice)
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert expected in result.message
+
+
+def test_a_state_folder_that_links_out_of_the_output_is_refused(tmp_path: Path) -> None:
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    state = tmp_path / _STATE / "inputs"
+    state.parent.mkdir(parents=True)
+    state.symlink_to(outside, target_is_directory=True)
+    result = _run(tmp_path, _Runner(), _build(tmp_path))
+    assert "resolves outside the fuzz state folder" in result.message
+    assert not list(outside.iterdir())
+
+
+def test_a_fuzz_run_writes_under_its_slice_and_records_its_track(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "README.md").write_text("no java\n", encoding="utf-8")
+    clock = lambda: dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.timezone.utc)  # noqa: E731
+
+    class _NoCommands:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    outcome = fuzz.run_fuzz_track(target=str(target), output_root=str(tmp_path / "out"), modules=["core"],
+                                  command_runner=_NoCommands(), lock=tool_lock.ToolLock(tools={}),
+                                  config=Configuration(raw={}), clock=clock)
+    run_dir = outcome.layout.run_dir
+    assert run_dir.parent.parent == tmp_path / "out" / "fuzz"
+    assert run_dir.parent.name == pit.Slice(modules=("core",)).key
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert record["track"] == "fuzz" and record["slice"] == {"modules": ["core"], "classes": []}

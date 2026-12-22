@@ -12,7 +12,7 @@ Created: 2026
 # ForePass design brief
 
 - Status: Draft 5, for review. This draft folds in research steps 1 to 9 and the review comments of 12 December 2026
-- Date: 12 December 2026. Amended from 16 to 18 December 2026, as the section "Amendments to Draft 5" lists
+- Date: 12 December 2026. Amended from 16 to 22 December 2026, as the section "Amendments to Draft 5" lists
 - Owner: Outcrop Inc (Priya and Vijai Kalyan)
 - Repository: https://github.com/priyavijaikalyan2007/forepass
 - Readers: engineers, the coding agents that implement this repository, and teams evaluating ForePass
@@ -39,7 +39,7 @@ Draft 5 folds in the five review comments of 12 December 2026 and records one ne
 
 ## Amendments to Draft 5
 
-These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to D38, and D41 to D43 record them.
+These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to D38, and D41 to D44 record them.
 
 | # | Section | Change |
 |---|---|---|
@@ -57,6 +57,7 @@ These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to 
 | 12 | Language tiers, Selected tools, Research plan | Java moves from tier 2 to tier 1, with Maven and what the sample identity provider builds on Keycloak: its extensions, its FreeMarker themes, its Java properties files, its service registrations, and its Cloud Run service file. Apache Velocity templates join too, at the user's request, because they are common in Java projects. A new research step 11 surveys the tools. This replaces the tier 2 place that Java took on 9 December 2026 |
 | 13 | Selected tools, Configuration | Java tools that read compiled code get it from the target's own build command when its settings name one, else from ForePass's own build when the grant `[network] maven = "resolve"` is set. Without either, only the source tools run. Decision D42 records it |
 | 14 | Command-line interface, Mutation testing | Mutation testing runs in its own command, `forepass mutate`, and PIT runs there by default. A run can cover a slice of the target, by module or by class, and each slice keeps its own runs and baseline |
+| 15 | Command-line interface, Fuzz tests | Coverage-guided fuzz tests run in their own command, `forepass fuzz`, and not in the profile `deep` of the code track. Jazzer runs there by default, for 5 minutes on each fuzz test. A run can cover a slice, and the corpus and the failing inputs stay between runs |
 
 ## Summary
 
@@ -200,6 +201,7 @@ The command is `forepass`. A Python package supplies the entry point. The root o
 |---|---|
 | `forepass code <FOLDER>` | Run the code track against a folder |
 | `forepass mutate <FOLDER> [--module <FOLDER>] [--classes <GLOB>]` | Run mutation tests against a folder, or a slice of it |
+| `forepass fuzz <FOLDER> [--module <FOLDER>] [--classes <GLOB>]` | Run coverage-guided fuzz tests against a folder, or a slice of it |
 | `forepass live <URL> --profile read-only` | Run the live track against a deployed service |
 | `forepass cloud gcp:<PROJECT_OR_ORG>` | Run the cloud track against a cloud account |
 | `forepass artifact <PACKAGE>` | Run the artifact track against a built package |
@@ -220,7 +222,7 @@ The code track has four profiles:
 | `quick` | On each commit | Pattern rules and repeated-code checks |
 | `full` | Each night | All static runners and the import of GitHub findings |
 | `runtime` | When the target can start | Runtime probes against a local instance |
-| `deep` | Each week, or on request | Fuzz tests and property-based tests with a time limit |
+| `deep` | Each week, or on request | Property-based tests with a time limit. Coverage-guided fuzz tests run in `forepass fuzz`, per decision D44 |
 
 The live track has two profiles. The profile `read-only` sends read-only requests at a limited rate. The profile `read-write` permits active attack payloads and API fuzz tests. The target configuration states which profiles each environment permits. Without a statement, only `read-only` is permitted. The user can permit `read-write` against production for named test tenants that the target configuration allows.
 
@@ -483,7 +485,7 @@ Three rules apply to the content of each package:
 
 1. Make each analyzer a development dependency only, and each fuzz support library a test dependency only. No ForePass code then appears in the product binary of the target.
 2. Keep the fuzz support library thin. It supplies a marker for fuzz targets, base classes for a harness, and adapters for existing fuzz tools. It does not contain a fuzzer.
-3. Where a fuzz tool already supplies a marker, use that marker. Jazzer may supply such a marker for JUnit, which the Java package work confirms.
+3. Where a fuzz tool already supplies a marker, use that marker. Jazzer supplies `@FuzzTest` for JUnit, and its own harness method `fuzzerTestOneInput`. ForePass finds Java fuzz tests by these two markers (#461).
 
 The package names use the domain outcrop.us, which Outcrop Inc owns:
 
@@ -529,7 +531,7 @@ ForePass uses three kinds of fuzz test:
 
 | Kind | Target | When it runs | Candidate tools |
 |---|---|---|---|
-| Coverage-guided fuzz test | One function, through a fuzz harness | Code track, profile `deep` | SharpFuzz, Atheris, Jazzer.js |
+| Coverage-guided fuzz test | One function, through a fuzz harness | `forepass fuzz`, per decision D44 | SharpFuzz, Atheris, Jazzer.js, Jazzer |
 | Property-based test | One function, with a stated rule | Code track, profile `deep` | Hypothesis, fast-check, FsCheck |
 | API fuzz test | A running service, from its OpenAPI specification | Code track profile `runtime`, live track profile `read-write` | Schemathesis, RESTler |
 
@@ -546,6 +548,8 @@ Five rules apply to fuzz tests:
 3. Keep the set of useful inputs between runs, so that each run starts from the earlier progress.
 4. Replay each crash on a build without instrumentation, and group the crashes by their stack. This step removes false crashes and duplicates.
 5. Check each harness once against a broken copy of the code. A harness that finds no defect in broken code is not a valid harness.
+
+Jazzer for Java follows rules 1 to 3 (#461). It replays each failing input on its own before it reports it, and groups the failures by Jazzer's deduplication token, which hashes the stack. The replay runs under Jazzer, since a bug detector finding needs Jazzer's hooks. Rule 5 is not yet built (#322).
 
 > CAUTION: Do not run an API fuzz test against a production host, unless the target configuration names the test tenants that own the data. Generated requests can create, change, or delete data.
 
@@ -849,6 +853,7 @@ These decisions were made on 12 December 2026, in a review of the brief:
 | D41 | Java is a tier 1 language, with Maven and with the Keycloak extensions, FreeMarker templates, Java properties files, service registrations, and Cloud Run service files of the sample identity provider. Velocity templates are in scope too. Each applicable category needs a runner for them | New problems with Java, and with Keycloak above all, showed that the universal security checks alone are not enough. The identity provider decides who can sign in. Velocity is common in Java projects. The user decided on 18 December 2026, and added Velocity the same day |
 | D42 | ForePass gets compiled Java code in this order. First, the target's own build command and image, when the target's settings name them. ForePass runs that command in a container under the rules of D38. Second, ForePass's own build in its pinned JDK image, when the grant `[network] maven = "resolve"` is set. Third, no build: only the source tools run, and the report names the setting that turns on the others. Error Prone and NullAway always run in ForePass's own javac pass, with the classpath of the build | The target knows best how it builds, as with `sql_schema_command` for PL/pgSQL. ForePass's own build covers a target that names no command. Error Prone and NullAway must run inside javac, so a finished build alone cannot feed them. The user decided on 18 December 2026 |
 | D43 | Mutation testing runs in its own command, `forepass mutate`, where each mutation tool runs by default. A run can cover a slice of the target: some modules, some classes, or both. Each slice keeps its own runs, under `mutate/<slice>/` in the output folder, and compares only with the last run of the same slice | A mutation run reruns the tests for each change of the code, so it takes far longer than the code track. On one public library, PIT was not done after an hour. Slices let a large target be tested one part at a time. The user decided this on 22 December 2026 |
+| D44 | Coverage-guided fuzz tests run in their own command, `forepass fuzz`, where each fuzz tool runs by default. Jazzer runs each fuzz test for the setting `fuzz_minutes`, 5 minutes by default. A run can cover a slice, as in D43. The corpus and the failing inputs of each fuzz test stay in `fuzz/state/` under the output folder, and each run replays the stored inputs first. The Jazzer container alone may run programs from its `/tmp` | A fuzz test has no natural end, so a run with many fuzz tests takes long. The rule of D43 for slow tools applies. Jazzer unpacks its native driver into `/tmp` and loads it, so it cannot start under a `/tmp` that forbids programs. The user decided each of these on 22 December 2026 |
 
 These open decisions were closed on 10 November 2026:
 

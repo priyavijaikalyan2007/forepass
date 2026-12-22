@@ -7,8 +7,8 @@
 
 # COMPONENT: ForePassMutateTrack
 # PURPOSE: Runs the mutation run of `forepass mutate`: the Java build with tests, then PIT, then the reports.
-# RELATES: [[ForePassCodeTrack]] [[ForePassPitRunner]] [[ForePassJavaBuildStage]] [[ForePassRunWriter]]
-# FLOW: cli mutate -> run_mutate_track -> build with tests -> PIT per module -> normalize -> run_writer -> exit code
+# RELATES: [[ForePassJavaTestTracks]] [[ForePassPitRunner]] [[ForePassJavaBuildStage]] [[ForePassRunWriter]]
+# FLOW: cli mutate -> run_mutate_track -> run_java_test_track -> build with tests -> PIT per module -> exit code
 # SECURITY: Writes only inside the output folder. The build and PIT run in hardened containers with no network,
 #           except for the build's own resolve step under the target's network grant.
 
@@ -26,21 +26,16 @@ with the last run of the same slice. A code run never takes a mutate run as its
 baseline, and a mutate run never takes a code run.
 """
 
-import dataclasses
 import datetime as dt
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from forepass.core import output_layout, process, risk_register, tool_lock
-from forepass.core.configuration import Configuration, stricter_inline_mode
-from forepass.core.errors import ForePassError
-from forepass.normalizer import categories as category_map
-from forepass.normalizer import core as normalizer
-from forepass.reports import run_record, run_writer
-from forepass.runners import base, scan_scope
-from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
+from forepass.core import process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.runners.code_security.java_build import JavaBuildStage
 from forepass.runners.code_security.pit import PitRunner, Slice
 from forepass.tracks import code
+from forepass.tracks.java_tests import run_java_test_track
 
 TRACK = "mutate"
 
@@ -84,83 +79,26 @@ def run_mutate_track(
     Raises:
         ForePassError: If the target is not a folder, or a setting or an option is not valid.
     """
-    target_path = Path(target).resolve()
-    if not target_path.is_dir():
-        raise ForePassError(f"The mutate track needs a folder. '{target}' is not a directory.")
 
-    resolved_lock = lock or tool_lock.load(code._find_tools_lock())
-    runner = command_runner or process.SubprocessRunner()
-    if config is not None:
-        resolved_config, config_files = config, ()
-        scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
-    else:
-        resolved_config, config_files, scope = code._load_config_and_scope(
-            target_path, code._global_config_path(global_config), resolved_lock, runner
-        )
-    run_slice = resolve_slice(resolved_config, modules, classes)
+    def make_runner(lock: tool_lock.ToolLock, config: Configuration, runner: process.CommandRunner,
+                    build: JavaBuildStage, run_slice: Slice, _track_root: Path) -> PitRunner:
+        return PitRunner(lock=lock, config=config, command_runner=runner, build=build, run_slice=run_slice)
 
-    root = code._output_root(target_path, output_root, resolved_config)
-    slice_root = root / TRACK / run_slice.key
-    now = (clock or code._utc_now)()
-    layout = output_layout.new_run(slice_root, now)
-
-    build = JavaBuildStage(lock=resolved_lock, config=resolved_config, command_runner=runner, tests=True)
-    registry = base.RunnerRegistry()
-    registry.register(JavaBuildRunner(build))
-    registry.register(PitRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=build,
-                                run_slice=run_slice))
-
-    mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
-    scope = code._without_output(scope, target_path, root)
-    context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
-    emit = progress if progress is not None else code._no_progress
-    results: list[base.RunnerResult] = []
-    out_of_scope = 0
-    try:
-        for name in registry.names():
-            emit(name)
-            result = registry.get(name).run(context)
-            filtered, dropped = scope.filter_sarif(result.sarif)
-            out_of_scope += dropped
-            results.append(dataclasses.replace(result, sarif=filtered))
-    finally:
-        # The copy of the build holds the target's source, so it never outlives the track.
-        build.cleanup()
-
-    suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
-    baseline_entries = {
-        fingerprint: entry
-        for fingerprint, entry in code._resolve_baseline(slice_root, layout.run_id, baseline).items()
-        if not scope.excludes(scan_scope.uri_of(entry[1]))
-    }
-    report = normalizer.normalize(
-        results,
-        baseline=baseline_entries,
-        suppressions=suppressions,
-        categories=category_map.opengrep_category_map(code._default_rules_dir()),
-        honor_forepass_comments=mode in ("always", "forepass"),
-        risks=risk_register.load_for_target(target_path),
-        run_date=now.date(),
-    )
-    inputs = run_record.RunInputs(
-        started_at=now,
-        target_path=target_path,
-        lock=resolved_lock,
-        inline_suppressions=mode,
-        config_files=config_files,
-        unread_settings=resolved_config.unread_settings(),
-        note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),
-        scope=scope,
-        out_of_scope=out_of_scope,
+    return run_java_test_track(
         track=TRACK,
-        run_slice=run_slice.record(),
-    )
-    run_writer.write_run(layout, report, results, inputs=inputs)
-    return code.CodeRunOutcome(
-        layout=layout,
-        results=results,
-        report=report,
-        exit_code=code._exit_code(report, force_success=force_success),
+        target=target,
+        make_runner=make_runner,
+        resolve_slice=lambda config: resolve_slice(config, modules, classes),
+        output_root=output_root,
+        baseline=baseline,
+        force_success=force_success,
+        inline_suppressions=inline_suppressions,
+        command_runner=command_runner,
+        lock=lock,
+        config=config,
+        global_config=global_config,
+        clock=clock,
+        progress=progress,
     )
 
 
