@@ -244,6 +244,13 @@ def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
     assert "containers/infer/build.sh" in result.message
 
 
+def test_a_host_without_amd64_emulation_skips_with_a_hint(tmp_path: Path) -> None:
+    stderr = "exec /opt/infer/bin/infer: exec format error"
+    result = _run(tmp_path, _FakeCommandRunner(exit_code=255, stderr=stderr))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "cannot run the linux/amd64 image" in result.message
+
+
 def test_each_issue_type_has_a_row_and_a_category() -> None:
     category_map = categories.CategoryMap()
     assert len(categories.INFER_ROWS) == 144

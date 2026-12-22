@@ -225,7 +225,8 @@ checks it by SHA-256. A first build stage unpacks the archive with Ubuntu's
 
 Infer publishes no Linux build for arm64. So ForePass builds and runs this
 image for linux/amd64, and an arm64 host, such as a Mac with Apple silicon,
-runs it under emulation.
+runs it under emulation. A host with no amd64 emulation skips Infer, and the
+runner's note says how to enable it.
 
 ```sh
 containers/infer/build.sh

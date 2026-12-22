@@ -130,6 +130,8 @@ This rule stops one global file from widening access to every target.
 | `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer_skip` | Neutral | Global or per-target | The lists join |
+| `coverage_minimum` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `jacoco_reports` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -335,6 +337,19 @@ Two settings control Infer. See [Infer for Java](java-infer.md#settings).
 ```toml
 infer = false
 infer_skip = ["NULLPTR_DEREFERENCE"]
+```
+
+Two settings control the JaCoCo import. See
+[JaCoCo coverage import](java-jacoco.md).
+
+- `coverage_minimum` sets a line coverage limit in percent. A module whose
+  JaCoCo report is below it is a finding. With no limit, the import reports
+  each module's coverage in its note and gives no finding.
+- `jacoco_reports` names more JaCoCo XML reports, relative to the target root.
+
+```toml
+coverage_minimum = 80
+jacoco_reports = ["coverage/jacoco.xml"]
 ```
 
 The setting `maven_test_fixtures` makes the Maven build check read the Maven

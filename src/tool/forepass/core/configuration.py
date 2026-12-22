@@ -208,9 +208,13 @@ _SETTINGS: dict[str, SettingSpec] = {
     "errorprone_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "nullaway_annotated_packages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "errorprone_suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
-    # Infer is slow, so it runs only when this setting turns it on (#459).
+    # Infer runs by default, and `infer = false` skips it (#459).
     "infer": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "infer_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The line coverage limit of the JaCoCo import, row T10-04, a taste check that is off until a limit is set (#460).
+    "coverage_minimum": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # More JaCoCo XML reports, as paths relative to the target root (#460).
+    "jacoco_reports": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -768,6 +772,43 @@ class Configuration:
             )
         return tuple(dict.fromkeys(entries))
 
+    def coverage_minimum(self) -> float | None:
+        """Returns the line coverage limit in percent, or None when unset.
+
+        Row T10-04 is a taste check, so the JaCoCo import reports a finding only when this limit is set. The user
+        decided this on 22 December 2026.
+
+        Raises:
+            ForePassError: If the value is not a number from 0 to 100.
+        """
+        value = self.raw.get("coverage_minimum")
+        if value is None:
+            return None
+        number = _as_number("coverage_minimum", value)
+        if not 0 <= number <= 100:
+            raise ForePassError(f"The setting 'coverage_minimum' expects a percentage from 0 to 100. It got {value!r}.")
+        return float(number)
+
+    def jacoco_reports(self) -> tuple[str, ...]:
+        """Returns the JaCoCo XML reports that the JaCoCo import reads besides the ones that it finds.
+
+        Each entry is a path relative to the target root, such as "coverage/jacoco.xml".
+
+        Raises:
+            ForePassError: If an entry is not a relative path inside the target.
+        """
+        value = self.raw.get("jacoco_reports")
+        if value is None:
+            return ()
+        entries = _as_list("jacoco_reports", value)
+        for item in entries:
+            if not isinstance(item, str) or not item.strip() or item.startswith("/") or ".." in item.split("/"):
+                raise ForePassError(
+                    "The setting 'jacoco_reports' expects paths relative to the target root, such as"
+                    f' ["coverage/jacoco.xml"]. It got {value!r}.'
+                )
+        return tuple(dict.fromkeys(item.strip() for item in entries))
+
     def nullaway_annotated_packages(self) -> tuple[str, ...] | None:
         """Returns the packages that NullAway checks as annotated, or None when unset.
 
@@ -1225,6 +1266,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "errorprone_skip": lambda config: config.errorprone_skip(),
     "infer": lambda config: config.infer(),
     "infer_skip": lambda config: config.infer_skip(),
+    "coverage_minimum": lambda config: config.coverage_minimum(),
+    "jacoco_reports": lambda config: config.jacoco_reports(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 

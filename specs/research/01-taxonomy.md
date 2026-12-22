@@ -385,7 +385,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 | T10-01 | Test with no assertion | None | Pattern match | L1 | Code | Step 3 |
 | T10-02 | Test that asserts a constant or a value it just set | None | Pattern match | L2 | Code | Opengrep rule. PMD's `UnnecessaryBooleanAssertion` for Java. Error Prone's `DuplicateAssertion` for Java |
 | T10-03 | Skipped or disabled test without a reason | None | Pattern match | L2 | Code | Opengrep rule |
-| T10-04 | Code coverage below the limit in the rule settings | None | Metric threshold | L1 | Code | Reads a coverage report when the target has one. Without a report, no finding (Q2) |
+| T10-04 | Code coverage below the limit in the rule settings | None | Metric threshold | L1 | Code | Reads a coverage report when the target has one. Without a report, no finding (Q2). The JaCoCo import for Java reads `jacoco.xml`, and reports a finding only when the setting `coverage_minimum` sets a limit (#460) |
 | T10-05 | Tests that do not fail when the code changes, measured by a mutation test | None | Mutation test | L1 | Mutation run | Step 3, such as Stryker, mutmut, and PIT (Q4) |
 | T10-06 | Public interface without a documentation comment | None | Pattern match | L1 | Code | Roslyn analyzers, Step 3 for other languages |
 | T10-07 | Document that names a command, option, or path that does not exist | None | Specification comparison | L3 | Code | Custom. Partly checkable |

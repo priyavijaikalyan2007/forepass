@@ -122,6 +122,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Infer for Java](java-infer.md): data races, deadlocks, null dereferences,
   and resource leaks, across methods and modules of the Java build. It runs
   from a self-built image. The setting `infer = false` skips it.
+- [JaCoCo coverage import](java-jacoco.md): the line coverage of each module,
+  from the JaCoCo report that the project's own build wrote. A limit setting
+  turns low coverage into a finding.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.

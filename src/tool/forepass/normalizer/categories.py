@@ -1214,6 +1214,9 @@ class CategoryMap:
             return _LOGIC
         if tool_name == "cloud-run":
             return CLOUD_RUN_RULE_CATEGORIES.get(rule_id)
+        if tool_name in ("jacoco", "pit"):
+            # Row T10-04 for coverage below the limit, and row T10-05 for code whose change no test catches.
+            return _TEST_QUALITY
         if tool_name == "java-services":
             # Row T02-18 for a Keycloak dependency that a provider jar can carry. Row T19-03 for a services
             # line that Java cannot load or whose class is missing, an unregistered factory, and two factories

@@ -969,6 +969,33 @@ return with SpotBugs' dereference of `parent()` on the same line, because
 NullAway reports several kinds of defect under one rule. The merged row names
 both rules, and the SARIF keeps each finding.
 
+### JaCoCo import, with Task #460
+
+Task #460 adds the JaCoCo import to the code track on 22 December 2026. It
+reads the JaCoCo XML reports that the target's own build wrote, for row
+T10-04. It runs no tool, so it needs no image.
+
+Facts from a real report and the docs:
+
+- jacoco-maven-plugin 0.8.16 wrote `target/site/jacoco/jacoco.xml` for a
+  planted project. Its root element `report` ends with one `counter` for each
+  type, and the `LINE` counter gives the missed and covered lines of the whole
+  report.
+- The report names an external DTD, `report.dtd`, in its DOCTYPE. Python's
+  expat parser does not fetch it. The import refuses a file that declares an
+  entity.
+- Gradle's JaCoCo plugin writes its reports under `build/reports/jacoco/`, per
+  Gradle's user guide. The import takes any XML file in a `reports/jacoco/`
+  folder, so it needs no file name.
+- ForePass excludes `target/` and `build/` by default, and git often ignores
+  them. So the import walks those folders itself, and checks the scope at the
+  module folder.
+
+The user chose on 22 December 2026 how the import reports low coverage. Row
+T10-04 is a taste check. So the note always gives each report's coverage, and
+a finding appears only when the setting `coverage_minimum` sets a limit. The
+other choice was a finding below 80 percent by default, per G-TST-01.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
