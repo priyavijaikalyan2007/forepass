@@ -45,6 +45,7 @@ from forepass.runners.code_security.freemarker_template import FreeMarkerTemplat
 from forepass.runners.code_security.velocity_parse import VelocityParseRunner
 from forepass.runners.code_security.velocity_template import VelocityTemplateRunner
 from forepass.runners.code_security.errorprone import ErrorProneRunner
+from forepass.runners.code_security.infer import InferRunner
 from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
 from forepass.runners.code_security.maven_build import MavenBuildRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
@@ -189,6 +190,7 @@ def run_code_track(
     registry.register(
         ErrorProneRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
     )
+    registry.register(InferRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build))
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(FreeMarkerParseRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(VelocityTemplateRunner(config=resolved_config))

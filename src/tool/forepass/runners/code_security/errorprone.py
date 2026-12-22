@@ -53,7 +53,7 @@ from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base, scan_scope
-from forepass.runners.code_security import java_build, maven_pom
+from forepass.runners.code_security import java_build, javac_calls, maven_pom
 
 TOOL_ID = "errorprone"
 ERRORPRONE_VERSION = "2.54.0"
@@ -96,28 +96,6 @@ _REQUIRED = ("-XDcompilePolicy=simple", "--should-stop=ifError=FLOW", "-XDaddTyp
 # javac stops reporting at 100 errors and 100 warnings by default, so a large module would lose findings silently.
 _LIMITS = ("-Xmaxerrs", "100000", "-Xmaxwarns", "100000")
 
-# The javac options that take a value, so that the value is not read as a source file.
-_VALUE_OPTIONS = frozenset(
-    {
-        "-d", "-s", "-h", "-classpath", "-cp", "--class-path", "-sourcepath", "--source-path", "-processorpath",
-        "--processor-path", "--processor-module-path", "-p", "--module-path", "--module-source-path",
-        "--upgrade-module-path", "--system", "-bootclasspath", "--boot-class-path", "-extdirs", "-endorseddirs",
-        "-encoding", "-source", "--source", "-target", "--target", "--release", "-processor", "--add-modules",
-        "--limit-modules", "--add-exports", "--add-reads", "--patch-module", "-m", "--module",
-        "--default-module-for-created-files", "-Xmaxerrs", "-Xmaxwarns",
-    }
-)
-# The options of the build that the pass replaces or drops. The pass writes its own output folders, sets its own
-# lint and limits, and must not fail on a warning. A target's own Error Prone run is replaced by ForePass's.
-_DROPPED_VALUES = frozenset({"-d", "-s", "-h", "-Xmaxerrs", "-Xmaxwarns"})
-_DROPPED_PREFIXES = (
-    "-Werror", "-nowarn", "-Xlint", "-Xdoclint", "-Xplugin:ErrorProne", "-XDcompilePolicy", "--should-stop",
-    "-XDshould-stop", "-XDaddTypeAnnotationsToSymbol", "-J", "-verbose", "-Xprint", "-XprintRounds",
-    "-XprintProcessorInfo", "-implicit:", "-Xlog",
-)
-_PROCESSOR_PATH = frozenset({"-processorpath", "--processor-path"})
-_CLASS_PATH = frozenset({"-classpath", "-cp", "--class-path"})
-_OWN_JARS = re.compile(r"/(error_prone_core|error_prone_check_api|dataflow-errorprone|nullaway)-[^/]*\.jar$")
 
 # The diagnostics that the pass reports. Error Prone reports each check through one javac key, with the check's name
 # in brackets at the start of its message.
@@ -376,99 +354,26 @@ def plugin_argument(
 _EXCLUDED = r".*/(?:generated-sources|generated-test-sources|generated)/.*|/jobs/.*"
 
 
-_RELEASE_OPTIONS = frozenset({"-source", "--source", "-target", "--target", "--release"})
-
-
 def recorded_job(
     module: java_build.JavaModule, args: tuple[str, ...], index: int, plugin: str, deprecation: bool
 ) -> Job:
     """Returns the job for one recorded javac call of the build, with the pass's options in place of some."""
-    options: list[str] = []
-    sources: list[str] = []
-    processor_path: str | None = None
-    classpath = ""
-    proc_none = False
-    position = 0
-    while position < len(args):
-        arg = args[position]
-        if arg in _VALUE_OPTIONS and position + 1 < len(args):
-            value = args[position + 1]
-            position += 2
-            if arg in _DROPPED_VALUES:
-                continue
-            if arg in _PROCESSOR_PATH:
-                processor_path = value
-                continue
-            if arg in _CLASS_PATH:
-                classpath = value
-            if arg in _RELEASE_OPTIONS:
-                # javac 21 takes releases 8 to 21. A newer one compiles at javac's default release.
-                release = javac_release(value)
-                if release is None:
-                    continue
-                value = release
-            options += [arg, value]
-            continue
-        position += 1
-        if arg.startswith(_DROPPED_PREFIXES):
-            continue
-        if arg == "-proc:none":
-            proc_none = True
-        if not arg.startswith("-") and arg.endswith(".java"):
-            sources.append(arg)
-            continue
-        options.append(arg)
-    if processor_path is not None:
-        processors = [entry for entry in processor_path.split(":") if entry and not _OWN_JARS.search(entry)]
-    elif proc_none:
-        processors = []
-    else:
-        # javac finds processors on the classpath when no processor path is set, so the pass keeps that.
-        processors = [entry for entry in classpath.split(":") if entry]
-    return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *processors]) + tuple(options),
-               tuple(sources), True)
+    call = javac_calls.recorded(args)
+    return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *call.processors]) + call.options,
+               call.sources, True)
 
 
 def fallback_job(
     module: java_build.JavaModule, build: java_build.JavaBuild, sources: list[str], index: int, plugin: str,
     deprecation: bool,
 ) -> Job:
-    """Returns the job for a module with no recorded javac call.
-
-    The module's own classes are on the classpath, so a type that an annotation processor generated still resolves.
-    javac finds annotation processors on the classpath, as it does when a build names no processor path.
-    """
-    classes = [build.container_path(module.classes)] if module.classes is not None else []
-    classpath = [*classes, *(build.container_path(path) for path in module.classpath)]
-    options = ["-classpath", ":".join(classpath)]
-    release = javac_release(module.release)
-    if release:
-        options += ["--release", release]
-    jars = [entry for entry in classpath if entry.endswith(".jar")]
-    return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *jars]) + tuple(options),
-               tuple(sources), False)
+    """Returns the job for a module with no recorded javac call, per javac_calls.fallback."""
+    call = javac_calls.fallback(module, build, sources)
+    return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *call.processors]) + call.options,
+               call.sources, False)
 
 
-def javac_release(value: str | None) -> str | None:
-    """Returns a release that javac 21 takes with --release, from a pom's value, such as "1.8" or "17".
-
-    Maven takes the old form "1.8", and javac's --release takes "8". javac 21 compiles for release 8 and later, so an
-    older release becomes 8. A release that is not a number, or that is newer than 21, gives None.
-    """
-    if not value:
-        return None
-    text = value.strip().removeprefix("1.") if value.strip().startswith("1.") else value.strip()
-    if not text.isdigit():
-        return None
-    number = int(text)
-    if number > _JDK:
-        return None
-    return str(max(number, _OLDEST_RELEASE))
-
-
-# The JDK of the image, and the oldest release that its javac compiles for.
-_JDK = 21
-_OLDEST_RELEASE = 8
+javac_release = javac_calls.javac_release
 
 
 def _common(index: int, plugin: str, deprecation: bool, processor_path: list[str]) -> tuple[str, ...]:

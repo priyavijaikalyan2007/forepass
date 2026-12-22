@@ -1,0 +1,164 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 3b280cc1-3b71-4498-9105-0d4fe6f70b8a
+# Created: 2026
+#
+# Each issue type of Infer 1.3.0 whose checker reads Java. `infer help --list-issue-types` and
+# `infer help --list-checkers` in the image give the lists. Each line holds the issue type, its checker, "on" when the
+# authors enable the type by default, its ForePass taxonomy row, and Infer's readable name for it. A type reports only when its checker runs. By
+# default, Pulse, RacerD, Starvation, inefficient-keyset-iterator, and fragment-retains-view run. The row gives the category, and the category gives the
+# level. A checker reports some types for other languages only, such as C++ or Erlang. They keep a row, so that each
+# type that a Java run can report has one. A checker that is off by default runs only when a target's .inferconfig
+# turns it on.
+#
+# Rows: a race or an inconsistent lock is T04-01, as Error Prone's GuardedBy. A deadlock, a starvation, and code that
+# runs under a lock are T04-11. Blocking work on the UI thread is T04-06. A leak is T08-12, as SpotBugs' stream
+# patterns. Avoidable work is T08-14, as SpotBugs' WMI_WRONG_MAP_ITERATOR. A taint flow is T01-41. A null dereference
+# and any other type is T19-01, as NullAway. Infer's own category decides the rest: "Concurrency" is T04-01,
+# "Resource leak" T08-12, and "Perf regression" T08-14.
+CHECKERS_ALLOCATES_MEMORY annotation-reachability on T08-14 Allocates Memory
+CHECKERS_ANNOTATION_REACHABILITY_ERROR annotation-reachability on T19-01 Annotation Reachability Error
+CHECKERS_CALLS_EXPENSIVE_METHOD annotation-reachability on T08-14 Expensive Method Called
+CHECKERS_EXPENSIVE_OVERRIDES_UNANNOTATED annotation-reachability on T19-01 Expensive Overrides Unannotated
+BUFFER_OVERRUN_L1 bufferoverrun on T19-01 Buffer Overrun L1
+BUFFER_OVERRUN_L2 bufferoverrun on T19-01 Buffer Overrun L2
+BUFFER_OVERRUN_L3 bufferoverrun on T19-01 Buffer Overrun L3
+BUFFER_OVERRUN_L4 bufferoverrun off T19-01 Buffer Overrun L4
+BUFFER_OVERRUN_L5 bufferoverrun off T19-01 Buffer Overrun L5
+BUFFER_OVERRUN_S2 bufferoverrun on T19-01 Buffer Overrun S2
+BUFFER_OVERRUN_U5 bufferoverrun off T19-01 Buffer Overrun U5
+CONDITION_ALWAYS_FALSE bufferoverrun off T19-01 Condition Always False
+CONDITION_ALWAYS_TRUE bufferoverrun off T19-01 Condition Always True
+INFERBO_ALLOC_IS_BIG bufferoverrun on T19-01 Alloc Is Big
+INFERBO_ALLOC_IS_NEGATIVE bufferoverrun on T19-01 Alloc Is Negative
+INFERBO_ALLOC_IS_ZERO bufferoverrun on T19-01 Alloc Is Zero
+INFERBO_ALLOC_MAY_BE_BIG bufferoverrun on T19-01 Alloc May Be Big
+INFERBO_ALLOC_MAY_BE_NEGATIVE bufferoverrun on T19-01 Alloc May Be Negative
+INTEGER_OVERFLOW_L1 bufferoverrun on T19-01 Integer Overflow L1
+INTEGER_OVERFLOW_L2 bufferoverrun on T19-01 Integer Overflow L2
+INTEGER_OVERFLOW_L5 bufferoverrun off T19-01 Integer Overflow L5
+INTEGER_OVERFLOW_U5 bufferoverrun off T19-01 Integer Overflow U5
+UNREACHABLE_CODE bufferoverrun on T19-01 Unreachable Code
+CONFIG_GATED config-gating on T19-01 Config Gated
+CONFIG_UNGATED config-gating on T19-01 Config Ungated
+CONFIG_IMPACT config-impact-analysis on T08-14 Config Impact
+CONFIG_IMPACT_STRICT config-impact-analysis off T19-01 Config Impact Strict
+EXECUTION_TIME_COMPLEXITY_INCREASE cost on T19-01 Execution Time Complexity Increase
+EXECUTION_TIME_COMPLEXITY_INCREASE_UI_THREAD cost on T19-01 Execution Time Complexity Increase Ui Thread
+EXECUTION_TIME_UNREACHABLE_AT_EXIT cost off T19-01 Execution Time Unreachable At Exit
+EXPENSIVE_EXECUTION_TIME cost off T19-01 Expensive Execution Time
+INFINITE_EXECUTION_TIME cost off T19-01 Infinite Execution Time
+CHECKERS_FRAGMENT_RETAINS_VIEW fragment-retains-view on T08-12 Fragment Retains View
+IMPURE_FUNCTION impurity on T19-01 Impure Function
+MODIFIES_IMMUTABLE impurity on T19-01 Modifies Immutable
+INEFFICIENT_KEYSET_ITERATOR inefficient-keyset-iterator on T08-14 Inefficient Keyset Iterator
+MISSING_REQUIRED_PROP litho-required-props on T19-01 Missing Required Prop
+EXPENSIVE_LOOP_INVARIANT_CALL loop-hoisting on T19-01 Expensive Loop Invariant Call
+INVARIANT_CALL loop-hoisting off T19-01 Invariant Call
+BAD_ARG pulse on T19-01 Bad Arg
+BAD_ARG_LATENT pulse off T19-01 Bad Arg Latent
+BAD_GENERATOR pulse on T19-01 Bad Generator
+BAD_GENERATOR_LATENT pulse off T19-01 Bad Generator Latent
+BAD_KEY pulse on T19-01 Bad Key
+BAD_KEY_LATENT pulse off T19-01 Bad Key Latent
+BAD_MAP pulse on T19-01 Bad Map
+BAD_MAP_LATENT pulse off T19-01 Bad Map Latent
+BAD_RECORD pulse on T19-01 Bad Record
+BAD_RECORD_LATENT pulse off T19-01 Bad Record Latent
+BAD_RETURN pulse on T19-01 Bad Return
+BAD_RETURN_LATENT pulse off T19-01 Bad Return Latent
+COMPARED_TO_NULL_AND_DEREFERENCED pulse off T19-01 Compared To Null And Dereferenced
+CONFIG_USAGE pulse off T19-01 Config Usage
+CONSTANT_ADDRESS_DEREFERENCE pulse off T19-01 Constant Address Dereference
+CONSTANT_ADDRESS_DEREFERENCE_LATENT pulse off T19-01 Constant Address Dereference Latent
+DATA_FLOW_TO_SINK pulse off T01-41 Data Flow to Sink
+INFINITE_LOOP pulse off T19-01 Infinite Loop
+INFINITE_RECURSION pulse off T19-01 Infinite Recursion
+MEMORY_LEAK_C pulse on T08-12 Memory Leak
+MEMORY_LEAK_CPP pulse off T08-12 Memory Leak
+MISSING_NULLABILITY_ANNOTATION_PULSE pulse on T19-01 Missing Nullability Annotation
+MUTUAL_RECURSION_CYCLE pulse off T19-01 Mutual Recursion Cycle
+NIL_BLOCK_CALL pulse on T19-01 Nil Block Call
+NIL_BLOCK_CALL_LATENT pulse off T19-01 Nil Block Call Latent
+NIL_INSERTION_INTO_COLLECTION pulse on T19-01 Nil Insertion Into Collection
+NIL_INSERTION_INTO_COLLECTION_LATENT pulse off T19-01 Nil Insertion Into Collection
+NIL_MESSAGING_TO_NON_POD pulse on T19-01 Nil Messaging To Non Pod
+NIL_MESSAGING_TO_NON_POD_LATENT pulse off T19-01 Nil Messaging To Non Pod Latent
+NO_MATCHING_BRANCH_IN_TRY pulse on T19-01 No Matching Branch In Try
+NO_MATCHING_BRANCH_IN_TRY_LATENT pulse off T19-01 No Matching Branch In Try Latent
+NO_MATCHING_CASE_CLAUSE pulse on T19-01 No Matching Case Clause
+NO_MATCHING_CASE_CLAUSE_LATENT pulse off T19-01 No Matching Case Clause Latent
+NO_MATCHING_ELSE_CLAUSE pulse on T19-01 No Matching Else Clause
+NO_MATCHING_ELSE_CLAUSE_LATENT pulse off T19-01 No Matching Else Clause Latent
+NO_MATCHING_FUNCTION_CLAUSE pulse on T19-01 No Matching Function Clause
+NO_MATCHING_FUNCTION_CLAUSE_LATENT pulse off T19-01 No Matching Function Clause Latent
+NO_MATCH_OF_RHS pulse on T19-01 No Match Of Rhs
+NO_MATCH_OF_RHS_LATENT pulse off T19-01 No Match Of Rhs Latent
+NO_TRUE_BRANCH_IN_IF pulse on T19-01 No True Branch In If
+NO_TRUE_BRANCH_IN_IF_LATENT pulse off T19-01 No True Branch In If Latent
+NULLPTR_DEREFERENCE pulse on T19-01 Null Dereference
+NULLPTR_DEREFERENCE_IN_NULLSAFE_CLASS pulse on T19-01 Null Dereference
+NULLPTR_DEREFERENCE_IN_NULLSAFE_CLASS_LATENT pulse off T19-01 Null Dereference
+NULLPTR_DEREFERENCE_LATENT pulse off T19-01 Null Dereference
+NULL_ARGUMENT pulse on T19-01 Null Argument
+NULL_ARGUMENT_LATENT pulse off T19-01 Null Argument Latent
+OPTIONAL_EMPTY_ACCESS pulse on T19-01 Optional Empty Access
+OPTIONAL_EMPTY_ACCESS_LATENT pulse off T19-01 Optional Empty Access Latent
+PULSE_ASSERTION_ERROR pulse off T19-01 Assertion Error
+PULSE_CANNOT_INSTANTIATE_ABSTRACT_CLASS pulse off T19-01 Cannot Instantiate Abstract Class
+PULSE_CONST_REFABLE pulse on T08-14 Const Refable Parameter
+PULSE_DICT_MISSING_KEY pulse off T19-01 Dict Missing Key
+PULSE_DYNAMIC_TYPE_MISMATCH pulse off T19-01 Dynamic Type Mismatch
+PULSE_READONLY_SHARED_PTR_PARAM pulse on T08-14 Read-only Shared Parameter
+PULSE_REFERENCE_STABILITY pulse on T19-01 Reference Stability
+PULSE_RESOURCE_LEAK pulse on T08-12 Resource Leak
+PULSE_TRANSITIVE_ACCESS pulse on T19-01 Transitive Access
+PULSE_UNAWAITED_AWAITABLE pulse on T08-12 Unawaited Awaitable
+PULSE_UNFINISHED_BUILDER pulse off T08-12 Unfinished Builder
+PULSE_UNINITIALIZED_CONST pulse off T19-01 Uninitialized Const
+PULSE_UNINITIALIZED_METHOD pulse off T19-01 Uninitialized Method
+PULSE_UNINITIALIZED_VALUE pulse on T19-01 Uninitialized Value
+PULSE_UNNECESSARY_COPY pulse on T08-14 Unnecessary Copy
+PULSE_UNNECESSARY_COPY_ASSIGNMENT pulse on T08-14 Unnecessary Copy Assignment
+PULSE_UNNECESSARY_COPY_ASSIGNMENT_CONST pulse on T08-14 Unnecessary Copy Assignment from Const
+PULSE_UNNECESSARY_COPY_ASSIGNMENT_MOVABLE pulse on T08-14 Unnecessary Copy Assignment Movable
+PULSE_UNNECESSARY_COPY_INTERMEDIATE pulse on T08-14 Unnecessary Copy Intermediate
+PULSE_UNNECESSARY_COPY_INTERMEDIATE_CONST pulse off T08-14 Unnecessary Copy Intermediate from Const
+PULSE_UNNECESSARY_COPY_MOVABLE pulse on T08-14 Unnecessary Copy Movable
+PULSE_UNNECESSARY_COPY_OPTIONAL pulse on T08-14 Unnecessary Copy to Optional
+PULSE_UNNECESSARY_COPY_OPTIONAL_CONST pulse off T08-14 Unnecessary Copy to Optional from Const
+PULSE_UNNECESSARY_COPY_RETURN pulse off T08-14 Unnecessary Copy Return
+PULSE_UNNECESSARY_COPY_THRIFT_ASSIGNMENT pulse on T08-14 Unnecessary Copy Assignment into Thrift
+RETAIN_CYCLE pulse on T08-12 Retain Cycle
+RETAIN_CYCLE_NO_WEAK_INFO pulse off T08-12 Retain Cycle No Weak Info
+SENSITIVE_DATA_FLOW pulse off T01-41 Sensitive Data Flow
+STACK_VARIABLE_ADDRESS_ESCAPE pulse on T19-01 Stack Variable Address Escape
+TAINT_ERROR pulse on T01-41 Taint Error
+USE_AFTER_DELETE pulse on T19-01 Use After Delete
+USE_AFTER_DELETE_LATENT pulse off T19-01 Use After Delete Latent
+USE_AFTER_FREE pulse on T19-01 Use After Free
+USE_AFTER_FREE_LATENT pulse off T19-01 Use After Free Latent
+USE_AFTER_LIFETIME pulse on T19-01 Use After Lifetime
+USE_AFTER_LIFETIME_LATENT pulse off T19-01 Use After Lifetime Latent
+VECTOR_INVALIDATION pulse on T19-01 Vector Invalidation
+VECTOR_INVALIDATION_LATENT pulse off T19-01 Vector Invalidation Latent
+PURE_FUNCTION purity on T19-01 Pure Function
+GUARDEDBY_VIOLATION racerd on T04-01 GuardedBy Violation
+INTERFACE_NOT_THREAD_SAFE racerd on T04-01 Interface Not Thread Safe
+LOCK_CONSISTENCY_VIOLATION racerd on T04-01 Lock Consistency Violation
+THREAD_SAFETY_VIOLATION racerd on T04-01 Thread Safety Violation
+LAB_RESOURCE_LEAK resource-leak-lab on T19-01 Lab Resource Leak
+SCOPE_LEAKAGE scope-leakage on T19-01 Scope Leakage
+INVALID_SIL sil-validation on T19-01 Invalid Sil
+ARBITRARY_CODE_EXECUTION_UNDER_LOCK starvation on T04-11 Arbitrary Code Execution Under lock
+DEADLOCK starvation on T04-11 Deadlock
+IPC_ON_UI_THREAD starvation on T04-06 Ipc On Ui Thread
+LOCKLESS_VIOLATION starvation on T04-11 Lockless Violation
+LOCK_ON_UI_THREAD starvation off T04-06 Lock on UI Thread
+REGEX_OP_ON_UI_THREAD starvation on T04-06 Regex Op On Ui Thread
+STARVATION starvation on T04-11 UI Thread Starvation
+STRICT_MODE_VIOLATION starvation on T04-06 Strict Mode Violation
+TOPL_ERROR topl on T19-01 Topl Error
+TOPL_ERROR_LATENT topl off T19-01 Topl Error Latent

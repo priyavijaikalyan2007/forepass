@@ -143,7 +143,7 @@ step covers it. "Other track" names the track that covers it.
 | 1, code security | Find Security Bugs, Opengrep with new Java and Keycloak rules, PMD "security" | Not applicable | Custom pattern checks. Row T01-27 for the Java side | The secret scanners, today | Custom, and the secret scanners today |
 | 2, supply chain | Not applicable | osv-scanner (#98), Dependency-Check, custom Maven checks, the Keycloak version check | Not applicable | Not applicable | Custom: image digest. The Dockerfile has hadolint today |
 | 3, AI-specific security | Gap. No Java rules. The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
-| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone. Infer later | Not applicable | Not applicable | Not applicable | Not applicable |
+| 4, concurrency | SpotBugs, PMD "multithreading", Error Prone. Infer, off by default (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
 | 7, architecture conformance | Not surveyed. It depends on the map reading Java | Not applicable | Not applicable | Not applicable | Not applicable |
@@ -887,6 +887,85 @@ Hits on public code, after the tuning above:
 An image test runs `opengrep test` on the planted cases. A second image test
 runs the ForePass runner on them, and checks each finding's line, row, and
 level.
+
+### Infer, with Task #459
+
+Task #459 runs Infer 1.3.0 on 22 December 2026, off by default, as the issue
+asks. Q14 made Infer its own Task. The setting `infer = true` enables it.
+
+Infer 1.3.0 was published on 12 May 2026. Its release has an archive for Linux x86_64 and none for arm64. So the image
+`forepass/infer:1.3.0` is built for linux/amd64 on the approved Temurin index
+digest, and an arm64 host runs it under emulation. A builder stage installs
+Ubuntu's `xz-utils` to unpack the archive, and checks the archive by SHA-256.
+
+Facts from Infer's source and the image:
+
+- The default checkers for Java are Pulse, RacerD, Starvation,
+  `inefficient-keyset-iterator`, and `fragment-retains-view`. Their issue
+  types and those of the other checkers that read Java number 144. The file
+  `infer-issue-types.txt` gives each a row, and an image test compares it with
+  `--list-issue-types`.
+- Infer reads `.inferconfig` from the working folder and its parents, unless
+  `--inferconfig-path` names a file. The driver always names ForePass's own
+  file. Per D36, the runner copies the checkers and issue types that the
+  target's root `.inferconfig` enables, and its taint sources, sinks,
+  propagators, and policies. It drops the rest, such as sanitizers and block
+  lists, and names them.
+- `Suppressions.ml` reads `@infer-ignore` and `@infer-ignore-every`, each
+  followed by a space. The help text of `--no-suppressions` names
+  `@infer-disable`, but 1.3.0 ignores it, as a planted run showed. A hidden issue stays in `report.json`, marked
+  `suppressed`. `Reporting.ml` drops an issue under `@SuppressLint` or an
+  annotation named after the issue type before the report, and no option
+  stops this.
+- `RacerDDomain.ml` treats code that takes a lock as code that can run on any
+  thread. So RacerD reports races in a class that takes a lock, with no
+  `@ThreadSafe`.
+- Pulse reports a leak at a last access, once for each access. The runner
+  reports it at the line in the issue's own file that leads to the allocation.
+  It reads that line from the trace, and drops the access from the message. So one resource gives
+  one finding, at the line where PMD and SpotBugs report it.
+
+The capture reuses each module's recorded javac call, or builds one as the
+Error Prone pass does. The shared code moved to `javac_calls.py`. Infer
+captures each module with `--continue` into one results folder, then analyzes
+them at once.
+
+On ten public builds, Infer took 6 to 125 seconds under emulation. It gave 117
+findings in main code: 67 races, 36 null dereferences, and 14 leaks. jsoup
+gave 50 of the races, in classes that take a lock. A check by hand of six null
+and leak findings found four false positives. In the other two, the code does
+not rule out the defect. Two were
+guarded by Spring's `Assert.notNull` and Guava's `Strings.isNullOrEmpty`, which
+Infer does not read.
+
+The issue called Infer slow, but these runs do not show
+it. The default stays off, as issue #459 set it.
+
+Per D40, three merge-only groups take Infer's issue types, at the lines of the
+planted run. Races pair with `IS2_INCONSISTENT_SYNC` and
+`UG_SYNC_SET_UNSYNC_GET`. Null dereferences pair with `NP_NULL_ON_SOME_PATH`.
+Leaks pair with PMD's `CloseResource` and SpotBugs' stream patterns. In jsoup's full run, 4 of 8 leaks merged with
+PMD.
+
+A planted Maven project tested Error Prone and NullAway with the real
+annotations. Error Prone's `GuardedBy` fired on a field that its own
+`@GuardedBy` marks, at the line of Infer's race. Infer reported
+`THREAD_SAFETY_VIOLATION` there, not `GUARDEDBY_VIOLATION`. A home-made
+annotation named `GuardedBy` gave no Error Prone finding.
+
+In `@NullMarked`
+code, NullAway, Infer, and SpotBugs' `NP_NULL_ON_SOME_PATH` reported one null
+dereference at one line. NullAway and SpotBugs'
+`NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` reported a nullable return at one
+line, where Infer gave nothing. So `GuardedBy` joins the race group. A new null
+group, `java-null-on-some-path`, holds these four rules. It stays apart from
+`java-null-dereference`, whose PMD and SpotBugs pair the planted cases show.
+
+In jsoup's full run with the final groups, 7 NullAway findings merged with
+SpotBugs. Five were the same null dereference. Two joined NullAway's nullable
+return with SpotBugs' dereference of `parent()` on the same line, because
+NullAway reports several kinds of defect under one rule. The merged row names
+both rules, and the SARIF keeps each finding.
 
 ## Keycloak disclosures of December 2026
 
@@ -1895,4 +1974,7 @@ work:
 - The Java SE 21 API documentation of `List.equals`, read on 21 December 2026
 - PMD 7.30.0: `category/java/*.xml` in `pmd-java-7.30.0.jar`
 - NullAway: `README.md`
+- Infer 1.3.0: the release assets on GitHub, with their SHA-256, read on 22 December 2026
+- Infer 1.3.0 in the image: `infer help --list-checkers`, `--list-issue-types`, and `--help-full`
+- Infer 1.3.0 source at the tag `v1.3.0`: `Suppressions.ml`, `JsonReports.ml`, `Reporting.ml`, and `RacerDDomain.ml`
 - KICS 2.2.3: `assets/queries/knative/` and a run on a copy of a Cloud Run file

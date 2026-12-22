@@ -332,6 +332,12 @@ the issue once, but a suppression of one does not cover the other:
 | `AssignmentToNonFinalStatic` | `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` |
 | `OverrideBothEqualsAndHashCodeOnComparable` | `EQ_COMPARETO_USE_OBJECT_EQUALS` |
 
+SpotBugs' race patterns `IS2_INCONSISTENT_SYNC` and `UG_SYNC_SET_UNSYNC_GET`,
+and its null patterns `NP_NULL_ON_SOME_PATH` and
+`NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE`, share merge keys with Error Prone and
+Infer. Each group only overlaps, so a suppression of one does not cover the
+others. See [Infer for Java](java-infer.md#overlaps-with-spotbugs-and-pmd).
+
 PMD's planted cases for each of its 57 default rules for main code ran
 through SpotBugs, at the low threshold and the "max" effort. Only the pairs
 above report one defect at one line. PMD's other six default rules check JUnit

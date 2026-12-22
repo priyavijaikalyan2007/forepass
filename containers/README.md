@@ -73,4 +73,6 @@ a registry under the same name.
 | velocity | `velocity/` | `forepass/velocity:2.5` |
 | pmd | `pmd/` | `forepass/pmd:7.30.0` |
 | spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5` |
+| errorprone | `errorprone/` | `forepass/errorprone:2.54.0` |
+| infer | `infer/` | `forepass/infer:1.3.0`, built for linux/amd64 |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

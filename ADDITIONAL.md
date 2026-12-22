@@ -43,17 +43,32 @@ People edit TOML. Outputs and data exchange use JSON. Define each structure once
 ## Tools and containers
 
 Before pulling a container image, present its publisher, repository, digest, and any signature or attestation to the user. Wait for approval.
+
 Never run a container as root. Run each one with a user that is not root and the restrictions that the brief sets.
+
 A scanned tool version must be at least seven days old, as the brief's supply-chain rules require.
+
 The user made one exception on 20 December 2026. ForePass pins `eclipse-temurin:21-jdk-noble` at digest `sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138`, built on 16 December 2026, four days before that pin.
-On 20 December 2026 the user approved one set of self-built images for the Java work of #445. Each image builds on that Temurin image. Each downloads its tool from Maven Central or the tool's GitHub releases, pinned by version and checksum, at least seven days old. The set is SpotBugs with Find Security Bugs, PMD, Error Prone, NullAway, FreeMarker, Velocity, PIT, JaCoCo, Jazzer, and Infer. The user added Apache Maven 3.10.3 the same day, for the dependency download of ForePass's own build. ForePass never runs a target's Maven wrapper, because it downloads from an address the target controls. The user also approved the Maven goals that the image holds: maven-dependency-plugin 3.11.0 and maven-help-plugin 3.6.0. The image checks each jar by SHA-256. The approval covers the default lifecycle plugins of Maven 3.10.3 that come with these goals.
+
+On 20 December 2026 the user approved one set of self-built images for the Java work of #445. Each image builds on that Temurin image. Each downloads its tool from Maven Central or the tool's GitHub releases, pinned by version and checksum, at least seven days old. The set is SpotBugs with Find Security Bugs, PMD, Error Prone, NullAway, FreeMarker, Velocity, PIT, JaCoCo, Jazzer, and Infer.
+
+The user added Apache Maven 3.10.3 the same day, for the dependency download of ForePass's own build. ForePass never runs a target's Maven wrapper, because it downloads from an address the target controls. The user also approved the Maven goals that the image holds: maven-dependency-plugin 3.11.0 and maven-help-plugin 3.6.0. The image checks each jar by SHA-256. The approval covers the default lifecycle plugins of Maven 3.10.3 that come with these goals.
+
+Infer's release is an xz archive for Linux x86_64 only, so its image is built for linux/amd64 on the same Temurin index digest. A builder stage installs `xz-utils` 5.6.1+really5.4.5-1ubuntu0.4 from Ubuntu's signed archive to unpack it. The final image keeps only Infer's folder. The Infer work of #459 added this on 22 December 2026. The precedent is the plpgsql_check image, with its PGDG package on Debian.
+
 Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026. Issue #466, at P0, gives such tests a separate VM after the Java arc.
+
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
+
 Run each test tool, such as BATS, in a container. Do not install a test tool on the host.
+
 When the Docker engine stops responding, an agent may restart it, with `orb restart docker` or by restarting OrbStack.
+
 Pin each runtime Python dependency of ForePass to an exact version, at least seven days old, in `pyproject.toml`. PyYAML 6.0.4 was the first, on 17 December 2026.
+
 Honor the settings in a target's own tool settings file that describe the target or add checks. Drop the settings that hide a finding, and report the file. Decision D36 records this.
-When tools of different origin check the same issue, run each check, and let the merged view count the finding once. Leave out only a fork of a tool, or a rule that reimplements another tool. Decision D40 records this.
+
+When tools of different origin check the same issue, run each check, and let the merged view count the finding once. Skip only a fork of a tool, or a rule that reimplements another tool. Decision D40 records this.
 
 ## Work tracking
 

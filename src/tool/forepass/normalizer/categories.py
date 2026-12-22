@@ -814,6 +814,30 @@ _ERRORPRONE_SAME_ISSUES = {
     "NonOverridingEquals": "java-equals-signature",
 }
 
+# The Infer issue types that report a group's defect at the same line as SpotBugs, as the planted run of the Infer
+# image test shows. Infer reports a leak at the line that allocates the resource, as SpotBugs and PMD do. Each group
+# only overlaps, because each tool also reports other defects under its rule.
+_INFER_SAME_ISSUES = {
+    "THREAD_SAFETY_VIOLATION": "java-unsynchronized-access",
+    "NULLPTR_DEREFERENCE": "java-null-on-some-path",
+    "PULSE_RESOURCE_LEAK": "java-resource-not-closed",
+}
+# The other rules that report a group's defect at the same line as Infer, as planted runs show. SpotBugs' race and null
+# patterns share Infer's line in the Infer image test. The Error Prone image test plants GuardedBy, on a field that
+# Error Prone's own @GuardedBy marks, and NullAway, in @NullMarked code, at the lines of SpotBugs' patterns, the null
+# from a return value included. A planted Maven project showed both at the line of Infer too. The null group stays
+# apart from java-null-dereference, whose PMD and SpotBugs pair the planted cases show.
+_INFER_PARTNERS = {
+    "java-unsynchronized-access": (
+        "spotbugs.mt_correctness.IS2_INCONSISTENT_SYNC", "spotbugs.mt_correctness.UG_SYNC_SET_UNSYNC_GET",
+        f"{ERRORPRONE_RULE_PREFIX}GuardedBy",
+    ),
+    "java-null-on-some-path": (
+        "spotbugs.correctness.NP_NULL_ON_SOME_PATH", "spotbugs.style.NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE",
+        f"{ERRORPRONE_RULE_PREFIX}NullAway",
+    ),
+}
+
 
 def _java_same_issue_rules() -> dict[str, str]:
     """Returns the rule of each PMD, SpotBugs, and Error Prone pair or group, by its issue key."""
@@ -828,6 +852,11 @@ def _java_same_issue_rules() -> dict[str, str]:
             rules[_spotbugs_rule(*pattern.split("."))] = key
     for check, key in _ERRORPRONE_SAME_ISSUES.items():
         rules[f"{ERRORPRONE_RULE_PREFIX}{check}"] = key
+    for issue_type, key in _INFER_SAME_ISSUES.items():
+        rules[f"infer.{issue_type}"] = key
+    for key, partners in _INFER_PARTNERS.items():
+        for rule in partners:
+            rules[rule] = key
     return rules
 
 
@@ -888,7 +917,10 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 # of such a group reports many defects, so a suppression or an accepted risk of
 # one rule never covers another rule of the group.
 MERGE_ONLY_ISSUES = frozenset(
-    {"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_JAVA_OVERLAPS}
+    {
+        "template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_JAVA_OVERLAPS,
+        *_INFER_PARTNERS,
+    }
 )
 
 
@@ -1146,6 +1178,8 @@ class CategoryMap:
             return _spotbugs_category(rule_id)
         if tool_name == "errorprone":
             return _errorprone_category(rule_id)
+        if tool_name == "infer":
+            return row_category(infer_row(rule_id))
         if tool_name == "ruff":
             # The Ruff runner selects only the logic rules of row T19-01.
             return _LOGIC
@@ -1455,6 +1489,33 @@ def errorprone_row(rule_id: str) -> str | None:
     if rule_id in _ERRORPRONE_LINT_ROWS:
         return _ERRORPRONE_LINT_ROWS[rule_id]
     return ERRORPRONE_ROWS.get(rule_id.removeprefix(ERRORPRONE_RULE_PREFIX))
+
+
+# The Infer runner names each issue type `infer.<type>`, such as `infer.THREAD_SAFETY_VIOLATION`. The data file gives
+# the row of each type of Infer 1.3.0's checkers that read Java. A type outside it is a logic defect, row T19-01.
+INFER_RULE_PREFIX = "infer."
+_INFER_TYPES_FILE = Path(__file__).resolve().parents[1] / "data" / "infer-issue-types.txt"
+_INFER_DEFAULT_ROW = "T19-01"
+
+
+def _infer_types() -> dict[str, tuple[str, str]]:
+    types: dict[str, tuple[str, str]] = {}
+    for line in _INFER_TYPES_FILE.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, _checker, _enabled, row, readable = line.split(maxsplit=4)
+            types[name] = (row, readable)
+    return types
+
+
+_INFER_TYPES = _infer_types()
+INFER_ROWS: dict[str, str] = {name: row for name, (row, _) in _INFER_TYPES.items()}
+# Infer's readable name of each issue type, such as "Thread Safety Violation".
+INFER_READABLE_NAMES: dict[str, str] = {name: readable for name, (_, readable) in _INFER_TYPES.items()}
+
+
+def infer_row(rule_id: str) -> str:
+    """Returns the taxonomy row of an Infer issue type."""
+    return INFER_ROWS.get(rule_id.removeprefix(INFER_RULE_PREFIX), _INFER_DEFAULT_ROW)
 
 
 def _errorprone_category(rule_id: str) -> str | None:

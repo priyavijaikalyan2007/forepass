@@ -101,6 +101,8 @@ SPOTBUGS_EFFORTS = ("min", "default", "max")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 # An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
 _ERRORPRONE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,99}")
+# An Infer issue type, such as THREAD_SAFETY_VIOLATION.
+_INFER_ISSUE_TYPE = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 _JAVA_PACKAGE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,30}")
 PMD_CLOSE_RESOURCE_TYPES = (
     "java.lang.AutoCloseable",
@@ -206,6 +208,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "errorprone_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "nullaway_annotated_packages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "errorprone_suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # Infer is slow, so it runs only when this setting turns it on (#459).
+    "infer": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "infer_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -732,6 +737,36 @@ class Configuration:
             )
         return tuple(dict.fromkeys(entries))
 
+    def infer(self) -> bool:
+        """Returns whether the Infer runner runs. The default is false, because Infer is slow (#459).
+
+        Raises:
+            ForePassError: If the value is not a boolean.
+        """
+        value = self.raw.get("infer", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'infer' expects true or false.")
+        return value
+
+    def infer_skip(self) -> tuple[str, ...]:
+        """Returns the Infer issue types that the Infer runner turns off, such as "THREAD_SAFETY_VIOLATION".
+
+        The list is empty by default, so Infer reports each issue type that it turns on by default.
+
+        Raises:
+            ForePassError: If an entry is not an issue type name.
+        """
+        value = self.raw.get("infer_skip")
+        if value is None:
+            return ()
+        entries = _as_list("infer_skip", value)
+        if any(not isinstance(item, str) or _INFER_ISSUE_TYPE.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                "The setting 'infer_skip' expects a list of Infer issue types, such as"
+                f' ["THREAD_SAFETY_VIOLATION"]. It got {value!r}.'
+            )
+        return tuple(dict.fromkeys(entries))
+
     def nullaway_annotated_packages(self) -> tuple[str, ...] | None:
         """Returns the packages that NullAway checks as annotated, or None when unset.
 
@@ -1187,6 +1222,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "pmd_close_resource_allowed_methods": lambda config: config.pmd_close_resource_allowed_methods(),
     "spotbugs_skip": lambda config: config.spotbugs_skip(),
     "errorprone_skip": lambda config: config.errorprone_skip(),
+    "infer": lambda config: config.infer(),
+    "infer_skip": lambda config: config.infer_skip(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 

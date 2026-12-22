@@ -266,6 +266,13 @@ counts the issue once, but a suppression of one does not cover the others:
 | `UnusedVariable` | `UnusedAssignment` | `DLS_DEAD_LOCAL_STORE` |
 | `StaticAssignmentInConstructor` | `AssignmentToNonFinalStatic` | `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` |
 | `NonOverridingEquals` | `SuspiciousEqualsMethodName` | `EQ_SELF_USE_OBJECT` |
+| `GuardedBy` | None | `IS2_INCONSISTENT_SYNC`, `UG_SYNC_SET_UNSYNC_GET` |
+| `NullAway` | None | `NP_NULL_ON_SOME_PATH`, `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` |
+
+Infer, when the setting `infer` enables it, joins the last two groups with its
+race and null dereference. The image test plants a case of each check, with
+Error Prone's `@GuardedBy` and JSpecify's `@NullMarked`, at the line of SpotBugs. See
+[Infer for Java](java-infer.md#overlaps-with-spotbugs-and-pmd).
 
 Each group keeps one ForePass category, so Error Prone's check takes the
 category of the PMD rule or the SpotBugs pattern. Two checks fire at a planted

@@ -113,8 +113,62 @@ def _partners() -> dict[str, set[str]]:
     }
 
 
+# GuardedBy and NullAway share an issue with SpotBugs and Infer. Error Prone reads its own @GuardedBy, and NullAway
+# reads JSpecify's @NullMarked, by their names, so each stands in here as source.
+_SHARED_CASES = {
+    f"{_SOURCES}/com/google/errorprone/annotations/concurrent/GuardedBy.java": (
+        "package com.google.errorprone.annotations.concurrent;\n"
+        "import java.lang.annotation.*;\n"
+        "@Retention(RetentionPolicy.CLASS)\n"
+        "public @interface GuardedBy { String value(); }\n"
+    ),
+    f"{_SOURCES}/g/G.java": (
+        "package g;\n"
+        "import com.google.errorprone.annotations.concurrent.GuardedBy;\n"
+        "public class G {\n"
+        "    @GuardedBy(\"this\")\n"
+        "    private int count;\n"
+        "    public synchronized void add() { count++; }\n"
+        "    public void reset() { count = 0; } // PAIR IS2_INCONSISTENT_SYNC\n"
+        "}\n"
+    ),
+    f"{_SOURCES}/org/jspecify/annotations/NullMarked.java": (
+        "package org.jspecify.annotations;\n"
+        "import java.lang.annotation.*;\n"
+        "@Retention(RetentionPolicy.RUNTIME)\n"
+        "public @interface NullMarked {}\n"
+    ),
+    f"{_SOURCES}/org/jspecify/annotations/Nullable.java": (
+        "package org.jspecify.annotations;\n"
+        "import java.lang.annotation.*;\n"
+        "@Target(ElementType.TYPE_USE)\n"
+        "@Retention(RetentionPolicy.RUNTIME)\n"
+        "public @interface Nullable {}\n"
+    ),
+    f"{_SOURCES}/n/L.java": (
+        "package n;\n"
+        "import org.jspecify.annotations.NullMarked;\n"
+        "import org.jspecify.annotations.Nullable;\n"
+        "@NullMarked\n"
+        "public class L {\n"
+        "    static String name(boolean flag) {\n"
+        "        String value = flag ? \"x\" : null;\n"
+        "        return value.trim(); // PAIR NP_NULL_ON_SOME_PATH\n"
+        "    }\n"
+        "    static @Nullable String find(boolean flag) {\n"
+        "        return flag ? \"x\" : null;\n"
+        "    }\n"
+        "    static int size(boolean flag) {\n"
+        "        String value = find(flag);\n"
+        "        return value.length(); // PAIR NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE\n"
+        "    }\n"
+        "}\n"
+    ),
+}
+
+
 def test_error_prone_reports_each_issue_that_it_shares_with_pmd_or_spotbugs_at_their_line(tmp_path: Path) -> None:
-    files = {**_PAIR_FILES, f"{_SOURCES}/p/E.java": _ERROR_CASES}
+    files = {**_PAIR_FILES, f"{_SOURCES}/p/E.java": _ERROR_CASES, **_SHARED_CASES}
     target, build = _target(tmp_path, files)
     result = _errorprone(tmp_path, target, build)
     found = {(name, line, rule) for name, line, rule, _ in _found(result)}

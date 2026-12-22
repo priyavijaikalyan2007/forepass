@@ -31,6 +31,7 @@ rule of a ForePass comment are its reason, as the user decided on 19 December
 2026. A `--` there still marks the reason.
 """
 
+import functools
 import hashlib
 import os
 import re
@@ -42,6 +43,7 @@ from forepass.core import sarif
 from forepass.runners import base, exclusions, tool_settings
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
 from forepass.runners.code_security import errorprone, java_build
 from forepass.runners.scan_scope import ScanScope
 
@@ -190,6 +192,14 @@ _FB_JUSTIFICATION = re.compile(r"\bjustification\s*=\s*\"(?P<text>(?:[^\"\\]|\\.
 # The root element of a SpotBugs filter file. ForePass passes no filter of the target to SpotBugs.
 _SPOTBUGS_FILTER = re.compile(r"<FindBugsFilter[\s>/]")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
+# Infer's comments, which hide the issue types that they list on the next line or lines, per Suppressions.ml in Infer
+# 1.3.0. Infer matches each keyword with a space after it.
+_INFER_IGNORE = re.compile(r"(?P<marker>@infer-ignore(?:-every)?) (?P<rest>.*)")
+# An annotation whose name ends in SuppressLint, such as Android's, which Infer honors when a value names an issue type,
+# per Reporting.ml in Infer 1.3.0. Infer also honors an annotation whose name ends in an issue type without its first
+# word, such as @IgnoreNullDereference. The finder does not count those, because ordinary names such as @MapKey or
+# @ResponseError end in such words too.
+_SUPPRESS_LINT = re.compile(r"@(?:[\w.]+\.)?\w*SuppressLint\s*\(")
 # The files that are XML, where a comment cannot hold `--`: Maven, MSBuild, .NET configuration and
 # resources, XAML, NuGet specifications, and plain XML, XSD, XSLT, SVG, and WSDL files.
 XML_SUFFIXES = (
@@ -264,6 +274,11 @@ def scan_lines(
             marker = "@" + spotbugs.group(0).rstrip("( \t").split(".")[-1].lstrip("@")
             hits.append(CommentHit("spotbugs", marker, number, bool(reason and _has_words(reason.group("text")))))
             continue
+        lint = _SUPPRESS_LINT.search(line) if java else None
+        if lint is not None:
+            reason = _infer_lint(lines, index, lint.end())
+            if reason is not None:
+                hits.append(CommentHit("infer", "@SuppressLint", number, reason))
         annotation = _SUPPRESS_WARNINGS.search(line) if java else None
         if annotation is not None:
             hit = _pmd_annotation(lines, index, annotation.end(), javac_pass)
@@ -285,6 +300,37 @@ def _annotation_end(window: str) -> int:
         if depth == 0:
             return position + 1
     return len(window)
+
+
+@functools.cache
+def _infer_names() -> frozenset[str]:
+    """Returns each Infer issue type and readable name, as Infer compares them.
+
+    Infer compares lower case, without spaces, "_", or "-".
+    """
+    names = [*categories.INFER_ROWS, *categories.INFER_READABLE_NAMES.values()]
+    return frozenset(_infer_key(name) for name in names)
+
+
+def _infer_key(text: str) -> str:
+    return re.sub(r"[ _-]", "", text.lower())
+
+
+def _infer_lint(lines: Sequence[str], index: int, start: int) -> bool | None:
+    """Reads a @SuppressLint annotation that starts on a line, after its "(".
+
+    Returns whether a trailing comment after the annotation gives a reason, or None when no value names an Infer issue
+    type.
+    """
+    window = "\n".join([lines[index][start:], *lines[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
+    end = window.find(")")
+    values = [match.group(1) for match in _JAVA_STRING.finditer(window[: end if end >= 0 else len(window)])]
+    names = _infer_names()
+    if not any(_infer_key(value) in names for value in values):
+        return None
+    after = window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
+    _, separator, reason = after.partition("//")
+    return bool(separator) and _has_words(reason)
 
 
 def _pmd_annotation(lines: Sequence[str], index: int, start: int, javac_pass: bool = True) -> bool | None:
@@ -487,8 +533,9 @@ def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) ->
         ("detect-secrets", _DETECT_SECRETS, _free_reason),
         ("dotnet", _PRAGMA, _pragma_reason),
         ("pmd", _NOPMD, _free_reason),
+        ("infer", _INFER_IGNORE, _no_reason),
     ):
-        if tool == "pmd" and not java:
+        if tool in ("pmd", "infer") and not java:
             continue
         match = pattern.search(line)
         if match is not None:

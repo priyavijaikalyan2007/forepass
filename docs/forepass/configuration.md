@@ -128,6 +128,8 @@ This rule stops one global file from widening access to every target.
 | `errorprone_skip` | Neutral | Global or per-target | The lists join |
 | `nullaway_annotated_packages` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `infer` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `infer_skip` | Neutral | Global or per-target | The lists join |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -323,6 +325,18 @@ nullaway_annotated_packages = ["org.example"]
 errorprone_suppressions = "everywhere"
 ```
 
+Two settings control Infer. See [Infer for Java](java-infer.md#settings).
+
+- `infer` enables Infer's pass over the Java build. The default, false,
+  skips it, and the report says so.
+- `infer_skip` omits Infer issue types, such as `"THREAD_SAFETY_VIOLATION"`.
+  A name that is not an Infer issue type fails the Infer run.
+
+```toml
+infer = true
+infer_skip = ["NULLPTR_DEREFERENCE"]
+```
+
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
 there, so the default, false, skips them. Set it when a build runs those
@@ -440,6 +454,8 @@ binary files.
 | PMD | `NOPMD` in a `//` or `/*` comment, in a `.java` file | Any words after the marker |
 | Java, for PMD, and javac for some values | `@SuppressWarnings` with `"PMD"`, `"PMD.<rule>"`, `"all"`, `"unused"`, `"serial"`, or `"fallthrough"`, in a `.java` file | A trailing `//` comment |
 | SpotBugs | `@SuppressFBWarnings`, and SpotBugs' old `edu.umd.cs.findbugs.annotations.SuppressWarnings`, in a `.java` file | A `justification` that is not empty |
+| Infer | `@infer-ignore` and `@infer-ignore-every`, with issue types, in a `.java` file | None. Infer reads each word after the marker as an issue type |
+| Infer | An annotation whose name ends in `SuppressLint`, with an Infer issue type, in a `.java` file | A trailing `//` comment |
 
 ESLint, ShellCheck, hadolint, .NET, and PMD's `NOPMD` comment define a place for a reason. For a Java annotation, ForePass reads a trailing `//` comment, as for a .NET pragma. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.
@@ -472,9 +488,9 @@ comment removed.
 
 ### What each tool can do in the strict modes
 
-ForePass can make each tool that it runs ignore its own comments, with three
-exceptions. They are a plpgsql_check pragma, a SpotBugs annotation, and a
-NullAway annotation, as the limits below describe:
+ForePass can make each tool that it runs ignore its own comments, with four
+exceptions. They are a plpgsql_check pragma, a SpotBugs annotation, a NullAway
+annotation, and an Infer annotation, as the limits below describe:
 
 | Tool | How ForePass ignores its comments |
 |---|---|
@@ -498,15 +514,20 @@ NullAway annotation, as the limits below describe:
 | SpotBugs | None. SpotBugs reads its annotation from the class file, and its own ordering rules keep that check enabled |
 | Error Prone | `-XepIgnoreSuppressionAnnotations`, which also covers javac's deprecation warnings in the pass |
 | NullAway | None. NullAway checks its own `@SuppressWarnings` names before it reports |
+| Infer | Infer marks an issue that an `@infer-ignore` comment hides, and ForePass keeps it. Infer drops an issue under an annotation before its report, with no option |
 
-Three limits apply. A ForePass comment covers only its own line and the line
+Five limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as
 `PERFORM plpgsql_check_pragma('disable:check');`, as a statement of the
 function, so no mode disables it. Each such pragma is still a suppression
-comment finding. SpotBugs honors `@SuppressFBWarnings` in every mode, as
+comment finding.
+
+SpotBugs honors `@SuppressFBWarnings` in every mode, as
 [SpotBugs for Java](java-spotbugs.md#comments) explains, and each annotation is
 still a finding. NullAway honors `@SuppressWarnings("NullAway")` in every mode,
-as [NullAway for Java](java-nullaway.md#comments) explains.
+as [NullAway for Java](java-nullaway.md#comments) explains. Infer honors
+`@SuppressLint` and annotations named after an issue type in every mode, as
+[Infer for Java](java-infer.md#comments) explains.
 
 ### Ignore files of each tool
 
@@ -550,6 +571,7 @@ target.
 | gitleaks | `.gitleaks.toml` at the target root | Each `[[rules]]` entry, as an added rule named `target-<id>` | Each allowlist, `extend.disabledRules`, and `extend.useDefault = false` |
 | dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule enabled, with the options that dclint 3.1.0 accepts for it. A higher level. More `prohibitedTags`, which ForePass adds to the default tags | A rule disabled or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
 | djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
+| Infer | `.inferconfig` at the target root, when the setting `infer` enables Infer | A checker set to `true`, `enable-issue-type`, and the taint options `pulse-taint-sources`, `pulse-taint-sinks`, `pulse-taint-propagators`, and `pulse-taint-policies` | Every other option, such as a checker set to `false`, `disable-issue-type`, a path list, `pulse-taint-sanitizers`, and `pulse-taint-config` |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 ForePass also drops each setting of a file that this table does not name. An example is an output format, which ForePass sets for itself. ForePass also

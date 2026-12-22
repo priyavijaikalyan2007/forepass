@@ -271,6 +271,8 @@ and the merged view counts an issue once when they report it at one line.
 its SpotBugs pattern.
 [Error Prone for Java](java-errorprone.md#overlaps-with-pmd-and-spotbugs) lists
 each Error Prone check with its PMD rule and its SpotBugs pattern.
+[Infer for Java](java-infer.md#overlaps-with-spotbugs-and-pmd) lists Infer's
+leak with `CloseResource`.
 
 ## Run it
 

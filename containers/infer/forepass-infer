@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 2b11cc0a-d070-4663-a98b-d3013a92f8ba
+# Created: 2026
+
+# PURPOSE: ForePass's Infer driver. It captures each javac job into one results folder, then analyzes them once.
+# FLOW: forepass-infer <jobs folder> <job>... -> infer capture per job -> infer analyze -> report.json
+# SECURITY: Runs offline as a user that is not root. It reads the build's copy and writes only the jobs folder.
+#
+# Each job folder holds `javac.args`, a javac argument file that ForePass writes, with its output folders inside the
+# job folder. A capture that fails leaves its exit code in the job's `status` file, and the other jobs still run.
+# The analysis runs once over all captures, because RacerD and Pulse follow calls across modules. Each Infer call
+# reads only the configuration file that ForePass writes, never a `.inferconfig` of the target.
+
+set -eu
+
+jobs="$1"
+shift
+config="${jobs}/inferconfig.json"
+results="${jobs}/infer-out"
+
+for job in "$@"; do
+    set +e
+    infer capture --inferconfig-path "${config}" --results-dir "${results}" --continue --no-progress-bar \
+        --project-root /work/src -- javac "@${job}/javac.args" > "${job}/log" 2>&1
+    echo "$?" > "${job}/status"
+    set -e
+done
+
+set +e
+infer analyze --inferconfig-path "${config}" --results-dir "${results}" --keep-going --no-progress-bar \
+    --project-root /work/src > "${jobs}/analyze.log" 2>&1
+echo "$?" > "${jobs}/analyze.status"
+exit 0

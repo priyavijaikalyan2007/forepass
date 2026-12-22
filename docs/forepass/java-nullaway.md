@@ -63,3 +63,18 @@ sets. NullAway checks these names itself before it reports, and it has no
 option that disables this. So it honors them in every inline mode, and in the
 modes `forepass` and `never` the runner's note says so. Each such annotation is
 still a finding of rule `forepass.suppression-comment`.
+
+## Overlaps
+
+NullAway, SpotBugs, and Infer find some of the same null dereferences. Per
+decision D40, each tool runs, and the merged view counts an issue once when
+they report it at one line. In `@NullMarked` code, the Error Prone image test
+checks NullAway at the line of SpotBugs' `NP_NULL_ON_SOME_PATH` and
+`NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE`. A planted Maven project showed it at
+the line of Infer's `NULLPTR_DEREFERENCE` too.
+
+NullAway reports other defects too, so a suppression of one tool's finding
+does not cover the others. For the same reason, a merged row can join a nullable return that NullAway reports with a
+dereference that SpotBugs reports on the same line. The row names both rules,
+and the SARIF keeps each finding. See
+[Infer for Java](java-infer.md#overlaps-with-spotbugs-and-pmd).

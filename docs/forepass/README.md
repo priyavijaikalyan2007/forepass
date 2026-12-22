@@ -119,6 +119,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
   javac pass over the Java build. It runs from a self-built image.
 - [NullAway for Java](java-nullaway.md): null dereferences in code that marks
   which values can be null, in the same pass.
+- [Infer for Java](java-infer.md): data races, deadlocks, null dereferences,
+  and resource leaks, across methods and modules of the Java build. It runs
+  from a self-built image, and is off by default.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.
