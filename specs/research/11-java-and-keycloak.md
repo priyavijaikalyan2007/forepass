@@ -1014,7 +1014,12 @@ Facts from runs and from PIT's options:
   with no coverage. Two survived lines checked by hand were real gaps: a call
   that the tests do not check.
 - PIT writes `mutations.xml` as it goes, with the root attribute
-  `partial="true"`. So a run that stops keeps the mutants that it finished.
+  `partial="true"`. It reports a class when each of its mutants is done. So a
+  run that stops keeps the classes that it finished. On jsoup, no class was
+  done after 8 minutes, at 4 threads or at 18.
+- At 18 threads on 18 processors, PIT logged 24 TIMED_OUT mutants in 4
+  minutes of jsoup, and 4 at 4 threads. PIT counts TIMED_OUT as caught, so
+  the default is half the host's processors.
 - The command line needs `junit-platform-launcher` at the version of the
   target's platform. Without it, the coverage worker fails on
   `LauncherFactory`. The build copies it under the network grant.

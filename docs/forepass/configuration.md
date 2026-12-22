@@ -361,8 +361,8 @@ Five settings control PIT in `forepass mutate`. See
 [Mutation testing with PIT](java-pit.md).
 
 - `pit_no_coverage = false` drops the findings for lines that no test runs.
-- `pit_threads` sets PIT's test threads. The default is the host's processor
-  count.
+- `pit_threads` sets PIT's test threads. The default is half the host's
+  processors.
 - `pit_timeout_minutes` limits PIT on each module. The default is 240.
 - `mutate_modules` and `mutate_classes` give the default slice of a run. The
   options `--module` and `--classes` replace them for one run.

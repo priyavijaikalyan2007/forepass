@@ -82,10 +82,15 @@ target's own platform, under the same grant. JUnit 4 tests need no launcher.
 
 PIT then runs once per module, in the self-built image `forepass/pit:1.31.0`,
 with no network, as a non-root user. It reads a read-only copy of the build.
-The setting `pit_threads` sets its test threads, and its default is the host's
-processor count. The setting `pit_timeout_minutes` limits each module, and its
-default is 240 minutes. PIT writes its report as it goes, so a module that runs
-out of time keeps the mutants that PIT finished.
+The setting `pit_threads` sets its test threads, and its default is half the
+host's processors. PIT counts a mutant whose tests run out of time as caught.
+An overloaded host makes more tests run out of time, which hides weak tests.
+On jsoup, 18 threads on 18 processors gave six times the timeouts of 4 threads.
+
+The setting `pit_timeout_minutes` limits each module, and its default is 240
+minutes. PIT reports a class when each of its mutants is done, so a module that
+runs out of time keeps the classes that PIT finished. A large class can take
+many minutes, and a slice of classes splits the work.
 
 PIT runs the tests in the module's folder, as Surefire does, so a test can
 open its files by a relative path.
@@ -138,7 +143,7 @@ with either annotation. It still skips `@Generated` code.
 | Setting | Values | Default |
 |---|---|---|
 | `pit_no_coverage` | `true` or `false` | `true` |
-| `pit_threads` | A whole number from 1 to 256 | The host's processor count |
+| `pit_threads` | A whole number from 1 to 256 | Half the host's processors |
 | `pit_timeout_minutes` | A number above 0 | `240` |
 | `mutate_modules` | Module folders, relative to the target root | Every module |
 | `mutate_classes` | PIT class globs | Every class |

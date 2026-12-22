@@ -168,8 +168,8 @@ class ModuleRun:
 def read_mutations(text: str) -> list[Mutant]:
     """Reads the mutants of PIT's mutations.xml, keeping each complete one of a report that a run left unfinished.
 
-    PIT writes the report as it goes, with the root attribute partial="true", so a run that stops leaves the mutants
-    that it finished.
+    PIT writes the report as it goes, a class at a time, with the root attribute partial="true", so a run that stops
+    leaves the classes that it finished.
     """
     mutants: list[Mutant] = []
     stack: list[str] = []
@@ -573,8 +573,9 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
         name = f"module {run.folder}" if run.folder else "the root module"
         if run.timed_out:
             message += (
-                f" PIT ran out of time on {name}, so its findings cover only the mutants that it finished. The"
-                " setting pit_timeout_minutes sets the limit, and a slice of classes splits the work."
+                f" PIT ran out of time on {name}, so its findings cover only the classes that it finished. PIT"
+                " reports a class when each of its mutants is done. The setting pit_timeout_minutes sets the limit,"
+                " and a slice of classes splits the work."
             )
         if run.problem:
             message += f" PIT did not finish {name}: {run.problem}."

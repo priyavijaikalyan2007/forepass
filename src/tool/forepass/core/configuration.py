@@ -831,14 +831,18 @@ class Configuration:
         return value
 
     def pit_threads(self) -> int:
-        """Returns the number of test threads of PIT, by default the host's processor count.
+        """Returns the number of test threads of PIT, by default half the host's processors.
+
+        PIT counts a mutant whose tests run out of time as caught. On an overloaded host more tests run out of
+        time, which hides weak tests, so the default leaves room. On jsoup, 18 threads on 18 processors gave six
+        times the timeouts of 4 threads.
 
         Raises:
             ForePassError: If the value is not a whole number from 1 to 256.
         """
         value = self.raw.get("pit_threads")
         if value is None:
-            return max(1, os.cpu_count() or 1)
+            return max(1, (os.cpu_count() or 1) // 2)
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 256:
             raise ForePassError(f"The setting 'pit_threads' expects a whole number from 1 to 256. It got {value!r}.")
         return value
@@ -846,7 +850,8 @@ class Configuration:
     def pit_timeout_minutes(self) -> float:
         """Returns the time limit of PIT on one module, in minutes, 240 by default.
 
-        A module that runs out of time keeps the mutants that PIT finished, since PIT writes its report as it goes.
+        A module that runs out of time keeps the classes that PIT finished, since PIT reports each class when it is
+        done.
 
         Raises:
             ForePassError: If the value is not a number above 0.
