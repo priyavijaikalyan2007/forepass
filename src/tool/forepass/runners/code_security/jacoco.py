@@ -43,6 +43,7 @@ from forepass.core import sarif
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
+from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "jacoco"
 RULE_ID = "jacoco.coverage-below-minimum"
@@ -214,17 +215,40 @@ class JaCoCoRunner:
 
         reports: list[Coverage] = []
         unreadable: list[str] = []
+        out_of_scope: list[str] = []
         for relative, path in sorted(sources.items()):
             module = module_of(relative)
-            if module and context.scope.excludes(f"{module}/"):
+            # A report that the setting names is read even in a folder that git ignores, since the user asked for it.
+            if relative not in named and module and context.scope.excludes(f"{module}/"):
+                out_of_scope.append(relative)
                 continue
             try:
                 reports.append(read_report(path, relative))
             except NotJaCoCo as error:
                 unreadable.append(f"{relative}, because {error}")
-        below = [] if limit is None else [report for report in reports if report.percent < limit]
-        findings = [_finding(root, report, limit) for report in below if limit is not None]
-        return _result(base.RunnerStatus.RAN, _message(reports, unreadable, missing, limit, len(findings)), findings)
+        findings: list[sarif.Finding] = []
+        unplaced: list[str] = []
+        for report in reports:
+            if limit is None or report.percent >= limit:
+                continue
+            anchor = _anchor(root, report, context.scope)
+            if anchor is None:
+                unplaced.append(report.path)
+                continue
+            findings.append(_finding(report, limit, anchor))
+        message = _message(reports, unreadable, missing, limit, len(findings))
+        if out_of_scope:
+            message += (
+                f" It left out {len(out_of_scope)} report(s) of modules outside the scan scope, such as"
+                f" {out_of_scope[0]}."
+            )
+        if unplaced:
+            message += (
+                f" {len(unplaced)} report(s) below the limit have no build file or report path in the scan scope to"
+                f" hold the finding, such as {unplaced[0]}. Name the module's build file, or put the report in a"
+                " folder that the scan reads."
+            )
+        return _result(base.RunnerStatus.RAN, message, findings)
 
     def _copy_root(self, context: base.RunnerContext) -> Path | None:
         """Returns the build's copy of the target when the target's own build command wrote it, or None."""
@@ -237,13 +261,32 @@ class JaCoCoRunner:
         return copy_root if copy_root.is_dir() else None
 
 
-def _finding(root: Path, report: Coverage, limit: float) -> sarif.Finding:
-    folder = f"{report.module}/" if report.module else ""
-    uri = next(
-        (f"{folder}{name}" for name in _BUILD_FILES if (root / folder / name).is_file()),
-        report.path,
-    )
-    where = f"module {report.module}" if report.module else "the root module"
+def _anchor(root: Path, report: Coverage, scope: ScanScope) -> tuple[str, int | None] | None:
+    """Returns the file and line that hold a finding: the nearest build file at or above the module, or the report.
+
+    The track drops a finding whose path the scan scope excludes, and git often ignores the build output folder that
+    holds the report. So a build file comes first, and the report itself only when the scope reads it.
+    """
+    parts = report.module.split("/") if report.module else []
+    for depth in range(len(parts), -1, -1):
+        folder = "/".join(parts[:depth])
+        prefix = f"{folder}/" if folder else ""
+        for name in _BUILD_FILES:
+            uri = prefix + name
+            if (root / uri).is_file() and not scope.excludes(uri):
+                return uri, 1
+    return (report.path, None) if not scope.excludes(report.path) else None
+
+
+def _finding(report: Coverage, limit: float, anchor: tuple[str, int | None]) -> sarif.Finding:
+    uri, line = anchor
+    if not any(part in _OUTPUT_DIRS for part in report.path.split("/")[:-1]):
+        # A report outside a build output folder, which the setting jacoco_reports named, has no module of its own.
+        where = "the code that the report counts"
+    elif "/jacoco-aggregate/" in f"/{report.path}":
+        where = f"the modules that the aggregate report of {_module_name(report.module)} covers"
+    else:
+        where = _module_name(report.module)
     return sarif.Finding(
         rule_id=RULE_ID,
         message=(
@@ -252,7 +295,7 @@ def _finding(root: Path, report: Coverage, limit: float) -> sarif.Finding:
             f" JaCoCo report {report.path}."
         ),
         uri=uri,
-        start_line=1 if uri != report.path else None,
+        start_line=line,
         level="warning",
         properties={"forepass/row": "T10-04"},
     )
@@ -281,6 +324,10 @@ def _message(
             f" The setting jacoco_reports names {len(missing)} report(s) that do not exist, such as {missing[0]}."
         )
     return message
+
+
+def _module_name(module: str) -> str:
+    return f"module {module}" if module else "the root module"
 
 
 def _percent(value: float) -> str:

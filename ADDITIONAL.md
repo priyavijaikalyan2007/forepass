@@ -32,6 +32,7 @@ Write specs about "the user", the person or team that runs ForePass. Do not fram
 When the right behavior is unclear, let the user decide through a setting. Choose a default that respects what the user already wrote.
 
 Run each tool by default, even a slow one. Skipping a tool is the user's choice, through a setting. The user decided this on 22 December 2026, when Infer became on by default.
+The rule applies inside each command. A tool that runs the target's tests many times, such as PIT, gets its own command, such as `forepass mutate`, and runs by default there. The user decided this on 22 December 2026.
 
 ForePass is generic. Each check comes from the primary sources of the language, framework, or tool it reads, and works on any target.
 The user's own repositories, such as the sample application and the sample identity provider, are examples. They are not the set that ForePass is tuned to pass.

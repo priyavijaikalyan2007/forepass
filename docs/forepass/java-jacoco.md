@@ -26,9 +26,13 @@ coverage_minimum = 80
 ```
 
 Then each report below the limit is a warning of rule
-`jacoco.coverage-below-minimum`, in category 10. The finding sits on the
-module's `pom.xml`, `build.gradle`, or `build.gradle.kts`, and names the
-report.
+`jacoco.coverage-below-minimum`, in category 10. The finding names the report.
+It sits on the module's `pom.xml`, `build.gradle`, or `build.gradle.kts`. When
+the module has none, it sits on the nearest build file in a folder above.
+
+Git often ignores the build output folder, and a run drops each finding in a path
+that the scan scope excludes. So the finding sits on the report itself only
+when the scan reads that path. When it cannot sit anywhere, the note says so.
 
 ## Where the reports come from
 
@@ -51,9 +55,11 @@ target root:
 jacoco_reports = ["coverage/jacoco.xml"]
 ```
 
+A report that the setting names is read even in a folder that git ignores.
+
 A report reflects the build that last wrote it, so the note gives the time of
 its last test session. A module that the setting `exclude_paths` or a
-`.forepassignore` file excludes is not read.
+`.forepassignore` file excludes is not read, and the note counts it.
 
 ## What the import reads
 

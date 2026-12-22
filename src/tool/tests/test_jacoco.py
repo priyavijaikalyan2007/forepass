@@ -147,6 +147,28 @@ def test_a_named_report_an_excluded_module_and_a_bad_file_are_handled(tmp_path: 
     assert [uri for uri, *_ in _rows(result)] == ["coverage/all.xml"]
     assert "could not read 1 file(s), such as bad/target/site/jacoco/jacoco.xml" in result.message
     assert "names 1 report(s) that do not exist, such as nope.xml" in result.message
+    assert "left out 1 report(s) of modules outside the scan scope, such as old/target" in result.message
+
+
+def test_a_finding_moves_off_a_folder_that_git_ignores(tmp_path: Path) -> None:
+    _write(tmp_path / "t", {
+        "pom.xml": "<project/>",
+        "core/target/site/jacoco/jacoco.xml": _report("core", 1, 9),
+        "core/target/site/jacoco-aggregate/jacoco.xml": _report("core", 2, 8),
+        "coverage/all.xml": _report("all", 3, 7),
+    })
+    ignored = scan_scope.ScanScope(ignored_paths=("core/target", "coverage"))
+    result = _run(tmp_path, {"coverage_minimum": 50, "jacoco_reports": ["coverage/all.xml"]}, scope=ignored)
+    rows = _rows(result)
+    # No core/pom.xml exists, so each finding climbs to the root pom.xml, which the scope reads.
+    assert [(uri, line) for uri, line, *_ in rows] == [("pom.xml", 1)] * 3
+    texts = [text for *_, text in rows]
+    assert sum("the aggregate report of module core covers" in text for text in texts) == 1
+    assert sum("lines of the code that the report counts," in text for text in texts) == 1
+    (tmp_path / "t" / "pom.xml").unlink()
+    result = _run(tmp_path, {"coverage_minimum": 50}, scope=ignored)
+    assert _rows(result) == []
+    assert "2 report(s) below the limit have no build file or report path in the scan scope" in result.message
 
 
 class _Stage:
