@@ -38,6 +38,7 @@ def to_findings(
     source_root: Path | None = None,
     category_of: Callable[[str], str | None] | None = None,
     note_categories: frozenset[str] = NOTE_CATEGORIES,
+    row_of: Callable[[str], str | None] | None = None,
 ) -> list[sarif.Finding]:
     """Converts the Opengrep SARIF output into findings.
 
@@ -55,6 +56,8 @@ def to_findings(
             is reported as a note. None keeps each level as the rule sets it.
         note_categories: The categories reported as notes, from the setting
             `note_categories`. The default is maintainability and performance.
+        row_of: Returns the taxonomy row of a rule, kept in the finding's "forepass/row" property. None keeps no
+            row.
 
     Returns:
         The findings parsed from the SARIF. Malformed output yields no findings.
@@ -68,6 +71,9 @@ def to_findings(
                 if honor_in_source and sarif.suppressed_in_source(result):
                     continue
                 finding = _finding_from_result(result, mount_prefix, levels)
+                if finding is not None and row_of is not None and (row := row_of(finding.rule_id)):
+                    properties = {**(finding.properties or {}), "forepass/row": row}
+                    finding = dataclasses.replace(finding, properties=properties)
                 if finding is not None:
                     findings.append(_capped(finding, category_of, note_categories))
     return line_keys.with_line_keys(findings, source_root)

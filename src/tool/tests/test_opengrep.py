@@ -239,6 +239,16 @@ def test_a_category_off_the_note_list_keeps_the_rule_level() -> None:
     assert [finding.level for finding in findings] == ["error", "note", "error"]
 
 
+def test_a_rule_with_a_row_keeps_the_row_in_its_properties() -> None:
+    rows = {"rows-not-closed": "T08-12"}
+    findings = opengrep_sarif.to_findings(_GO_ERROR_SARIF, mount_prefix="/scan", row_of=rows.get)
+    assert [(finding.rule_id, (finding.properties or {}).get("forepass/row")) for finding in findings] == [
+        ("deprecated-ioutil-readfile", None),
+        ("rows-not-closed", "T08-12"),
+        ("parseint-downcast", None),
+    ]
+
+
 def test_without_a_category_map_each_level_stays_as_the_rule_sets_it() -> None:
     findings = opengrep_sarif.to_findings(_GO_ERROR_SARIF, mount_prefix="/scan")
     assert [finding.level for finding in findings] == ["error", "error", "error"]

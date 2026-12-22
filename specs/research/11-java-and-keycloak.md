@@ -147,7 +147,7 @@ step covers it. "Other track" names the track that covers it.
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
 | 7, architecture conformance | Not surveyed. It depends on the map reading Java | Not applicable | Not applicable | Not applicable | Not applicable |
-| 8, performance | PMD "performance", SpotBugs | Not applicable | Not applicable | Not applicable | Not applicable |
+| 8, performance | PMD "performance", SpotBugs. ForePass's Opengrep rule for an outbound call with no timeout, row T08-03 (#451) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 9, data handling and privacy | Opengrep, new Java rules for row T09-01, a token or personal data in a log. Find Security Bugs `CRLF_INJECTION_LOGS`. A protocol mapper that copies a session note into a token | Not applicable | Not applicable | Not applicable | Not applicable |
 | 10, test quality | PIT for row T10-05. An import of a JaCoCo report. Both need a test run, and tests of Keycloak extensions often start Testcontainers | Not applicable | Not applicable | Not applicable | Not applicable |
 | 11, input handling | Jazzer for row T11-01. It needs a fuzz target for each parser | Not applicable | Not applicable | Not applicable | Not applicable |
@@ -155,7 +155,7 @@ step covers it. "Other track" names the track that covers it.
 | 13, live exposure | Other track: live | Not applicable | Not applicable | Not applicable | Custom note: public ingress. The live track probes it |
 | 14, cloud posture | Not applicable | Not applicable | Not applicable | Not applicable | Custom: service account, row T14-08. Other track: cloud, for the deployed service |
 | 15, identity posture | Other track: live identity checks, for the realm's settings. Row T15-07 needs a realm export | Not applicable | Not applicable | Not applicable | Custom: bootstrap admin, Keycloak settings |
-| 16, resilience | Gap. Opengrep rules for timeouts on outbound calls are not written | Not applicable | Not applicable | Not applicable | Custom note: one instance |
+| 16, resilience | ForePass's Opengrep rule for an in-memory replay guard, row T16-10 (#451). The rule for an outbound call with no timeout is in row T08-03, category 8 | Not applicable | Not applicable | Not applicable | Custom note: one instance |
 | 17, data integrity | Not applicable. The sample's extensions hold no database code | Not applicable | Not applicable | Not applicable | Not applicable |
 | 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. A code check of the template text for rows T18-04 and T18-06 is a gap | Not applicable | Not applicable |
 | 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway, Keycloak checks | Custom: the Keycloak version matches the Dockerfile | The parse checks, the Velocity check, and the message key checks | Custom checks | Not applicable |
@@ -761,6 +761,132 @@ Four more facts came from the runs:
   view of the removed job folder. Each pass now makes a new folder.
 - No secret value reaches a message. The pass masks each string literal of a
   message, and a planted test checks the SARIF and the note.
+
+### Opengrep rules, with Task #451
+
+ForePass writes nine Opengrep rules for the Java patterns of the proposed
+Keycloak checks, per Q18. Five are generic Java rules, in
+`rules/opengrep/forepass/forepass-java.yaml`. Four are for Keycloak extensions,
+in `forepass-keycloak.yaml`. Each rule names its row in its metadata, as
+`forepass-row`. The categories code reads it, so each rule takes the category of
+its row.
+
+| Rule | Row | Proposed check |
+|---|---|---|
+| `forepass.keycloak.realm-resource-without-caller-check` | T01-08 | A realm resource with no check of the caller |
+| `forepass.java.in-memory-replay-guard` | T16-10 | A one-time token in a field or a static map |
+| `forepass.java.redirect-built-by-concatenation` | T01-13 | A redirect address joined from strings |
+| `forepass.java.token-parsed-without-signature-check` | T01-30 | A token parsed with no signature check |
+| `forepass.keycloak.authenticator-clears-user` | T01-41 | An authenticator that clears the user |
+| `forepass.keycloak.authenticator-sets-session-user` | T01-41 | An authenticator that sets the session's user directly |
+| `forepass.keycloak.mapper-copies-broker-credential` | T01-41 | A mapper that copies an upstream token into a claim |
+| `forepass.java.secret-in-log` | T09-01 | A token or personal data in a log |
+| `forepass.java.outbound-call-without-timeout` | T08-03 | An outbound call with no timeout |
+
+Facts from the primary sources:
+
+- Keycloak 26.8.3's `AuthenticationFlowContext.setUser()` runs
+  `AuthenticationProcessor.setAutheticatedUser`. That method refuses a change
+  of user, then runs `validateUser()`.
+- `validateUser()` refuses a disabled user and a service account's user. A
+  direct `AuthenticationSessionModel.setAuthenticatedUser()` skips it.
+- From commit `af9472e`, the session adapters themselves refuse a change of
+  user, through `AuthenticationSessionUtils.validateUserChange`.
+- `clearUser()` is deprecated in favor of `resetFlow()`, and calls it.
+- Pull request 53559 fixed CVE-2026-105302. Keycloak's User Session Note mapper
+  now refuses the broker's notes through
+  `ProtocolMapperUtils.isRestrictedUserSessionNote()`.
+- `TokenVerifier.getToken()` and `JWSInput.readJsonContent()` parse a token
+  and check no signature. `TokenVerifier.verify()` runs the checks.
+- `DefaultHttpClientFactory` gives Keycloak's HTTP client a socket timeout of
+  5,000 milliseconds by default.
+
+Decisions in the design:
+
+- The issue placed the timeout rule in category 16. The taxonomy holds an
+  outbound call with no timeout in row T08-03, category 8, so the rule follows
+  the taxonomy. Category 8 is a note category by default.
+- The issue listed `setUser` among the authenticator calls. `setUser` is the
+  safe call that runs the checks, so no rule reports it.
+- A rule that checks for an absence reads the whole class. A check in another
+  file stays out of its view. So the realm resource rule reports only a
+  provider whose `getResource()` returns `this`.
+- The log rule uses taint mode, with `taint_assume_safe_functions`. Without it,
+  the claims of a parsed token, such as `getAccessToken().getOtherClaims()`,
+  counted as the token.
+- With that option, `String.format` and the like do not carry taint. So a
+  secret that a log call formats is a sink itself.
+- An object that the code builds from a secret is not the secret. Spring
+  Security's authentication request masks its password, for one. Only a new
+  string counts.
+- The token rule reports a token read from an authentication note. No API
+  contract says that a note holds a verified token. A note holds whatever
+  string its writer passes.
+- The token rule also passes a read of only the type or the issuer. Keycloak
+  reads these to choose how to verify a token.
+- The redirect rule passes a fixed suffix, such as a trailing slash, because
+  the host comes from the left part alone.
+- The timeout rule reads `openConnection()` only when the code casts it to
+  `HttpURLConnection`. A URL of the class path or of a file is not an
+  outbound call.
+
+The user chose on 22 December 2026 to report the three Keycloak checks as
+warnings. The user then chose notes for the token rule, because each hit in
+main code had its check in another class. The other generic rules report
+warnings, and the timeout rule gives notes because of its category.
+
+Two rules overlap with other tools at one line, per D40. The merged view
+counts such a line once:
+
+- `forepass.keycloak.authenticator-clears-user` with javac's
+  `javac.deprecation`, because `clearUser()` is deprecated.
+- `forepass.java.redirect-built-by-concatenation` with Find Security Bugs'
+  `UNVALIDATED_REDIRECT`.
+
+Each pair only overlaps, so a suppression of one rule does not cover the
+other.
+
+Both rules for the fixed Keycloak defects find the defects in the code before
+the fixes:
+
+- At the parent of commit `af9472e`, the clearUser rule finds each of the 6
+  `clearUser()` calls that the fix removed, in four authenticators.
+- At the parent of the fix of pull request 53559, the mapper rule finds 3
+  hits. Two are in the OIDC User Session Note mapper, and one is in the SAML
+  one.
+- At Keycloak 26.8.3, after both fixes, neither rule gives a hit.
+
+Hits on public code, after the tuning above:
+
+| Project | Main code | Test code |
+|---|---|---|
+| Keycloak 26.8.3, the server's own source | 17 | 189 |
+| keycloak-orgs | 16 | 1 |
+| Keycloak quickstarts | 1 | 0 |
+| keycloak-restrict-client-auth | 1 | 5 |
+| Spring Web Services | 0 | 1 |
+| Commons Lang, Maven Resolver, Maven Surefire, PetClinic | 0 | 0 |
+| AssertJ, AutoValue, google-java-format, Gson, JavaParser, jsoup | 0 | 0 |
+
+- The 61 realm resource hits in Keycloak's tree are all in its test providers,
+  which check no caller.
+- 15 of the 16 keycloak-orgs hits in main code are email addresses in debug
+  logs. Row T09-01 counts an email address as personal data.
+- The token rule gave 3 hits in the main code of the three extensions. Each
+  check is in another class or step. The quickstart's action token handler
+  verifies the same query parameter with an HMAC key, in another file.
+- The token rule gave 7 hits in the main code of Keycloak's own server. Each
+  reads claims to route, to log, or to choose a key. This record did not
+  trace each one to its later check.
+- Keycloak's HTTP Basic authenticator sets the session's user directly. It
+  checks a disabled user itself, but not a service account's user.
+- The generic rules gave no hit in the main code of the non-Keycloak projects.
+  Before the change for built objects, the log rule gave one hit in Spring Web
+  Services: a masked authentication request.
+
+An image test runs `opengrep test` on the planted cases. A second image test
+runs the ForePass runner on them, and checks each finding's line, row, and
+level.
 
 ## Keycloak disclosures of December 2026
 

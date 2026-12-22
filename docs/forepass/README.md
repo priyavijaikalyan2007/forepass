@@ -57,7 +57,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Secrets scanning with detect-secrets](secrets-detect-secrets.md): the third
   secrets runner, from a self-built image.
 - [Static analysis with Opengrep](code-security-opengrep.md): the default static
-  analyzer, with a bundled rule set.
+  analyzer, with a bundled rule set. ForePass's own rules cover Java code and
+  Keycloak extensions.
 - [Static analysis with Bandit](code-security-bandit.md): the Python
   code-security analyzer, from a self-built image.
 - [Logic rules for Python with Ruff](logic-ruff.md): the Python logic

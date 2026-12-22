@@ -226,7 +226,7 @@ def run_code_track(
         for fingerprint, entry in _resolve_baseline(root, layout.run_id, baseline).items()
         if not scope.excludes(scan_scope.uri_of(entry[1]))
     }
-    categories = category_map.CategoryMap(opengrep_packs=category_map.load_opengrep_packs(_default_rules_dir()))
+    categories = category_map.opengrep_category_map(_default_rules_dir())
     report = normalizer.normalize(
         results,
         baseline=baseline_entries,

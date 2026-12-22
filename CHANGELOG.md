@@ -11,6 +11,14 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-22
+
+### Added
+
+- Nine ForePass Opengrep rules check Java code and Keycloak extensions (#451). The Java rules cover redirects joined from strings, tokens read with no signature check, and replay guards in memory. They also cover secrets in logs and outbound calls with no timeout. The Keycloak rules cover realm resources with no check of the caller, and authenticators that clear or set the session's user. A last rule finds a mapper that copies an upstream token into a claim. The token rule reports notes, and the timeout rule gives notes in category 8.
+- The merged view counts a line once when two tools report it (#451). The `clearUser()` rule pairs with javac's deprecation lint, and the redirect rule with Find Security Bugs' `UNVALIDATED_REDIRECT`.
+- A ForePass Opengrep rule can name its taxonomy row with `forepass-row` in its metadata (#451). The finding takes the row's category, and keeps the row in its `forepass/row` property.
+
 ## 2026-12-21
 
 ### Added

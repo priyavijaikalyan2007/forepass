@@ -26,6 +26,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from forepass.core.configuration import NOTE_CATEGORY_CHOICES
 
 CATEGORY_NAMES: dict[str, str] = {
@@ -829,6 +831,18 @@ def _java_same_issue_rules() -> dict[str, str]:
     return rules
 
 
+# ForePass's Opengrep rules for Java that can report a line that another tool reports. Each pair overlaps, and
+# neither covers the other: javac's deprecation lint reports every deprecated call, and Find Security Bugs'
+# UNVALIDATED_REDIRECT follows a request parameter, where the Opengrep rule reads a joined address.
+_OPENGREP_JAVA_OVERLAPS = {
+    "opengrep-keycloak-clear-user": ("forepass.keycloak.authenticator-clears-user", "javac.deprecation"),
+    "opengrep-java-redirect": (
+        "forepass.java.redirect-built-by-concatenation",
+        "spotbugs.security.UNVALIDATED_REDIRECT",
+    ),
+}
+
+
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
 # Rules of different tools that report the same issue. Each tool runs its own
@@ -863,6 +877,7 @@ SAME_ISSUE_RULES = {
         )
     },
     **_java_same_issue_rules(),
+    **{rule: key for key, rules in _OPENGREP_JAVA_OVERLAPS.items() for rule in rules},
 }
 
 # The djLint template rules that find a defect, for row T19-01. Its other rules are style.
@@ -872,7 +887,9 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 # The groups that only merge findings at one line in the merged view. Each rule
 # of such a group reports many defects, so a suppression or an accepted risk of
 # one rule never covers another rule of the group.
-MERGE_ONLY_ISSUES = frozenset({"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS})
+MERGE_ONLY_ISSUES = frozenset(
+    {"template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_JAVA_OVERLAPS}
+)
 
 
 def same_issue_key(rule_id: str) -> str:
@@ -1083,6 +1100,10 @@ _GO_RULE_CATEGORIES: dict[str, str] = {
     rule: category for category, rules in _GO_RULES_BY_CATEGORY.items() for rule in rules
 }
 
+# A ForePass Opengrep rule names its taxonomy row in its metadata, such as `forepass-row: T08-03`.
+_ROW_METADATA_KEY = "forepass-row"
+_TAXONOMY_ROW = re.compile(r"^T(\d{2})-\d{2}$")
+
 _RULE_ID_LINE = re.compile(r"^\s*-\s*id:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
 
 
@@ -1092,9 +1113,11 @@ class CategoryMap:
 
     Attributes:
         opengrep_packs: The rule pack of each Opengrep rule, by rule identifier.
+        opengrep_rows: The taxonomy row of each ForePass Opengrep rule that names one, by rule identifier.
     """
 
     opengrep_packs: Mapping[str, str] = field(default_factory=dict)
+    opengrep_rows: Mapping[str, str] = field(default_factory=dict)
 
     def category_of(self, tool_name: str, rule_id: str) -> str | None:
         """Returns the category number of a rule, or None when it is uncategorized.
@@ -1215,7 +1238,10 @@ class CategoryMap:
         return None
 
     def _opengrep_category(self, rule_id: str) -> str | None:
-        """Returns the category of an Opengrep rule from its rule pack, or from the rule in the Go pack."""
+        """Returns the category of an Opengrep rule from its taxonomy row, its rule pack, or the rule in the Go pack."""
+        row = self.opengrep_rows.get(rule_id)
+        if row is not None:
+            return row_category(row)
         if rule_id.startswith(_FOREPASS_LOGIC_PREFIX):
             return _LOGIC
         pack = self.opengrep_packs.get(rule_id)
@@ -1485,6 +1511,51 @@ def load_opengrep_packs(rules_dir: Path) -> dict[str, str]:
         for rule_id in _RULE_ID_LINE.findall(text):
             packs.setdefault(rule_id, pack)
     return packs
+
+
+def load_opengrep_rows(rules_dir: Path) -> dict[str, str]:
+    """Reads the taxonomy row of each ForePass Opengrep rule from its `forepass-row` metadata.
+
+    Only the rules under `forepass/` are read, because ForePass writes them. A vendor pack keeps its own metadata.
+
+    Args:
+        rules_dir: The Opengrep rules folder.
+
+    Returns:
+        The row of each rule identifier that names a valid row, such as "T08-03". Empty when the folder is absent.
+    """
+    folder = rules_dir / "forepass"
+    if not folder.is_dir():
+        return {}
+    rows: dict[str, str] = {}
+    for path in sorted(folder.rglob("*")):
+        if path.suffix not in (".yaml", ".yml") or not path.is_file():
+            continue
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        rules = document.get("rules") if isinstance(document, dict) else None
+        for rule in rules if isinstance(rules, list) else []:
+            if not isinstance(rule, dict):
+                continue
+            metadata = rule.get("metadata")
+            row = metadata.get(_ROW_METADATA_KEY) if isinstance(metadata, dict) else None
+            rule_id = rule.get("id")
+            if isinstance(rule_id, str) and isinstance(row, str) and _TAXONOMY_ROW.match(row):
+                rows.setdefault(rule_id, row)
+    return rows
+
+
+def opengrep_category_map(rules_dir: Path) -> CategoryMap:
+    """Returns the category map for the Opengrep rules in a folder: each rule's pack and each ForePass rule's row."""
+    return CategoryMap(opengrep_packs=load_opengrep_packs(rules_dir), opengrep_rows=load_opengrep_rows(rules_dir))
+
+
+def row_category(row: str) -> str | None:
+    """Returns the category of a taxonomy row, such as "8" for "T08-03", or None when the row is malformed."""
+    match = _TAXONOMY_ROW.match(row)
+    return str(int(match.group(1))) if match else None
 
 
 def _pack_of(parts: tuple[str, ...]) -> str | None:

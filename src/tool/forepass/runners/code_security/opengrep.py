@@ -87,7 +87,7 @@ class OpengrepRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
-        category_map = categories.CategoryMap(opengrep_packs=categories.load_opengrep_packs(self._rules_dir))
+        category_map = categories.opengrep_category_map(self._rules_dir)
         findings = opengrep_sarif.to_findings(
             result.stdout,
             mount_prefix=self._MOUNT_TARGET,
@@ -95,6 +95,7 @@ class OpengrepRunner:
             source_root=context.target_path.resolve(),
             category_of=lambda rule_id: category_map.category_of(self._TOOL_ID, rule_id),
             note_categories=self._config.note_categories(),
+            row_of=category_map.opengrep_rows.get,
         )
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):

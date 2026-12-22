@@ -175,12 +175,12 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-05 | Server-side request forgery: untrusted input selects an outbound URL | CWE-918 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `URLCONNECTION_SSRF_FD` for Java |
 | T01-06 | Unsafe deserialization, such as `BinaryFormatter`, `pickle`, or `yaml.load` | CWE-502 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. Find Security Bugs' `OBJECT_DESERIALIZATION` and `JACKSON_UNSAFE_DESERIALIZATION` for Java. Error Prone's `BanJNDI` for Java |
 | T01-07 | Secret in source code, in git history, or in a committed configuration file. Examples are `appsettings*.json`, `.env`, a connection string, a Kubernetes manifest, and a `*.tfvars` file | CWE-798 | Pattern match | L1 | Code | gitleaks, TruffleHog, detect-secrets, git-secrets (AWS Labs). GitHub secret scanning alerts by finding import. The Cloud Run check for a plain variable whose name says it holds a secret. PMD's `HardCodedCryptoKey` for Java. Find Security Bugs' `HARD_CODE_PASSWORD` and `HARD_CODE_KEY` for Java |
-| T01-08 | Endpoint without the authorization attribute that its sibling endpoints have | CWE-862 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
+| T01-08 | Endpoint without the authorization attribute that its sibling endpoints have | CWE-862 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3). ForePass's Opengrep rule `forepass.keycloak.realm-resource-without-caller-check` for a Keycloak realm resource |
 | T01-09 | Data query without the tenant filter that sibling queries have | CWE-639 | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T01-10 | Weak cryptography: MD5 or SHA-1 for passwords, ECB mode, or a fixed initialization vector | CWE-327, CWE-328 | Pattern match | L1 | Code | Opengrep, Bandit, Roslyn security analyzers. PMD's `InsecureCryptoIv` for Java. Find Security Bugs' `WEAK_MESSAGE_DIGEST_*`, `ECB_MODE`, and `STATIC_IV` for Java |
 | T01-11 | Predictable random numbers used for tokens or keys | CWE-338 | Pattern match | L1 | Code | Opengrep, Bandit. Find Security Bugs' `PREDICTABLE_RANDOM` for Java |
 | T01-12 | XML parser that resolves external entities | CWE-611 | Pattern match | L1 | Code | Opengrep, Roslyn security analyzers. Find Security Bugs' `XXE_*` for Java |
-| T01-13 | Open redirect: untrusted input selects a redirect target | CWE-601 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `UNVALIDATED_REDIRECT` for Java |
+| T01-13 | Open redirect: untrusted input selects a redirect target | CWE-601 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `UNVALIDATED_REDIRECT` for Java. ForePass's Opengrep rule `forepass.java.redirect-built-by-concatenation` for Java |
 | T01-14 | State-changing endpoint without the cross-site request forgery protection that its siblings have | CWE-352 | Outlier check, pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `SPRING_CSRF_PROTECTION_DISABLED` for Java |
 | T01-15 | TLS certificate validation disabled | CWE-295 | Pattern match | L1 | Code | Opengrep, Bandit. Find Security Bugs' `WEAK_TRUST_MANAGER` and `WEAK_HOSTNAME_VERIFIER` for Java |
 | T01-16 | Request model bound directly to a stored entity, which permits over-posting | CWE-915 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `ENTITY_MASS_ASSIGNMENT` for Java |
@@ -197,7 +197,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-27 | Template injection: untrusted input becomes part of a server-side template | CWE-1336 | Data-flow analysis | L1 | Code | Opengrep. The FreeMarker template check, for `?interpret`, `?eval`, `?new`, and `?api`. The Velocity template check, for `#evaluate` or `$render.eval` on a value, and for reflection. Find Security Bugs' `TEMPLATE_INJECTION_*` for Java code that builds a template |
 | T01-28 | LDAP or NoSQL query injection | CWE-90, CWE-943 | Data-flow analysis | L1 | Code | Opengrep. Find Security Bugs' `LDAP_INJECTION` for Java |
 | T01-29 | Log injection: untrusted input with line breaks reaches a log | CWE-117 | Data-flow analysis | L2 | Code | Opengrep rule. Find Security Bugs' `CRLF_INJECTION_LOGS` for Java |
-| T01-30 | Token validation that accepts the `none` algorithm, or skips the signature, issuer, audience, or expiry check | CWE-347 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `SAML_IGNORE_COMMENTS` for Java |
+| T01-30 | Token validation that accepts the `none` algorithm, or skips the signature, issuer, audience, or expiry check | CWE-347 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `SAML_IGNORE_COMMENTS` for Java. ForePass's Opengrep rule `forepass.java.token-parsed-without-signature-check` for Java |
 | T01-31 | Secret or token compared with an operation that is not constant-time | CWE-208 | Pattern match | L2 | Code | Opengrep rule. Find Security Bugs' `UNSAFE_HASH_EQUALS` for Java |
 | T01-32 | Type or method selected by reflection from untrusted input | CWE-470 | Data-flow analysis | L2 | Code | Opengrep rule |
 | T01-33 | Role or permission that the code declares but never checks, or a check that always succeeds. Also a permission that a check requires but no seed, migration, or configuration defines | CWE-285 | Specification comparison, outlier check | L3 | Code | Custom. The last case is from H-06 |
@@ -208,7 +208,7 @@ Each table lists the known issues in one category. The column "Tools" names the 
 | T01-38 | Network connection in code without TLS, or with a weak TLS setting. Examples are a plain socket, a weak SSL context, and an HTTP client that cannot use TLS 1.2 | CWE-319, CWE-326 | Pattern match | L1 | Code | Find Security Bugs' `UNENCRYPTED_SOCKET` and `SSL_CONTEXT` for Java. Added on 21 December 2026 |
 | T01-39 | File, component, or permission grant broader than the code needs. Examples are a world-writable file, a broadcast that any app can receive, and a web view that exposes code to scripts | CWE-732, CWE-276, CWE-749 | Pattern match | L1 | Code | Find Security Bugs' `OVERLY_PERMISSIVE_FILE_PERMISSION` and its Android patterns for Java. Added on 21 December 2026 |
 | T01-40 | Entry point or untrusted input source that the code reads, such as a web endpoint or a request header. A finding marks a place to review, not a defect | CWE-20, CWE-807 | Pattern match | L1 | Code | Find Security Bugs' `SERVLET_PARAMETER` and `JAXRS_ENDPOINT` for Java. Added on 21 December 2026 |
-| T01-41 | Code security defect that no other row holds. Examples are an anonymous directory bind, untrusted data stored in a session, and sensitive data in a cookie | CWE-501, CWE-315, CWE-539 | Pattern match | L1 | Code | Find Security Bugs' `LDAP_ANONYMOUS` and `TRUST_BOUNDARY_VIOLATION` for Java. Added on 21 December 2026. Error Prone's `UnicodeDirectionalityCharacters` for Java |
+| T01-41 | Code security defect that no other row holds. Examples are an anonymous directory bind, untrusted data stored in a session, and sensitive data in a cookie | CWE-501, CWE-315, CWE-539 | Pattern match | L1 | Code | Find Security Bugs' `LDAP_ANONYMOUS` and `TRUST_BOUNDARY_VIOLATION` for Java. Added on 21 December 2026. Error Prone's `UnicodeDirectionalityCharacters` for Java. ForePass's Opengrep rules `forepass.keycloak.authenticator-clears-user`, `forepass.keycloak.authenticator-sets-session-user`, and `forepass.keycloak.mapper-copies-broker-credential` for Keycloak extensions |
 
 ### Category 2: supply chain and system security
 
@@ -349,7 +349,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 |---|---|---|---|---|---|---|
 | T08-01 | Query without a row limit or pagination | CWE-770 | Pattern match, outlier check | L2 | Code | Opengrep rule |
 | T08-02 | Query inside a loop, also called an N+1 query | CWE-1050 | Pattern match | L2 | Code | Opengrep rule |
-| T08-03 | Outbound call or database call without a timeout | CWE-1088 | Pattern match, outlier check | L2 | Code | Opengrep rule |
+| T08-03 | Outbound call or database call without a timeout | CWE-1088 | Pattern match, outlier check | L2 | Code | Opengrep rule. ForePass's `forepass.java.outbound-call-without-timeout` for Java |
 | T08-04 | Request body or upload without a size limit | CWE-770 | Configuration query, runtime probe | L2 | Code, live | Opengrep rule |
 | T08-05 | Expensive or authentication endpoint without the rate limit that its siblings have | CWE-770, CWE-307 | Outlier check | L3 | Code | Custom |
 | T08-06 | Full result set loaded into memory before a filter | CWE-400 | Pattern match | L2 | Code | Opengrep rule |
@@ -366,7 +366,7 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T09-01 | Personal data or a secret written to a log | CWE-532 | Data-flow analysis | L2 | Code | Opengrep rule |
+| T09-01 | Personal data or a secret written to a log | CWE-532 | Data-flow analysis | L2 | Code | Opengrep rule. ForePass's `forepass.java.secret-in-log` for Java |
 | T09-02 | Personal data sent to a third party, such as an analytics service or a model provider | CWE-359 | Data-flow analysis | L3 | Code | Custom. Needs a list of personal-data fields |
 | T09-03 | Sensitive data in a URL query string | CWE-598 | Pattern match, runtime probe | L2 | Code, live | Opengrep rule, ZAP baseline scan |
 | T09-04 | Error response that shows a stack trace or internal detail | CWE-209 | Pattern match, runtime probe | L1 | Code, live | Opengrep, ZAP baseline scan. Find Security Bugs' `INFORMATION_EXPOSURE_THROUGH_AN_ERROR_MESSAGE` for Java |
@@ -486,7 +486,7 @@ The user added this category on 8 December 2026. `PROJECT.md` names reliability 
 | T16-07 | Scheduled job that can run on several instances at the same time | CWE-362 | Pattern match | L2 | Code | Opengrep rule. Partly checkable |
 | T16-08 | Service deployed to one zone or one instance, where the target configuration requires high availability | None | Configuration query | L2 | Cloud, code | Steampipe query. The Cloud Run check for a service file, as a note |
 | T16-09 | Long work inside a request that belongs in a background queue | None | Pattern match | L3 | Code | Custom. Partly checkable |
-| T16-10 | In-memory collection or cache used as a replay guard or a rate-limit counter, in a service that runs on more than one instance | CWE-362 | Pattern match, outlier check | L2 | Code | Opengrep rule. Partly checkable. Review. From H-10 |
+| T16-10 | In-memory collection or cache used as a replay guard or a rate-limit counter, in a service that runs on more than one instance | CWE-362 | Pattern match, outlier check | L2 | Code | Opengrep rule. Partly checkable. Review. From H-10. ForePass's `forepass.java.in-memory-replay-guard` for Java |
 | T16-11 | Container in a Compose file without a health check, or with an `on-failure` restart policy whose retry count is not the CIS value of 5 | CWE-703 | Configuration query | L1 | Code | KICS Docker Compose queries. Added on 17 December 2026 |
 
 T16-06 moved to category 17 on 8 December 2026. Issue T04-10 covers a retried operation that is not idempotent. Issue T08-03 covers a call without a timeout.

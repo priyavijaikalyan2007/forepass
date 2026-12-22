@@ -103,6 +103,61 @@ def test_the_opengrep_packs_are_read_from_the_rules_folder(tmp_path: Path) -> No
     }
 
 
+def test_the_rows_of_the_forepass_rules_are_read_from_their_metadata(tmp_path: Path) -> None:
+    (tmp_path / "forepass").mkdir()
+    (tmp_path / "forepass" / "java.yaml").write_text(
+        "rules:\n"
+        "  - id: forepass.java.a\n    metadata:\n      forepass-row: T08-03\n"
+        "  - id: forepass.java.b\n    metadata:\n      forepass-row: eight\n"
+        "  - id: forepass.java.c\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "forepass" / "broken.yaml").write_text("rules: [\n", encoding="utf-8")
+    vendor = tmp_path / "vendor" / "elttam"
+    vendor.mkdir(parents=True)
+    (vendor / "x.yaml").write_text("rules:\n  - id: v\n    metadata:\n      forepass-row: T01-01\n", encoding="utf-8")
+    assert categories.load_opengrep_rows(tmp_path) == {"forepass.java.a": "T08-03"}
+    assert categories.load_opengrep_rows(tmp_path / "absent") == {}
+
+
+def test_a_forepass_rule_with_a_row_takes_the_row_category() -> None:
+    category_map = categories.CategoryMap(
+        opengrep_packs={"forepass.java.t": "forepass"}, opengrep_rows={"forepass.java.t": "T08-03"}
+    )
+    assert category_map.category_of("opengrep", "forepass.java.t") == "8"
+    assert categories.row_category("T16-10") == "16"
+    assert categories.row_category("16-10") is None
+
+
+def test_each_forepass_java_and_keycloak_rule_names_a_taxonomy_row() -> None:
+    rules_dir = Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+    taxonomy_path = Path(__file__).resolve().parents[3] / "specs" / "research" / "01-taxonomy.md"
+    taxonomy = taxonomy_path.read_text(encoding="utf-8")
+    known_rows = set(re.findall(r"^\| (T\d{2}-\d{2}) \|", taxonomy, flags=re.MULTILINE))
+    packs = categories.load_opengrep_packs(rules_dir)
+    rows = categories.load_opengrep_rows(rules_dir)
+    named = [rule for rule in packs if rule.startswith(("forepass.java.", "forepass.keycloak."))]
+    assert len(named) == 9
+    assert {rule for rule in named if rows.get(rule) not in known_rows} == set()
+    category_map = categories.opengrep_category_map(rules_dir)
+    assert category_map.category_of("opengrep", "forepass.java.outbound-call-without-timeout") == "8"
+    assert category_map.category_of("opengrep", "forepass.java.secret-in-log") == "9"
+    assert category_map.category_of("opengrep", "forepass.java.in-memory-replay-guard") == "16"
+    assert category_map.category_of("opengrep", "forepass.keycloak.authenticator-clears-user") == "1"
+
+
+def test_the_opengrep_java_rules_merge_with_the_tools_that_report_their_line() -> None:
+    assert categories.same_issue_key("forepass.keycloak.authenticator-clears-user") == categories.same_issue_key(
+        "javac.deprecation"
+    )
+    assert categories.same_issue_key("forepass.java.redirect-built-by-concatenation") == categories.same_issue_key(
+        "spotbugs.security.UNVALIDATED_REDIRECT"
+    )
+    # Each pair only overlaps, so a suppression of one rule never covers the other.
+    assert categories.twin_key("javac.deprecation") == "javac.deprecation"
+    assert categories.twin_key("spotbugs.security.UNVALIDATED_REDIRECT") == "spotbugs.security.UNVALIDATED_REDIRECT"
+
+
 def test_a_missing_rules_folder_gives_no_packs(tmp_path: Path) -> None:
     assert categories.load_opengrep_packs(tmp_path / "absent") == {}
 

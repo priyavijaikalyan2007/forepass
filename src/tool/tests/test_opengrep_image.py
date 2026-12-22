@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: e8b5eec8-d610-48d4-aad8-3e8b965f184e
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepImageTests
+# PURPOSE: Runs the pinned Opengrep image on the planted cases of the ForePass Java and Keycloak rules, and checks
+#   each finding's line, taxonomy row, and level as the ForePass runner reports them.
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassOpengrepJavaRules]] [[ForePassOpengrepKeycloakRules]]
+# FLOW: pytest -> planted cases copied to a temporary target -> opengrep test, and the real OpengrepRunner -> results
+# SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1, offline, on the planted cases under pytest's temporary folder.
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.normalizer import categories
+from forepass.runners import base
+from forepass.runners.code_security import opengrep
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
+)
+
+_ROOT = Path(__file__).resolve().parents[3]
+_LOCK = tool_lock.load(_ROOT / "tools.lock")
+_RULES = _ROOT / "rules" / "opengrep"
+_PACKS = ("forepass-java", "forepass-keycloak")
+_RULE_ID_MARK = re.compile(r"//\s*ruleid:\s*(\S+)")
+
+
+def _planted(name: str) -> set[tuple[str, int]]:
+    """Returns each (rule, line) that a planted file marks, from its "ruleid" comments on the line above."""
+    lines = (_RULES / "forepass" / f"{name}.java").read_text(encoding="utf-8").splitlines()
+    marks = ((number, _RULE_ID_MARK.search(line)) for number, line in enumerate(lines, 1))
+    return {(match.group(1), number + 1) for number, match in marks if match}
+
+
+def _severities(name: str) -> dict[str, str]:
+    """Returns the severity of each rule in a ForePass rule file."""
+    document = yaml.safe_load((_RULES / "forepass" / f"{name}.yaml").read_text(encoding="utf-8"))
+    return {rule["id"]: rule["severity"] for rule in document["rules"]}
+
+
+def _rows(name: str) -> dict[str, str]:
+    """Returns the forepass-row of each rule in a ForePass rule file."""
+    document = yaml.safe_load((_RULES / "forepass" / f"{name}.yaml").read_text(encoding="utf-8"))
+    return {rule["id"]: rule["metadata"]["forepass-row"] for rule in document["rules"]}
+
+
+def test_opengrep_test_passes_each_planted_and_safe_case(tmp_path: Path) -> None:
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    for name in _PACKS:
+        for suffix in (".yaml", ".java"):
+            shutil.copy(_RULES / "forepass" / f"{name}{suffix}", rules)
+    done = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp", "-e", "HOME=/tmp",
+         "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{rules}:/r:ro", "--entrypoint", "opengrep",
+         _LOCK.get("opengrep").source, "test", "/r"],
+        capture_output=True, text=True, check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "All tests passed" in done.stdout
+
+
+def test_the_runner_reports_each_planted_case_with_its_row_and_level(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    target.mkdir()
+    for name in _PACKS:
+        shutil.copy(_RULES / "forepass" / f"{name}.java", target / f"{name}.java")
+    runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=_RULES)
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    result = runner.run(base.RunnerContext(target_path=target, layout=layout, inline_suppressions="always"))
+    assert result.status is base.RunnerStatus.RAN, result.message
+
+    rows = {rule: row for name in _PACKS for rule, row in _rows(name).items()}
+    severities = {rule: severity for name in _PACKS for rule, severity in _severities(name).items()}
+    found: dict[str, set[tuple[str, int]]] = {name: set() for name in _PACKS}
+    for item in result.sarif["runs"][0]["results"]:
+        rule_id = item["ruleId"]
+        if rule_id not in rows:
+            continue
+        uri = item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        line = item["locations"][0]["physicalLocation"]["region"]["startLine"]
+        found[Path(uri).stem].add((rule_id, line))
+        assert item["properties"]["forepass/row"] == rows[rule_id]
+        # Category 8 is a note category by default, so the timeout rule of row T08-03 gives notes. A rule of
+        # severity INFO, such as the token rule, gives notes too.
+        note = categories.row_category(rows[rule_id]) == "8" or severities[rule_id] == "INFO"
+        expected = "note" if note else "warning"
+        assert item["level"] == expected, rule_id
+    for name in _PACKS:
+        assert found[name] == _planted(name)
+    assert {rule for name in _PACKS for rule, _ in _planted(name)} == set(rows)

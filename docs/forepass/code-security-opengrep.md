@@ -42,6 +42,63 @@ The comprehensive packs for JavaScript, TypeScript, Python, and C# are under a
 Commons Clause, which ForePass does not vendor. To use them, bring your own copy
 under their terms. See `rules/opengrep/README.md` and issue #19.
 
+A ForePass rule can name its taxonomy row in its metadata, as
+`forepass-row: T08-03`. The row gives the finding's category, and the report
+keeps the row in the finding's `forepass/row` property.
+
+## Java and Keycloak rules
+
+Two ForePass rule files cover Java code and the extension points of Keycloak.
+Each rule has a planted case and a safe case in a `.java` file beside it.
+`opengrep test` checks them, and so do the image tests.
+
+`forepass-java.yaml` holds the generic Java rules:
+
+| Rule | Row | What it finds | The safe form |
+|---|---|---|---|
+| `forepass.java.redirect-built-by-concatenation` | T01-13 | A redirect to an address that the code joins from two values, with no check of the host in the method | Build the address with `URI` and check its host, such as with Keycloak's `RedirectUtils.verifyRedirectUri()` |
+| `forepass.java.token-parsed-without-signature-check` | T01-30 | Code that reads a token's claims, in a class that never checks a signature | Call `TokenVerifier.verify()` with the realm's key, JJWT's `verifyWith()`, or java-jwt's `JWTVerifier.verify()` |
+| `forepass.java.in-memory-replay-guard` | T16-10 | A set or map in a field, with a name such as `USED_TOKENS` or `usedNonces`, that remembers used values | Keep each value in a store that all instances share, such as Keycloak's `SingleUseObjectProvider` |
+| `forepass.java.secret-in-log` | T09-01 | A log call that writes a token, a password, a client secret, or an email address | Log an identifier that is not secret, such as the user's ID |
+| `forepass.java.outbound-call-without-timeout` | T08-03 | An HTTP client or an `HttpURLConnection` with no timeout | Set a connect timeout and a read timeout, or use Keycloak's `HttpClientProvider` |
+
+`forepass-keycloak.yaml` holds the rules for Keycloak extensions:
+
+| Rule | Row | What it finds | The safe form |
+|---|---|---|---|
+| `forepass.keycloak.realm-resource-without-caller-check` | T01-08 | A realm resource that serves its own endpoints, in a class that names no check of the caller | Call `new AppAuthManager.BearerTokenAuthenticator(session).authenticate()` and check the caller's roles |
+| `forepass.keycloak.authenticator-clears-user` | T01-41 | A call of `clearUser()` on the flow context | Call `context.resetFlow()` and return from the execution |
+| `forepass.keycloak.authenticator-sets-session-user` | T01-41 | An authenticator that sets the user of the authentication session directly | Call `context.setUser(user)` |
+| `forepass.keycloak.mapper-copies-broker-credential` | T01-41 | A protocol mapper that reads an upstream token of the identity broker, in a class that does not refuse it | Map only the values that clients need, and refuse the broker's notes with `ProtocolMapperUtils.isRestrictedUserSessionNote()` |
+
+Each rule reports a `warning`, with two exceptions. The token rule reports a
+`note`, because a check in another class stays out of its view. The timeout
+rule is in category 8, so it reports a `note` by default, as the Levels section
+explains.
+
+Two rules can report a line that another tool reports. The merged view counts
+such a line once:
+
+- The `clearUser()` rule, with javac's deprecation lint.
+- The redirect rule, with Find Security Bugs' `UNVALIDATED_REDIRECT`.
+
+A suppression of one rule does not cover the other.
+
+Some facts behind the Keycloak rules come from Keycloak 26.8.3:
+
+- `clearUser()` is deprecated in favor of `resetFlow()`. Commit `af9472e`, the
+  fix for CVE-2026-114461 and CVE-2026-127227, made it reset the flow.
+- `context.setUser()` refuses a disabled user and a service account's user. A
+  direct `setAuthenticatedUser()` call skips both checks.
+- CVE-2026-105302 let Keycloak's User Session Note mapper copy an upstream
+  access token into a claim. Pull request 53559 fixed it.
+
+Each rule reads one file, so a check in another file stays out of its view.
+The realm resource rule reports only a provider whose `getResource()` returns
+`this`. A provider that returns another class gives no finding, because that
+class can hold the check. An endpoint that is public on purpose, such as a key
+set, can carry a ForePass comment that says so.
+
 ## Run it
 
 ```bash

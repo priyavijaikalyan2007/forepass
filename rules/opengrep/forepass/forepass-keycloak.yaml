@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 484d7570-1ae4-483d-a567-35a26bd120e2
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepKeycloakRules
+# PURPOSE: ForePass-authored Opengrep rules for the extension points of Keycloak: realm resources, authenticators,
+#   and protocol mappers.
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassCategories]] [[ForePassOpengrepJavaRules]]
+# SECURITY: Each rule reads Java source only. forepass-keycloak.java holds a planted case and a safe case for each.
+
+# Each rule names its taxonomy row in `metadata.forepass-row`, and the row gives its ForePass category. The API facts
+# come from the source of Keycloak 26.8.3.
+
+rules:
+  # A realm resource is a JAX-RS resource under /realms/{realm}/. Keycloak calls no check of the caller for it, so an
+  # endpoint is public unless its code checks. Keycloak's own SCIM resource calls
+  # `new BearerTokenAuthenticator(session).authenticate()`. This rule reads one file, so it reports only a provider that
+  # serves its own endpoints, with `getResource()` returning `this`, and names no check of the caller anywhere.
+  - id: forepass.keycloak.realm-resource-without-caller-check
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This realm resource endpoint serves a request, and its class names no check of who sent it. Keycloak runs no
+      check for a realm resource. Authenticate the caller, such as with
+      new AppAuthManager.BearerTokenAuthenticator(session).authenticate(), and check the caller's roles. An endpoint
+      that is public on purpose, such as a key set, can carry a ForePass comment that says so.
+    metadata:
+      forepass-row: T01-08
+      cwe: "CWE-306: Missing Authentication for Critical Function"
+      references:
+        - https://www.keycloak.org/docs/latest/server_development/#_extensions_rest
+    patterns:
+      - pattern-inside: |
+          class $C implements RealmResourceProvider { $...BODY }
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?s)^(?!.*(BearerTokenAuthenticator|authenticateIdentityCookie|authenticateBearerToken|AdminPermissions|AdminAuth|AuthResult|TokenVerifier|\.auth\(\)\.)).*$
+      - pattern-inside: |
+          class $C implements RealmResourceProvider {
+            ...
+            $GR getResource() { return this; }
+            ...
+          }
+      - pattern-either:
+          - pattern: |
+              @GET
+              $R $M(...) { ... }
+          - pattern: |
+              @POST
+              $R $M(...) { ... }
+          - pattern: |
+              @PUT
+              $R $M(...) { ... }
+          - pattern: |
+              @DELETE
+              $R $M(...) { ... }
+          - pattern: |
+              @PATCH
+              $R $M(...) { ... }
+
+  # Keycloak 26.8.3 deprecates AuthenticationFlowContext.clearUser() for resetFlow(). The fix for CVE-2026-114461 and
+  # CVE-2026-127227, commit af9472e, made clearUser() reset the whole flow. Before it, clearUser() let a later step
+  # set another user in the same flow.
+  - id: forepass.keycloak.authenticator-clears-user
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This authenticator calls clearUser(), which let a later step set a different user in the same flow before the
+      fix for CVE-2026-114461 and CVE-2026-127227. Keycloak 26.8.3 deprecates it. Call context.resetFlow() and return
+      from the execution.
+    metadata:
+      forepass-row: T01-41
+      cwe: "CWE-287: Improper Authentication"
+      references:
+        - https://github.com/keycloak/keycloak/commit/af9472e700d3d63fef7aa6cbebf183c7a19e2890
+    pattern-either:
+      - pattern: (AuthenticationFlowContext $CTX).clearUser()
+      - pattern: (FormContext $CTX).clearUser()
+
+  # AuthenticationFlowContext.setUser() runs AuthenticationProcessor.setAutheticatedUser, which refuses a change of
+  # user, and validateUser(), which refuses a disabled user and a service account's user. A direct
+  # setAuthenticatedUser() skips validateUser(). From commit af9472e, the session itself refuses a change of user.
+  - id: forepass.keycloak.authenticator-sets-session-user
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This authenticator sets the user of the authentication session directly. That skips the checks of
+      context.setUser(), which refuses a disabled user and a service account's user. On a Keycloak release without
+      commit af9472e, it also lets a later step change the user that the flow chose. Call context.setUser(user).
+    metadata:
+      forepass-row: T01-41
+      cwe: "CWE-287: Improper Authentication"
+      references:
+        - https://github.com/keycloak/keycloak/commit/af9472e700d3d63fef7aa6cbebf183c7a19e2890
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $R $M(..., AuthenticationFlowContext $CTX, ...) { ... }
+          - pattern-inside: |
+              $R $M(..., FormContext $CTX, ...) { ... }
+      - pattern-either:
+          - pattern: $CTX.getAuthenticationSession().setAuthenticatedUser($U)
+          - pattern: (AuthenticationSessionModel $S).setAuthenticatedUser($U)
+
+  # CVE-2026-105302: Keycloak's User Session Note mapper could copy a broker credential, such as
+  # FEDERATED_ACCESS_TOKEN, into a token claim. The fix, pull request 53559, refuses the names of
+  # ProtocolMapperUtils.BROKER_CREDENTIAL_NOTES through ProtocolMapperUtils.isRestrictedUserSessionNote().
+  - id: forepass.keycloak.mapper-copies-broker-credential
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This protocol mapper reads an upstream credential of the identity broker, and the class does not refuse it. A
+      claim with it gives the upstream token to every client that the mapper serves, as in CVE-2026-105302. Map
+      only the values that clients need. For a session note whose name comes from the mapper's settings, refuse
+      the broker's notes with ProtocolMapperUtils.isRestrictedUserSessionNote().
+    metadata:
+      forepass-row: T01-41
+      cwe: "CWE-522: Insufficiently Protected Credentials"
+      references:
+        - https://github.com/keycloak/keycloak/pull/53559
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              class $C extends AbstractOIDCProtocolMapper { $...BODY }
+          - pattern-inside: |
+              class $C extends AbstractSAMLProtocolMapper { $...BODY }
+          - pattern-inside: |
+              class $C implements ProtocolMapper { $...BODY }
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?s)^(?!.*(isRestrictedUserSessionNote|BROKER_CREDENTIAL_NOTES)).*$
+      - pattern-either:
+          - patterns:
+              - pattern: $US.getNote($NAME)
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^("FEDERATED_(ACCESS_TOKEN|REFRESH_TOKEN|ID_TOKEN|TOKEN_EXPIRATION)"|([\w.]+\.)?FEDERATED_(ACCESS_TOKEN|REFRESH_TOKEN|ID_TOKEN|TOKEN_EXPIRATION))$
+          - pattern: (FederatedIdentityModel $F).getToken()
+          - pattern: (UserSessionModel $US).getNote($MODEL.getConfig().get(...))
+          - patterns:
+              - pattern: (UserSessionModel $US).getNote($NAME)
+              - pattern-not: (UserSessionModel $US).getNote("...")
+              - pattern-inside: |
+                  $NAME = $MODEL.getConfig().get(...);
+                  ...

@@ -1,0 +1,215 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 3ae304f5-28f3-457a-aae5-2e4e7ecb1801
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepJavaRules
+# PURPOSE: ForePass-authored Opengrep rules for Java: redirects, token parsing, replay guards, logs, and timeouts.
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassCategories]] [[ForePassOpengrepKeycloakRules]]
+# SECURITY: Each rule reads Java source only. forepass-java.java holds a planted case and a safe case for each.
+
+# Each rule names its taxonomy row in `metadata.forepass-row`, and the row gives its ForePass category.
+
+rules:
+  # Find Security Bugs' UNVALIDATED_REDIRECT follows a request parameter into a redirect. This rule reads the other
+  # case: an address that the code joins from a setting or a value, with no check of its host.
+  - id: forepass.java.redirect-built-by-concatenation
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This redirect goes to an address that the code joins from strings, and the method does not check its host.
+      A value such as "@evil.example" or "//evil.example" can move the redirect, and any token in it, to another
+      host. Build the address with URI or UriBuilder, and check its host against the expected one, such as with
+      Keycloak's RedirectUtils.verifyRedirectUri().
+    metadata:
+      forepass-row: T01-13
+      cwe: "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+    patterns:
+      - pattern-either:
+          - pattern: Response.seeOther(URI.create($A + $B))
+          - pattern: Response.temporaryRedirect(URI.create($A + $B))
+          - pattern: Response.status(...).location(URI.create($A + $B))
+          - pattern: Response.seeOther(new URI($A + $B))
+          - pattern: Response.temporaryRedirect(new URI($A + $B))
+          - pattern: (HttpServletResponse $RESP).sendRedirect($A + $B)
+      - pattern-not: Response.$F(URI.create("..." + $B))
+      - pattern-not: Response.$F(new URI("..." + $B))
+      - pattern-not: Response.status(...).location(URI.create("..." + $B))
+      - pattern-not: (HttpServletResponse $RESP).sendRedirect("..." + $B)
+      # A fixed suffix, such as a trailing slash, cannot move the host. The host is the left part alone.
+      - pattern-not: Response.$F(URI.create($A + "..."))
+      - pattern-not: Response.$F(new URI($A + "..."))
+      - pattern-not: Response.status(...).location(URI.create($A + "..."))
+      - pattern-not: (HttpServletResponse $RESP).sendRedirect($A + "...")
+      - pattern-not-inside: |
+          $R $M(...) { ... RedirectUtils.verifyRedirectUri(...); ... }
+      - pattern-not-inside: |
+          $R $M(...) { ... $V = RedirectUtils.verifyRedirectUri(...); ... }
+      - pattern-not-inside: |
+          if (<... $X.getHost() ...>) { ... }
+          ...
+
+  # Keycloak's TokenVerifier.getToken() and JWSInput.readJsonContent() parse a token and check no signature. The
+  # checks run in TokenVerifier.verify(). JJWT's unsecured parse and java-jwt's JWT.decode() also skip the signature.
+  # The rule reads one class, so a check in another class stays out of its view. On public code, each hit in main
+  # code had its check in another class or step. So each hit is a note to review.
+  - id: forepass.java.token-parsed-without-signature-check
+    languages: [java]
+    severity: INFO
+    message: >-
+      This code reads the claims of a token, and nothing in the class checks its signature. A forged token passes.
+      Verify the token before its claims are trusted, such as with Keycloak's TokenVerifier.verify() and a key from
+      the realm, JJWT's verifyWith(), or java-jwt's JWTVerifier.verify().
+    metadata:
+      forepass-row: T01-30
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+    patterns:
+      - pattern-inside: |
+          class $C { $...BODY }
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?s)^(?!.*(\.verify\(|verifyWith\(|setSigningKey\(|isSignatureValid\(|\.verifySignature\(|verifyIdentityToken\(|\.tokens\(\)\.decode\(|BearerTokenAuthenticator|authenticateBearerToken\()).*$
+      - pattern-either:
+          - pattern: TokenVerifier.create(...).getToken()
+          - pattern: (TokenVerifier $V).getToken()
+          - pattern: new JWSInput(...).readJsonContent(...)
+          - pattern: (JWSInput $J).readJsonContent(...)
+          - pattern: JWT.decode(...)
+          - pattern: $P.parseUnsecuredClaims(...)
+          - pattern: $P.parseClaimsJwt(...)
+          - pattern: $P.parsePlaintextJwt(...)
+          - pattern: SignedJWT.parse(...).getJWTClaimsSet()
+          - pattern: (SignedJWT $S).getJWTClaimsSet()
+      # Reading only the type or the issuer picks how to verify the token, and trusts no claim.
+      - pattern-not-inside: $PARSED.getType()
+      - pattern-not-inside: $PARSED.getIssuer()
+
+  # A set or map in a field of the JVM sees only the requests of one instance, and forgets on restart. A cluster, such
+  # as one of Keycloak's, then accepts a replayed token on another node. Keycloak's SingleUseObjectProvider keeps
+  # single-use values across the cluster. A local variable lives for one call, so the rule reads fields only.
+  - id: forepass.java.in-memory-replay-guard
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This collection in a field appears to remember used tokens, codes, or nonces. It sees only one instance of the
+      service and forgets on restart, so another instance accepts the value again. Keep single-use values in a store
+      that all instances share, such as Keycloak's SingleUseObjectProvider and its putIfAbsent().
+    metadata:
+      forepass-row: T16-10
+      cwe: "CWE-294: Authentication Bypass by Capture-replay"
+    patterns:
+      - pattern-either:
+          - pattern: $TYPE $F = $INIT;
+          - pattern: $TYPE $F;
+      - pattern-inside: |
+          class $C { ... }
+      - pattern-not-inside: |
+          $R $M(...) { ... }
+      - pattern-not-inside: |
+          $C(...) { ... }
+      - pattern-not-inside: |
+          static { ... }
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i)^(USED|SEEN|CONSUMED|REDEEMED|SPENT|REVOKED|PROCESSED|REPLAYED|BLOCKED|BLACKLISTED)_?(TOKEN|NONCE|JTI|CODE|TICKET|OTP|ASSERTION|STATE)S?(_?(CACHE|STORE|SET|MAP|REGISTRY|IDS))?$|^(TOKEN|NONCE|JTI|CODE|TICKET|OTP|ASSERTION)S?_?(USED|SEEN|CONSUMED|REDEEMED|BLACKLIST|BLOCKLIST|REGISTRY|REPLAY_?CACHE|REPLAY_?GUARD)$|^(REPLAY_?CACHE|REPLAY_?GUARD|NONCE_?CACHE|NONCE_?STORE|NONCES|JTIS)$
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: ^([\w.]+\.)?(Set|Map|ConcurrentMap|NavigableMap|SortedMap|Collection|List|Queue|Deque|Cache|LoadingCache|HashSet|HashMap|LinkedHashMap|LinkedHashSet|TreeMap|TreeSet|ConcurrentHashMap|ConcurrentSkipListSet|ConcurrentSkipListMap|WeakHashMap|LinkedList|ArrayDeque|ConcurrentLinkedQueue|CopyOnWriteArraySet)\b
+
+  # Personal data or a secret in a log reaches everyone who reads the logs. Taint mode follows a value from a getter
+  # of a token, a password, or an email address into a call of a logger.
+  - id: forepass.java.secret-in-log
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This log call writes a token, a password, a client secret, or an email address. Everyone who reads the logs
+      can then read it. Log an identifier that is not secret instead, such as the user's ID or the token's ID.
+    metadata:
+      forepass-row: T09-01
+      cwe: "CWE-532: Insertion of Sensitive Information into Log File"
+    mode: taint
+    options:
+      # A call on a secret, or with a secret, does not return the secret. Without this, the claims of a parsed
+      # token, such as getAccessToken().getOtherClaims(), would count as the token.
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern: $X.$GETTER()
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(AccessToken|RefreshToken|IdToken|TokenString|EncodedToken|BearerToken|Password|ClientSecret|Secret|Email)$
+      - patterns:
+          - pattern: (CredentialInput $C).getChallengeResponse()
+      - patterns:
+          - pattern: (FederatedIdentityModel $F).getToken()
+      - patterns:
+          - pattern: (AccessTokenResponse $R).getToken()
+    pattern-sanitizers:
+      # An object built from a secret, such as an authentication request, is not the secret. Only a string type is.
+      - patterns:
+          - pattern: new $TYPE(...)
+          - pattern-not: new String(...)
+          - pattern-not: new StringBuilder(...)
+          - pattern-not: new StringBuffer(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $LOG.$LEVEL(...)
+          - metavariable-regex:
+              metavariable: $LOG
+              regex: (?i)^((this|[a-z_]\w*)\.)?_?log(ger)?$
+          - metavariable-regex:
+              metavariable: $LEVEL
+              regex: ^(trace|debug|info|warn|error|fatal|tracef|debugf|infof|warnf|errorf|fatalf|tracev|debugv|infov|warnv|errorv|fatalv|log|logf|logv|severe|warning|fine|finer|finest|config)$
+      # A call does not carry taint, per the option above, so a value that a log call formats is a sink itself.
+      - patterns:
+          - pattern-either:
+              - pattern: $LOG.$LEVEL(..., <... String.format(..., $ARG, ...) ...>, ...)
+              - pattern: $LOG.$LEVEL(..., <... MessageFormat.format(..., $ARG, ...) ...>, ...)
+              - pattern: $LOG.$LEVEL(..., <... String.valueOf($ARG) ...>, ...)
+              - pattern: $LOG.$LEVEL(..., <... String.join(..., $ARG, ...) ...>, ...)
+              - pattern: $LOG.$LEVEL(..., <... $ARG.toString() ...>, ...)
+          - focus-metavariable: $ARG
+          - metavariable-regex:
+              metavariable: $LOG
+              regex: (?i)^((this|[a-z_]\w*)\.)?_?log(ger)?$
+          - metavariable-regex:
+              metavariable: $LEVEL
+              regex: ^(trace|debug|info|warn|error|fatal|tracef|debugf|infof|warnf|errorf|fatalf|tracev|debugv|infov|warnv|errorv|fatalv|log|logf|logv|severe|warning|fine|finer|finest|config)$
+
+  # Each of these clients waits without a limit by default. A remote host that stops answering then holds the thread
+  # and its request until the client gives up. Keycloak's own HTTP client, from HttpClientProvider and SimpleHttp,
+  # has a five second socket timeout by default, in DefaultHttpClientFactory.
+  - id: forepass.java.outbound-call-without-timeout
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This outbound HTTP client or connection has no timeout, so a remote host that stops answering holds the thread.
+      Set a connect timeout and a read or request timeout. In a Keycloak extension, use the realm's HTTP client from
+      session.getProvider(HttpClientProvider.class), or SimpleHttp with the session, which have timeouts.
+    metadata:
+      forepass-row: T08-03
+      cwe: "CWE-1088: Synchronous Access of Remote Resource without Timeout"
+    pattern-either:
+      - pattern: HttpClient.newHttpClient()
+      - patterns:
+          - pattern: HttpClient.newBuilder(). ... .build()
+          - pattern-not: HttpClient.newBuilder(). ... .connectTimeout(...). ... .build()
+      - patterns:
+          - pattern: ClientBuilder.newClient(...)
+      - patterns:
+          - pattern: ClientBuilder.newBuilder(). ... .build()
+          - pattern-not: ClientBuilder.newBuilder(). ... .connectTimeout(...). ... .build()
+          - pattern-not: ClientBuilder.newBuilder(). ... .readTimeout(...). ... .build()
+      - pattern: HttpClients.createDefault()
+      - pattern: HttpClients.createSystem()
+      - pattern: new RestTemplate()
+      - patterns:
+          - pattern-either:
+              - pattern: (HttpURLConnection) $U.openConnection()
+              - pattern: (HttpsURLConnection) $U.openConnection()
+          - pattern-not-inside: |
+              $R $M(...) { ... $C.setConnectTimeout(...); ... }
+          - pattern-not-inside: |
+              $R $M(...) { ... $C.setReadTimeout(...); ... }
