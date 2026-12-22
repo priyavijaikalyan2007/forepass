@@ -21,9 +21,14 @@ Created: 2026
 - Infer 1.3.0 runs over the Java build by default, and the setting `infer = false` skips it (#459). It reports data races, deadlocks, null dereferences, and resource leaks across methods and modules. The image `forepass/infer:1.3.0` is built for linux/amd64, so an arm64 host runs it under emulation. The setting `infer_skip` omits issue types.
 - The Infer runner honors the checkers, issue types, and taint options that a target's `.inferconfig` adds, and names each option that it drops (#459). It honors `@infer-ignore` comments in the inline mode `always`. The suppression check counts these comments and `@SuppressLint` annotations that name an Infer issue type.
 - Infer's races, null dereferences, and leaks merge with SpotBugs, PMD, and Error Prone at one line (#459). Error Prone's `GuardedBy` joins the race group. A new null group holds Infer's null dereference, NullAway, and SpotBugs' `NP_NULL_ON_SOME_PATH` and `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE`. A leak is reported once, at the line that leads to the allocation.
-
 - The JaCoCo import reads the JaCoCo XML reports that a target's own build wrote, and gives each module's line coverage in its note (#460). A module below the limit of the setting `coverage_minimum` is a finding, for row T10-04. The setting `jacoco_reports` names more reports.
 - A host that cannot run the amd64 Infer image skips Infer with a hint, and does not fail the run (#459).
+- The command `forepass mutate` runs PIT 1.31.0 on Java code, from the self-built image `forepass/pit:1.31.0` (#460). A line whose changes no test catches is a `pit.survived` warning, and a line that no test runs is a `pit.no-coverage` warning, for row T10-05. The options `--module` and `--classes` run a slice of the target, and each slice keeps its own runs and baseline. ForePass's own Maven build compiles the tests for it, and copies the JUnit Platform launcher.
+- The suppression finder counts PIT's `@DoNotMutate` and `@CoverageIgnore` annotations (#460).
+
+### Fixed
+
+- A container that ran out of time kept running, because the command runner killed only the runtime's client. Each container now has a name, and the runner stops it by that name (#460).
 
 ### Changed
 

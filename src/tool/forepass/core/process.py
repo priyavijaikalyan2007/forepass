@@ -92,6 +92,7 @@ class SubprocessRunner:
         except FileNotFoundError as error:
             raise CommandNotFoundError(f"The command '{argv[0]}' was not found on the system.") from error
         except subprocess.TimeoutExpired as error:
+            _stop_container(argv)
             raise CommandTimeoutError(
                 f"The command '{argv[0]}' did not finish within {timeout} seconds."
             ) from error
@@ -101,3 +102,17 @@ class SubprocessRunner:
             stdout=completed.stdout or "",
             stderr=completed.stderr or "",
         )
+
+
+def _stop_container(argv: Sequence[str]) -> None:
+    """Stops the container of a timed-out `run` command by its name, since killing the client leaves it running."""
+    if len(argv) < 2 or argv[1] != "run" or "--name" not in argv:
+        return
+    index = list(argv).index("--name")
+    if index + 1 >= len(argv):
+        return
+    try:
+        subprocess.run([argv[0], "kill", argv[index + 1]], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        # The run already failed for its time limit. A failed stop leaves the container, and the error stays.
+        pass

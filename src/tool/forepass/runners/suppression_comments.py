@@ -199,6 +199,8 @@ _INFER_IGNORE = re.compile(r"(?P<marker>@infer-ignore(?:-every)?) (?P<rest>.*)")
 # per Reporting.ml in Infer 1.3.0. Infer also honors an annotation whose name ends in an issue type without its first
 # word, such as @IgnoreNullDereference. The finder does not count those, because ordinary names such as @MapKey or
 # @ResponseError end in such words too.
+# PIT's default annotation filter skips a class or method with either annotation, by its simple name (#460).
+_PIT_ANNOTATION = re.compile(r"(?P<marker>@(?:[\w.]+\.)?(?:DoNotMutate|CoverageIgnore))\b(?P<rest>.*)")
 _SUPPRESS_LINT = re.compile(r"@(?:[\w.]+\.)?\w*SuppressLint\s*\(")
 # The files that are XML, where a comment cannot hold `--`: Maven, MSBuild, .NET configuration and
 # resources, XAML, NuGet specifications, and plain XML, XSD, XSLT, SVG, and WSDL files.
@@ -534,8 +536,9 @@ def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) ->
         ("dotnet", _PRAGMA, _pragma_reason),
         ("pmd", _NOPMD, _free_reason),
         ("infer", _INFER_IGNORE, _no_reason),
+        ("pit", _PIT_ANNOTATION, _no_reason),
     ):
-        if tool in ("pmd", "infer") and not java:
+        if tool in ("pmd", "infer", "pit") and not java:
             continue
         match = pattern.search(line)
         if match is not None:
@@ -550,6 +553,8 @@ def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) ->
                 marker = "shellcheck disable"
             elif tool == "hadolint":
                 marker = "hadolint ignore"
+            elif tool == "pit":
+                marker = "@" + marker.split(".")[-1].lstrip("@")
             elif pattern is _SQLFLUFF_NOQA:
                 marker = "sqlfluff noqa"
             elif tool == "sqlfluff":

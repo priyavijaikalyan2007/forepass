@@ -12,6 +12,7 @@
 
 """Tests for the ForePass subprocess boundary."""
 
+import subprocess
 import sys
 
 import pytest
@@ -64,3 +65,22 @@ def test_empty_command_raises() -> None:
 
 def test_subprocess_runner_is_a_command_runner() -> None:
     assert isinstance(process.SubprocessRunner(), process.CommandRunner)
+
+
+def test_a_timed_out_container_run_stops_the_container_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        calls.append(list(argv))
+        if argv[1] == "run":
+            raise subprocess.TimeoutExpired(argv, 1)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(process.CommandTimeoutError):
+        process.SubprocessRunner().run(["docker", "run", "--rm", "--name", "forepass-abc", "image"], timeout=1)
+    assert calls[-1] == ["docker", "kill", "forepass-abc"]
+    calls.clear()
+    with pytest.raises(process.CommandTimeoutError):
+        process.SubprocessRunner().run(["docker", "run", "image"], timeout=1)
+    assert len(calls) == 1

@@ -116,6 +116,12 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/infer:1.3.0"
 
+[tools.pit]
+version = "1.31.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/pit:1.31.0"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

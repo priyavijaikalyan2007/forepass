@@ -24,7 +24,7 @@ import datetime as dt
 import hashlib
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,6 +56,8 @@ class RunInputs:
         note_categories: The categories whose findings were notes, per decision D33.
         scope: The paths the run left out, beyond the default exclusions.
         out_of_scope: How many findings the tools reported in those paths.
+        track: The command that made the run, "code" or "mutate".
+        run_slice: The modules and classes that a mutate run covered, or None for a code run.
     """
 
     started_at: dt.datetime
@@ -67,6 +69,8 @@ class RunInputs:
     note_categories: tuple[str, ...] = ("6", "8")
     scope: ScanScope = field(default_factory=ScanScope)
     out_of_scope: int = 0
+    track: str = "code"
+    run_slice: Mapping[str, Sequence[str]] | None = None
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -84,6 +88,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
     record = {
         "schema": SCHEMA,
         "run_id": run_id,
+        "track": inputs.track,
         "started_at": _iso_utc(inputs.started_at),
         "forepass_version": __version__,
         "inline_suppressions": inputs.inline_suppressions,
@@ -100,6 +105,8 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "runners": [{"tool": result.tool_id, "status": result.status.name} for result in results],
         "outputs": _output_hashes(run_dir),
     }
+    if inputs.run_slice is not None:
+        record["slice"] = {key: list(values) for key, values in inputs.run_slice.items()}
     return json.dumps(record, indent=2) + "\n"
 
 

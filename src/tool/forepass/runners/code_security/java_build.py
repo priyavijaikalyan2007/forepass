@@ -57,6 +57,7 @@ import dataclasses
 import os
 import re
 import shutil
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -199,6 +200,10 @@ class JavaModule:
         javac: The arguments of each javac call that compiled the module, as the javac wrapper of ForePass's build
             recorded them, with container paths under /work. It is empty for the target's own build, and when the
             build did not call javac through the wrapper.
+        test_classes: The host path of the compiled test classes, or None. Only a build with tests compiles them.
+        test_sources: The test source folders, relative to the target root, for a build with tests.
+        pitest: The configuration of the module's pitest-maven plugin in the effective pom, as pairs of a parameter
+            and its values, such as ("targetTests", ("org.example.*Test",)). It is empty when the module has none.
     """
 
     folder: str
@@ -209,6 +214,9 @@ class JavaModule:
     reason: str = ""
     classpath_known: bool = True
     javac: tuple[tuple[str, ...], ...] = ()
+    test_classes: Path | None = None
+    test_sources: tuple[str, ...] = ()
+    pitest: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def built(self) -> bool:
@@ -254,6 +262,8 @@ class JavaBuildStage:
     lock: tool_lock.ToolLock
     config: Configuration
     command_runner: process.CommandRunner
+    # A build with tests compiles the test code too, and writes the test-scope classpath, for PIT (#460).
+    tests: bool = False
     _result: JavaBuild | None = field(default=None, init=False)
     _workdir: Path | None = field(default=None, init=False)
 
@@ -384,6 +394,7 @@ class JavaBuildStage:
         skips = "".join(f" -D{name}=true" for name in PLUGIN_SKIPS) if self.config.java_build_skip_plugins() else ""
         skips += "".join(f" -D{item}" for item in NO_GIT_PROPERTIES)
         skips += "".join(f" -D{item}" for item in RECORD_PROPERTIES)
+        phase, scope = ("test-compile", "test") if self.tests else ("compile", "compile")
         for index, pom in enumerate(poms):
             effective = workdir / "meta" / f"effective-{index}.xml"
             log = workdir / "logs" / f"resolve-{index}.log"
@@ -424,9 +435,9 @@ class JavaBuildStage:
                 image,
                 workdir,
                 [
-                    f"{_MAVEN} -o -fae -f {_quote(pom)}{activate}{skips} compile"
+                    f"{_MAVEN} -o -fae -f {_quote(pom)}{activate}{skips} {phase}"
                     f" {DEPENDENCY_PLUGIN}:build-classpath -Dmdep.outputFile={_OWN_CLASSPATH}"
-                    " -Dmdep.includeScope=compile",
+                    f" -Dmdep.includeScope={scope}",
                     _COPY_IMAGE_JARS,
                 ],
                 build_log,
@@ -446,6 +457,8 @@ class JavaBuildStage:
                 if module is not None:
                     modules.append(module)
                     project_outputs[module.folder] = project.output_directory
+        if self.tests:
+            modules = self._with_launchers(image, workdir, modules)
         records = _javac_records(workdir)
         modules = [_with_records(module, project_outputs, records) for module in modules]
         result = _own_result(image, poms, modules, failures, workdir, profiles, dropped)
@@ -482,6 +495,32 @@ class JavaBuildStage:
                 f"The Java build image {image} is not built. Build it with containers/java-build/build.sh.",
             )
         return None
+
+    def _with_launchers(self, image: str, workdir: Path, modules: list[JavaModule]) -> list[JavaModule]:
+        """Adds the JUnit Platform launcher to each test classpath that has the engine but not the launcher.
+
+        A tool that runs JUnit 5 tests itself, such as PIT, needs the launcher at the version of the target's
+        platform. Surefire downloads it while the tests run, so a project's test classpath often lacks it. The copy
+        runs with the network grant of the build, and puts the jar under /work even when the image holds it.
+        """
+        needed = {module.folder: version for module in modules if (version := launcher_needed(module.classpath))}
+        versions = sorted(set(needed.values()))
+        if not versions:
+            return modules
+        copies = [
+            f"{_MAVEN} {DEPENDENCY_PLUGIN}:copy -Dartifact={_quote(f'{LAUNCHER}:{version}')}"
+            f" -DoutputDirectory={_WORK}/deps/launcher"
+            for version in versions
+        ]
+        self._maven(image, workdir, copies, workdir / "logs" / "launcher.log", network=None, cwd=_WORK)
+        result = []
+        for module in modules:
+            version = needed.get(module.folder)
+            jar = workdir / "deps" / "launcher" / f"junit-platform-launcher-{version}.jar"
+            if version and jar.is_file():
+                module = dataclasses.replace(module, classpath=(*module.classpath, jar))
+            result.append(module)
+        return result
 
     # Shared parts.
 
@@ -564,6 +603,9 @@ class _Project:
     output_directory: str
     release: str | None
     processors: tuple[str, ...]
+    test_source_directory: str = ""
+    test_output_directory: str = ""
+    plugins: tuple[maven_pom.Element, ...] = ()
 
 
 def _effective_projects(path: Path) -> list[_Project]:
@@ -610,7 +652,15 @@ def _project(project: maven_pom.Element) -> _Project:
         output_directory=build.text_of("outputDirectory") if build is not None else "",
         release=release or None,
         processors=tuple(processors),
+        test_source_directory=build.text_of("testSourceDirectory") if build is not None else "",
+        test_output_directory=build.text_of("testOutputDirectory") if build is not None else "",
+        plugins=tuple(_plugins(build)),
     )
+
+
+def _plugins(build: maven_pom.Element | None) -> list[maven_pom.Element]:
+    plugins = build.child("plugins") if build is not None else None
+    return list(plugins.children_named("plugin")) if plugins is not None else []
 
 
 def _compiler_plugin(build: maven_pom.Element | None) -> maven_pom.Element | None:
@@ -642,6 +692,22 @@ def _processor(item: maven_pom.Element, managed: dict[str, str]) -> str | None:
     return f"{group}:{artifact}:{version}" if kind == "jar" else f"{group}:{artifact}:{version}:{kind}"
 
 
+LAUNCHER = "org.junit.platform:junit-platform-launcher"
+_ENGINE_JAR = re.compile(r"junit-platform-engine-(?P<version>\d[\w.-]*)\.jar")
+
+
+def launcher_needed(classpath: Sequence[Path]) -> str | None:
+    """Returns the JUnit Platform version whose launcher a test classpath lacks, or None when it needs none."""
+    names = [path.name for path in classpath]
+    if any(name.startswith("junit-platform-launcher-") for name in names):
+        return None
+    for name in names:
+        match = _ENGINE_JAR.fullmatch(name)
+        if match:
+            return match.group("version")
+    return None
+
+
 def _own_module(
     workdir: Path, project: _Project, reasons: dict[str, str], first_error: str = ""
 ) -> JavaModule | None:
@@ -660,13 +726,38 @@ def _own_module(
         # error of the log stands in.
         reason = reason or first_error or "Maven did not compile it. A module that it depends on may have failed."
         return JavaModule(folder=folder, classes=None, sources=sources, release=project.release, reason=reason)
+    test_output = _host(workdir, project.test_output_directory) if project.test_output_directory else None
+    test_classes = test_output if test_output is not None and _inside(test_output, workdir) else None
+    test_source = _relative_source(workdir, project.test_source_directory) if project.test_source_directory else ""
     return JavaModule(
         folder=folder,
         classes=output,
         classpath=_classpath(workdir, classpath_file),
         sources=sources,
         release=project.release,
+        test_classes=test_classes if test_classes is not None and test_classes.is_dir() else None,
+        test_sources=(test_source,) if test_source and (workdir / "src" / test_source).is_dir() else (),
+        pitest=_pitest_config(project.plugins),
     )
+
+
+def _pitest_config(plugins: Sequence[maven_pom.Element]) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Returns each parameter of the pitest-maven plugin's configuration, with its values."""
+    for plugin in plugins:
+        if plugin.text_of("artifactId") != "pitest-maven":
+            continue
+        configuration = plugin.child("configuration")
+        if configuration is None:
+            return ()
+        pairs = []
+        for parameter in configuration.children:
+            if parameter.children:
+                values = tuple(item.text for item in parameter.children if item.text)
+            else:
+                values = tuple(part.strip() for part in parameter.text.split(",") if part.strip())
+            pairs.append((parameter.tag, values))
+        return tuple(pairs)
+    return ()
 
 
 def _javac_records(workdir: Path) -> dict[str, list[tuple[str, ...]]]:

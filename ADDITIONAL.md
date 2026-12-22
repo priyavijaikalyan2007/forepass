@@ -34,6 +34,8 @@ When the right behavior is unclear, let the user decide through a setting. Choos
 Run each tool by default, even a slow one. Skipping a tool is the user's choice, through a setting. The user decided this on 22 December 2026, when Infer became on by default.
 The rule applies inside each command. A tool that runs the target's tests many times, such as PIT, gets its own command, such as `forepass mutate`, and runs by default there. The user decided this on 22 December 2026.
 
+A test that needs the network runs only when both FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1 are set, so the default suites stay offline. The PIT test needs it, since no image holds JUnit.
+
 ForePass is generic. Each check comes from the primary sources of the language, framework, or tool it reads, and works on any target.
 The user's own repositories, such as the sample application and the sample identity provider, are examples. They are not the set that ForePass is tuned to pass.
 Validate each check on public code too, such as a framework's own source and unrelated public projects. The user decided this on 20 December 2026.

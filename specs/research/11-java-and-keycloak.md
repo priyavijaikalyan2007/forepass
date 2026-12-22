@@ -996,6 +996,50 @@ T10-04 is a taste check. So the note always gives each report's coverage, and
 a finding appears only when the setting `coverage_minimum` sets a limit. The
 other choice was a finding below 80 percent by default, per G-TST-01.
 
+### PIT and `forepass mutate`, with Task #460
+
+Task #460 adds PIT 1.31.0 on 22 December 2026, released 14 December. Its JUnit
+5 plugin is 1.2.3, from May 2025. The user chose the same day to run PIT in
+its own command, `forepass mutate`, and not in `forepass code`. The user also
+chose that lines with no coverage are findings, with the setting
+`pit_no_coverage` to drop them. The user asked for slices, so a run can cover
+some modules or some classes.
+
+Facts from runs and from PIT's options:
+
+- A run of four threads on jsoup made 7,319 mutants in 73 classes in about an
+  hour, and was not done. The partial counts were 5,190 KILLED, 1,295
+  SURVIVED, 668 NO_COVERAGE, 164 TIMED_OUT, and 2 MEMORY_ERROR. The slice
+  `org.jsoup.helper.*` took 36 seconds, with 65 survived lines and 228 lines
+  with no coverage. Two survived lines checked by hand were real gaps: a call
+  that the tests do not check.
+- PIT writes `mutations.xml` as it goes, with the root attribute
+  `partial="true"`. So a run that stops keeps the mutants that it finished.
+- The command line needs `junit-platform-launcher` at the version of the
+  target's platform. Without it, the coverage worker fails on
+  `LauncherFactory`. The build copies it under the network grant.
+- The JUnit 5 plugin on the classpath breaks a module whose tests use JUnit 4
+  alone. PIT's coverage worker exits with UNKNOWN_ERROR. Without the plugin,
+  PIT ran the JUnit 4 tests. So the image keeps the plugin apart, and the
+  runner adds it for a module with `junit-platform-engine`.
+- PIT names a failing test that `--skipFailingTests` drops only in its verbose
+  log, as `SEVERE : Description [testClass=...]`.
+- The default filter FANN skips `Generated`, `DoNotMutate`, and
+  `CoverageIgnore` by simple name. `--features=+FANN(annotation[Generated])`
+  keeps only `Generated`, and `-FANN` drops all three. A planted run showed
+  each case.
+- The XML report runs without `pitest-html-report` and its two template jars,
+  which have no PGP signature on Maven Central. Each other jar is signed. The
+  image lists each key's tie to its project.
+
+The test of the whole command downloads JUnit from Maven Central, since no
+image holds it. It runs only with `FOREPASS_IMAGE_TESTS=1` and
+`FOREPASS_NETWORK_TESTS=1`.
+
+The work found one defect in every containerized runner. On a time limit, the
+command runner killed the runtime's client, and the container kept running.
+Each container now has a name, and the runner stops it by that name.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
@@ -1922,7 +1966,7 @@ rule, its results are not recorded here.
 | Maven, for ForePass's own build under B3 | 3.10.3, which the user approved on 20 December 2026 | None |
 | osv-scanner | 2.7.1 | 2.8.0, 24 December 2026 |
 | Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
-| PIT | 1.30.2 | 1.31.0, 21 December 2026 |
+| PIT | 1.31.0, which #460 pins on 22 December 2026 | 1.31.1, 28 December 2026 |
 | Infer | 1.3.0 | None |
 | Jazzer | 0.30.0 | None |
 

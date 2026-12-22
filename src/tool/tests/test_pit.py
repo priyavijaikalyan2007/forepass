@@ -1,0 +1,306 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 774075cd-f94e-4ad8-9727-f1326bd92932
+# Created: 2026
+
+# COMPONENT: ForePassPitRunnerTests
+# PURPOSE: Tests the PIT runner, the mutate track's slices, and the build's test classpath, with no container.
+# RELATES: [[ForePassPitRunner]] [[ForePassMutateTrack]] [[ForePassJavaBuildStage]]
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
+from forepass.runners import base, scan_scope, suppression_comments
+from forepass.runners.code_security import java_build, pit
+from forepass.tracks import mutate
+
+# The form of PIT 1.31.0's mutations.xml, from a run on a planted project.
+_MUTATION = (
+    "<mutation detected='{detected}' status='{status}' numberOfTestsRun='1'><sourceFile>Calc.java</sourceFile>"
+    "<mutatedClass>demo.Calc</mutatedClass><mutatedMethod>{method}</mutatedMethod><methodDescription>(I)Z"
+    "</methodDescription><lineNumber>{line}</lineNumber><mutator>org.pitest.X</mutator><indexes><index>5</index>"
+    "</indexes><blocks><block>0</block></blocks><killingTest/><description>{description}</description></mutation>"
+)
+
+
+def _mutation(status: str, line: int, method: str = "isAdult", description: str = "negated conditional") -> str:
+    detected = "true" if status in ("KILLED", "TIMED_OUT") else "false"
+    return _MUTATION.format(detected=detected, status=status, method=method, line=line, description=description)
+
+
+def _report(*mutations: str, partial: bool = False) -> str:
+    head = '<?xml version="1.0" encoding="UTF-8"?>\n<mutations partial="true">\n' if partial else "<mutations>"
+    return head + "\n".join(mutations) + ("" if partial else "</mutations>")
+
+
+def test_a_report_that_a_run_left_unfinished_keeps_each_complete_mutant() -> None:
+    text = _report(_mutation("SURVIVED", 9), _mutation("KILLED", 5), partial=True) + "\n<mutation detected='fa"
+    mutants = pit.read_mutations(text)
+    assert [(m.status, m.line, m.method, m.source_file) for m in mutants] == [
+        ("SURVIVED", 9, "isAdult", "Calc.java"),
+        ("KILLED", 5, "isAdult", "Calc.java"),
+    ]
+    assert pit.read_mutations('<!DOCTYPE m [<!ENTITY a "b">]><mutations/>') == []
+
+
+def test_the_verbose_log_names_each_failing_test() -> None:
+    log = "\n".join([
+        "3:24:40 PM PIT >> INFO : MINION : 3:24:40 PM PIT >> FINE : Gathering coverage for test Description",
+        "3:24:40 PM PIT >> INFO : MINION : 3:24:40 PM PIT >> SEVERE : Description [testClass=demo.NeedsEngineTest,"
+        " name=[engine:junit-jupiter]/[class:demo.NeedsEngineTest]/[method:failsWithoutAContainerEngine()]]",
+        "PIT >> SEVERE : Description [testClass=demo.OldTest, name=works(demo.OldTest)]",
+        "PIT >> SEVERE : Description [testClass=demo.OldTest, name=works(demo.OldTest)]",
+    ])
+    assert pit.failed_tests(log) == ["demo.NeedsEngineTest.failsWithoutAContainerEngine()", "demo.OldTest"]
+
+
+def test_the_target_classes_are_each_top_package_of_the_class_folder(tmp_path: Path) -> None:
+    for name in ("org/a/A.class", "org/a/b/B.class", "org/c/C.class", "org/a/notes.txt"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert pit.target_classes(tmp_path) == ["org.a.*", "org.c.*"]
+    (tmp_path / "Root.class").write_text("x", encoding="utf-8")
+    assert pit.target_classes(tmp_path) == ["*"]
+
+
+def test_d36_keeps_what_describes_the_tests_and_drops_what_leaves_code_out() -> None:
+    options, mutators, dropped = pit.pitest_options((
+        ("targetTests", ("demo.*Test",)),
+        ("timeoutConstant", ("8000",)),
+        ("argLine", ("-Xmx1g", "@{argLine}")),
+        ("jvmArgs", ("-Dx=1", "-Dy=2")),
+        ("mutators", ("STRONGER",)),
+        ("excludedClasses", ("demo.Gen*",)),
+        ("avoidCallsTo", ("org.slf4j",)),
+        ("threads", ("8",)),
+    ))
+    assert options == ["--targetTests=demo.*Test", "--timeoutConst=8000", "--argLine=-Xmx1g", "--jvmArgs=-Dx=1,-Dy=2"]
+    assert mutators == ["STRONGER"]
+    assert dropped == ["excludedClasses", "avoidCallsTo"]
+
+
+def _module(tmp_path: Path) -> java_build.JavaModule:
+    source = tmp_path / "t" / "src" / "main" / "java" / "demo" / "Calc.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("class Calc {}\n", encoding="utf-8")
+    return java_build.JavaModule(folder="", classes=tmp_path / "c", sources=("src/main/java",))
+
+
+def test_findings_give_one_warning_per_line_and_honor_the_no_coverage_setting(tmp_path: Path) -> None:
+    module = _module(tmp_path)
+    run = pit.ModuleRun(folder="", mutants=pit.read_mutations(_report(
+        _mutation("SURVIVED", 9),
+        _mutation("SURVIVED", 9, description="replaced boolean return with true for demo/Calc::isAdult"),
+        _mutation("NO_COVERAGE", 9, description="changed conditional boundary"),
+        _mutation("KILLED", 5),
+        _mutation("NO_COVERAGE", 14, method="clamp", description="replaced int return with 0 for demo/Calc::clamp"),
+        _mutation("TIMED_OUT", 20),
+    )))
+    run.mutants.append(pit.Mutant("SURVIVED", "Gone.java", "demo.Gone", "m", "negated conditional", 3))
+    found, unplaced = pit.findings([run], {"": module}, tmp_path / "t", no_coverage=True)
+    assert [(item.rule_id, item.uri, item.start_line, item.message) for item in found] == [
+        ("pit.survived", "src/main/java/demo/Calc.java", 9,
+         "The tests run this line, but none fails when PIT makes 2 change(s): negated conditional in isAdult;"
+         " replaced boolean return with true in isAdult."),
+        ("pit.no-coverage", "src/main/java/demo/Calc.java", 14,
+         "No test runs this line, so no test fails when PIT makes 1 change(s): replaced int return with 0 in clamp."),
+    ]
+    assert unplaced == 1
+    assert {item.level for item in found} == {"warning"}
+    found, _ = pit.findings([run], {"": module}, tmp_path / "t", no_coverage=False)
+    assert [item.rule_id for item in found] == ["pit.survived"]
+    assert categories.CategoryMap().category_of("pit", "pit.survived") == "10"
+
+
+def test_a_slice_has_a_stable_folder_and_the_options_replace_the_settings() -> None:
+    assert pit.Slice().key == "all"
+    first = pit.Slice(modules=("core",), classes=("org.a.*",))
+    assert first.key.startswith("slice-") and first.key == pit.Slice(("core",), ("org.a.*",)).key
+    assert first.key != pit.Slice(modules=("core",)).key
+    config = Configuration(raw={"mutate_modules": ["web"], "mutate_classes": ["org.b.*"]})
+    assert mutate.resolve_slice(config, (), ()) == pit.Slice(("web",), ("org.b.*",))
+    assert mutate.resolve_slice(config, ["core/", "."], []) == pit.Slice((".", "core"), ("org.b.*",))
+    with pytest.raises(ForePassError, match="class name globs"):
+        mutate.resolve_slice(config, [], ["org/a"])
+    with pytest.raises(ForePassError, match="relative to the target root"):
+        mutate.resolve_slice(config, ["../up"], [])
+
+
+def test_the_settings_reject_values_of_the_wrong_kind() -> None:
+    for raw, message in (
+        ({"pit_no_coverage": "yes"}, "true or false"),
+        ({"pit_threads": 0}, "from 1 to 256"),
+        ({"pit_threads": True}, "from 1 to 256"),
+        ({"pit_timeout_minutes": 0}, "above 0"),
+    ):
+        config = Configuration(raw=raw)
+        with pytest.raises(ForePassError, match=message):
+            config.pit_no_coverage()
+            config.pit_threads()
+            config.pit_timeout_minutes()
+    assert Configuration(raw={}).pit_threads() >= 1
+
+
+def test_the_launcher_is_needed_only_with_the_engine_and_without_the_launcher() -> None:
+    engine = Path("/w/m2/junit-platform-engine-1.11.4.jar")
+    assert java_build.launcher_needed([engine, Path("/w/a.jar")]) == "1.11.4"
+    assert java_build.launcher_needed([engine, Path("/w/junit-platform-launcher-1.11.4.jar")]) is None
+    assert java_build.launcher_needed([Path("/w/junit-4.13.2.jar")]) is None
+
+
+def test_the_suppression_finder_counts_pit_annotations() -> None:
+    hits = suppression_comments.scan_lines(
+        ["@DoNotMutate", "@com.example.CoverageIgnore // generated", "@Generated", "@DoNotMutateMe"], java=True
+    )
+    assert [(hit.tool, hit.marker, hit.line) for hit in hits] == [
+        ("pit", "@DoNotMutate", 1),
+        ("pit", "@CoverageIgnore", 2),
+    ]
+    assert suppression_comments.scan_lines(["@DoNotMutate"], java=False) == []
+
+
+class _Stage:
+    def __init__(self, build: java_build.JavaBuild) -> None:
+        self.build = build
+
+    def result(self, context: base.RunnerContext) -> java_build.JavaBuild:
+        return self.build
+
+
+class _Runner:
+    """Records each command and writes a PIT report where the container would."""
+
+    def __init__(self, report: str, log: str = "", exit_code: int = 0, timeout: bool = False) -> None:
+        self.report, self.log, self.exit_code, self.timeout = report, log, exit_code, timeout
+        self.calls: list[list[str]] = []
+
+    def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.calls.append(list(argv))
+        mount = next(item for item in argv if item.endswith(":/pit:rw"))
+        out = Path(mount.rsplit(":", 2)[0])
+        (out / "report").mkdir(parents=True, exist_ok=True)
+        (out / "report" / "mutations.xml").write_text(self.report, encoding="utf-8")
+        (out / "log.txt").write_text(self.log, encoding="utf-8")
+        if self.timeout:
+            raise process.CommandTimeoutError("did not finish")
+        return process.CommandResult(exit_code=self.exit_code, stdout="", stderr="")
+
+
+def _build(tmp_path: Path, path: str = "forepass", tests: bool = True) -> java_build.JavaBuild:
+    work = tmp_path / "work"
+    for folder in ("src/target/classes/demo", "src/target/test-classes/demo"):
+        (work / folder).mkdir(parents=True)
+    (work / "src/target/classes/demo/Calc.class").write_text("x", encoding="utf-8")
+    source = tmp_path / "t" / "src/main/java/demo/Calc.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("class Calc {}\n", encoding="utf-8")
+    module = java_build.JavaModule(
+        folder="",
+        classes=work / "src/target/classes",
+        classpath=(work / "m2/junit-4.13.2.jar",),
+        sources=("src/main/java",),
+        test_classes=(work / "src/target/test-classes") if tests else None,
+        pitest=(("excludedMethods", ("toString",)),),
+    )
+    return java_build.JavaBuild(path=path, status=base.RunnerStatus.RAN, message="built", modules=(module,),
+                                workdir=work)
+
+
+def _run(tmp_path: Path, runner: _Runner, build: java_build.JavaBuild, mode: str = "always",
+         run_slice: pit.Slice = pit.Slice()) -> base.RunnerResult:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope(),
+                                 inline_suppressions=mode)
+    lock = tool_lock.ToolLock(tools={"pit": tool_lock.LockedTool(
+        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0")})
+    config = Configuration(raw={"pit_threads": 2})
+    return pit.PitRunner(lock, config, runner, _Stage(build), run_slice).run(context)
+
+
+def test_the_runner_runs_one_hardened_container_per_module_and_reports_its_lines(tmp_path: Path) -> None:
+    log = "PIT >> SEVERE : Description [testClass=demo.NetTest, name=[class:demo.NetTest]/[method:fetch()]]"
+    runner = _Runner(_report(_mutation("SURVIVED", 9), _mutation("KILLED", 5)), log)
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    argv = runner.calls[0]
+    assert argv[:2] == ["docker", "run"] and "--network" in argv and argv[argv.index("--network") + 1] == "none"
+    assert f"{tmp_path / 'work'}:/work:ro" in argv and "--entrypoint" in argv
+    script = argv[-1]
+    for option in ("--targetClasses=demo.*", "--mutableCodePaths=/work/src/target/classes", "--threads=2",
+                   "--skipFailingTests=true", "--sourceDirs=/work/src/src/main/java", "--verbose"):
+        assert option in script
+    assert "--features" not in script and "toString" not in script
+    # The module's tests use JUnit 4 alone, so the JUnit 5 plugin stays off PIT's classpath.
+    assert "/opt/pit/junit5" not in script
+    results = result.sarif["runs"][0]["results"]
+    assert [(item["ruleId"], item["locations"][0]["physicalLocation"]["region"]["startLine"]) for item in results] \
+        == [("pit.survived", 9)]
+    assert "1 KILLED, 1 SURVIVED" in result.message
+    assert "skipped 1 failing test(s) of the root module" in result.message and "demo.NetTest.fetch()" in result.message
+    assert "pitest-maven parameter(s) excludedMethods" in result.message
+    assert not (tmp_path / "out" / "run-1" / "scratch" / "pit").exists()
+
+
+def test_a_strict_mode_drops_pit_annotations_and_a_slice_names_its_classes(tmp_path: Path) -> None:
+    runner = _Runner(_report(_mutation("KILLED", 5)))
+    result = _run(tmp_path, runner, _build(tmp_path), mode="never", run_slice=pit.Slice(classes=("demo.Calc",)))
+    script = runner.calls[0][-1]
+    assert "'--features=+FANN(annotation[Generated])'" in script and "--targetClasses=demo.Calc" in script
+    assert "slice of classes demo.Calc" in result.message
+
+
+def test_a_timeout_keeps_the_finished_mutants(tmp_path: Path) -> None:
+    runner = _Runner(_report(_mutation("SURVIVED", 9), partial=True), timeout=True)
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert result.status is base.RunnerStatus.RAN
+    assert len(result.sarif["runs"][0]["results"]) == 1
+    assert "ran out of time on the root module" in result.message
+
+
+@pytest.mark.parametrize("build_path, tests, expected", [
+    ("command", True, "needs ForePass's own Maven build"),
+    ("none", True, "no Java build ran"),
+    ("forepass", False, "no compiled module has compiled tests"),
+])
+def test_the_runner_skips_when_it_has_nothing_to_mutate(tmp_path: Path, build_path: str, tests: bool,
+                                                         expected: str) -> None:
+    result = _run(tmp_path, _Runner(""), _build(tmp_path, build_path, tests))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert expected in result.message
+
+
+def test_a_slice_of_an_unknown_module_skips_and_names_it(tmp_path: Path) -> None:
+    result = _run(tmp_path, _Runner(""), _build(tmp_path), run_slice=pit.Slice(modules=("web",)))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert "names no module of the build: web" in result.message
+
+
+def test_a_mutate_run_writes_under_its_slice_and_records_its_track(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    target.mkdir()
+    (target / "README.md").write_text("no java\n", encoding="utf-8")
+    lock = tool_lock.ToolLock(tools={})
+    clock = lambda: dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.timezone.utc)  # noqa: E731
+
+    class _NoCommands:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    outcome = mutate.run_mutate_track(target=str(target), output_root=str(tmp_path / "out"), classes=["org.a.*"],
+                                      command_runner=_NoCommands(), lock=lock, config=Configuration(raw={}),
+                                      clock=clock)
+    run_dir = outcome.layout.run_dir
+    assert run_dir.parent.parent == tmp_path / "out" / "mutate"
+    assert run_dir.parent.name == pit.Slice(classes=("org.a.*",)).key
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert record["track"] == "mutate" and record["slice"] == {"modules": [], "classes": ["org.a.*"]}
+    assert not list((tmp_path / "out").glob("run-*"))

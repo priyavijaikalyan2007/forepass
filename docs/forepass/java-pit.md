@@ -1,0 +1,137 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 7e402752-1818-475f-8bd6-de166bcf05a3
+Created: 2026
+-->
+
+<!-- AGENT: User documentation for `forepass mutate`, PIT, its slices, its findings, and its settings. -->
+
+# Mutation testing with PIT
+
+PIT is a mutation tester for Java. It makes one small change to the compiled
+code, such as `age >= 18` to `age > 18`, and runs the tests that cover that
+line. Each change is a mutant. When a test fails, the mutant is killed. When
+every test passes, the tests run the line but do not check what it does.
+
+PIT runs in its own command, `forepass mutate`, and not in `forepass code`. A
+mutation run reruns the tests for each mutant, so it takes far longer than the
+code track. On jsoup, a mid-size library, four threads had made 7,319 mutants
+after an hour, and the run was not done. One package of jsoup took 36 seconds.
+PIT runs by default in `forepass mutate`.
+
+```bash
+forepass mutate <FOLDER>
+forepass mutate <FOLDER> --module core
+forepass mutate <FOLDER> --classes 'org.example.parser.*'
+```
+
+## What it reports
+
+Each finding is a warning in category 10, for row T10-05 of the taxonomy. A
+finding covers one source line, and lists the changes that no test caught.
+
+| Rule | Meaning |
+|---|---|
+| `pit.survived` | The tests run the line, but none fails when PIT changes it. The tests are weak there. |
+| `pit.no-coverage` | No test runs the line, so no test fails when PIT changes it. |
+
+The setting `pit_no_coverage = false` drops the `pit.no-coverage` findings.
+The note still counts them. The [JaCoCo import](java-jacoco.md) gives the line
+coverage of each module, too.
+
+The note counts the mutants by PIT's status. KILLED and TIMED_OUT mutants are
+caught, since PIT counts a test that runs forever as a failing test.
+
+## Slices
+
+A large project can be tested one part at a time. A run can cover some
+modules, some classes, or both:
+
+- `--module <FOLDER>` runs PIT only on that module, relative to the target
+  root. Use `.` for the root module. Repeat the option for more modules.
+- `--classes <GLOB>` mutates only the classes that a PIT glob matches, such as
+  `org.example.parser.*`. Repeat the option for more globs.
+
+The settings `mutate_modules` and `mutate_classes` give a default slice. An
+option replaces its setting for that run.
+
+Each slice keeps its own runs, in `mutate/<SLICE>/` under the output folder.
+The whole target uses `mutate/all/`. Another slice uses a folder named after a
+short hash of its modules and classes, such as `mutate/slice-443f4ce4d133/`. A
+run compares only with the last run of the same slice. So a run of one package
+never reports the findings of another package as fixed. The run record
+`run.json` gives the track and the slice.
+
+## How it runs
+
+PIT needs the compiled tests and their classpath. `forepass mutate` runs
+ForePass's own Maven build with tests. The build compiles the tests with
+`test-compile`, and writes each module's test-scope classpath. It needs the
+grant `network = { maven = "resolve" }` in the target's `forepass.toml`, as
+the [Java build](java-build.md) does. The target's own build command does not
+write the test classpath, so PIT skips a target that sets
+`java_build_command`.
+
+JUnit 5 and later run on the JUnit Platform. A tool that runs the tests itself
+needs the platform's launcher, and Surefire downloads it only while the tests
+run. So the build copies `junit-platform-launcher`, at the version of the
+target's own platform, under the same grant. JUnit 4 tests need no launcher.
+
+PIT then runs once per module, in the self-built image `forepass/pit:1.31.0`,
+with no network, as a non-root user. It reads a read-only copy of the build.
+The setting `pit_threads` sets its test threads, and its default is the host's
+processor count. The setting `pit_timeout_minutes` limits each module, and its
+default is 240 minutes. PIT writes its report as it goes, so a module that runs
+out of time keeps the mutants that PIT finished.
+
+PIT skips each failing test, and the note names it. A line that only a failing
+test runs shows as `pit.no-coverage`. A test that needs a network or a
+container engine fails in PIT's container.
+
+```sh
+containers/pit/build.sh
+```
+
+The image builds on the approved Temurin 21 base. It holds PIT 1.31.0, its
+JUnit 5 plugin 1.2.3, and their dependencies from Maven Central. Each jar is
+pinned by its SHA-256 and checked against its project's PGP key.
+
+## The project's own PIT settings
+
+ForePass reads the `pitest-maven` plugin's configuration from each module's
+effective pom. Per decision D36, it honors the parts that describe the tests:
+
+- `targetTests`, `excludedTestClasses`, `includedTestMethods`, and
+  `excludedRunners`
+- `excludedGroups` and `includedGroups`
+- `timeoutConstant`, `timeoutFactor`, `jvmArgs`, and `argLine`
+
+It adds the module's `mutators` to PIT's default set. It drops the parts that
+leave code out, and the note names them: `targetClasses`, `excludedClasses`,
+`excludedMethods`, `avoidCallsTo`, `features`, `maxMutationsPerClass`, and
+`maxSurviving`.
+
+## Suppressions
+
+PIT skips a class or a method with an annotation named `DoNotMutate` or
+`CoverageIgnore`, in any package. It also skips one named `Generated`, since
+generated code has no test of its own. The suppression finder of
+`forepass code` counts each `@DoNotMutate` and `@CoverageIgnore`.
+
+With `--allow-inline-suppressions never` or `forepass`, PIT mutates the code
+with either annotation. It still skips `@Generated` code.
+
+## Settings
+
+| Setting | Values | Default |
+|---|---|---|
+| `pit_no_coverage` | `true` or `false` | `true` |
+| `pit_threads` | A whole number from 1 to 256 | The host's processor count |
+| `pit_timeout_minutes` | A number above 0 | `240` |
+| `mutate_modules` | Module folders, relative to the target root | Every module |
+| `mutate_classes` | PIT class globs | Every class |
+
+See [Configuration](configuration.md).

@@ -196,7 +196,8 @@ def _numbered(findings: Sequence[Finding]) -> list[Finding]:
         if finding.fingerprint_key is None:
             numbered.append(finding)
             continue
-        rank = ranks[(finding.rule_id, finding.uri, finding.fingerprint_key)][(finding.start_line or 0, finding.message)]
+        key = (finding.rule_id, finding.uri, finding.fingerprint_key)
+        rank = ranks[key][(finding.start_line or 0, finding.message)]
         key = finding.fingerprint_key if rank == 0 else f"{finding.fingerprint_key}#{rank}"
         numbered.append(dataclasses.replace(finding, fingerprint_key=key))
     return numbered

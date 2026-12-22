@@ -40,6 +40,9 @@ The `code` command runs today. It runs these tools:
 - hadolint for Dockerfiles, and Docker Compose, dclint, and KICS for Compose files
 - SQLFluff for SQL, and plpgsql_check for PL/pgSQL functions
 
+The `mutate` command runs PIT's mutation tests on Java code, on the whole
+target or on a slice of it. See [Mutation testing with PIT](java-pit.md).
+
 The `diff` command compares two finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
@@ -122,6 +125,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Infer for Java](java-infer.md): data races, deadlocks, null dereferences,
   and resource leaks, across methods and modules of the Java build. It runs
   from a self-built image. The setting `infer = false` skips it.
+- [Mutation testing with PIT](java-pit.md): `forepass mutate`, which finds the
+  lines whose changes no test catches, one slice of a project at a time.
 - [JaCoCo coverage import](java-jacoco.md): the line coverage of each module,
   from the JaCoCo report that the project's own build wrote. A limit setting
   turns low coverage into a finding.
@@ -162,6 +167,7 @@ The command is `forepass`. Each command names a track or an operation.
 ```bash
 forepass --version
 forepass code <FOLDER>        # run the code track against a folder
+forepass mutate <FOLDER>      # run PIT's mutation tests, or --module and --classes for a slice
 forepass live <URL> --profile read-only
 forepass cloud gcp:<PROJECT_OR_ORG>
 forepass artifact <PACKAGE>

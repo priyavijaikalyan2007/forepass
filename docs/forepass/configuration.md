@@ -132,6 +132,11 @@ This rule stops one global file from widening access to every target.
 | `infer_skip` | Neutral | Global or per-target | The lists join |
 | `coverage_minimum` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `jacoco_reports` | Neutral | Global or per-target | The lists join |
+| `pit_no_coverage` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `pit_threads` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `mutate_classes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `maven_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_test_fixtures` | Neutral | Global or per-target | A later layer replaces the value |
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
@@ -352,6 +357,22 @@ coverage_minimum = 80
 jacoco_reports = ["coverage/jacoco.xml"]
 ```
 
+Five settings control PIT in `forepass mutate`. See
+[Mutation testing with PIT](java-pit.md).
+
+- `pit_no_coverage = false` drops the findings for lines that no test runs.
+- `pit_threads` sets PIT's test threads. The default is the host's processor
+  count.
+- `pit_timeout_minutes` limits PIT on each module. The default is 240.
+- `mutate_modules` and `mutate_classes` give the default slice of a run. The
+  options `--module` and `--classes` replace them for one run.
+
+```toml
+pit_threads = 4
+mutate_modules = ["core"]
+mutate_classes = ["org.example.parser.*"]
+```
+
 The setting `maven_test_fixtures` makes the Maven build check read the Maven
 files in `src/test` and `src/it`. Maven's standard layout keeps test fixtures
 there, so the default, false, skips them. Set it when a build runs those
@@ -471,6 +492,7 @@ binary files.
 | SpotBugs | `@SuppressFBWarnings`, and SpotBugs' old `edu.umd.cs.findbugs.annotations.SuppressWarnings`, in a `.java` file | A `justification` that is not empty |
 | Infer | `@infer-ignore` and `@infer-ignore-every`, with issue types, in a `.java` file | None. Infer reads each word after the marker as an issue type |
 | Infer | An annotation whose name ends in `SuppressLint`, with an Infer issue type, in a `.java` file | A trailing `//` comment |
+| PIT | `@DoNotMutate` and `@CoverageIgnore`, in any package, in a `.java` file | None. The annotations take no reason |
 
 ESLint, ShellCheck, hadolint, .NET, and PMD's `NOPMD` comment define a place for a reason. For a Java annotation, ForePass reads a trailing `//` comment, as for a .NET pragma. The other tools have
 none, so ForePass counts any further words in the same comment as a reason.
@@ -530,6 +552,7 @@ annotation, and an Infer annotation, as the limits below describe:
 | Error Prone | `-XepIgnoreSuppressionAnnotations`, which also covers javac's deprecation warnings in the pass |
 | NullAway | None. NullAway checks its own `@SuppressWarnings` names before it reports |
 | Infer | Infer marks an issue that an `@infer-ignore` comment hides, and ForePass keeps it. Infer drops an issue under an annotation before its report, with no option |
+| PIT | `--features=+FANN(annotation[Generated])`, so PIT mutates code with `@DoNotMutate` or `@CoverageIgnore` and still skips `@Generated` code |
 
 Five limits apply. A ForePass comment covers only its own line and the line
 below, so it cannot cover a block. And plpgsql_check reads a pragma, such as

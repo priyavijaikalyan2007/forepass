@@ -139,3 +139,12 @@ def test_an_entrypoint_comes_before_the_image() -> None:
 def test_no_entrypoint_keeps_the_image_entrypoint() -> None:
     argv = container.build_run_command(runtime="docker", image="img@sha256:ab", command=[])
     assert "--entrypoint" not in argv
+
+
+def test_each_container_gets_a_new_name_unless_one_is_given() -> None:
+    first, second = _build(), _build()
+    name = first[first.index("--name") + 1]
+    assert name.startswith(container.NAME_PREFIX) and len(name) == len(container.NAME_PREFIX) + 16
+    assert name != second[second.index("--name") + 1]
+    named = _build(name="forepass-fixed")
+    assert named[named.index("--name") + 1] == "forepass-fixed"

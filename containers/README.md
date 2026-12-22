@@ -75,4 +75,5 @@ a registry under the same name.
 | spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5` |
 | errorprone | `errorprone/` | `forepass/errorprone:2.54.0` |
 | infer | `infer/` | `forepass/infer:1.3.0`, built for linux/amd64 |
+| pit | `pit/` | `forepass/pit:1.31.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

@@ -215,6 +215,13 @@ _SETTINGS: dict[str, SettingSpec] = {
     "coverage_minimum": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # More JaCoCo XML reports, as paths relative to the target root (#460).
     "jacoco_reports": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # The PIT settings of `forepass mutate` (#460): whether a line that no test runs is a finding, the test threads,
+    # the time limit of each module, and the default slice of modules and classes.
+    "pit_no_coverage": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "pit_threads": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "pit_timeout_minutes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "mutate_modules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "mutate_classes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -809,6 +816,78 @@ class Configuration:
                 )
         return tuple(dict.fromkeys(item.strip() for item in entries))
 
+    def pit_no_coverage(self) -> bool:
+        """Returns whether a line with a mutant that no test runs is a PIT finding.
+
+        It is true by default, as the user decided on 22 December 2026, so PIT reports each line that no test
+        guards. `pit_no_coverage = false` keeps only the lines whose mutants survive a test that runs them.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("pit_no_coverage", True)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'pit_no_coverage' expects true or false.")
+        return value
+
+    def pit_threads(self) -> int:
+        """Returns the number of test threads of PIT, by default the host's processor count.
+
+        Raises:
+            ForePassError: If the value is not a whole number from 1 to 256.
+        """
+        value = self.raw.get("pit_threads")
+        if value is None:
+            return max(1, os.cpu_count() or 1)
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 256:
+            raise ForePassError(f"The setting 'pit_threads' expects a whole number from 1 to 256. It got {value!r}.")
+        return value
+
+    def pit_timeout_minutes(self) -> float:
+        """Returns the time limit of PIT on one module, in minutes, 240 by default.
+
+        A module that runs out of time keeps the mutants that PIT finished, since PIT writes its report as it goes.
+
+        Raises:
+            ForePassError: If the value is not a number above 0.
+        """
+        value = self.raw.get("pit_timeout_minutes")
+        if value is None:
+            return 240.0
+        number = _as_number("pit_timeout_minutes", value)
+        if number <= 0:
+            raise ForePassError(f"The setting 'pit_timeout_minutes' expects a number above 0. It got {value!r}.")
+        return float(number)
+
+    def mutate_modules(self) -> tuple[str, ...]:
+        """Returns the module folders that `forepass mutate` runs PIT on by default, or () for every module.
+
+        Each entry is a module folder relative to the target root, such as "core", or "." for the root module.
+
+        Raises:
+            ForePassError: If an entry is not a relative folder inside the target.
+        """
+        return _relative_folders("mutate_modules", self.raw.get("mutate_modules"))
+
+    def mutate_classes(self) -> tuple[str, ...]:
+        """Returns the PIT class patterns that `forepass mutate` mutates by default, or () for every class.
+
+        Each entry is a PIT glob over class names, such as "org.example.parser.*".
+
+        Raises:
+            ForePassError: If an entry is not a class name glob.
+        """
+        value = self.raw.get("mutate_classes")
+        if value is None:
+            return ()
+        entries = _as_list("mutate_classes", value)
+        if any(not isinstance(item, str) or _CLASS_GLOB.fullmatch(item) is None for item in entries):
+            raise ForePassError(
+                f'The setting \'mutate_classes\' expects class name globs, such as ["org.example.parser.*"]. It got'
+                f" {value!r}."
+            )
+        return tuple(dict.fromkeys(entries))
+
     def nullaway_annotated_packages(self) -> tuple[str, ...] | None:
         """Returns the packages that NullAway checks as annotated, or None when unset.
 
@@ -1268,6 +1347,11 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "infer_skip": lambda config: config.infer_skip(),
     "coverage_minimum": lambda config: config.coverage_minimum(),
     "jacoco_reports": lambda config: config.jacoco_reports(),
+    "pit_no_coverage": lambda config: config.pit_no_coverage(),
+    "pit_threads": lambda config: config.pit_threads(),
+    "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
+    "mutate_modules": lambda config: config.mutate_modules(),
+    "mutate_classes": lambda config: config.mutate_classes(),
     "velocity_substituted_templates": lambda config: config.velocity_substituted_templates(),
 }
 
@@ -1430,6 +1514,25 @@ def _relative_prefix(key: str, item: object) -> str:
         hint = " For a pattern, use exclude_patterns or a .forepassignore file." if key == "exclude_paths" else ""
         raise ForePassError(f'The {key} entry \'{item}\' is a glob. Use a path prefix, such as "generated/".{hint}')
     return prefix
+
+
+_CLASS_GLOB = re.compile(r"[A-Za-z_$*][\w$.*]*")
+
+
+def _relative_folders(key: str, value: object) -> tuple[str, ...]:
+    """Returns a list of module folders relative to the target root, or raises a literate error."""
+    if value is None:
+        return ()
+    entries = _as_list(key, value)
+    folders = []
+    for item in entries:
+        if not isinstance(item, str) or not item.strip() or item.startswith("/") or ".." in item.split("/"):
+            raise ForePassError(
+                f'The setting \'{key}\' expects module folders relative to the target root, such as ["core"], or'
+                f' ["."] for the root module. It got {value!r}.'
+            )
+        folders.append(item.strip().strip("/") or ".")
+    return tuple(dict.fromkeys(folders))
 
 
 def _as_number(key: str, value: object) -> float:

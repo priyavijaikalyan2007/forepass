@@ -22,6 +22,7 @@ network only when the target's configuration grants it for that tool.
 """
 
 import os
+import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,10 @@ TMP_HOME_ENV = {"HOME": CONTAINER_TMP}
 
 # The separator between an image name and its content digest.
 _DIGEST_SEPARATOR = "@sha256:"
+
+# Each container gets a name with this prefix, so a run that times out can stop it by name. Killing the runtime's
+# client alone leaves the container running.
+NAME_PREFIX = "forepass-"
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,7 @@ def build_run_command(
     entrypoint: str | None = None,
     hostname: str | None = None,
     platform: str | None = None,
+    name: str | None = None,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -95,6 +101,8 @@ def build_run_command(
             runtime's own name resolves to no address, so a tool that looks its host name up logs an error.
         platform: The image's platform, such as "linux/amd64", for an image built for one platform only. None
             keeps the runtime's own choice.
+        name: The container's name, or None for a new random name that starts with "forepass-". The command
+            runner stops the container by this name when the command times out.
 
     Returns:
         The full argument vector for the runtime.
@@ -112,6 +120,8 @@ def build_run_command(
         runtime,
         "run",
         "--rm",
+        "--name",
+        name or f"{NAME_PREFIX}{secrets.token_hex(8)}",
         "--read-only",
         "--cap-drop",
         "ALL",
