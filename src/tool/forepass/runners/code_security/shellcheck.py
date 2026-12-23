@@ -207,7 +207,8 @@ class ShellCheckRunner:
         target = context.target_path.resolve()
         scripts, unsupported = shell_files(target, context.scope)
         if not scripts:
-            return self._skipped(_with_unsupported("The target has no shell script, so ShellCheck did not run.", unsupported))
+            message = _with_unsupported("The target has no shell script, so ShellCheck did not run.", unsupported)
+            return base.no_input(self._skipped(message))
 
         workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         try:

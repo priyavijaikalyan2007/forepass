@@ -568,3 +568,42 @@ def test_a_fuzz_test_that_did_not_start_keeps_its_earlier_failure_across_runs(tm
     # The crash was carried forward, so run 3 sees it as an existing finding, and not as a new one.
     assert "- existing: 1" in summaries[2] and "- new: 0" in summaries[2]
     assert "not checked" not in summaries[2]
+
+
+def test_a_target_with_no_fuzz_test_left_fixes_the_earlier_failures(tmp_path: Path) -> None:
+    from forepass.tracks import java_tests
+
+    target = tmp_path / "t"
+    (target / "src").mkdir(parents=True)
+    (target / "src/P.java").write_text("class P {}\n", encoding="utf-8")
+    crash = sarif.Finding(rule_id=jazzer.RULE_CRASH, message="A crash.", uri="src/P.java", start_line=1,
+                          level="warning", fingerprint_key="crash:P#parse")
+
+    class _Runner:
+        name = "fuzz"
+        tool_id = jazzer.TOOL_ID
+
+        def __init__(self, found: bool) -> None:
+            self.found = found
+
+        def run(self, context: base.RunnerContext) -> base.RunnerResult:
+            if self.found:
+                return base.RunnerResult(tool_id=jazzer.TOOL_ID, status=base.RunnerStatus.RAN,
+                                         sarif=sarif.build_log(jazzer.TOOL_ID, [crash]))
+            skipped = base.RunnerResult(tool_id=jazzer.TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None,
+                                        message="no compiled module has a fuzz test")
+            return base.no_input(skipped)
+
+    class _NoCommands:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    summaries = []
+    for minute, found in enumerate((True, False)):
+        outcome = java_tests.run_java_test_track(
+            track="fuzz", target=str(target), output_root=str(tmp_path / "out"),
+            make_runner=lambda *_args, f=found: _Runner(f), resolve_slice=lambda _config: pit.Slice(),
+            command_runner=_NoCommands(), lock=tool_lock.ToolLock(tools={}), config=Configuration(raw={}),
+            clock=lambda m=minute: dt.datetime(2026, 12, 23, 13, m, tzinfo=dt.timezone.utc))
+        summaries.append((outcome.layout.run_dir / "summary.md").read_text(encoding="utf-8"))
+    assert "- fixed: 1" in summaries[1] and "not checked" not in summaries[1]

@@ -157,7 +157,7 @@ class ComposeRunner:
         target = context.target_path.resolve()
         projects = compose_projects(target, context.scope)
         if not projects:
-            return self._skipped("The target has no Docker Compose file, so Docker Compose did not run.")
+            return base.no_input(self._skipped("The target has no Docker Compose file, so Docker Compose did not run."))
 
         listing = "".join("\t".join([project.folder, *project.files]) + "\n" for project in projects)
         inputs = scan_inputs.write(context.layout, _PROJECTS_INPUT, listing)

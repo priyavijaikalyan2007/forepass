@@ -375,7 +375,9 @@ class InferRunner:
         modules = build.built_modules
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
-            return _result(base.RunnerStatus.SKIPPED, f"Infer captures javac calls, and {reason}.")
+            skipped = _result(base.RunnerStatus.SKIPPED, f"Infer captures javac calls, and {reason}.")
+            # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
+            return base.no_input(skipped) if build.no_input else skipped
 
         analyzed = tuple(dict.fromkeys(folder for module in modules for folder in errorprone.analyzed_folders(module)))
         jobs: list[Job] = []
@@ -394,7 +396,8 @@ class InferRunner:
                 jobs.append(_job(module, javac_calls.fallback(module, build, files), False))
         jobs = [job for job in jobs if job.sources]
         if not jobs:
-            return _result(base.RunnerStatus.SKIPPED, "Infer found no Java source in the built modules.")
+            skipped = _result(base.RunnerStatus.SKIPPED, "Infer found no Java source in the built modules.")
+            return base.no_input(skipped, build.unbuilt_paths)
 
         target = target_config(build.workdir)
         scratch = context.layout.ensure_inside(context.layout.run_dir / "scratch" / TOOL_ID)

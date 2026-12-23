@@ -157,8 +157,10 @@ class CloudRunRunner:
                     f"The Cloud Run check read no service. {len(unreadable)} file(s) name {_MARKER} but do not parse"
                     " as YAML, such as a template, so they were not checked."
                 )
-            return base.RunnerResult(
-                tool_id=TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None, message=message
+            # A file that names a service but does not parse may still hold one, so its findings stay not checked.
+            return base.no_input(
+                base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None, message=message),
+                frozenset(unreadable),
             )
         message = f"The Cloud Run check read {services} service(s) and reported {len(findings)} finding(s)."
         if unreadable:

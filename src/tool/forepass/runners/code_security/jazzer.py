@@ -494,7 +494,9 @@ class JazzerRunner:
                 " their classpath. The target's own build command does not.",
             )
         if build.path == "none" or build.workdir is None:
-            return _result(base.RunnerStatus.SKIPPED, f"Jazzer did not run, because no Java build ran. {build.message}")
+            message = f"Jazzer did not run, because no Java build ran. {build.message}"
+            skipped = _result(base.RunnerStatus.SKIPPED, message)
+            return base.no_input(skipped) if build.no_input else skipped
         chosen, unknown = self._chosen(build)
         tests = [
             test
@@ -504,11 +506,11 @@ class JazzerRunner:
         ]
         if not tests:
             detail = f" The slice names no module of the build: {', '.join(unknown)}." if unknown else ""
-            return _result(
+            return base.no_input(_result(
                 base.RunnerStatus.SKIPPED,
                 "Jazzer did not run, because no compiled module has a fuzz test: a method with @FuzzTest, or a class"
                 f" with a public static fuzzerTestOneInput method.{detail}",
-            )
+            ), build.unbuilt_paths)
 
         root = context.target_path.resolve()
         scratch = context.layout.ensure_inside(context.layout.run_dir / "scratch" / TOOL_ID)

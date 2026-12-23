@@ -142,12 +142,12 @@ class FreeMarkerTemplateRunner:
         files = _walk(root, context.scope)
         templates = [relative for relative in files if relative.lower().endswith(_SUFFIXES)]
         if not templates:
-            return base.RunnerResult(
+            return base.no_input(base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message="The target has no FreeMarker template, so the FreeMarker check did not run.",
-            )
+            ))
         sanitizers = DEFAULT_SANITIZERS | (self._config.freemarker_sanitizers() if self._config else frozenset())
         extra = self._config.keycloak_themes() if self._config else frozenset()
         known = build_context(root, context.scope, files, extra)

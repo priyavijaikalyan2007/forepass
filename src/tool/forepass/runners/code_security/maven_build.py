@@ -155,12 +155,12 @@ class MavenBuildRunner:
         poms = [relative for relative in files if relative.rsplit("/", 1)[-1] == "pom.xml"]
         maven_files = [relative for relative in files if _is_maven_file(relative)]
         if not poms and not maven_files:
-            return base.RunnerResult(
+            return base.no_input(base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message="The target has no Maven file, so the Maven build check did not run.",
-            )
+            ))
         report = check(root, files)
         message = (
             f"The Maven build check read {len(poms)} pom.xml file(s) and reported {len(report.findings)} finding(s)."

@@ -138,7 +138,7 @@ class ActionlintRunner:
         target = context.target_path.resolve()
         projects = workflow_files(target, context.scope)
         if not projects:
-            return self._skipped("The target has no GitHub Actions workflow, so actionlint did not run.")
+            return base.no_input(self._skipped("The target has no GitHub Actions workflow, so actionlint did not run."))
 
         scratch = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         try:

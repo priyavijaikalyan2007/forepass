@@ -357,7 +357,9 @@ class SpotBugsRunner:
         modules = build.built_modules
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
-            return _result(base.RunnerStatus.SKIPPED, f"SpotBugs reads class files, and {reason}.")
+            skipped = _result(base.RunnerStatus.SKIPPED, f"SpotBugs reads class files, and {reason}.")
+            # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
+            return base.no_input(skipped) if build.no_input else skipped
         patterns = known_patterns()
         unknown = [entry for entry in skip if entry not in SPOTBUGS_CATEGORY_NAMES and entry not in patterns]
         if unknown:

@@ -93,9 +93,9 @@ class VelocityParseRunner:
         files = vt.walk(root, context.scope)
         paths = [relative for relative in files if relative.lower().endswith(vt.SUFFIXES)]
         if not paths:
-            return _result(
+            return base.no_input(_result(
                 base.RunnerStatus.SKIPPED, "The target has no Velocity template, so the Velocity parse did not run."
-            )
+            ))
         texts, unread = {}, []
         for relative in paths:
             # A path with a line break or a tab would break the request's header line.

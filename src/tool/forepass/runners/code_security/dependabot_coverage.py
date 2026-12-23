@@ -217,9 +217,9 @@ class DependabotCoverageRunner:
         root = context.target_path.resolve()
         config = next((name for name in _FILES if (root / name).is_file()), None)
         if config is None:
-            return _skipped(
+            return base.no_input(_skipped(
                 "The target has no .github/dependabot.yml, so the Dependabot coverage check did not run."
-            )
+            ))
         entries = read_entries(root / config)
         if entries is None:
             return _skipped(f"The Dependabot coverage check could not read {config} as a Dependabot file.")

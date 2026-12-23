@@ -142,14 +142,14 @@ class KeycloakVersionRunner:
         for relative in hadolint.dockerfiles(root, context.scope):
             _read_dockerfile(root, relative, scan)
         if not scan.poms and not scan.dockerfiles:
-            return base.RunnerResult(
+            return base.no_input(base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message=(
                     "The target names no Keycloak artifact and no Keycloak image, so the version check did not run."
                 ),
-            )
+            ))
         findings = check(scan.sightings)
         message = (
             f"The Keycloak version check read {len(scan.sightings)} Keycloak version(s) in {scan.poms} pom.xml"

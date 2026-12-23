@@ -277,9 +277,9 @@ class PlpgsqlCheckRunner:
             # A set schema setting always runs, since a schema can define a
             # function that no SQL file shows, such as through a command.
             if not defining:
-                return self._skipped(
+                return base.no_input(self._skipped(
                     "The target has no SQL file that defines a PL/pgSQL function, so plpgsql_check did not run."
-                )
+                ))
             return self._skipped(
                 f"{len(defining)} SQL file(s) define PL/pgSQL functions, but ForePass does not know the order to"
                 " apply the schema in. Set sql_schema_order or sql_schema_command, as the plpgsql_check page of"

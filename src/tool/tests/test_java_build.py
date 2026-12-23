@@ -172,6 +172,7 @@ def test_without_java_the_stage_skips(tmp_path: Path) -> None:
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
     build = stage.result(base.RunnerContext(target_path=root, layout=layout))
     assert build.status is base.RunnerStatus.SKIPPED and "no Java code" in build.message
+    assert build.no_input
 
 
 @pytest.mark.parametrize(

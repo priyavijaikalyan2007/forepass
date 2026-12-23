@@ -183,12 +183,12 @@ class VelocityTemplateRunner:
         files = _walk(root, context.scope)
         templates = [relative for relative in files if relative.lower().endswith(_SUFFIXES)]
         if not templates:
-            return base.RunnerResult(
+            return base.no_input(base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message="The target has no Velocity template, so the Velocity check did not run.",
-            )
+            ))
         extra = (
             self._config.velocity_macros() | self._config.velocity_block_directives() if self._config else frozenset()
         )

@@ -355,7 +355,10 @@ def normalize(
     expired: list[RiskEntry] = []
     newly_accepted: list[str] = []
 
-    not_run = {result.tool_id for result in results if result.status is not base.RunnerStatus.RAN}
+    # A runner that skipped because the target has nothing for it to check did look, so its findings can be fixed.
+    not_run = {
+        result.tool_id for result in results if result.status is not base.RunnerStatus.RAN and not result.no_input
+    }
     partial = {result.tool_id: result.unchecked_units for result in results if result.unchecked_units}
     paths = {result.tool_id: result.unchecked_paths for result in results if result.unchecked_paths}
     for result in results:

@@ -385,7 +385,8 @@ class PitRunner:
                 " their classpath. The target's own build command does not.",
             )
         if build.path == "none" or build.workdir is None:
-            return _result(base.RunnerStatus.SKIPPED, f"PIT did not run, because no Java build ran. {build.message}")
+            skipped = _result(base.RunnerStatus.SKIPPED, f"PIT did not run, because no Java build ran. {build.message}")
+            return base.no_input(skipped) if build.no_input else skipped
         if not build.built_modules:
             return _result(
                 base.RunnerStatus.SKIPPED,
@@ -394,10 +395,12 @@ class PitRunner:
         chosen, unknown = self._chosen(build)
         if not chosen:
             detail = f" The slice names no module of the build: {', '.join(unknown)}." if unknown else ""
-            return _result(
+            skipped = _result(
                 base.RunnerStatus.SKIPPED,
                 f"PIT did not run, because no compiled module has compiled tests.{detail}",
             )
+            # A slice that names no module of the build is a mistake, so its earlier findings are not fixed.
+            return skipped if unknown else base.no_input(skipped, build.unbuilt_paths)
 
         root = context.target_path.resolve()
         scratch = context.layout.ensure_inside(context.layout.run_dir / "scratch" / TOOL_ID)

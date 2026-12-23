@@ -313,12 +313,12 @@ class JavaPropertiesRunner:
         root = context.target_path.resolve()
         relatives = properties_files(root, context.scope)
         if not relatives:
-            return base.RunnerResult(
+            return base.no_input(base.RunnerResult(
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,
                 message="The target has no Java properties file, so the properties check did not run.",
-            )
+            ))
         files: dict[str, Parsed] = {}
         skipped = 0
         for relative in relatives:

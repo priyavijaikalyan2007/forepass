@@ -618,7 +618,9 @@ class ErrorProneRunner:
         modules = build.built_modules
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
-            return _result(base.RunnerStatus.SKIPPED, f"Error Prone runs inside javac, and {reason}.")
+            skipped = _result(base.RunnerStatus.SKIPPED, f"Error Prone runs inside javac, and {reason}.")
+            # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
+            return base.no_input(skipped) if build.no_input else skipped
         unknown = [name for name in skip if name not in known_checks() and name not in (NULLAWAY, DEPRECATION)]
         if unknown:
             return _result(
@@ -652,7 +654,8 @@ class ErrorProneRunner:
                 jobs.append(fallback_job(module, build, sources, len(jobs), plugin, deprecation))
         jobs = [job for job in jobs if job.sources]
         if not jobs:
-            return _result(base.RunnerStatus.SKIPPED, "Error Prone found no Java source in the built modules.")
+            skipped = _result(base.RunnerStatus.SKIPPED, "Error Prone found no Java source in the built modules.")
+            return base.no_input(skipped, build.unbuilt_paths)
 
         scratch = context.layout.ensure_inside(context.layout.run_dir / "scratch" / TOOL_ID)
         scratch.mkdir(parents=True, exist_ok=True)

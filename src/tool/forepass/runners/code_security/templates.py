@@ -227,7 +227,8 @@ class TemplateRunner:
         except OSError as error:
             return self._skipped(f"{self._LABEL} could not list the target's files: {error}")
         if not templates:
-            return self._skipped(f"{self._LABEL} did not run, because the target has no {self._engine_names()} template.")
+            message = f"{self._LABEL} did not run, because the target has no {self._engine_names()} template."
+            return base.no_input(self._skipped(message))
 
         workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         input_name = f"{self._TOOL_ID}.json"

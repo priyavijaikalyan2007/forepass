@@ -169,7 +169,9 @@ skipped run is existing, and not new. `forepass diff` reads `unchecked.sarif`
 beside each `findings.sarif` in the same way.
 
 A tool that a setting disables, such as `infer = false`, does not run. So its
-earlier findings stay "not checked" in each run until it runs again. A finding
+earlier findings stay "not checked" in each run until it runs again. A tool
+that finds nothing to check did look, so its earlier findings count as fixed.
+ShellCheck in a target with no shell script left is one example. A finding
 of a rule that a setting omits, such as one in `spotbugs_skip`, counts as
 fixed, since the tool ran.
 

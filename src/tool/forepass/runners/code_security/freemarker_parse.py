@@ -110,9 +110,9 @@ class FreeMarkerParseRunner:
         files = freemarker_template.walk(root, context.scope)
         paths = [relative for relative in files if relative.lower().endswith(freemarker_template.SUFFIXES)]
         if not paths:
-            return _result(
+            return base.no_input(_result(
                 base.RunnerStatus.SKIPPED, "The target has no FreeMarker template, so the FreeMarker parse did not run."
-            )
+            ))
         known = freemarker_template.build_context(root, context.scope, files, self._config.keycloak_themes())
         requests, unread = [], []
         for relative in paths:

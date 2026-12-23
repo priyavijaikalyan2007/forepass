@@ -134,7 +134,7 @@ class HadolintRunner:
         target = context.target_path.resolve()
         files = dockerfiles(target, context.scope)
         if not files:
-            return self._skipped("The target has no Dockerfile, so hadolint did not run.")
+            return base.no_input(self._skipped("The target has no Dockerfile, so hadolint did not run."))
 
         config_text, note = _forepass_config(target)
         argv = self._build_argv(locked, context, files, config_text)

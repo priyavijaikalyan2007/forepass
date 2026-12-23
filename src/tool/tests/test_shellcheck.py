@@ -237,6 +237,7 @@ def test_a_target_with_no_script_is_a_skip(tmp_path: Path) -> None:
     result = _runner(_FakeCommandRunner()).run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
     assert "no shell script" in result.message and "zsh" in result.message
+    assert result.no_input
 
 
 def test_a_script_over_2_mb_is_counted_and_not_checked(tmp_path: Path) -> None:

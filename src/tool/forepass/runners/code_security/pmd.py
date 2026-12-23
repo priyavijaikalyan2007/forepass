@@ -339,7 +339,7 @@ class PmdRunner:
         root = context.target_path.resolve()
         files, resources = java_files(root, context.scope)
         if not files:
-            return _result(base.RunnerStatus.SKIPPED, "The target has no Java file, so PMD did not run.")
+            return base.no_input(_result(base.RunnerStatus.SKIPPED, "The target has no Java file, so PMD did not run."))
 
         mounts = [container.Mount(source=root, target=_MOUNT, read_only=True)]
         rules = rule_set(

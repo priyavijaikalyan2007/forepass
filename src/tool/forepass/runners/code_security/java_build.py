@@ -246,6 +246,7 @@ class JavaBuild:
         modules: The modules, compiled or not.
         workdir: The host folder that holds the copy, the classes, and the jars, or None when nothing was built.
             A consumer mounts it at `/work`, and `container_path` gives each path inside that mount.
+        no_input: Whether the target has no Java code, so nothing was built and no Java tool has anything to check.
     """
 
     path: str
@@ -253,6 +254,7 @@ class JavaBuild:
     message: str
     modules: tuple[JavaModule, ...] = ()
     workdir: Path | None = None
+    no_input: bool = False
 
     @property
     def built_modules(self) -> tuple[JavaModule, ...]:
@@ -306,7 +308,8 @@ class JavaBuildStage:
         image = self.config.java_build_image()
         poms = _reactor_roots(target, context)
         if command is None and image is None and not poms and not _has_java(target, context):
-            return _none(base.RunnerStatus.SKIPPED, "The target has no Java code, so ForePass did not build it.")
+            message = "The target has no Java code, so ForePass did not build it."
+            return JavaBuild("none", base.RunnerStatus.SKIPPED, message, no_input=True)
         if (command is None) != (image is None):
             missing = "java_build_image" if image is None else "java_build_command"
             return _none(
@@ -605,7 +608,8 @@ class JavaBuildRunner:
         build = self._stage.result(context)
         ran = build.status is base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, [], information_uri=_INFO_URI) if ran else None
-        return base.RunnerResult(tool_id=TOOL_ID, status=build.status, sarif=log, message=build.message)
+        result = base.RunnerResult(tool_id=TOOL_ID, status=build.status, sarif=log, message=build.message)
+        return base.no_input(result) if build.no_input else result
 
 
 # The modules of ForePass's own build.

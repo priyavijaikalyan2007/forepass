@@ -449,3 +449,14 @@ def test_an_accepted_risk_on_an_unchecked_finding_is_not_unmatched() -> None:
     report = normalizer.normalize([skipped], baseline=_entries(finding), risks=_register(_entry(_fp(finding))),
                                   run_date=_day("2026-12-16"))
     assert report.unchecked == [_fp(finding)] and report.unmatched_risks == []
+
+
+def test_the_earlier_findings_of_a_runner_with_nothing_to_check_are_fixed() -> None:
+    gone, unbuilt = _finding("secret.gcp", "b.py", "GONE"), _finding("secret.gcp", "mod/c.py", "MOD")
+    skipped = base.no_input(
+        base.RunnerResult(tool_id="trufflehog", status=base.RunnerStatus.SKIPPED, sarif=None, message="no input"),
+        frozenset({"mod/"}),
+    )
+    report = normalizer.normalize([skipped], baseline=_entries(gone, unbuilt))
+    # The runner looked and found nothing to check, except in a folder that it still could not check.
+    assert report.fixed == [_fp(gone)] and report.unchecked == [_fp(unbuilt)]

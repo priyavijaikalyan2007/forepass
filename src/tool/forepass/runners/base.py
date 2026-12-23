@@ -19,6 +19,7 @@ failed, so the normalizer can place a skipped tool in the not-tested report.
 The registry maps a stable runner name to its runner.
 """
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -80,6 +81,8 @@ class RunnerResult:
         unchecked_paths: The target-relative files that the runner could not check, such as a file it could not
             parse, and the folders, each ending in "/", such as a module that did not build. "/" alone is the whole
             target. An earlier finding of the runner in such a file or folder is not fixed.
+        no_input: Whether the runner skipped because the target has nothing for it to check, such as no shell script.
+            It looked, so its earlier findings are fixed, except in its unchecked paths.
     """
 
     tool_id: str
@@ -88,6 +91,18 @@ class RunnerResult:
     message: str = ""
     unchecked_units: frozenset[str] = frozenset()
     unchecked_paths: frozenset[str] = frozenset()
+    no_input: bool = False
+
+
+def no_input(result: RunnerResult, unchecked_paths: frozenset[str] = frozenset()) -> RunnerResult:
+    """Marks a skipped result as one where the target has nothing for the runner to check.
+
+    Args:
+        result: The skipped result.
+        unchecked_paths: The files or folders that the runner still could not check, such as a module that did not
+            compile, where an earlier finding stays not checked.
+    """
+    return dataclasses.replace(result, no_input=True, unchecked_paths=result.unchecked_paths | unchecked_paths)
 
 
 def honors_tool_comments(context: RunnerContext) -> bool:

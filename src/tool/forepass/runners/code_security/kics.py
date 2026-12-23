@@ -312,7 +312,7 @@ class KicsRunner:
         target = context.target_path.resolve()
         files = compose_files(target, context.scope)
         if not files:
-            return self._skipped("The target has no Docker Compose file, so KICS did not run.")
+            return base.no_input(self._skipped("The target has no Docker Compose file, so KICS did not run."))
 
         workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         strip = not base.honors_tool_comments(context)

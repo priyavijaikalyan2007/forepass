@@ -117,9 +117,9 @@ class DotnetRunner:
         target = context.target_path.resolve()
         build_targets = _discover_targets(target, context.scope)
         if not build_targets:
-            return self._skipped(
+            return base.no_input(self._skipped(
                 "The target has no .NET project or solution file, so the .NET runner did not run."
-            )
+            ))
 
         if not self._config.network_granted(self._TOOL_ID):
             return self._skipped(
