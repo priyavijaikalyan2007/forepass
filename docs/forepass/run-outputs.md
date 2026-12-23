@@ -156,6 +156,12 @@ gets one of four states:
 | unchanged | `unchanged` | The finding is in both runs, with no change |
 | fixed | `absent` | The finding is only in the earlier run |
 
+A finding of the earlier run is not fixed when the current run did not look
+for it. This happens when its tool was skipped or failed. It also happens when
+the tool could not check one part. A fuzz test that did not start is one
+example. A PIT module that ran out of time is another. The run summary counts such findings as "not
+checked", apart from the fixed ones.
+
 `diff.md` names the level, rule, file, line, and tool of each finding. For an
 updated finding, it names the parts that changed. It never prints a message,
 because a message can hold the secret that a finding is about. `diff.sarif`

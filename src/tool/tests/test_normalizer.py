@@ -18,7 +18,8 @@ from forepass.runners import base
 
 
 def _finding(rule_id: str, uri: str, key: str) -> sarif.Finding:
-    return sarif.Finding(rule_id=rule_id, message="A secret.", uri=uri, start_line=1, level="warning", fingerprint_key=key)
+    return sarif.Finding(rule_id=rule_id, message="A secret.", uri=uri, start_line=1, level="warning",
+                         fingerprint_key=key)
 
 
 def _result(findings: list[sarif.Finding], tool: str = "trufflehog") -> base.RunnerResult:
@@ -138,8 +139,10 @@ def _entries(*findings: sarif.Finding) -> dict:
 
 
 def test_labels_updated_when_the_earlier_result_differs() -> None:
-    before = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=2, level="warning", fingerprint_key="K")
-    after = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=8, level="warning", fingerprint_key="K")
+    before = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=2, level="warning",
+                           fingerprint_key="K")
+    after = sarif.Finding(rule_id="secret.aws", message="A secret.", uri="a.py", start_line=8, level="warning",
+                          fingerprint_key="K")
     report = normalizer.normalize([_result([after])], baseline=_entries(before))
     assert report.findings[0].state is normalizer.FindingState.UPDATED
     assert report.findings[0].result["baselineState"] == "updated"
@@ -190,7 +193,8 @@ def _comment_result(rule: str, line: int, *, has_reason: bool = True, uri: str =
 
 
 def _at(line: int, rule: str = "bandit.B602", uri: str = "a.py") -> base.RunnerResult:
-    finding = sarif.Finding(rule_id=rule, message="m", uri=uri, start_line=line, level="error", fingerprint_key=f"k{line}{rule}")
+    finding = sarif.Finding(rule_id=rule, message="m", uri=uri, start_line=line, level="error",
+                            fingerprint_key=f"k{line}{rule}")
     return _result([finding], tool="bandit")
 
 
@@ -215,13 +219,15 @@ def test_a_forepass_comment_two_lines_above_suppresses_nothing() -> None:
 
 
 def test_a_forepass_comment_for_another_rule_or_file_suppresses_nothing() -> None:
-    results = [_at(5), _at(5, uri="b.py"), _comment_result("bandit.B101", 5), _comment_result("bandit.B602", 5, uri="c.py")]
+    results = [_at(5), _at(5, uri="b.py"), _comment_result("bandit.B101", 5),
+               _comment_result("bandit.B602", 5, uri="c.py")]
     report = normalizer.normalize(results, honor_forepass_comments=True)
     assert _kept_rules(report).count("bandit.B602") == 2
 
 
 def test_a_forepass_comment_without_a_reason_suppresses_nothing() -> None:
-    report = normalizer.normalize([_at(5), _comment_result("bandit.B602", 5, has_reason=False)], honor_forepass_comments=True)
+    report = normalizer.normalize([_at(5), _comment_result("bandit.B602", 5, has_reason=False)],
+                                  honor_forepass_comments=True)
     assert "bandit.B602" in _kept_rules(report)
 
 
@@ -257,7 +263,8 @@ def _day(text: str):
 
 def test_an_accepted_finding_carries_an_external_suppression() -> None:
     finding = _finding("secret.aws", "a.py", "AKIA")
-    report = normalizer.normalize([_result([finding])], risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16"))
+    report = normalizer.normalize([_result([finding])], risks=_register(_entry(_fp(finding))),
+                                  run_date=_day("2026-12-16"))
     kept = report.findings[0]
     assert kept.accepted is True
     assert kept.result["suppressions"] == [
@@ -298,7 +305,8 @@ def test_an_entry_that_matches_no_finding_is_reported() -> None:
 def test_an_entry_is_new_when_the_baseline_did_not_accept_its_finding() -> None:
     finding = _finding("secret.aws", "a.py", "AKIA")
     report = normalizer.normalize(
-        [_result([finding])], baseline=_entries(finding), risks=_register(_entry(_fp(finding))), run_date=_day("2026-12-16")
+        [_result([finding])], baseline=_entries(finding), risks=_register(_entry(_fp(finding))),
+        run_date=_day("2026-12-16"),
     )
     assert report.newly_accepted == [_fp(finding)]
 
