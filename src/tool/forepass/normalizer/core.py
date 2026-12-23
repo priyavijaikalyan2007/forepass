@@ -179,6 +179,8 @@ class NormalizationReport:
         fixed: The fingerprints of the baseline findings that are gone.
         unchecked: The fingerprints of the baseline findings that this run did not look for, since their runner did
             not run, or could not check their unit. They are neither present nor fixed.
+        unchecked_entries: The earlier (tool, result) of each unchecked finding, which the run carries forward, so
+            the next run compares against them.
         suppressed: The findings that a suppression removed.
         fixed_entries: The earlier (tool, result) of each fixed finding, when
             the baseline held the earlier results.
@@ -198,6 +200,7 @@ class NormalizationReport:
     unmatched_risks: list[RiskEntry] = field(default_factory=list)
     newly_accepted: list[str] = field(default_factory=list)
     unchecked: list[str] = field(default_factory=list)
+    unchecked_entries: list[comparison.Entry] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed."""
@@ -412,6 +415,7 @@ def normalize(
         findings=findings,
         fixed=fixed,
         unchecked=unchecked,
+        unchecked_entries=[baseline[fingerprint] for fingerprint in unchecked] if isinstance(baseline, Mapping) else [],
         suppressed=suppressed,
         fixed_entries=fixed_entries,
         accepted_risks=accepted_risks,

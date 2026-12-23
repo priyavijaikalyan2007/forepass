@@ -34,6 +34,7 @@ from forepass.normalizer.comparison import ComparedFinding, DiffState
 from forepass.reports import diff_report
 
 _FINDINGS_FILE = "findings.sarif"
+_UNCHECKED_FILE = "unchecked.sarif"
 
 
 @dataclass(frozen=True)
@@ -84,11 +85,19 @@ def run_diff(*, previous: str, current: str, out: str | None = None) -> DiffOutc
 
     out_dir = _output_folder(out, current_file, previous_label, current_label)
 
-    compared = comparison.compare(
-        comparison.entries_from_sarif(previous_log), comparison.entries_from_sarif(current_log)
-    )
+    # Each run carries forward the earlier findings that it did not look for. The previous run's join its findings,
+    # and the current run's are neither present nor fixed, so the diff omits them and counts them.
+    previous_entries = comparison.entries_from_sarif(previous_log) + _carried(previous_file)
+    unchecked = {comparison.fingerprint_of(result) for _tool, result in _carried(current_file)} - {None}
+    kept = [entry for entry in previous_entries if comparison.fingerprint_of(entry[1]) not in unchecked]
+    compared = comparison.compare(kept, comparison.entries_from_sarif(current_log))
     out_dir.mkdir(parents=True, exist_ok=False)
     header = [f"Previous run: {previous_label}", f"Current run: {current_label}"]
+    if unchecked:
+        header.append(
+            f"Not checked: {len(unchecked)} earlier finding(s), since their runner, or the part of it that found them,"
+            " did not run in the current run. The diff omits them."
+        )
     (out_dir / "diff.md").write_text(diff_report.render_markdown(compared, header=header), encoding="utf-8")
     (out_dir / "diff.sarif").write_text(diff_report.render_sarif(compared), encoding="utf-8")
     return DiffOutcome(out_dir=out_dir, compared=compared)
@@ -103,6 +112,14 @@ def _findings_file(argument: str) -> tuple[Path, str]:
             f"'{argument}' has no {_FINDINGS_FILE}. Name a ForePass run folder or a {_FINDINGS_FILE} file."
         )
     return findings, findings.parent.name
+
+
+def _carried(findings: Path) -> list[comparison.Entry]:
+    """Returns the earlier findings that a run carried forward, from `unchecked.sarif` beside its findings file."""
+    carried = findings.with_name(_UNCHECKED_FILE)
+    if findings.name != _FINDINGS_FILE or not carried.is_file() or carried.is_symlink():
+        return []
+    return comparison.entries_from_sarif(_read_sarif(carried))
 
 
 def _read_sarif(path: Path) -> dict:

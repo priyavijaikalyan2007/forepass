@@ -42,7 +42,9 @@ def _run_dir(root: Path, name: str, *findings: sarif.Finding) -> Path:
 
 def _two_runs(tmp_path: Path) -> tuple[Path, Path]:
     history = tmp_path / "history"
-    previous = _run_dir(history, "run-1", _finding("KEEP"), _finding("MOVE", line=2), _finding("GONE", rule="secret.gcp"))
+    previous = _run_dir(
+        history, "run-1", _finding("KEEP"), _finding("MOVE", line=2), _finding("GONE", rule="secret.gcp")
+    )
     current = _run_dir(history, "run-2", _finding("KEEP"), _finding("MOVE", line=5), _finding("NEW", rule="secret.new"))
     return previous, current
 
@@ -59,7 +61,10 @@ def test_diff_sarif_carries_each_baseline_state(tmp_path: Path) -> None:
     previous, current = _two_runs(tmp_path)
     outcome = diff_command.run_diff(previous=str(previous), current=str(current))
     log = json.loads((outcome.out_dir / "diff.sarif").read_text(encoding="utf-8"))
-    states = {r["ruleId"] + ":" + r["partialFingerprints"]["forepass/v1"][:4]: r["baselineState"] for r in log["runs"][0]["results"]}
+    states = {
+        r["ruleId"] + ":" + r["partialFingerprints"]["forepass/v1"][:4]: r["baselineState"]
+        for r in log["runs"][0]["results"]
+    }
     assert sorted(states.values()) == ["absent", "new", "unchanged", "updated"]
 
 
@@ -147,3 +152,21 @@ def test_diff_lists_a_newly_accepted_finding(tmp_path: Path) -> None:
     assert "## Newly accepted risks (1)" in text
     assert "| newly accepted | 1 |" in text
 
+
+
+def test_diff_leaves_out_what_the_current_run_did_not_check_and_reads_what_the_previous_run_carried(
+    tmp_path: Path,
+) -> None:
+    history = tmp_path / "history"
+    first = _run_dir(history, "run-1", _finding("KEEP"), _finding("STALL"))
+    second = _run_dir(history, "run-2", _finding("KEEP"))
+    carried = sarif.build_log("trufflehog", [_finding("STALL")])
+    (second / "unchecked.sarif").write_text(json.dumps(carried), encoding="utf-8")
+    third = _run_dir(history, "run-3", _finding("KEEP"), _finding("STALL"))
+    # Run 2 did not look for STALL, so it is not fixed there.
+    outcome = diff_command.run_diff(previous=str(first), current=str(second))
+    assert {item.state.value for item in outcome.compared} == {"unchanged"}
+    assert "Not checked: 1 earlier finding(s)" in (outcome.out_dir / "diff.md").read_text(encoding="utf-8")
+    # Run 3 finds STALL again. Run 2 carried it forward, so it is not new.
+    outcome = diff_command.run_diff(previous=str(second), current=str(third))
+    assert sorted(item.state.value for item in outcome.compared) == ["unchanged", "unchanged"]

@@ -24,6 +24,7 @@ fuzz test in `fuzz/state/`. See [Fuzz testing with Jazzer](java-jazzer.md).
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
+| `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
 | `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
 | `not-tested.md` | People and testers | The runners that did not run, with the reason |
@@ -159,8 +160,13 @@ gets one of four states:
 A finding of the earlier run is not fixed when the current run did not look
 for it. This happens when its tool was skipped or failed. It also happens when
 the tool could not check one part. A fuzz test that did not start is one
-example. A PIT module that ran out of time is another. The run summary counts such findings as "not
-checked", apart from the fixed ones.
+example. A PIT module that ran out of time is another.
+
+`summary.md`, `diff.md`, and `report.html` count such findings as "not
+checked", apart from the fixed ones. The run keeps them in `unchecked.sarif`,
+and the next run compares against them. So a finding that comes back after a
+skipped run is existing, and not new. `forepass diff` reads `unchecked.sarif`
+beside each `findings.sarif` in the same way.
 
 `diff.md` names the level, rule, file, line, and tool of each finding. For an
 updated finding, it names the parts that changed. It never prints a message,

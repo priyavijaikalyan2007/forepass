@@ -29,11 +29,36 @@ from forepass.runners import base
 _LEVELS = ("error", "warning", "note")
 
 _STYLE = """
-:root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #666; --line: #ddd; --error: #b00020; --warning: #8a6d00; }
-@media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --bg: #1a1a1a; --muted: #999; --line: #333; --error: #ff6b6b; --warning: #e0b000; } }
-body { font-family: ui-sans-serif, system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 24px; line-height: 1.5; }
+:root {
+  color-scheme: light dark;
+  --fg: #1a1a1a;
+  --bg: #ffffff;
+  --muted: #666;
+  --line: #ddd;
+  --error: #b00020;
+  --warning: #8a6d00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e6e6e6;
+    --bg: #1a1a1a;
+    --muted: #999;
+    --line: #333;
+    --error: #ff6b6b;
+    --warning: #e0b000;
+  }
+}
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  margin: 0;
+  padding: 24px;
+  line-height: 1.5;
+}
 main { max-width: 960px; margin: 0 auto; }
-h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2rem; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2rem; }
 .counts { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
 .counts li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
 .counts strong { font-size: 1.25rem; display: block; }
@@ -82,6 +107,8 @@ def _counts_section(counts: dict[str, int], report: NormalizationReport) -> str:
         ("fixed", counts["fixed"]),
         ("suppressed", report.suppressed_count()),
     ]
+    if report.unchecked:
+        cards.insert(4, ("not checked", len(report.unchecked)))
     items = "".join(f"<li><strong>{value}</strong>{escape(label)}</li>" for label, value in cards)
     return f'<ul class="counts">{items}</ul>'
 

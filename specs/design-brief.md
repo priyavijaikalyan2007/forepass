@@ -726,7 +726,11 @@ ForePass writes report prose from templates. It runs no language model to write 
 
 ## Run comparison
 
-ForePass labels each finding as new, existing, changed, or fixed against a baseline. The command `forepass diff <PREVIOUS> <CURRENT>` performs the same comparison over two finished runs, with no new scan. It reads the SARIF of each run, matches findings by fingerprint, and writes `diff.md`. The SARIF baseline-state field carries the machine-readable result as new, unchanged, updated, and absent, so a continuous integration job can read it without parsing prose.
+ForePass labels each finding as new, existing, changed, or fixed against a baseline.
+
+An earlier finding is not fixed when the run did not look for it. Its runner, or the part of the runner that found it, did not run. Such a finding is not checked. The run counts it and keeps it in `unchecked.sarif`, and the next run compares against it.
+
+The command `forepass diff <PREVIOUS> <CURRENT>` performs the same comparison over two finished runs, with no new scan. It reads the SARIF of each run, matches findings by fingerprint, and writes `diff.md`. The SARIF baseline-state field carries the machine-readable result as new, unchanged, updated, and absent, so a continuous integration job can read it without parsing prose.
 
 The baseline often lives outside the current run. The baseline store names its location: a local path, an object-store location such as an S3 or GCS bucket, or a Git reference. A remote location needs network access, which is off by default and states its reason in the configuration. ForePass reads the baseline and writes the diff to the output folder. It never writes to the baseline store, and it never pushes to a repository. The continuous integration job that the user owns publishes the results where the user wants them.
 

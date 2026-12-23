@@ -280,7 +280,14 @@ def _resolve_baseline(
     sarif_path = _baseline_sarif_path(output_root, current_run_id, explicit)
     if sarif_path is None or not sarif_path.is_file():
         return {}
-    return _entries_from_sarif(sarif_path)
+    entries = _entries_from_sarif(sarif_path)
+    # The earlier run carried forward the findings that it did not look for. They join its baseline, so a finding
+    # that a skipped runner omitted is not new when the runner runs again.
+    carried = sarif_path.with_name("unchecked.sarif")
+    if sarif_path.name == "findings.sarif" and carried.is_file() and not carried.is_symlink():
+        for fingerprint, entry in _entries_from_sarif(carried).items():
+            entries.setdefault(fingerprint, entry)
+    return entries
 
 
 def _baseline_sarif_path(output_root: Path, current_run_id: str, explicit: str | None) -> Path | None:

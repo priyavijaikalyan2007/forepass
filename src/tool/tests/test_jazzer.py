@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import output_layout, process, tool_lock
+from forepass.core import output_layout, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -523,3 +523,48 @@ def test_a_class_name_that_is_not_a_java_name_names_no_fuzz_test(tmp_path: Path)
     _write(folder, "demo/Evil", _class_file("demo/../../Evil", (("parse", "([B)V", 0, (_FUZZ_TEST,)),)))
     _write(folder, "demo/Odd", _class_file("demo/Odd", (("lambda/x", "([B)V", 0, (_FUZZ_TEST,)),)))
     assert jazzer.discover([folder], "") == []
+
+
+def test_a_fuzz_test_that_did_not_start_keeps_its_earlier_failure_across_runs(tmp_path: Path) -> None:
+    from forepass.tracks import java_tests
+
+    target = tmp_path / "t"
+    (target / "src").mkdir(parents=True)
+    (target / "src/P.java").write_text("class P {}\n", encoding="utf-8")
+    unit = "demo.ParserFuzzTest::parse"
+    crash = sarif.Finding(rule_id=jazzer.RULE_CRASH, message="A crash.", uri="src/P.java", start_line=1,
+                          level="warning", fingerprint_key="crash:P#parse",
+                          properties={"forepass/row": jazzer.ROW, "forepass/unit": unit})
+    # Run 1 finds the crash. Run 2 cannot start the fuzz test. Run 3 starts it again, and the crash is still there.
+    scripted = [([crash], frozenset()), ([], frozenset({unit})), ([crash], frozenset())]
+
+    class _Scripted:
+        name = "fuzz"
+        tool_id = jazzer.TOOL_ID
+
+        def __init__(self, findings: list[sarif.Finding], unchecked: frozenset[str]) -> None:
+            self.findings, self.unchecked = findings, unchecked
+
+        def run(self, context: base.RunnerContext) -> base.RunnerResult:
+            return base.RunnerResult(tool_id=jazzer.TOOL_ID, status=base.RunnerStatus.RAN,
+                                     sarif=sarif.build_log(jazzer.TOOL_ID, self.findings),
+                                     unchecked_units=self.unchecked)
+
+    class _NoCommands:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    summaries = []
+    for minute, (findings, unchecked) in enumerate(scripted):
+        outcome = java_tests.run_java_test_track(
+            track="fuzz", target=str(target), output_root=str(tmp_path / "out"),
+            make_runner=lambda *_args, f=findings, u=unchecked: _Scripted(f, u),
+            resolve_slice=lambda _config: pit.Slice(), command_runner=_NoCommands(),
+            lock=tool_lock.ToolLock(tools={}), config=Configuration(raw={}),
+            clock=lambda m=minute: dt.datetime(2026, 12, 23, 12, m, tzinfo=dt.timezone.utc))
+        summaries.append((outcome.layout.run_dir / "summary.md").read_text(encoding="utf-8"))
+    assert "- new: 1" in summaries[0]
+    assert "- fixed: 0" in summaries[1] and "- not checked: 1" in summaries[1]
+    # The crash was carried forward, so run 3 sees it as an existing finding, and not as a new one.
+    assert "- existing: 1" in summaries[2] and "- new: 0" in summaries[2]
+    assert "not checked" not in summaries[2]

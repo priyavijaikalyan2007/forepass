@@ -31,6 +31,8 @@ DEFAULT_OUTPUT_SUBPATH = Path(".forepass") / "history"
 # The report files written to each run directory. The names match the brief.
 _REPORT_FILES: dict[str, str] = {
     "findings": "findings.sarif",
+    # The earlier findings that this run did not look for. The next run's baseline reads them with the findings.
+    "unchecked": "unchecked.sarif",
     "summary": "summary.md",
     "agent_brief": "agent-brief.md",
     "leads": "leads.md",

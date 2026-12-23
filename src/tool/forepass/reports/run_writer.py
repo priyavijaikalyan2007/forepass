@@ -58,6 +58,8 @@ def write_run(
 
     written: dict[str, Path] = {}
     written["findings"] = _write(layout, "findings", _findings_sarif(report))
+    if report.unchecked_entries:
+        written["unchecked"] = _write(layout, "unchecked", _entries_sarif(report.unchecked_entries))
     written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs))
     written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
@@ -78,21 +80,22 @@ def _write(layout: OutputLayout, name: str, content: str) -> Path:
 
 def _findings_sarif(report: NormalizationReport) -> str:
     """Builds one SARIF log, with a run per tool, from the present findings."""
-    by_tool: dict[str, list] = {}
-    for finding in report.findings:
-        by_tool.setdefault(finding.tool_name, []).append(finding)
+    return _entries_sarif([(finding.tool_name, finding.result) for finding in report.findings])
+
+
+def _entries_sarif(entries: Sequence[tuple[str, dict]]) -> str:
+    """Builds one SARIF log, with a run per tool, from (tool name, SARIF result) pairs."""
+    by_tool: dict[str, list[dict]] = {}
+    for tool_name, result in entries:
+        by_tool.setdefault(tool_name, []).append(result)
 
     runs: list[dict] = []
-    for tool_name, findings in by_tool.items():
+    for tool_name, results in by_tool.items():
         rules: dict[str, dict] = {}
-        for finding in findings:
-            rules.setdefault(finding.rule_id, {"id": finding.rule_id})
-        runs.append(
-            {
-                "tool": {"driver": {"name": tool_name, "rules": list(rules.values())}},
-                "results": [finding.result for finding in findings],
-            }
-        )
+        for result in results:
+            rule_id = str(result.get("ruleId", ""))
+            rules.setdefault(rule_id, {"id": rule_id})
+        runs.append({"tool": {"driver": {"name": tool_name, "rules": list(rules.values())}}, "results": results})
 
     log = {"version": sarif.SARIF_VERSION, "$schema": sarif.SARIF_SCHEMA, "runs": runs}
     return json.dumps(log, indent=2, sort_keys=True) + "\n"
@@ -259,7 +262,14 @@ def _diff_markdown(report: NormalizationReport) -> str:
     """Builds the diff from the baseline, with each finding by file, line, and rule."""
     compared = diff_report.from_report(report)
     without_detail = len(report.fixed) - len(report.fixed_entries)
-    return diff_report.render_markdown(compared, fixed_without_detail=without_detail)
+    text = diff_report.render_markdown(compared, fixed_without_detail=without_detail)
+    if report.unchecked:
+        # The diff lists no unchecked finding as fixed. It names how many it omitted, and why.
+        text += (
+            f"\n{len(report.unchecked)} earlier finding(s) are not checked, since their runner, or the part of it that"
+            " found them, did not run. They are not fixed, and the next run compares against them.\n"
+        )
+    return text
 
 
 def category_table(merged: Sequence) -> list[str]:
