@@ -17,7 +17,7 @@ from pathlib import Path
 
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.normalizer import categories
-from forepass.runners import base, scan_scope
+from forepass.runners import base, scan_scope, suppression_comments, tool_settings
 from forepass.runners.code_security import java_build, osv_scanner
 
 _LOCK = tool_lock.loads(
@@ -552,3 +552,37 @@ def test_resolved_coordinates_go_to_a_lockfile_and_the_maven_seed(tmp_path: Path
 
 def test_osv_scanner_findings_map_to_category_2() -> None:
     assert categories.CategoryMap().category_of("osv-scanner", osv_scanner.RULE) == "2"
+
+
+def test_an_osv_scanner_toml_that_hides_findings_is_a_category_12_note(tmp_path: Path) -> None:
+    config, review = tool_settings.osv_scanner_config('ScanGoModVersion = true\n[[IgnoredVulns]]\nid = "GHSA-x"\n')
+    assert config == "ScanGoModVersion = true\n"
+    assert review.kept == ("ScanGoModVersion",) and review.hiding == ("IgnoredVulns",)
+    path = tmp_path / "web" / "osv-scanner.toml"
+    path.parent.mkdir()
+    path.write_text('[[PackageOverrides]]\nname = "lodash"\nignore = true\n', encoding="utf-8")
+    (finding,) = suppression_comments._settings_finding(path, "web/osv-scanner.toml")
+    assert finding.message.startswith("An osv-scanner settings file. ForePass does not apply `PackageOverrides`")
+    assert categories.CategoryMap().category_of("forepass", finding.rule_id) == "12"
+    clean = tmp_path / "osv-scanner.toml"
+    clean.write_text('GoVersionOverride = "1.22.1"\n', encoding="utf-8")
+    assert suppression_comments._settings_finding(clean, "osv-scanner.toml") == []
+
+
+def test_a_listed_pom_project_is_read_and_an_unread_pom_is_named(tmp_path: Path) -> None:
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="", workdir=workdir,
+                                 listed=(("dist", (("org.yaml:snakeyaml:1.28", "compile"),)),))
+    files = {"dist/pom.xml": _POM, "relocation/pom.xml": _POM, "web/package-lock.json": _LOCKFILE}
+    result = _run(tmp_path, _FakeCommandRunner(), files, build=_Build(build))
+    assert result.unchecked_units == frozenset({"resolved:relocation/pom.xml"})
+    assert "the Java build resolved for 1 Maven module(s): dist" in result.message
+    assert "did not read the dependencies of 1 other pom.xml file(s)" in result.message
+    assert "relocation/pom.xml" in result.message
+
+
+def test_an_unknown_ecosystem_that_did_not_load_leaves_each_file_not_checked(tmp_path: Path) -> None:
+    scan = process.CommandResult(exit_code=1, stdout=_CANNED, stderr="could not load db for GIT ecosystem: 404\n")
+    result = _run(tmp_path, _FakeCommandRunner(scan=scan))
+    assert result.unchecked_paths == frozenset({"app/pom.xml", "web/package-lock.json"})

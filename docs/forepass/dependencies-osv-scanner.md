@@ -113,7 +113,8 @@ The Java build needs its own grant, `maven = "resolve"`. See
 [The Java build](java-build.md). Without it, the summary says that the
 transitive Maven dependencies were not read. A module that did not compile is
 named in the summary, and its earlier transitive findings count as not checked,
-not as fixed.
+not as fixed. So is a `pom.xml` that no Maven build of ForePass read, such as
+one outside each reactor.
 
 ## What it reports
 
@@ -153,7 +154,9 @@ settings that hide findings:
 |---|---|
 | `GoVersionOverride` and `ScanGoModVersion` | `IgnoredVulns` and `PackageOverrides`, which hide a vulnerability or a package |
 
-The summary names each file whose hiding settings ForePass dropped. You may
+The summary names each file whose hiding settings ForePass dropped. Each such
+file is also a note in category 12, as for the settings files of the other
+tools. See [Configuration](configuration.md). You may
 decide not to fix a finding. Then add it to the register of
 [Accepted risks](accepted-risks.md), with a reason and a review date.
 

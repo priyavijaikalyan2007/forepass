@@ -257,6 +257,9 @@ class JavaBuild:
         workdir: The host folder that holds the copy, the classes, and the jars, or None when nothing was built.
             A consumer mounts it at `/work`, and `container_path` gives each path inside that mount.
         no_input: Whether the target has no Java code, so nothing was built and no Java tool has anything to check.
+        listed: For each Maven project of ForePass's own build whose dependencies Maven listed, its folder and its
+            dependencies, as `JavaModule.dependencies` holds them. It covers a project of `pom` packaging, and a
+            module with no Java source, too.
     """
 
     path: str
@@ -265,6 +268,7 @@ class JavaBuild:
     modules: tuple[JavaModule, ...] = ()
     workdir: Path | None = None
     no_input: bool = False
+    listed: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
 
     @property
     def built_modules(self) -> tuple[JavaModule, ...]:
@@ -418,6 +422,7 @@ class JavaBuildStage:
         project_outputs: dict[str, str] = {}
         failures: list[str] = []
         parents: list[str] = []
+        listed: dict[str, tuple[tuple[str, str], ...]] = {}
         configured = self.config.java_build_profiles()
         profiles = list(configured) if configured is not None else _module_profiles(target, context)
         activate = f" -P {_quote(','.join(profiles))}" if profiles else ""
@@ -481,6 +486,10 @@ class JavaBuildStage:
             skipped = _skipped_projects(build_log)
             first_error = _failure_line(build_log)
             for project in projects:
+                folder = _module_folder(workdir, project)
+                text = _read_inside((workdir / "src" / folder if folder else workdir / "src") / _OWN_DEPENDENCIES)
+                if text:
+                    listed.setdefault(folder, listed_dependencies(text))
                 if project.packaging == "pom" and project.artifact_id in reasons:
                     parents.append(f"{project.artifact_id}: {reasons[project.artifact_id]}")
                 if project.name in skipped and project.artifact_id not in reasons:
@@ -493,7 +502,8 @@ class JavaBuildStage:
             modules = self._with_launchers(image, workdir, modules)
         records = _javac_records(workdir)
         modules = [_with_records(module, project_outputs, records) for module in modules]
-        result = _own_result(image, poms, modules, failures, workdir, profiles, dropped)
+        result = dataclasses.replace(_own_result(image, poms, modules, failures, workdir, profiles, dropped),
+                                     listed=tuple(listed.items()))
         notes = ""
         if parents:
             notes += f" The parent pom(s) failed first: {'; '.join(parents[:2])}."

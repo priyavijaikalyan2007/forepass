@@ -50,6 +50,10 @@ SQLFLUFF_NAMES = (".sqlfluff", "setup.cfg", "tox.ini", "pep8.ini", "pyproject.to
 KICS_NAMES = ("kics.config",)
 # djLint reads the first of these in the folder of a template or a folder above
 # it, or `[tool.djlint]` in a pyproject.toml.
+# osv-scanner reads an osv-scanner.toml from the folder of each dependency file.
+OSV_SCANNER_NAMES = ("osv-scanner.toml",)
+_OSV_KEPT = ("GoVersionOverride", "ScanGoModVersion")
+_OSV_HIDING = ("IgnoredVulns", "PackageOverrides")
 DJLINT_NAMES = ("djlint.toml", ".djlint.toml", ".djlintrc")
 # The djLint settings that ForePass keeps, because they name the target's own
 # tags, and those that it drops, because they hide findings.
@@ -235,6 +239,8 @@ def review(name: str, parent: str, text: str) -> list[Review]:
             reviews.append(sqlfluff)
     if name in KICS_NAMES:
         reviews.append(kics_config(text))
+    if name in OSV_SCANNER_NAMES:
+        reviews.append(osv_scanner_config(text)[1])
     if name in DJLINT_NAMES or name == "pyproject.toml":
         djlint = djlint_settings(name, text)
         if djlint is not None:
@@ -591,6 +597,30 @@ def _ruff_hiding(settings: object) -> tuple[str, ...]:
     if isinstance(lint, dict):
         found += [f"lint.{key}" for key in _RUFF_HIDING if lint.get(key)]
     return tuple(found)
+
+
+def osv_scanner_config(text: str) -> tuple[str, Review]:
+    """Returns the osv-scanner.toml that ForePass passes, from a target's file of that name.
+
+    It keeps `GoVersionOverride` and `ScanGoModVersion`, which describe the target. It drops `IgnoredVulns` and
+    `PackageOverrides`, which hide a vulnerability or a package, per decision D36.
+    """
+    data = _toml(text)
+    if data is None:
+        return "", Review("osv-scanner", unreadable=True)
+    lines: list[str] = []
+    kept: list[str] = []
+    for key in _OSV_KEPT:
+        value = data.get(key)
+        if isinstance(value, bool):
+            lines.append(f"{key} = {'true' if value else 'false'}")
+        elif isinstance(value, str) and re.fullmatch(r"[0-9][0-9A-Za-z.\-+]{0,40}", value):
+            lines.append(f'{key} = "{value}"')
+        else:
+            continue
+        kept.append(key)
+    hiding = tuple(key for key in _OSV_HIDING if data.get(key))
+    return "".join(line + "\n" for line in lines), Review("osv-scanner", kept=tuple(kept), hiding=hiding)
 
 
 def kics_config(text: str) -> Review:

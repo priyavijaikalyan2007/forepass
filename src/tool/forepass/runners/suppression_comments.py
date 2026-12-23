@@ -79,6 +79,7 @@ _TOOL_LABELS = {
     "dclint": "dclint",
     "kics": "KICS",
     "djlint": "djLint",
+    "osv-scanner": "osv-scanner",
     "pmd": "PMD",
     "spotbugs": "SpotBugs",
     "infer": "Infer",
@@ -112,6 +113,7 @@ _SETTINGS_NAMES = frozenset(
     + tool_settings.DCLINT_NAMES
     + tool_settings.KICS_NAMES
     + tool_settings.DJLINT_NAMES
+    + tool_settings.OSV_SCANNER_NAMES
     + ("package.json",)
 )
 

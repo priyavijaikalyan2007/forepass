@@ -33,10 +33,9 @@ Each run has two steps, each in a hardened container:
 OSV publishes no database for ConanCenter, so a `conan.lock` is named as not checked.
 
 Offline, osv-scanner reads only the direct dependencies of a `pom.xml`, and drops one whose version a BOM manages.
-So for each Maven module that the Java build resolved, the runner writes the build's exact coordinates, transitive
-ones included, to a `gradle.lockfile` that osv-scanner reads. A finding of those coordinates names the module's
-`pom.xml`. The Java build of the code track resolves the `compile` scope, so a `runtime` dependency comes only from
-the `pom.xml` itself.
+So for each Maven module that the Java build resolved, the runner writes the versions that the build
+listed, transitive ones included, to a `gradle.lockfile` that osv-scanner reads. A finding of those versions names
+the module's `pom.xml`, and its scope when that is not `compile`.
 
 Per decision D36, an `osv-scanner.toml` of the target keeps `GoVersionOverride` and `ScanGoModVersion`, which
 describe the target. `IgnoredVulns` and `PackageOverrides` hide findings, so the copy omits them, and the note names
@@ -56,7 +55,7 @@ from pathlib import Path
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
-from forepass.runners import base, exclusions
+from forepass.runners import base, exclusions, tool_settings
 from forepass.runners.code_security import java_build, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
@@ -76,9 +75,7 @@ _MAX_SUMMARY = 200
 _HIGH_SEVERITY = 7.0
 _EXIT_FOUND = 1
 _EXIT_NO_PACKAGES = 128
-_CONFIG_NAME = "osv-scanner.toml"
-_KEPT_CONFIG_KEYS = ("GoVersionOverride", "ScanGoModVersion")
-_HIDING_CONFIG_KEYS = ("IgnoredVulns", "PackageOverrides")
+_CONFIG_NAME = tool_settings.OSV_SCANNER_NAMES[0]
 _EXIT_NO_DATABASE = 127
 _UNIT = "forepass/unit"
 # osv-scanner's stderr line for an ecosystem whose database it could not load, and for a file it could not read.
@@ -139,7 +136,8 @@ class Prepared:
         unreadable: Each `osv-scanner.toml` that ForePass could not read, so the copy omits it.
         skipped: Each dependency file over the size limit, which was not copied.
         no_database: Each dependency file of an ecosystem that OSV has no database for, which was not copied.
-        built: The folder of each Maven module that the Java build compiled.
+        built: The folder of each Maven project whose dependencies the Java build read, by its list or by the
+            classpath of a compiled module.
         failed: The folder of each Maven module that the Java build could not compile.
         unlisted: The folder of each resolved module whose scopes the build did not list, so its coordinates come
             from its classpath.
@@ -257,16 +255,10 @@ def sanitized_config(text: str) -> tuple[str, bool]:
     Raises:
         ValueError: If the text is not TOML.
     """
-    data = tomllib.loads(text)
-    lines = []
-    for key in _KEPT_CONFIG_KEYS:
-        value = data.get(key)
-        if isinstance(value, bool):
-            lines.append(f"{key} = {'true' if value else 'false'}")
-        elif isinstance(value, str) and re.fullmatch(r"[0-9][0-9A-Za-z.\-+]{0,40}", value):
-            lines.append(f'{key} = "{value}"')
-    hidden = any(data.get(key) for key in _HIDING_CONFIG_KEYS)
-    return "".join(line + "\n" for line in lines), hidden
+    config, review = tool_settings.osv_scanner_config(text)
+    if review.unreadable:
+        raise ValueError("The osv-scanner.toml is not TOML.")
+    return config, bool(review.hiding)
 
 
 def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None = None,
@@ -522,26 +514,33 @@ class OsvScannerRunner:
         unlisted: list[str] = []
         scopes: dict[str, dict[str, str]] = {}
         build = self._build.result(context) if self._build is not None else None
-        modules = build.modules if build is not None and build.workdir is not None else ()
+        ran = build is not None and build.workdir is not None
+        modules = build.modules if build is not None and ran else ()
+        found_by_folder: dict[str, list[str]] = {}
+        for folder, dependencies in build.listed if build is not None and ran else ():
+            scopes[folder] = dict(dependencies)
+            found_by_folder[folder] = sorted(scopes[folder])
         for module in modules:
-            if not module.built or build is None or build.workdir is None:
+            if not module.built or module.folder in found_by_folder or build is None or build.workdir is None:
                 continue
-            built.append(module.folder)
             if module.dependencies:
                 scopes[module.folder] = dict(module.dependencies)
-                found = sorted(scopes[module.folder])
+                found_by_folder[module.folder] = sorted(scopes[module.folder])
             else:
-                found = coordinates(module, build.workdir)
+                found_by_folder[module.folder] = coordinates(module, build.workdir)
                 unlisted.append(module.folder)
+        for module_folder, found in sorted(found_by_folder.items()):
+            built.append(module_folder)
             if not found:
                 continue
-            folder = scratch / module.folder / RESOLVED_FOLDER
+            folder = scratch / module_folder / RESOLVED_FOLDER
             folder.mkdir(parents=True, exist_ok=True)
             text = "# The coordinates that ForePass's Java build resolved.\n"
             text += "".join(f"{item}=compileClasspath\n" for item in found)
             (folder / "gradle.lockfile").write_text(text, encoding="utf-8")
-            resolved.append(module.folder)
-        failed = tuple(module.folder for module in modules if not module.built)
+            resolved.append(module_folder)
+        failed = tuple(module.folder for module in modules
+                       if not module.built and module.folder not in found_by_folder)
         return Prepared(tuple(copied), tuple(resolved), tuple(hidden), tuple(unreadable), tuple(skipped),
                         tuple(no_database), tuple(built), failed, tuple(unlisted), scopes, own_modules(root, copied))
 
@@ -621,10 +620,13 @@ def _failed_databases(stderr: str) -> set[str]:
 def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], frozenset[str]]:
     """Returns the paths and the units that the run could not check."""
     paths = {*prepared.skipped, *prepared.no_database}
+    if set(outcome.not_loaded) - set(ECOSYSTEMS.values()):
+        # An ecosystem that no file name maps to, such as one inside a lock file, can sit in any file.
+        paths |= set(prepared.files)
     paths |= {name for name in prepared.files if ecosystem_of(name) in outcome.not_loaded}
     poms = {str(Path(name).parent) for name in prepared.files if Path(name).name == "pom.xml"}
     units = {unit_of(folder) for folder in poms} - {unit_of(folder) for folder in prepared.built}
-    if "Maven" in outcome.not_loaded:
+    if "Maven" in outcome.not_loaded or set(outcome.not_loaded) - set(ECOSYSTEMS.values()):
         units |= {unit_of(folder) for folder in prepared.resolved}
     for relative in outcome.unparsed:
         uri, module = _target_path(f"{_SCAN}/{relative}")
@@ -633,6 +635,13 @@ def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], fr
         elif uri is not None:
             paths.add(uri)
     return frozenset(paths), frozenset(units)
+
+
+def _unread_poms(prepared: Prepared) -> list[str]:
+    """Returns each pom.xml whose project the Java build neither read nor reported as failed."""
+    known = {unit_of(folder) for folder in (*prepared.built, *prepared.failed)}
+    return [name for name in prepared.files
+            if Path(name).name == "pom.xml" and unit_of(str(Path(name).parent)) not in known]
 
 
 def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, outcome: Outcome | None = None) -> str:
@@ -672,6 +681,12 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, ou
         message += (
             f" The Java build did not compile {len(prepared.failed)} module(s), so their transitive dependencies were"
             f" not read: {names}."
+        )
+    unread = _unread_poms(prepared)
+    if prepared.built and unread:
+        message += (
+            f" The Java build did not read the dependencies of {len(unread)} other pom.xml file(s), so their"
+            f" transitive dependencies were not read: {', '.join(unread[:5])}."
         )
     if prepared.unlisted:
         message += (
