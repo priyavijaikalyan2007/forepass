@@ -88,14 +88,14 @@ The method has four limits:
 
 | Kind of file | Files | Read by ForePass today |
 |---|---|---|
-| Java 21 source, built with Maven | 36: 17 main files and 19 test files | The secret scanners. Opengrep, whose one Java rule is for Android |
-| Maven `pom.xml` | 1 | The secret scanners |
+| Java 21 source, built with Maven | Main and test files | The secret scanners. Opengrep, whose one Java rule is for Android |
+| Maven `pom.xml` | One | The secret scanners |
 | Keycloak extensions | An authenticator, a client registration policy, a protocol mapper, a realm resource, and token signing | As Java source |
-| `META-INF/services` registrations | 4 | None |
-| FreeMarker login theme | 6 `.ftl` files | None |
+| `META-INF/services` registrations | Several | None |
+| FreeMarker login theme | `.ftl` files | None |
 | Java properties files | `theme.properties` and a message bundle | The secret scanners |
-| Cloud Run service file | 1, a Knative `Service` | The secret scanners |
-| Dockerfile | 1, built from the Keycloak image | hadolint |
+| Cloud Run service file | A Knative `Service` | The secret scanners |
+| Dockerfile | One, built from the Keycloak image | hadolint |
 | GitHub workflows and Dependabot | Workflows and `dependabot.yml` | actionlint, for the workflows |
 
 ## Candidates
@@ -183,8 +183,8 @@ services checks and row T02-18 for the scope check.
 
 SpotBugs reads class files. Error Prone and NullAway run inside javac. Each one
 needs the target's dependencies on its classpath. For a Keycloak extension,
-that is a few hundred jar files. Most are the libraries that Keycloak uses,
-such as Quarkus, SmallRye, and Netty. They come from Maven
+most are the libraries that Keycloak uses, such as Quarkus, SmallRye, and
+Netty. They come from Maven
 Central, so a build needs the network once.
 
 ForePass already has two models for code that must be built or run:
