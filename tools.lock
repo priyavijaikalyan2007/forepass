@@ -128,6 +128,14 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/jazzer:0.30.0"
 
+# osv-scanner, Google's scanner for dependencies with known vulnerabilities, for row T02-01 (#472). ForePass builds
+# it from containers/osv-scanner, the release binary on the approved Temurin base, checked by SHA-256.
+[tools.osv-scanner]
+version = "2.7.1"
+digest = "self-built"
+license_class = "A"
+source = "forepass/osv-scanner:2.7.1"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

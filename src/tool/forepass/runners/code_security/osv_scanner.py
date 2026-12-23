@@ -1,0 +1,584 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 6f7a2a20-a2a1-4dc1-a6a9-b674c56a9b2e
+# Created: 2026
+
+# COMPONENT: ForePassOsvScanner
+# PURPOSE: Runs osv-scanner 2.7.1 on copies of the target's dependency files, for row T02-01: a dependency with a
+#   known vulnerability. A Maven module that the Java build resolved also gets its exact coordinates scanned.
+# RELATES: [[ForePassJavaBuild]], [[ForePassMavenBuildCheck]]
+# FLOW: dependency files -> ecosystems -> database download from seed files, with the grant -> scratch copies,
+#   sanitized osv-scanner.toml, resolved coordinates -> scan with no network -> findings
+# SECURITY: The container with the network sees only seed files that ForePass writes, one package per ecosystem, so
+#   nothing of the target leaves the machine. The scan container sees only copies of the dependency files, with no
+#   network.
+
+"""The osv-scanner runner, for row T02-01.
+
+ForePass runs osv-scanner 2.7.1, from the self-built image `forepass/osv-scanner:2.7.1`, on copies of the target's
+dependency files: lock files, such as `package-lock.json` and `Cargo.lock`, and manifests, such as `pom.xml`. The
+user chose on 23 December 2026 that the OSV database downloads only with the grant `[network] osv = "download"` in
+the target's `forepass.toml`. Without it, the runner skips.
+
+Each run has two steps, each in a hardened container:
+
+1. With the grant and the network, osv-scanner downloads the database of each ecosystem that the target uses, into
+   `osv-db/` of the output folder. Its container sees only seed files that ForePass writes, one well-known package
+   per ecosystem, so no name or version of the target leaves the machine. osv-scanner fetches each database from
+   `osv-vulnerabilities.storage.googleapis.com`, and fetches it again only when the server's CRC32C hash differs.
+2. With no network, osv-scanner scans copies of the target's dependency files against that database.
+
+OSV publishes no database for ConanCenter, so a `conan.lock` is named as not checked.
+
+Offline, osv-scanner reads only the direct dependencies of a `pom.xml`, and drops one whose version a BOM manages.
+So for each Maven module that the Java build resolved, the runner writes the build's exact coordinates, transitive
+ones included, to a `gradle.lockfile` that osv-scanner reads. A finding of those coordinates names the module's
+`pom.xml`. The Java build of the code track resolves the `compile` scope, so a `runtime` dependency comes only from
+the `pom.xml` itself.
+
+Per decision D36, an `osv-scanner.toml` of the target keeps `GoVersionOverride` and `ScanGoModVersion`, which
+describe the target. `IgnoredVulns` and `PackageOverrides` hide findings, so the copy omits them, and the note names
+each file that set them.
+"""
+
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import tomllib
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from forepass.core import container, process, sarif, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.core.errors import ForePassError
+from forepass.runners import base, exclusions
+from forepass.runners.code_security import java_build
+from forepass.runners.scan_scope import ScanScope
+
+TOOL_ID = "osv-scanner"
+RULE = "osv-scanner.vulnerable-dependency"
+ROW = "T02-01"
+NETWORK_GRANT = "osv"
+DATABASE_FOLDER = "osv-db"
+RESOLVED_FOLDER = "forepass-resolved"
+
+_INFO_URI = "https://google.github.io/osv-scanner/"
+_SCAN = "/scan"
+_CACHE = "/cache"
+_TIMEOUT_SECONDS = 1800.0
+_MAX_FILE_BYTES = 16 * 1024 * 1024
+_MAX_SUMMARY = 200
+_HIGH_SEVERITY = 7.0
+_EXIT_FOUND = 1
+_EXIT_NO_PACKAGES = 128
+_CONFIG_NAME = "osv-scanner.toml"
+_KEPT_CONFIG_KEYS = ("GoVersionOverride", "ScanGoModVersion")
+_HIDING_CONFIG_KEYS = ("IgnoredVulns", "PackageOverrides")
+_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "pull access denied",
+                          "image not known")
+# The dependency files that osv-scanner 2.7.1 reads in a source scan, from its supported_languages_and_lockfiles.md,
+# with the OSV ecosystem of each.
+ECOSYSTEMS = {
+    "package_config.json": "Pub", "pubspec.lock": "Pub", "mix.lock": "Hex", "go.mod": "Go",
+    "cabal.project.freeze": "Hackage", "stack.yaml.lock": "Hackage", "buildscript-gradle.lockfile": "Maven",
+    "gradle.lockfile": "Maven", "verification-metadata.xml": "Maven", "pom.xml": "Maven", "bun.lock": "npm",
+    "package-lock.json": "npm", "pnpm-lock.yaml": "npm", "yarn.lock": "npm", "packages.config": "NuGet",
+    "packages.lock.json": "NuGet", "composer.lock": "Packagist", "Pipfile.lock": "PyPI", "poetry.lock": "PyPI",
+    "requirements.txt": "PyPI", "pdm.lock": "PyPI", "pylock.toml": "PyPI", "uv.lock": "PyPI", "renv.lock": "CRAN",
+    "Gemfile.lock": "RubyGems", "gems.locked": "RubyGems", "Cargo.lock": "crates.io",
+}
+# A dependency file that osv-scanner reads, but for whose ecosystem OSV publishes no database.
+NO_DATABASE = frozenset({"conan.lock"})
+_DEPS_JSON = re.compile(r".+\.deps\.json$")
+# One seed file per ecosystem, each naming one well-known package, so osv-scanner downloads that ecosystem's database.
+# On 24 December 2026, osv-scanner 2.7.1 downloaded each ecosystem's database from these files.
+SEEDS = {
+    "Maven": ("gradle.lockfile", "junit:junit:4.13.2=compileClasspath\n"),
+    "npm": ("package-lock.json", '{"name":"seed","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":'
+            '{"":{"name":"seed","version":"1.0.0"},"node_modules/lodash":{"version":"4.17.21"}}}\n'),
+    "PyPI": ("requirements.txt", "pip==23.0\n"),
+    "Go": ("go.mod", "module seed\n\ngo 1.21\n\nrequire golang.org/x/text v0.14.0\n"),
+    "crates.io": ("Cargo.lock", 'version = 3\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+                  'source = "registry+https://github.com/rust-lang/crates.io-index"\n'),
+    "RubyGems": ("Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (13.0.0)\n\nPLATFORMS\n"
+                 "  ruby\n\nDEPENDENCIES\n  rake\n"),
+    "Packagist": ("composer.lock", '{"packages":[{"name":"monolog/monolog","version":"2.0.0"}],"packages-dev":[]}\n'),
+    "NuGet": ("packages.lock.json", '{"version":1,"dependencies":{"net6.0":{"Newtonsoft.Json":{"type":"Direct",'
+              '"requested":"[13.0.1, )","resolved":"13.0.1"}}}}\n'),
+    "Pub": ("pubspec.lock", 'packages:\n  http:\n    dependency: "direct main"\n    description:\n      name: http\n'
+            '      url: "https://pub.dev"\n    source: hosted\n    version: "1.0.0"\nsdks:\n'
+            '  dart: ">=3.0.0 <4.0.0"\n'),
+    "Hex": ("mix.lock", '%{\n  "plug": {:hex, :plug, "1.14.0", '
+            '"b6d22ea4c3b59d60b9a2d1e7f5e8c1b9a0f3c4d5e6f7a8b9c0d1e2f3a4b5c6d7", [:mix], [], "hexpm", '
+            '"e4d5c6b7a8f9e0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5"},\n}\n'),
+    "Hackage": ("cabal.project.freeze", "constraints: any.aeson ==2.0.0.0\n"),
+    "CRAN": ("renv.lock", '{"R":{"Version":"4.2.0","Repositories":[{"Name":"CRAN",'
+             '"URL":"https://cran.r-project.org"}]},"Packages":{"jsonlite":{"Package":"jsonlite",'
+             '"Version":"1.8.0","Source":"Repository","Repository":"CRAN"}}}\n'),
+}
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """The copies that the containers scan.
+
+    Attributes:
+        files: The target-relative path of each copied dependency file.
+        resolved: For each resolved Maven module, its folder, with "" for the root.
+        hidden: Each `osv-scanner.toml` whose keys that hide findings the copy omits.
+        unreadable: Each `osv-scanner.toml` that ForePass could not read, so the copy omits it.
+        skipped: Each dependency file over the size limit, which was not copied.
+        no_database: Each dependency file of an ecosystem that OSV has no database for, which was not copied.
+    """
+
+    files: tuple[str, ...]
+    resolved: tuple[str, ...]
+    hidden: tuple[str, ...]
+    unreadable: tuple[str, ...]
+    skipped: tuple[str, ...]
+    no_database: tuple[str, ...] = ()
+
+
+def ecosystem_of(relative: str) -> str | None:
+    """Returns the OSV ecosystem of a dependency file, or None for a file of an ecosystem with no database."""
+    name = Path(relative).name
+    if _DEPS_JSON.fullmatch(name):
+        return "NuGet"
+    return ECOSYSTEMS.get(name)
+
+
+def dependency_files(root: Path, scope: ScanScope) -> list[str]:
+    """Returns the target-relative path of each dependency file that osv-scanner reads, sorted."""
+    found: list[str] = []
+    excluded = set(exclusions.DEFAULT_EXCLUDE_DIRS)
+    for directory, subdirectories, files in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        subdirectories[:] = sorted(
+            name for name in subdirectories
+            if name not in excluded and not scope.excludes((relative_dir / name).as_posix())
+        )
+        for name in sorted(files):
+            relative = (relative_dir / name).as_posix()
+            known = name in ECOSYSTEMS or name in NO_DATABASE or _DEPS_JSON.fullmatch(name)
+            if known and not scope.excludes(relative):
+                if name == "verification-metadata.xml" and relative_dir.name != "gradle":
+                    continue
+                path = Path(directory) / name
+                if path.is_file() and not path.is_symlink():
+                    found.append(relative)
+    return sorted(found)
+
+
+def coordinates(module: java_build.JavaModule, workdir: Path) -> list[str]:
+    """Returns the group:artifact:version of each jar of a module's classpath in a local Maven repository.
+
+    A jar sits in the build's own repository, `m2/`, or in the copy of the image's repository, `deps/opt/forepass/m2/`.
+    A class folder, such as a sibling module's, has no coordinates.
+    """
+    repositories = [(workdir / "m2").resolve(), (workdir / "deps" / "opt" / "forepass" / "m2").resolve()]
+    found: list[str] = []
+    for entry in module.classpath:
+        parts = _repository_parts(entry, repositories)
+        if parts is None:
+            continue
+        if len(parts) < 4 or not parts[-1].endswith(".jar"):
+            continue
+        artifact, version = parts[-3], parts[-2]
+        if not parts[-1].startswith(f"{artifact}-{version}"):
+            continue
+        found.append(f"{'.'.join(parts[:-3])}:{artifact}:{version}")
+    return sorted(set(found))
+
+
+def _repository_parts(entry: Path, repositories: Sequence[Path]) -> tuple[str, ...] | None:
+    try:
+        resolved = entry.resolve()
+    except OSError:
+        return None
+    for repository in repositories:
+        if resolved.is_relative_to(repository):
+            return resolved.relative_to(repository).parts
+    return None
+
+
+def sanitized_config(text: str) -> tuple[str, bool]:
+    """Returns an osv-scanner.toml with only the keys that describe the target, and whether a key hid findings.
+
+    Raises:
+        ValueError: If the text is not TOML.
+    """
+    data = tomllib.loads(text)
+    lines = []
+    for key in _KEPT_CONFIG_KEYS:
+        value = data.get(key)
+        if isinstance(value, bool):
+            lines.append(f"{key} = {'true' if value else 'false'}")
+        elif isinstance(value, str) and re.fullmatch(r"[0-9][0-9A-Za-z.\-+]{0,40}", value):
+            lines.append(f'{key} = "{value}"')
+    hidden = any(data.get(key) for key in _HIDING_CONFIG_KEYS)
+    return "".join(line + "\n" for line in lines), hidden
+
+
+def findings(stdout: str, root: Path) -> list[sarif.Finding]:
+    """Converts osv-scanner's JSON output into one finding per vulnerability group of each package and file.
+
+    A package that a pom.xml names, and that the Java build also resolved, gives one finding, from the pom.xml.
+    """
+    try:
+        data = json.loads(stdout or "{}")
+    except json.JSONDecodeError:
+        return []
+    results = data.get("results") if isinstance(data, dict) else None
+    read: list[tuple[str, bool, list]] = []
+    for result in results if isinstance(results, list) else []:
+        source = result.get("source", {}).get("path", "") if isinstance(result, dict) else ""
+        uri, resolved = _target_path(str(source))
+        if uri is not None:
+            read.append((uri, resolved, result.get("packages") or []))
+    found: dict[str, sarif.Finding] = {}
+    # The files of the target come first, so a package that they name keeps their message.
+    for uri, resolved, packages in sorted(read, key=lambda item: item[1]):
+        for entry in packages:
+            for finding in _package_findings(entry, uri, resolved, root):
+                found.setdefault(finding.fingerprint_key or "", finding)
+    return list(found.values())
+
+
+def _target_path(source: str) -> tuple[str | None, bool]:
+    """Returns the target-relative file of a scanned copy, and whether it holds resolved coordinates."""
+    if not source.startswith(_SCAN + "/"):
+        return None, False
+    relative = source[len(_SCAN) + 1:]
+    marker = f"{RESOLVED_FOLDER}/gradle.lockfile"
+    if relative == marker or relative.endswith("/" + marker):
+        folder = relative[: -len(marker)]
+        return f"{folder}pom.xml", True
+    return relative, False
+
+
+def _package_findings(entry: dict, uri: str, resolved: bool, root: Path) -> Iterable[sarif.Finding]:
+    package = entry.get("package") if isinstance(entry, dict) else None
+    if not isinstance(package, dict):
+        return
+    name, version = str(package.get("name", "")), str(package.get("version", ""))
+    ecosystem = str(package.get("ecosystem", ""))
+    by_id = {str(item.get("id")): item for item in entry.get("vulnerabilities") or [] if isinstance(item, dict)}
+    for group in entry.get("groups") or []:
+        ids = sorted(str(item) for item in group.get("ids") or [])
+        if not ids:
+            continue
+        aliases = sorted({str(item) for item in group.get("aliases") or []} - set(ids))
+        cves = [alias for alias in aliases if alias.startswith("CVE-")]
+        severity = _score(group.get("max_severity"))
+        details = [by_id[item] for item in ids if item in by_id]
+        summary = next((str(item.get("summary")).strip() for item in details if item.get("summary")), "")
+        fixed, unfixed = _fixed_versions(details, name)
+        named = ", ".join(ids + cves)
+        message = f"{name} {version} has a known vulnerability, {named}"
+        if severity is not None:
+            message += f", of CVSS score {severity:g}"
+        message += "."
+        if summary:
+            message += f" {summary[:_MAX_SUMMARY]}{'...' if len(summary) > _MAX_SUMMARY else ''}"
+            message += "" if message.endswith((".", "...")) else "."
+        if fixed and unfixed:
+            message += f" Fixed in {', '.join(fixed)}, but one affected range has no fixed version."
+        elif fixed:
+            message += f" Fixed in {', '.join(fixed)}."
+        else:
+            message += " No fixed version is known."
+        if resolved:
+            message += " The Java build resolved this version, so it may come through another dependency."
+        yield sarif.Finding(
+            rule_id=RULE,
+            message=message,
+            uri=uri,
+            start_line=_line_of(root / uri, name, ecosystem),
+            level="error" if severity is not None and severity >= _HIGH_SEVERITY else "warning",
+            fingerprint_key=f"{ecosystem}:{name}:{version}:{ids[0]}",
+            properties={"forepass/row": ROW},
+        )
+
+
+def _score(value: object) -> float | None:
+    try:
+        return float(str(value)) if value not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _fixed_versions(details: Sequence[dict], name: str) -> tuple[list[str], bool]:
+    """Returns the versions that fix the package, and whether an affected range has no fix, from each advisory."""
+    fixed: list[str] = []
+    unfixed = False
+    for item in details:
+        for affected in item.get("affected") or []:
+            if not isinstance(affected, dict) or affected.get("package", {}).get("name") != name:
+                continue
+            for span in affected.get("ranges") or []:
+                events = [event for event in span.get("events") or [] if isinstance(event, dict)]
+                values = [event["fixed"] for event in events if isinstance(event.get("fixed"), str)]
+                if events and not values and not any(event.get("last_affected") for event in events):
+                    unfixed = True
+                fixed += [value for value in values if value not in fixed]
+    return fixed[:5], unfixed
+
+
+def _line_of(path: Path, name: str, ecosystem: str) -> int | None:
+    """Returns the first line of a dependency file that names the package, or None."""
+    needle = name.rsplit(":", 1)[-1] if ecosystem == "Maven" else name
+    if not needle:
+        return None
+    try:
+        if path.is_symlink() or path.stat().st_size > _MAX_FILE_BYTES:
+            return None
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    pattern = re.compile(rf"(?<![\w.-]){re.escape(needle)}(?![\w.-])")
+    preferred = f"<artifactId>{needle}</artifactId>" if ecosystem == "Maven" else None
+    for number, line in enumerate(lines, start=1):
+        if preferred is not None and preferred in line:
+            return number
+    for number, line in enumerate(lines, start=1):
+        if pattern.search(line):
+            return number
+    return None
+
+
+class OsvScannerRunner:
+    """Runs osv-scanner on copies of the target's dependency files."""
+
+    def __init__(
+        self,
+        lock: tool_lock.ToolLock,
+        config: Configuration,
+        command_runner: process.CommandRunner,
+        build: java_build.JavaBuildStage | None = None,
+    ) -> None:
+        self._lock = lock
+        self._config = config
+        self._command_runner = command_runner
+        self._build = build
+
+    @property
+    def name(self) -> str:
+        """Returns the unique runner name, which is the tool identifier."""
+        return TOOL_ID
+
+    @property
+    def tool_id(self) -> str:
+        """Returns the pinned tool identifier."""
+        return TOOL_ID
+
+    def run(self, context: base.RunnerContext) -> base.RunnerResult:
+        """Downloads the OSV database with the grant, scans the copies offline, and returns the result."""
+        try:
+            locked = self._lock.get(TOOL_ID)
+        except ForePassError as error:
+            return _result(base.RunnerStatus.SKIPPED, f"osv-scanner is not pinned in tools.lock: {error}")
+        root = context.target_path.resolve()
+        files = dependency_files(root, context.scope)
+        if not files:
+            message = "The target has no dependency file that osv-scanner reads, so it did not run."
+            return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
+        if not self._config.network_granted(NETWORK_GRANT):
+            return _result(
+                base.RunnerStatus.SKIPPED,
+                "osv-scanner needs the OSV database, which needs the network once. Grant it in the target's"
+                ' forepass.toml with [network] osv = "download". ForePass then downloads the database and scans with'
+                " no network.",
+            )
+        layout = context.layout
+        cache = layout.ensure_inside(layout.output_root / DATABASE_FOLDER)
+        if cache.is_symlink():
+            return _result(base.RunnerStatus.FAILED, f"The folder {DATABASE_FOLDER} of the output folder is a link.")
+        scratch = layout.ensure_inside(layout.run_dir / "scratch" / TOOL_ID)
+        try:
+            shutil.rmtree(scratch, ignore_errors=True)
+            prepared = self._prepare(root, files, scratch / "copies", context)
+            ecosystems = sorted({eco for name in prepared.files if (eco := ecosystem_of(name)) is not None})
+            if prepared.resolved:
+                ecosystems = sorted({*ecosystems, "Maven"})
+            if not ecosystems:
+                return _result(base.RunnerStatus.RAN, _summary(prepared, [], cache, False), prepared)
+            seeds = scratch / "seeds"
+            for ecosystem in ecosystems:
+                name, text = SEEDS[ecosystem]
+                (seeds / ecosystem).mkdir(parents=True, exist_ok=True)
+                (seeds / ecosystem / name).write_text(text, encoding="utf-8")
+            cache.mkdir(parents=True, exist_ok=True)
+            # The output folder may sit in the target's repository, so git ignores the database of a few hundred MB.
+            ignore = cache / ".gitignore"
+            if not ignore.is_symlink():
+                ignore.write_text("*\n", encoding="utf-8")
+            return self._scan(locked, root, scratch, cache, prepared)
+        except OSError as error:
+            return _result(base.RunnerStatus.FAILED, f"ForePass could not copy the dependency files: {error}")
+        finally:
+            # The scratch folder holds copies of the target's files, so it never outlives the run.
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    def _prepare(self, root: Path, files: Sequence[str], scratch: Path, context: base.RunnerContext) -> Prepared:
+        """Copies each dependency file and each sanitized osv-scanner.toml, and writes the resolved coordinates."""
+        copied: list[str] = []
+        skipped: list[str] = []
+        no_database: list[str] = []
+        scratch.mkdir(parents=True, exist_ok=True)
+        for relative in files:
+            if Path(relative).name in NO_DATABASE:
+                no_database.append(relative)
+                continue
+            source = root / relative
+            if source.stat().st_size > _MAX_FILE_BYTES:
+                skipped.append(relative)
+                continue
+            destination = scratch / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+            copied.append(relative)
+        hidden: list[str] = []
+        unreadable: list[str] = []
+        for folder in sorted({str(Path(relative).parent) for relative in copied}):
+            config = root / folder / _CONFIG_NAME
+            if not config.is_file() or config.is_symlink():
+                continue
+            relative = (Path(folder) / _CONFIG_NAME).as_posix().removeprefix("./")
+            try:
+                text, hides = sanitized_config(config.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                unreadable.append(relative)
+                continue
+            if hides:
+                hidden.append(relative)
+            (scratch / folder / _CONFIG_NAME).write_text(text, encoding="utf-8")
+        resolved: list[str] = []
+        build = self._build.result(context) if self._build is not None else None
+        if build is not None and build.workdir is not None:
+            for module in build.built_modules:
+                found = coordinates(module, build.workdir)
+                if not found:
+                    continue
+                folder = scratch / module.folder / RESOLVED_FOLDER
+                folder.mkdir(parents=True, exist_ok=True)
+                text = "# The coordinates that ForePass's Java build resolved.\n"
+                text += "".join(f"{item}=compileClasspath\n" for item in found)
+                (folder / "gradle.lockfile").write_text(text, encoding="utf-8")
+                resolved.append(module.folder)
+        return Prepared(tuple(copied), tuple(resolved), tuple(hidden), tuple(unreadable), tuple(skipped),
+                        tuple(no_database))
+
+    def _scan(self, locked: tool_lock.LockedTool, root: Path, scratch: Path, cache: Path,
+              prepared: Prepared) -> base.RunnerResult:
+        image = locked.source or locked.digest
+        download = self._argv(image, scratch / "seeds", cache, download=True)
+        scan = self._argv(image, scratch / "copies", cache, download=False)
+        try:
+            fetched = self._command_runner.run(download, timeout=_TIMEOUT_SECONDS)
+            if fetched.exit_code not in (0, _EXIT_FOUND, _EXIT_NO_PACKAGES):
+                if _image_missing(fetched.stderr):
+                    return _result(base.RunnerStatus.SKIPPED,
+                                   "The osv-scanner image is not built. Build it with containers/osv-scanner/build.sh.")
+                return _result(base.RunnerStatus.FAILED,
+                               f"osv-scanner could not download the OSV database: {_last_line(fetched.stderr)}")
+            result = self._command_runner.run(scan, timeout=_TIMEOUT_SECONDS)
+        except process.CommandNotFoundError as error:
+            return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
+        except process.CommandTimeoutError as error:
+            return _result(base.RunnerStatus.FAILED, str(error))
+        if result.exit_code not in (0, _EXIT_FOUND, _EXIT_NO_PACKAGES):
+            return _result(base.RunnerStatus.FAILED, f"osv-scanner did not finish: {_last_line(result.stderr)}")
+        found = findings(result.stdout, root)
+        message = _summary(prepared, found, cache, result.exit_code == _EXIT_NO_PACKAGES)
+        return _result(base.RunnerStatus.RAN, message, prepared, found)
+
+    def _argv(self, image: str, folder: Path, cache: Path, *, download: bool) -> list[str]:
+        command = ["scan", "source", "--offline", "--format", "json", "--recursive", _SCAN]
+        if download:
+            command.insert(3, "--download-offline-databases")
+        return container.build_run_command(
+            runtime=self._config.container_runtime(),
+            image=image,
+            command=command,
+            mounts=[
+                container.Mount(source=folder, target=_SCAN, read_only=True),
+                container.Mount(source=cache, target=_CACHE, read_only=not download),
+            ],
+            # The download opens the runtime's default network, and sees only the seed files. Offline mode also turns
+            # off each feature that sends package data, so only the database is fetched. The scan has no network.
+            network=None if download else container.NETWORK_NONE,
+            env={"HOME": container.CONTAINER_TMP, "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": _CACHE},
+            workdir=container.CONTAINER_TMP,
+        )
+
+
+def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, no_packages: bool) -> str:
+    message = (
+        f"osv-scanner 2.7.1 read {len(prepared.files)} dependency file(s) and reported {len(found)} vulnerable"
+        " version(s)."
+    )
+    if no_packages:
+        message += " It found no package in them."
+    if prepared.resolved:
+        names = ", ".join(folder or "the root module" for folder in prepared.resolved[:5])
+        message += (
+            f" It also read the versions that the Java build resolved for {len(prepared.resolved)} Maven module(s):"
+            f" {names}."
+        )
+    if any(Path(name).name == "pom.xml" for name in prepared.files):
+        message += (
+            " Offline, osv-scanner reads only the direct dependencies of a pom.xml, and drops one whose version a BOM"
+            " manages."
+        )
+        if not prepared.resolved:
+            message += " The Java build resolved no module, so transitive Maven dependencies were not read."
+    downloaded = _downloaded(cache)
+    if downloaded:
+        message += f" osv-scanner last downloaded the OSV database on {downloaded}, UTC."
+    if prepared.hidden:
+        message += (
+            f" Per decision D36, ForePass did not use IgnoredVulns or PackageOverrides of {', '.join(prepared.hidden)},"
+            " which hide findings."
+        )
+    if prepared.unreadable:
+        message += f" ForePass could not read {', '.join(prepared.unreadable)}, so it used none of its settings."
+    if prepared.skipped:
+        message += f" {len(prepared.skipped)} dependency file(s) over 16 MB were not read."
+    if prepared.no_database:
+        message += (
+            f" OSV publishes no database for ConanCenter, so {len(prepared.no_database)} conan.lock file(s) were not"
+            " checked."
+        )
+    return message
+
+
+def _downloaded(cache: Path) -> str:
+    """Returns the date of the newest database file in the cache, or an empty string."""
+    times = [path.stat().st_mtime for path in cache.glob("osv-scalibr/*/all.zip") if path.is_file()]
+    if not times:
+        return ""
+    return dt.datetime.fromtimestamp(max(times), tz=dt.timezone.utc).strftime("%d %B %Y").lstrip("0")
+
+
+def _last_line(stderr: str) -> str:
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    return lines[-1][:300] if lines else "no message"
+
+
+def _image_missing(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+
+
+def _result(status: base.RunnerStatus, message: str, prepared: Prepared | None = None,
+            found: Sequence[sarif.Finding] = ()) -> base.RunnerResult:
+    if prepared is None:
+        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=None, message=message)
+    log = sarif.build_log(TOOL_ID, list(found), information_uri=_INFO_URI)
+    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
+                             unchecked_paths=frozenset((*prepared.skipped, *prepared.no_database)))

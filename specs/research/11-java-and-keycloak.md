@@ -1579,8 +1579,17 @@ Eight faults came out of these runs and the review, and are fixed:
 
 Dependency-Check needs the NVD data. A download needs the network, and the NVD
 asks for an API key. osv-scanner needs the OSV data. Both follow the network
-grant of issue #98. Whether either reads dependencies in the `provided` scope
-is not tested.
+grant of issue #98. Whether Dependency-Check reads dependencies in the
+`provided` scope is not tested.
+
+Task #472 ships osv-scanner with the grant `osv = "download"`. A spike on 24
+December 2026 found that offline osv-scanner 2.7.1 reads only the direct
+dependencies of a `pom.xml`. It drops a dependency whose version a BOM
+manages, and it resolves no transitive dependency. So the runner also passes
+the coordinates of each jar on the classpath that the Java build resolved. That
+classpath is the `compile` scope, which holds the `provided` dependencies too.
+On a planted module, this found a transitive snakeyaml and a jackson-databind
+from a BOM, which the `pom.xml` alone missed.
 
 ## FreeMarker templates
 
@@ -2166,6 +2175,7 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #468 | PIT and Jazzer for a target with its own build command |
 | #469 | Run the code track on a slice of a target |
 | #470 | An earlier finding that a run did not check is not fixed. Closed on 23 December 2026 |
+| #472 | osv-scanner for each ecosystem, under Feature #98, with the database download that the grant allows |
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
 
 Three cells of the section "Categories" stay open. Category 3 has no Java

@@ -58,6 +58,7 @@ These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to 
 | 13 | Selected tools, Configuration | Java tools that read compiled code get it from the target's own build command when its settings name one, else from ForePass's own build when the grant `[network] maven = "resolve"` is set. Without either, only the source tools run. Decision D42 records it |
 | 14 | Command-line interface, Mutation testing | Mutation testing runs in its own command, `forepass mutate`, and PIT runs there by default. A run can cover a slice of the target, by module or by class, and each slice keeps its own runs and baseline |
 | 15 | Command-line interface, Fuzz tests | Coverage-guided fuzz tests run in their own command, `forepass fuzz`, and not in the profile `deep` of the code track. Jazzer runs there by default, for 5 minutes on each fuzz test. A run can cover a slice, and the corpus and the failing inputs stay between runs |
+| 16 | Selected tools, Configuration | osv-scanner downloads the OSV database only with the grant `[network] osv = "download"` in the target's file. The container with the network reads only seed files that ForePass writes, one package per ecosystem, so nothing of the target leaves the machine. The scan runs with no network. For Maven, it also reads the coordinates that the Java build resolved |
 
 ## Summary
 

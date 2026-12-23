@@ -641,6 +641,7 @@ target.
 | dclint | The first of `package.json` with a `dclint` key, `.dclintrc`, `.dclintrc.json`, `.dclintrc.yaml`, `.dclintrc.yml`, or the same names under `.config/` without the dot, at the target root | A rule enabled, with the options that dclint 3.1.0 accepts for it. A higher level. More `prohibitedTags`, which ForePass adds to the default tags | A rule disabled or lowered, a `prohibitedTags` list without a default tag, `exclude`, and `quiet`. |
 | djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
 | Infer | `.inferconfig` at the target root, unless the setting `infer = false` skips Infer | A checker set to `true`, `enable-issue-type`, and the taint options `pulse-taint-sources`, `pulse-taint-sinks`, `pulse-taint-propagators`, and `pulse-taint-policies` | Every other option, such as a checker set to `false`, `disable-issue-type`, a path list, `pulse-taint-sanitizers`, and `pulse-taint-config` |
+| osv-scanner | `osv-scanner.toml` in the folder of each dependency file | `GoVersionOverride` and `ScanGoModVersion` | `IgnoredVulns` and `PackageOverrides` |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 ForePass also drops each setting of a file that this table does not name. An example is an output format, which ForePass sets for itself. ForePass also
@@ -782,6 +783,17 @@ the network off. See [The Java build](java-build.md).
 ```toml
 [network]
 maven = "resolve"
+```
+
+osv-scanner needs the OSV database. The grant `osv = "download"` lets it
+download the database of each ecosystem that the target uses. Its container
+with the network sees only seed files that ForePass writes, and never the
+target. Then it scans with the network off. See
+[Dependencies with osv-scanner](dependencies-osv-scanner.md).
+
+```toml
+[network]
+osv = "download"
 ```
 
 ## Examples

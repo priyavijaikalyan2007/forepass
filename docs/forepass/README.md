@@ -39,6 +39,7 @@ The `code` command runs today. It runs these tools:
 - ShellCheck for shell scripts, and actionlint for GitHub Actions workflows
 - hadolint for Dockerfiles, and Docker Compose, dclint, and KICS for Compose files
 - SQLFluff for SQL, and plpgsql_check for PL/pgSQL functions
+- osv-scanner for dependencies with known vulnerabilities, with a network grant
 
 The `mutate` command runs PIT's mutation tests on Java code, on the whole
 target or on a slice of it. See [Mutation testing with PIT](java-pit.md).
@@ -142,6 +143,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
   code for the tools that read class files. It uses your build command or its
   own Maven build.
+- [Dependencies with osv-scanner](dependencies-osv-scanner.md): dependencies
+  with known vulnerabilities, in each ecosystem, from a self-built image. It
+  downloads the OSV database only with the grant `osv = "download"`.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,

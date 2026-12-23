@@ -56,6 +56,7 @@ from forepass.runners.code_security.djlint import DjlintRunner
 from forepass.runners.code_security.freemarker_parse import FreeMarkerParseRunner
 from forepass.runners.code_security.jinja import JinjaRunner
 from forepass.runners.code_security.jacoco import JaCoCoRunner
+from forepass.runners.code_security.osv_scanner import OsvScannerRunner
 from forepass.runners.code_security.java_properties import JavaPropertiesRunner
 from forepass.runners.code_security.java_services import JavaServicesRunner
 from forepass.runners.code_security.pmd import PmdRunner
@@ -193,6 +194,9 @@ def run_code_track(
     )
     registry.register(InferRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build))
     registry.register(JaCoCoRunner(config=resolved_config, build=java_build))
+    registry.register(
+        OsvScannerRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
+    )
     registry.register(FreeMarkerTemplateRunner(config=resolved_config))
     registry.register(FreeMarkerParseRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
     registry.register(VelocityTemplateRunner(config=resolved_config))

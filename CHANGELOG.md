@@ -11,6 +11,14 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-24
+
+### Added
+
+- osv-scanner 2.7.1 checks the dependency files of each ecosystem for known vulnerabilities, row T02-01, from the self-built image `forepass/osv-scanner:2.7.1` (#472). It runs only with the grant `[network] osv = "download"` in the target's `forepass.toml`. Its container with the network reads only seed files that ForePass writes, one package per ecosystem. It downloads the OSV database into `osv-db/` of the output folder. A second container scans copies of the dependency files with no network.
+- For each Maven module that the Java build compiled, osv-scanner also reads the exact coordinates of the module's classpath (#472). Offline, osv-scanner reads only the direct dependencies of a `pom.xml`, so this adds the dependencies of a dependency and the versions that a BOM manages.
+- A finding of osv-scanner names its advisories, the CVSS score, the fixed versions, and the line of the dependency file (#472). A score of 7.0 or more is an error. The runner drops `IgnoredVulns` and `PackageOverrides` of an `osv-scanner.toml`, per decision D36, and names the file. A `conan.lock` is not checked, since OSV publishes no ConanCenter database.
+
 ## 2026-12-23
 
 ### Added

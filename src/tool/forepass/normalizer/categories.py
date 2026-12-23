@@ -1191,6 +1191,9 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
+        if tool_name == "osv-scanner":
+            # Row T02-01: a dependency with a known vulnerability.
+            return _SUPPLY_CHAIN
         if tool_name == "kics":
             # A query that a later KICS adds is about container posture, so it goes to row T02-17.
             return KICS_RULE_CATEGORIES.get(rule_id, _SUPPLY_CHAIN)
