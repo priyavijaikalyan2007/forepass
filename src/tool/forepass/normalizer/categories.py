@@ -65,6 +65,7 @@ _LIVE_EXPOSURE = "13"
 _CLOUD_POSTURE = "14"
 _IDENTITY_POSTURE = "15"
 _RESILIENCE = "16"
+_ACCESSIBILITY = "18"
 _LOGIC = "19"
 
 # A finding in one of these categories is reported as a note by default, so it
@@ -1226,6 +1227,10 @@ class CategoryMap:
             # line that Java cannot load or whose class is missing, an unregistered factory, and two factories
             # with one id.
             return _SUPPLY_CHAIN if rule_id == "java-services.keycloak-not-provided" else _LOGIC
+        accessibility = rule_id.endswith((".image-alt", ".form-label"))
+        if tool_name in ("freemarker-template", "velocity-template") and accessibility:
+            # Rows T18-04 and T18-06: an image without alternative text and a form field without a label.
+            return _ACCESSIBILITY
         if tool_name == "freemarker-template":
             # Rows T01-02 and T01-27 for escaping turned off and built-ins that run text. Row T19-01 for a msg
             # default that never shows and a message key that no bundle defines.

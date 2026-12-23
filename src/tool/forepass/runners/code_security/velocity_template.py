@@ -40,6 +40,9 @@ It reads each `.vm` and `.vtl` file as text, without Velocity, and reports:
 
 The Velocity parse, in `velocity_parse`, parses each template with Velocity
 itself, and reports each template that does not parse. These rules stay here.
+
+`html_a11y` adds `velocity-template.image-alt` and `velocity-template.form-label`,
+for rows T18-04 and T18-06.
 """
 
 import bisect
@@ -51,6 +54,7 @@ from pathlib import Path
 from forepass.core import sarif
 from forepass.core.configuration import Configuration
 from forepass.runners import base, scan_scope
+from forepass.runners.code_security import html_a11y
 from forepass.runners.code_security.templates import glob_pattern
 from forepass.runners.scan_scope import ScanScope
 
@@ -196,6 +200,7 @@ class VelocityTemplateRunner:
         html_globs = self._config.velocity_html_templates() if self._config else ()
         html_patterns = [glob_pattern(glob) for glob in html_globs]
         scanned: dict[str, tuple[str, list[Reference], list[Directive]]] = {}
+        accessibility: list[sarif.Finding] = []
         unreadable: list[str] = []
         for relative in templates:
             text = _read(root / relative)
@@ -205,6 +210,8 @@ class VelocityTemplateRunner:
             code = blank(text)
             references, directives = scan(code)
             scanned[relative] = (code, references, directives)
+            # Rows T18-04 and T18-06: an image without alternative text and a form field without a label.
+            accessibility.extend(html_a11y.check(relative, text, html_a11y.VELOCITY, RULE_PREFIX))
         macros = defined_macros(directive for _, _, directives in scanned.values() for directive in directives)
         custom = java_directives(root, [relative for relative in files if relative.endswith(".java")])
         macros |= custom
@@ -214,6 +221,7 @@ class VelocityTemplateRunner:
             findings.extend(
                 check_scanned(relative, code, references, directives, macros | extra, escapers, html)
             )
+        findings.extend(accessibility)
         message = (
             f"The Velocity check read {len(scanned)} template(s) and reported {len(findings)} finding(s)."
         )

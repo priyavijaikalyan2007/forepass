@@ -22,6 +22,8 @@ Neither runs a template or the application's Java code.
 | Rule | What it finds | Level | Category |
 |---|---|---|---|
 | `velocity.syntax-error` | A template that Velocity 2.5 cannot parse | Error | 19, row T19-01 |
+| `velocity-template.image-alt` | An image without alternative text. See [Accessibility of templates](template-accessibility.md) | Warning | 18, row T18-04 |
+| `velocity-template.form-label` | A form field without a label | Warning | 18, row T18-06 |
 | `velocity-template.undefined-macro` | A call of a macro that no template of the target defines | Warning | 19, row T19-01 |
 | `velocity-template.evaluate-value` | `#evaluate`, `$render.eval`, or `$render.recurse` on a value | Warning | 1, row T01-27 |
 | `velocity-template.reflection` | A member of `$class`, or a reference that reaches Java reflection | Warning | 1, row T01-27 |

@@ -157,7 +157,7 @@ step covers it. "Other track" names the track that covers it.
 | 15, identity posture | Other track: live identity checks, for the realm's settings. Row T15-07 needs a realm export | Not applicable | Not applicable | Not applicable | Custom: bootstrap admin, Keycloak settings |
 | 16, resilience | ForePass's Opengrep rule for an in-memory replay guard, row T16-10 (#451). The rule for an outbound call with no timeout is in row T08-03, category 8 | Not applicable | Not applicable | Not applicable | Custom note: one instance |
 | 17, data integrity | Not applicable. The sample's extensions hold no database code | Not applicable | Not applicable | Not applicable | Not applicable |
-| 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. A code check of the template text for rows T18-04 and T18-06 is a gap | Not applicable | Not applicable |
+| 18, accessibility | Not applicable | Not applicable | Other track: live, with axe-core on the rendered pages, rows T18-01 to T18-07. The FreeMarker and Velocity template checks read the template text for rows T18-04 and T18-06, with #462 | Not applicable | Not applicable |
 | 19, logic | SpotBugs, Error Prone, PMD "errorprone", NullAway, Keycloak checks | Custom: the Keycloak version matches the Dockerfile | The parse checks, the Velocity check, and the message key checks | Custom checks | Not applicable |
 
 The custom checks of categories 2, 14, 15, and 19 fit existing rows of the
@@ -1917,6 +1917,46 @@ The syntax errors of the public trees:
 - Velocity Tools, Maven Surefire, Maven Resolver, Commons Lang, FitNesse, and
   Scoold: none
 
+## Template accessibility, with Task #462
+
+Q22 left a code check of the template text for rows T18-04 and T18-06 to a
+later Task, after a noise run. The checks follow the rules of axe-core 4.14.1,
+read from its source at the tag `v4.14.1`:
+
+| axe-core rule | Elements | Passes with |
+|---|---|---|
+| `image-alt` | `img` | An `alt` attribute, `aria-label`, `aria-labelledby`, a title that is not empty, or a presentational role |
+| `input-image-alt` | `input[type="image"]` | Alternative text that is not empty, `aria-label`, `aria-labelledby`, a title, or a label |
+| `area-alt` | `map area[href]` | Alternative text that is not empty, `aria-label`, `aria-labelledby`, or a title |
+| `label` | `input`, `textarea` | A wrapping label, a label whose `for` is the `id`, `aria-label`, `aria-labelledby`, a title, a placeholder, or a presentational role |
+| `select-name` | `select` | The same as `label`, without the placeholder |
+
+The function `labelMatches` of axe-core omits an `input` of type
+`hidden`, `image`, `button`, `submit`, or `reset`.
+
+A prototype read the public trees on disk. A tag that template code changes
+gave no finding:
+
+| Tree | Templates | With an image or a form field | Findings |
+|---|---|---|---|
+| Keycloak 26.8.3 themes | 124 | 52 | 6: 2 images, 4 fields |
+| Apache OFBiz | 149 | 59 | 140: 2 images, 138 fields |
+| Velocity's engine tests, Velocity Tools examples, FitNesse, Scoold, and Maven Surefire | 303 | 51 | 67: 6 images, 61 fields |
+
+A hand review of about 20 findings, across the three rows, found no false finding.
+In each, axe-core fails the tag as written:
+
+- Keycloak's `keycloak.v2` theme labels two fields of `login-config-totp.ftl`
+  with `for="form-vertical-name"`. The fields have the ids `totp` and
+  `userLabel`, so neither label names its field.
+- Keycloak's `login-oauth-grant.ftl` shows the client's logo without `alt`.
+- OFBiz and the Velocity trees put the label text in a table cell or a `label`
+  beside the field, with no `for` and no `id`.
+
+Of the findings, 37 sit in a macro body, where a caller could add the label.
+The review found no caller that did. The user chose on 23 December 2026 to ship
+both checks, on by default, in the FreeMarker and Velocity template checks.
+
 ## Java properties files
 
 Keycloak formats each message with `java.text.MessageFormat`, in
@@ -2079,7 +2119,7 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 | Q19 | Which recent problems should the checks catch? | Decided: the Keycloak disclosures of December 2026 | The section "Keycloak disclosures of December 2026" |
 | Q20 | When do the `pom.xml` advisory tools run? | D1: with issue #98, which brings osv-scanner for each ecosystem, then Dependency-Check as its second opinion. D2: Dependency-Check now, for Maven alone | Decided by the user on 19 December 2026: D1. The Keycloak version check ships with the Keycloak checks, because the advisory data misses Keycloak's own CVEs |
 | Q21 | When do PIT, Jazzer, and the JaCoCo import come in? | T1: under the Epics of categories 10 and 11, after the build of Q12 ships. T2: now | Decided by the user on 19 December 2026: T1. Each needs a test run or fuzz targets, beyond the build |
-| Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | Decided by the user on 19 December 2026: A1 now. A2 as a later Task, after a noise run on the sample templates |
+| Q22 | Where does accessibility of the theme pages come from? | A1: the live track, with axe-core on the rendered sign-in pages. A2: also a code check of the template text for missing labels and alternative text | Decided by the user on 19 December 2026: A1 now. A2 as a later Task, after a noise run on the sample templates. A2 shipped with #462 on 23 December 2026, after the noise run. See "Template accessibility, with Task #462" |
 | Q23 | When the Velocity parse lands, does its tree walk rerun the three walk checks, or does the parse add only the syntax error? | W1: run both and merge, per D40. W2: keep the Python rules and add only the syntax error | Decided by the user on 20 December 2026: W1 if the walk proves more effective. With #447, both run on the public corpus, and the walk stays when it finds what the scanner misses. Settled on 21 December 2026 as W2: the walk found nothing that the scanner missed on 423 parsed templates. See "The parse, with Task #455" |
 
 ## Tasks

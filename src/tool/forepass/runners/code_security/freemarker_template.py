@@ -38,6 +38,9 @@ and reports:
   `theme-resources`, a realm's localization texts, or Keycloak's built-in
   themes defines. Keycloak then shows the key itself.
 
+In a template that writes HTML, `html_a11y` adds `freemarker-template.image-alt`
+and `freemarker-template.form-label`, for rows T18-04 and T18-06.
+
 The FreeMarker parse, in `freemarker_parse`, parses each template with
 FreeMarker itself, in a container.
 """
@@ -51,7 +54,7 @@ from pathlib import Path
 from forepass.core import sarif
 from forepass.core.configuration import Configuration
 from forepass.runners import base, scan_scope
-from forepass.runners.code_security import java_properties, keycloak_theme_messages, keycloak_version
+from forepass.runners.code_security import html_a11y, java_properties, keycloak_theme_messages, keycloak_version
 from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "freemarker-template"
@@ -160,6 +163,9 @@ class FreeMarkerTemplateRunner:
                 unreadable.append(relative)
                 continue
             findings.extend(check_template(relative, text, sanitizers, known))
+            if is_html(relative, known) is not False:
+                # Rows T18-04 and T18-06: an image without alternative text and a form field without a label.
+                findings.extend(html_a11y.check(relative, text, html_a11y.FREEMARKER, RULE_PREFIX))
         message = (
             f"The FreeMarker check read {len(templates) - len(unreadable)} template(s) and reported"
             f" {len(findings)} finding(s)."

@@ -109,6 +109,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
   `#evaluate` on a value, reflection, and, when you enable it, unescaped
   references in HTML, checked inside ForePass. A parse with Velocity itself
   finds syntax errors.
+- [Accessibility of templates](template-accessibility.md): images without
+  alternative text and form fields without a label, in FreeMarker and
+  Velocity templates
 - [Maven build files](maven-build.md): moving versions, plugins without a
   version, plain HTTP, TLS and checksum checks disabled, and build
   extensions, checked inside ForePass.

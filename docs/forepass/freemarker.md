@@ -23,6 +23,8 @@ FreeMarker itself, in a container. See [The parse](#the-parse).
 | `freemarker-template.dangerous-builtin` | `?interpret`, `?eval`, `?new`, or `?api` | Warning | 1, row T01-27 |
 | `freemarker-template.msg-default-never-used` | `msg(...)!` or `msg(...)??` in a Keycloak template | Warning | 19, row T19-01 |
 | `freemarker-template.unknown-message-key` | `msg("key")` with a key that no bundle defines, in a Keycloak template | Warning | 19, row T19-01 |
+| `freemarker-template.image-alt` | An image without alternative text. See [Accessibility of templates](template-accessibility.md) | Warning | 18, row T18-04 |
+| `freemarker-template.form-label` | A form field without a label | Warning | 18, row T18-06 |
 | `freemarker.syntax-error` | A template that FreeMarker 2.3.35 cannot parse, in its application's output format | Error | 19, row T19-01 |
 
 The check reads only the FreeMarker code of a template: its interpolations,

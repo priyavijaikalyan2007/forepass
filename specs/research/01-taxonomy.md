@@ -526,9 +526,9 @@ Automated tools cannot judge many WCAG criteria, such as whether alternative tex
 | T18-01 | Text contrast below the WCAG AA ratio | WCAG 1.4.3 | Runtime probe | L1 | Live | axe-core, Lighthouse. From H-27 |
 | T18-02 | Animation that ignores the user's reduced-motion setting | WCAG 2.3.3 | Runtime probe, pattern match | L2 | Live, code | Step 3. From H-27 |
 | T18-03 | Control state, such as disabled or expanded, that assistive technology cannot detect | WCAG 4.1.2 | Runtime probe, pattern match | L1 | Live, code | axe-core, eslint-plugin-jsx-a11y. Partly checkable. From H-27 |
-| T18-04 | Image without alternative text | WCAG 1.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core |
+| T18-04 | Image without alternative text | WCAG 1.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core. The FreeMarker and Velocity template checks (#462) |
 | T18-05 | Interactive element that a keyboard cannot reach or operate | WCAG 2.1.1 | Pattern match, runtime probe | L1 | Code, live | eslint-plugin-jsx-a11y, axe-core. Partly checkable. Error Prone's `OutlineNone` for Java |
-| T18-06 | Form field without a label | WCAG 1.3.1, 3.3.2 | Pattern match, runtime probe | L1 | Code, live | axe-core, eslint-plugin-jsx-a11y |
+| T18-06 | Form field without a label | WCAG 1.3.1, 3.3.2 | Pattern match, runtime probe | L1 | Code, live | axe-core, eslint-plugin-jsx-a11y. The FreeMarker and Velocity template checks (#462) |
 | T18-07 | Page without a language attribute or a title | WCAG 3.1.1, 2.4.2 | Runtime probe | L1 | Live | axe-core, Lighthouse |
 
 The section "Accessibility tools" lists the other candidates, such as Pa11y and the IBM Equal Access Checker.

@@ -16,6 +16,7 @@ Created: 2026
 ### Added
 
 - The command `forepass fuzz` runs Jazzer 0.30.0 on the fuzz tests of Java code, from the self-built image `forepass/jazzer:0.30.0` (#461). It finds each method with `@FuzzTest`, and each class with a public static `fuzzerTestOneInput` method, in the compiled classes. Each fuzz test runs for 5 minutes by default.
+- The FreeMarker and Velocity template checks find an image without alternative text, row T18-04, and a form field without a label, row T18-06 (#462). Each is a warning in category 18. They follow the pass conditions of axe-core 4.14.1, and a tag that template code changes gives no finding.
 - A crash, a timeout, or an out-of-memory input of a fuzz test is a warning, for row T11-01 (#461). A finding of Jazzer's bug detectors, such as OS command injection, is code security. It is an error for critical and high severity, with the row of its detector.
 - The fuzz state in `fuzz/state/` keeps each fuzz test's corpus and failing inputs between runs (#461). Each run replays the stored inputs first, and moves an input that passes now into the corpus. Each new failing input is replayed on its own before it is reported. A corpus that the project commits in `.cifuzz-corpus` seeds it.
 - A finding of an earlier run is not fixed when its tool did not run, or could not check its fuzz test or PIT module. The summary, `diff.md`, and `report.html` count it as not checked. The run keeps it in `unchecked.sarif`, so the next run, and `forepass diff`, compare against it (#470).
