@@ -157,13 +157,14 @@ class FreeMarkerTemplateRunner:
         known.versions = keycloak_version.target_versions(root, context.scope)
         findings: list[sarif.Finding] = []
         unreadable: list[str] = []
+        accessibility = self._config.template_accessibility() if self._config else True
         for relative in templates:
             text = _read(root / relative)
             if text is None:
                 unreadable.append(relative)
                 continue
             findings.extend(check_template(relative, text, sanitizers, known))
-            if is_html(relative, known) is not False:
+            if accessibility and is_html(relative, known) is not False:
                 # Rows T18-04 and T18-06: an image without alternative text and a form field without a label.
                 findings.extend(html_a11y.check(relative, text, html_a11y.FREEMARKER, RULE_PREFIX))
         message = (
@@ -172,6 +173,8 @@ class FreeMarkerTemplateRunner:
         )
         if unreadable:
             message += f" It could not read {len(unreadable)} template(s), which are over 2 MB or not text."
+        if not accessibility:
+            message += " Its accessibility checks are off, through the setting template_accessibility."
         pinned = keycloak_theme_messages.KEYCLOAK_VERSION
         if known.versions and pinned not in known.versions:
             message += (

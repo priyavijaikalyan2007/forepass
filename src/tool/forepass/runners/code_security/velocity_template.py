@@ -201,6 +201,7 @@ class VelocityTemplateRunner:
         html_patterns = [glob_pattern(glob) for glob in html_globs]
         scanned: dict[str, tuple[str, list[Reference], list[Directive]]] = {}
         accessibility: list[sarif.Finding] = []
+        checks_accessibility = self._config.template_accessibility() if self._config else True
         unreadable: list[str] = []
         for relative in templates:
             text = _read(root / relative)
@@ -211,7 +212,8 @@ class VelocityTemplateRunner:
             references, directives = scan(code)
             scanned[relative] = (code, references, directives)
             # Rows T18-04 and T18-06: an image without alternative text and a form field without a label.
-            accessibility.extend(html_a11y.check(relative, text, html_a11y.VELOCITY, RULE_PREFIX))
+            if checks_accessibility:
+                accessibility.extend(html_a11y.check(relative, text, html_a11y.VELOCITY, RULE_PREFIX))
         macros = defined_macros(directive for _, _, directives in scanned.values() for directive in directives)
         custom = java_directives(root, [relative for relative in files if relative.endswith(".java")])
         macros |= custom
@@ -227,6 +229,8 @@ class VelocityTemplateRunner:
         )
         if unreadable:
             message += f" It could not read {len(unreadable)} template(s), which are over 2 MB or not text."
+        if not checks_accessibility:
+            message += " Its accessibility checks are off, through the setting template_accessibility."
         if custom:
             message += (
                 f" It found {len(custom)} custom directive(s) in the target's Java code: {', '.join(sorted(custom))}."

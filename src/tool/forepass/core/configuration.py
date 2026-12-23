@@ -210,6 +210,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "errorprone_suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Infer runs by default, and `infer = false` skips it (#459).
     "infer": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "template_accessibility": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "infer_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The line coverage limit of the JaCoCo import, row T10-04, a taste check that is off until a limit is set (#460).
     "coverage_minimum": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -765,6 +766,20 @@ class Configuration:
         value = self.raw.get("infer", True)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'infer' expects true or false.")
+        return value
+
+    def template_accessibility(self) -> bool:
+        """Returns whether the FreeMarker and Velocity template checks run their accessibility checks.
+
+        The default is true. The user decided on 23 December 2026 that the checks run by default, and that turning
+        them off is the user's choice, through `template_accessibility = false`.
+
+        Raises:
+            ForePassError: If the value is not a boolean.
+        """
+        value = self.raw.get("template_accessibility", True)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'template_accessibility' expects true or false.")
         return value
 
     def infer_skip(self) -> tuple[str, ...]:
@@ -1416,6 +1431,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "spotbugs_skip": lambda config: config.spotbugs_skip(),
     "errorprone_skip": lambda config: config.errorprone_skip(),
     "infer": lambda config: config.infer(),
+    "template_accessibility": lambda config: config.template_accessibility(),
     "infer_skip": lambda config: config.infer_skip(),
     "coverage_minimum": lambda config: config.coverage_minimum(),
     "jacoco_reports": lambda config: config.jacoco_reports(),

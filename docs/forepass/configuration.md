@@ -129,6 +129,7 @@ This rule stops one global file from widening access to every target.
 | `nullaway_annotated_packages` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `template_accessibility` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer_skip` | Neutral | Global or per-target | The lists join |
 | `coverage_minimum` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `jacoco_reports` | Neutral | Global or per-target | The lists join |
@@ -270,6 +271,15 @@ velocity_escapers = ["html.escape"]
 velocity_html_templates = ["src/main/resources/templates/**/*.vm"]
 velocity_block_directives = ["traverse"]
 velocity_substituted_templates = ["mapping-templates/**/*.vtl"]
+```
+
+The setting `template_accessibility` controls the accessibility checks of the
+FreeMarker and Velocity template checks. The default, true, runs them. The
+value false skips them, and the report says so. See
+[Accessibility of templates](template-accessibility.md).
+
+```toml
+template_accessibility = false
 ```
 
 The setting `pmd_extra_rules` adds PMD Java rules to the 63 that ForePass

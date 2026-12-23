@@ -23,17 +23,20 @@ without a label stop a screen reader from telling its user what is there.
 | `velocity-template.form-label` | A form field without a label | Warning | 18, row T18-06 |
 
 Both checks run by default. They read the template text, and run no template.
+The setting `template_accessibility = false` skips them, and the report says
+so.
 
 ## What passes
 
 The checks follow the rules of axe-core 4.14.1, a browser accessibility
-engine. So a tag that passes here passes the same rules of axe-core in a
-browser, unless a script changes it.
+engine. A finding is a tag that axe-core fails as written. A tag without a
+finding can still fail in a browser. Its label can be empty, its
+`aria-labelledby` can name no element, or a script can change it.
 
 An `img` passes with any of these:
 
 - An `alt` attribute, even an empty one. Use `alt=""` for an image that only
-  decorates the page.
+  decorates the page. An `alt` of only spaces fails.
 - `aria-label`, `aria-labelledby`, or a `title` that is not empty
 - The role `none` or `presentation`
 
@@ -49,7 +52,8 @@ An `input`, a `textarea`, or a `select` passes with any of these:
 - A `placeholder` that is not empty, for an `input` or a `textarea`
 
 An `input` of type `hidden`, `image`, `button`, `submit`, or `reset` needs no
-label. An element with `aria-hidden="true"` or `hidden` is skipped.
+label. An element with `aria-hidden="true"`, `hidden`, or an inline
+`display: none` is skipped.
 
 A label in a table cell beside its field does not label it. This is the most
 common failure:
@@ -87,7 +91,9 @@ each `.vm` template, since a template without HTML tags gives no finding.
 
 - Whether the alternative text or the label is useful. No tool can judge that,
   so a run without findings is weak evidence of accessible pages.
-- A label in another template than its field
+- A label in another template than its field. A macro that writes the label
+  in another file, such as Keycloak's `<@field.group>`, gives a finding for a
+  field that the page labels. Hide it with a ForePass comment.
 - A page that a script changes after it loads
 - Other accessibility rules, such as color contrast or the order of headings.
   A planned check of the live track will run axe-core on the rendered pages.

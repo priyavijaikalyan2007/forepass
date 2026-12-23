@@ -11,8 +11,8 @@ Created: 2026
 
 # Tools for Java, Maven, Keycloak, FreeMarker, and Velocity
 
-- Status: Draft 2, for the user to decide
-- Date: 18 December 2026
+- Status: Draft 3, decided. The user decided each question by 23 December 2026, and each Task shipped except #458
+- Date: 18 December 2026, updated on 23 December 2026
 - Inputs: decision D41 of the brief, `02-languages.md`, `03-tool-survey.md`, `10-logic-tools.md`, gap G13 in `08-coverage-and-gaps.md`, and the sample identity provider that D41 names
 - Issues: #445 and #446
 
@@ -33,8 +33,9 @@ kind of file and each category that applies.
 3. PMD and Opengrep read source, so they run without a build. PMD has 100 Java
    rules in its "errorprone" category and 12 in "multithreading".
 4. FreeMarker needs a parse check that mirrors the application's own settings.
-   Without Keycloak's HTML output format, 3 of the 6 sample templates fail to
-   parse. With it, all 6 parse, and a planted syntax error still fails.
+   Without Keycloak's HTML output format, a template that uses `?no_esc`, as
+   Keycloak's own themes do, fails to parse. With it, the template parses, and
+   a planted syntax error still fails.
 5. KICS reads a Cloud Run service file as a Kubernetes pod. All of its results
    on the sample are Kubernetes queries. The Cloud Run checks are custom.
 6. Java properties files and `META-INF/services` files have no tool. Each needs
@@ -181,9 +182,9 @@ services checks and row T02-18 for the scope check.
 ### The build
 
 SpotBugs reads class files. Error Prone and NullAway run inside javac. Each one
-needs the target's dependencies on its classpath. For the sample, that is 241
-jar files. 10 are Keycloak's own, and most others are the libraries that
-Keycloak uses, such as Quarkus, SmallRye, and Netty. They come from Maven
+needs the target's dependencies on its classpath. For a Keycloak extension,
+that is a few hundred jar files. Most are the libraries that Keycloak uses,
+such as Quarkus, SmallRye, and Netty. They come from Maven
 Central, so a build needs the network once.
 
 ForePass already has two models for code that must be built or run:
@@ -1604,8 +1605,7 @@ Keycloak's settings.
 | Planted: `${kcSanitize(msg("a"))?no_esc}` | Parse error | Parses |
 | Planted: `<#if>` with no `</#if>` | Parse error, line 2 | Parse error, line 2 |
 | Planted: `<#noautoesc>`, `?interpret`, `?eval`, and `?new` | Parses | Parses |
-| Sample: 3 templates that use `?no_esc` | Parse error, at `?no_esc` | Parses |
-| Sample: the other 3 templates | Parses | Parses |
+| A template that uses `?no_esc`, as Keycloak's own themes do | Parse error, at `?no_esc` | Parses |
 
 So the check must parse with the output format that the application sets. A
 Keycloak theme is a folder with a `theme.properties` file. FreeMarker treats
@@ -1943,8 +1943,13 @@ gave no finding:
 | Apache OFBiz | 149 | 59 | 140: 2 images, 138 fields |
 | Velocity's engine tests, Velocity Tools examples, FitNesse, Scoold, and Maven Surefire | 303 | 51 | 67: 6 images, 61 fields |
 
-A hand review of about 20 findings, across the three rows, found no false finding.
-In each, axe-core fails the tag as written:
+A hand review of about 20 findings, across the three rows, found two false
+findings. In both, an unquoted value read an FTL directive as text, and the
+parser now skips such a tag. The prototype also skips a tag with a Velocity
+macro call, since the call can write any attribute. That dropped three
+findings of the Velocity trees, which axe-core would report. The counts above
+are after both changes. In each finding that the review kept, axe-core fails
+the tag as written:
 
 - Keycloak's `keycloak.v2` theme labels two fields of `login-config-totp.ftl`
   with `for="form-vertical-name"`. The fields have the ids `totp` and
@@ -1953,9 +1958,13 @@ In each, axe-core fails the tag as written:
 - OFBiz and the Velocity trees put the label text in a table cell or a `label`
   beside the field, with no `for` and no `id`.
 
-Of the findings, 37 sit in a macro body, where a caller could add the label.
-The review found no caller that did. The user chose on 23 December 2026 to ship
-both checks, on by default, in the FreeMarker and Velocity template checks.
+A field in a macro body can get its label from the macro's caller. OFBiz's
+`TempExprMacros.ftl` is one such case, and its caller, `TempExprMaint.ftl`,
+adds no label. A macro that writes the label in another file gives a false
+finding. Keycloak's `<@field.group>` is an example, and the page of the check
+names it. The user chose on 23 December 2026 to ship both checks, on by
+default, in the FreeMarker and Velocity template checks. The setting
+`template_accessibility` disables them.
 
 ## Java properties files
 
@@ -2127,26 +2136,41 @@ builds too. Semeru uses the OpenJ9 virtual machine, not HotSpot.
 The user decided each question by 19 December 2026. These Tasks carry the
 work:
 
+| Task | Work | Status |
+|---|---|---|
+| #447 | The Java build stage, per D42 | Shipped, closed on 20 December 2026 |
+| #448 | SpotBugs with Find Security Bugs | Shipped, closed on 21 December 2026 |
+| #449 | Error Prone and NullAway | Shipped, closed on 21 December 2026 |
+| #450 | PMD for Java | Shipped, closed on 21 December 2026 |
+| #451 | Opengrep rules for Java and Keycloak | Shipped, closed on 22 December 2026 |
+| #452 | Keycloak provider registration checks | Shipped, closed on 20 December 2026 |
+| #453 | The Keycloak version check and the Maven file checks | Shipped, closed on 19 December 2026 |
+| #454 | FreeMarker template checks | Shipped, closed on 20 December 2026 |
+| #455 | Velocity template checks | Shipped, closed on 20 December 2026 |
+| #456 | Java properties file checks | Shipped, closed on 19 December 2026 |
+| #457 | Cloud Run service file checks | Shipped, closed on 19 December 2026 |
+| #458 | Dependency-Check, after #98 | Open. It waits for osv-scanner, #98 |
+| #459 | Infer, under Epic #47 | Shipped, closed on 22 December 2026 |
+| #460 | PIT and JaCoCo | Shipped, closed on 22 December 2026 |
+| #461 | Jazzer | Shipped, closed on 23 December 2026 |
+| #462 | Template checks for rows T18-04 and T18-06 | Shipped, closed on 23 December 2026 |
+| #463 | Maven file checks for versions, plugins, repositories, and extensions | Shipped, closed on 20 December 2026 |
+| #464 | Dependabot coverage for more ecosystems | Shipped, closed on 20 December 2026 |
+
+The Tasks found work outside their scope. These Tasks carry it:
+
 | Task | Work |
 |---|---|
-| #447 | The Java build stage, per D42 |
-| #448 | SpotBugs with Find Security Bugs |
-| #449 | Error Prone and NullAway |
-| #450 | PMD for Java |
-| #451 | Opengrep rules for Java and Keycloak |
-| #452 | Keycloak provider registration checks |
-| #453 | The Keycloak version check and the Maven file checks |
-| #454 | FreeMarker template checks |
-| #455 | Velocity template checks |
-| #456 | Java properties file checks |
-| #457 | Cloud Run service file checks |
-| #458 | Dependency-Check, after #98 |
-| #459 | Infer, under Epic #47 |
-| #460 | PIT and JaCoCo |
-| #461 | Jazzer |
-| #462 | Template checks for rows T18-04 and T18-06 |
-| #463 | Maven file checks for versions, plugins, repositories, and extensions |
-| #464 | Dependabot coverage for more ecosystems |
+| #466 | Run the container tests on a separate engine with no file sharing |
+| #467 | A Gradle path for ForePass's own Java build |
+| #468 | PIT and Jazzer for a target with its own build command |
+| #469 | Run the code track on a slice of a target |
+| #470 | An earlier finding that a run did not check is not fixed. Closed on 23 December 2026 |
+| #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
+
+Three cells of the section "Categories" stay open. Category 3 has no Java
+tool, and category 7 waits for the map to read Java. Checkstyle and
+google-java-format belong to Epic #55.
 
 ## Sources
 

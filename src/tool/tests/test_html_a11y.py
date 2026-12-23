@@ -30,6 +30,8 @@ def _found(text: str, engine: str = html_a11y.FREEMARKER) -> list[tuple[str, int
         '<img src="a.png" title="Logo">',
         '<img src="a.png" role="presentation">',
         '<img src="a.png" aria-hidden="true">',
+        '<img src="a.png" alt=" " role="presentation">',
+        '<img src="a.png" style="display: none">',
         '<input type="image" src="go.png" alt="Go">',
         '<area href="/a" alt="A">',
         '<area shape="rect">',
@@ -44,6 +46,7 @@ def test_an_image_with_a_name_or_none_needed_passes(tag: str) -> None:
     [
         '<img src="a.png">',
         '<img src="a.png" title=" ">',
+        '<img src="a.png" alt="  ">',
         '<input type="image" src="go.png" alt="">',
         '<area href="/a">',
     ],
@@ -69,6 +72,7 @@ def test_an_image_without_alternative_text_is_found(tag: str) -> None:
         '<input type="${kind}" name="x">',
         '<select name="s" role="none"></select>',
         '<input name="x" hidden>',
+        '<input name="x" style="DISPLAY:none;">',
     ],
 )
 def test_a_field_with_a_label_or_none_needed_passes(text: str) -> None:
@@ -170,3 +174,57 @@ def test_the_velocity_check_reports_both_rules(tmp_path: Path) -> None:
     assert rules == ["velocity-template.form-label", "velocity-template.image-alt"]
     category = categories.CategoryMap().category_of(velocity_template.TOOL_ID, "velocity-template.form-label")
     assert category == "18"
+
+
+def test_a_label_that_a_macro_writes_in_another_file_is_not_seen() -> None:
+    # Keycloak's field.group macro writes <label for="${name}"> in field.ftl, so this template holds no label.
+    text = '<@field.group name="email" label=msg("email")>\n<input id="email" name="email">\n</@field.group>'
+    assert _found(text) == [("t.form-label", 2)]
+
+
+def test_a_velocity_value_with_the_same_quote_nested_passes() -> None:
+    text = '<img src="a.png" alt="$text.get("logo")">\n<input name="q" aria-label="$text.get("search")">'
+    assert _found(text, html_a11y.VELOCITY) == []
+
+
+def test_a_forepass_comment_hides_a_finding_in_each_engine(tmp_path: Path) -> None:
+    from forepass.normalizer import core as normalizer
+    from forepass.runners import suppression_comments
+
+    root = tmp_path / "t"
+    (root / "web").mkdir(parents=True)
+    (root / "web/page.ftlh").write_text(
+        '<#-- forepass:ignore freemarker-template.image-alt -- a tracking pixel -->\n<img src="p.png">\n'
+        '<input name="q">\n', encoding="utf-8")
+    (root / "web/page.vm").write_text(
+        '## forepass:ignore velocity-template.form-label -- a search box that a script labels\n<input name="q">\n',
+        encoding="utf-8")
+    context = _context(tmp_path, root)
+    results = [
+        freemarker_template.FreeMarkerTemplateRunner().run(context),
+        velocity_template.VelocityTemplateRunner().run(context),
+        suppression_comments.SuppressionCommentRunner().run(context),
+    ]
+    report = normalizer.normalize(results, honor_forepass_comments=True)
+    kept = sorted(f.rule_id for f in report.findings if f.tool_name != "forepass")
+    hidden = sorted(item.rule_id for item in report.suppressed)
+    assert kept == ["freemarker-template.form-label"]
+    assert hidden == ["freemarker-template.image-alt", "velocity-template.form-label"]
+
+
+def test_the_setting_turns_both_checks_off_and_the_note_says_so(tmp_path: Path) -> None:
+    from forepass.core.configuration import Configuration
+    from forepass.core.errors import ForePassError
+
+    root = tmp_path / "t"
+    (root / "web").mkdir(parents=True)
+    (root / "web/page.ftlh").write_text('<img src="a.png">\n', encoding="utf-8")
+    (root / "web/page.vm").write_text('<img src="a.png">\n', encoding="utf-8")
+    off = Configuration(raw={"template_accessibility": False})
+    for runner in (freemarker_template.FreeMarkerTemplateRunner(config=off),
+                   velocity_template.VelocityTemplateRunner(config=off)):
+        result = runner.run(_context(tmp_path, root))
+        assert result.sarif["runs"][0]["results"] == []
+        assert "accessibility checks are off" in result.message
+    with pytest.raises(ForePassError, match="template_accessibility"):
+        Configuration(raw={"template_accessibility": "no"}).template_accessibility()

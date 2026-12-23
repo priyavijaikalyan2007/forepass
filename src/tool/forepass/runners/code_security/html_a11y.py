@@ -19,7 +19,8 @@ of the live track runs on the rendered pages:
 
 - `image-alt`, row T18-04. An `img` passes with an `alt` attribute, even an
   empty one, with `aria-label`, `aria-labelledby`, or a title that is not
-  empty, or with the role `none` or `presentation`. axe-core's rules
+  empty, or with the role `none` or `presentation`. An `alt` of only spaces
+  fails, as axe-core's `alt-space-value` fails it. axe-core's rules
   `input-image-alt` and `area-alt` add an `input` of type `image` and an `area`
   with `href`, which need alternative text that is not empty.
 - `form-label`, row T18-06. An `input`, a `textarea`, or a `select` passes
@@ -34,7 +35,10 @@ code changes, such as one with `<#if>` or a macro call between its attributes,
 or an interpolation in the place of an attribute, gives no finding, since the
 check cannot tell which attributes the page gets. A `for` matches an `id` by its
 text, so `for="${name}"` matches `id="${name}"`. An element with
-`aria-hidden="true"` or `hidden` is skipped, as axe-core skips a hidden element.
+`aria-hidden="true"`, `hidden`, or an inline `display: none` is skipped, as axe-core skips a hidden element.
+
+A finding is a tag that axe-core fails as written. A tag without a finding can still fail in a browser: its label
+can be empty, its `aria-labelledby` can name no element, or a script can change it.
 """
 
 import re
@@ -129,7 +133,15 @@ def _problem(tag: Tag, labeled: bool) -> tuple[str, str] | None:
     attrs = tag.attrs
     input_type = attrs.get("type", "").strip().lower()
     if tag.name == "img":
-        if "alt" in attrs or _named(attrs) or _presentational(attrs):
+        if _presentational(attrs):
+            return None
+        if "alt" in attrs and attrs["alt"] and not attrs["alt"].strip():
+            # axe-core's alt-space-value: an alt of only spaces names nothing, and is not an empty alt.
+            return IMAGE_ALT, (
+                "This image's alt attribute holds only spaces, so a screen reader reads nothing useful. Use alt=\"\""
+                " for an image that only decorates the page, or describe the image."
+            )
+        if "alt" in attrs or _named(attrs):
             return None
         return IMAGE_ALT, (
             "This image has no alternative text, so a screen reader cannot describe it. Add an alt attribute, such"
@@ -179,7 +191,8 @@ def _presentational(attrs: dict[str, str]) -> bool:
 
 
 def _hidden(attrs: dict[str, str]) -> bool:
-    return attrs.get("aria-hidden", "").strip().lower() == "true" or "hidden" in attrs
+    style = re.sub(r"\s+", "", attrs.get("style", "").lower())
+    return attrs.get("aria-hidden", "").strip().lower() == "true" or "hidden" in attrs or "display:none" in style
 
 
 def _scan(text: str, engine: str) -> _Scan:
