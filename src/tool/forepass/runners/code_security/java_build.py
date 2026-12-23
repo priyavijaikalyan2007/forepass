@@ -76,6 +76,13 @@ HELP_PLUGIN = "org.apache.maven.plugins:maven-help-plugin:3.6.0"
 
 # The classpath file of ForePass's own build, in each module folder of the copy.
 _OWN_CLASSPATH = "forepass-classpath.txt"
+# The dependencies of each module, with the scope of each, that `dependency:list` writes in ForePass's own build.
+_OWN_DEPENDENCIES = "forepass-dependencies.txt"
+# A line of `dependency:list`: group:artifact:type[:classifier]:version:scope, which may end in a module name.
+_LISTED = re.compile(
+    r"^\s*(?P<group>[\w.\-]+):(?P<artifact>[\w.\-]+):[\w.\-]+(?::[\w.\-]+)?:(?P<version>[\w.\-+]+)"
+    r":(?P<scope>compile|provided|runtime|test|system)\b"
+)
 
 # The read-only repository in ForePass's image that holds the pinned plugins, and the options of each Maven call of
 # ForePass's own build.
@@ -204,6 +211,8 @@ class JavaModule:
         test_sources: The test source folders, relative to the target root, for a build with tests.
         pitest: The configuration of the module's pitest-maven plugin in the effective pom, as pairs of a parameter
             and its values, such as ("targetTests", ("org.example.*Test",)). It is empty when the module has none.
+        dependencies: The module's resolved dependencies, as pairs of group:artifact:version and scope, such as
+            ("org.yaml:snakeyaml:1.28", "runtime"). Only ForePass's own build lists them. It is empty otherwise.
     """
 
     folder: str
@@ -217,6 +226,7 @@ class JavaModule:
     test_classes: Path | None = None
     test_sources: tuple[str, ...] = ()
     pitest: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    dependencies: tuple[tuple[str, str], ...] = ()
 
     @property
     def built(self) -> bool:
@@ -400,6 +410,7 @@ class JavaBuildStage:
         if workdir is None:
             return _none(base.RunnerStatus.FAILED, "ForePass could not copy the target to its scratch folder.")
         _remove_named(workdir / "src", _OWN_CLASSPATH)
+        _remove_named(workdir / "src", _OWN_DEPENDENCIES)
         dropped = 0
         if self.config.java_build_maven_config() == "drop":
             dropped = _drop_maven_config(workdir / "src")
@@ -413,7 +424,7 @@ class JavaBuildStage:
         skips = "".join(f" -D{name}=true" for name in PLUGIN_SKIPS) if self.config.java_build_skip_plugins() else ""
         skips += "".join(f" -D{item}" for item in NO_GIT_PROPERTIES)
         skips += "".join(f" -D{item}" for item in RECORD_PROPERTIES)
-        phase, scope = ("test-compile", "test") if self.tests else ("compile", "compile")
+        phase = "test-compile" if self.tests else "compile"
         for index, pom in enumerate(poms):
             effective = workdir / "meta" / f"effective-{index}.xml"
             log = workdir / "logs" / f"resolve-{index}.log"
@@ -454,9 +465,11 @@ class JavaBuildStage:
                 image,
                 workdir,
                 [
+                    # The plugin's scope filter, includeScope, would act on both goals, so neither sets it. The
+                    # classpath holds every scope, test included, and the list names the scope of each dependency.
                     f"{_MAVEN} -o -fae -f {_quote(pom)}{activate}{skips} {phase}"
                     f" {DEPENDENCY_PLUGIN}:build-classpath -Dmdep.outputFile={_OWN_CLASSPATH}"
-                    f" -Dmdep.includeScope={scope}",
+                    f" {DEPENDENCY_PLUGIN}:list -DoutputFile={_OWN_DEPENDENCIES}",
                     _COPY_IMAGE_JARS,
                 ],
                 build_log,
@@ -781,6 +794,7 @@ def _own_module(
         folder=folder,
         classes=output,
         classpath=_classpath(workdir, classpath_file),
+        dependencies=listed_dependencies(_read_inside(host / _OWN_DEPENDENCIES)),
         sources=sources,
         release=project.release,
         test_classes=test_classes if test_classes is not None and test_classes.is_dir() else None,
@@ -891,6 +905,16 @@ def _generated(module: Path, workdir: Path) -> str:
     if not generated.is_dir():
         return ""
     return generated.relative_to(workdir / "src").as_posix()
+
+
+def listed_dependencies(text: str) -> tuple[tuple[str, str], ...]:
+    """Returns each group:artifact:version and its scope from the output of `dependency:list`, in order."""
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        match = _LISTED.match(line)
+        if match:
+            found.setdefault(f"{match['group']}:{match['artifact']}:{match['version']}", match["scope"])
+    return tuple(found.items())
 
 
 def _classpath(workdir: Path, classpath_file: Path) -> tuple[Path, ...]:

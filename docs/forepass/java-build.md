@@ -55,7 +55,7 @@ Name a shell command and an image on your machine, in the per-target
 
 ```toml
 java_build_image = "my-build:21"
-java_build_command = "mvn -o -B -ntp -Dmaven.repo.local=/work/m2 -Dmaven.repo.local.tail=/opt/m2 compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile=forepass-classpath.txt -Dmdep.includeScope=compile"
+java_build_command = "mvn -o -B -ntp -Dmaven.repo.local=/work/m2 -Dmaven.repo.local.tail=/opt/m2 compile org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile=forepass-classpath.txt -DincludeScope=compile"
 ```
 
 Both settings are permissions, because the command runs your project's code. So
@@ -148,6 +148,9 @@ its `jvm.config`, such as for memory or module options, can fail without it.
 
 Second, with no network, Maven compiles the copy and writes each module's
 classpath. Your project's plugins and annotation processors run in this step.
+The classpath holds the jars of every scope, test included. Maven also lists
+each module's dependencies with the scope of each, for
+[osv-scanner](dependencies-osv-scanner.md).
 
 The compile runs javac in its own process, through a small wrapper in the
 image. The wrapper copies javac's arguments into the work folder, so the Error

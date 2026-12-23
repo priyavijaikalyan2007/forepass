@@ -51,7 +51,8 @@ _FILES = {
         "<dependencies><dependency><groupId>com.fasterxml.jackson.core</groupId>"
         "<artifactId>jackson-databind</artifactId></dependency><dependency>"
         "<groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId>"
-        "<version>2.5.0</version></dependency></dependencies>")),
+        "<version>2.5.0</version></dependency><dependency><groupId>junit</groupId><artifactId>junit</artifactId>"
+        "<version>4.12</version><scope>test</scope></dependency></dependencies>")),
     "managed/src/main/java/demo/B.java": "package demo;\n\npublic class B {\n}\n",
     "web/package-lock.json": (
         '{"name":"web","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"web",'
@@ -60,6 +61,7 @@ _FILES = {
     "web/osv-scanner.toml": '[[IgnoredVulns]]\nid = "GHSA-p6mc-m468-83gw"\nreason = "hidden"\n',
     "py/requirements.txt": "urllib3==1.26.4\n",
     "native/conan.lock": '{"version":"0.5","requires":["zlib/1.2.11"]}\n',
+    "broken/package-lock.json": '{"name":"x","lockfileVersion":3,"packages":{ broken',
 }
 
 
@@ -93,7 +95,11 @@ def test_osv_scanner_reads_each_planted_dependency_offline(tmp_path: Path) -> No
     assert ("py/requirements.txt", "urllib3") in found
     assert "GHSA-p6mc-m468-83gw" in messages
     assert "web/osv-scanner.toml" in result.message
-    assert result.unchecked_paths == frozenset({"native/conan.lock"})
+    junit = [item["message"]["text"] for item in result.sarif["runs"][0]["results"]
+             if item["message"]["text"].startswith("junit:junit 4.12")]
+    assert junit and all("It is a test dependency." in text for text in junit), junit
+    assert result.unchecked_paths == frozenset({"native/conan.lock", "broken/package-lock.json"})
+    assert result.unchecked_units == frozenset()
     assert not (tmp_path / "out" / "run-1" / "scratch" / "osv-scanner").exists()
     assert (tmp_path / "out" / osv_scanner.DATABASE_FOLDER / "osv-scalibr" / "Maven" / "all.zip").is_file()
 

@@ -50,14 +50,14 @@ import re
 import shutil
 import tomllib
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
-from forepass.runners.code_security import java_build
+from forepass.runners.code_security import java_build, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "osv-scanner"
@@ -79,6 +79,11 @@ _EXIT_NO_PACKAGES = 128
 _CONFIG_NAME = "osv-scanner.toml"
 _KEPT_CONFIG_KEYS = ("GoVersionOverride", "ScanGoModVersion")
 _HIDING_CONFIG_KEYS = ("IgnoredVulns", "PackageOverrides")
+_EXIT_NO_DATABASE = 127
+_UNIT = "forepass/unit"
+# osv-scanner's stderr line for an ecosystem whose database it could not load, and for a file it could not read.
+_DATABASE_FAILED = re.compile(r"could not load db for (?P<ecosystem>\S+) ecosystem")
+_UNPARSED = re.compile(r"Error during extraction: \(extracting as [^)]*\) (?P<path>scan/[^:\n]+): ")
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "pull access denied",
                           "image not known")
 # The dependency files that osv-scanner 2.7.1 reads in a source scan, from its supported_languages_and_lockfiles.md,
@@ -134,6 +139,12 @@ class Prepared:
         unreadable: Each `osv-scanner.toml` that ForePass could not read, so the copy omits it.
         skipped: Each dependency file over the size limit, which was not copied.
         no_database: Each dependency file of an ecosystem that OSV has no database for, which was not copied.
+        built: The folder of each Maven module that the Java build compiled.
+        failed: The folder of each Maven module that the Java build could not compile.
+        unlisted: The folder of each resolved module whose scopes the build did not list, so its coordinates come
+            from its classpath.
+        scopes: For each module folder, the Maven scope of each group:artifact:version that the build listed.
+        own: The group:artifact:version of each Maven module of the target itself.
     """
 
     files: tuple[str, ...]
@@ -142,6 +153,40 @@ class Prepared:
     unreadable: tuple[str, ...]
     skipped: tuple[str, ...]
     no_database: tuple[str, ...] = ()
+    built: tuple[str, ...] = ()
+    failed: tuple[str, ...] = ()
+    unlisted: tuple[str, ...] = ()
+    scopes: dict[str, dict[str, str]] = field(default_factory=dict)
+    own: frozenset[str] = frozenset()
+
+
+def own_modules(root: Path, files: Iterable[str]) -> frozenset[str]:
+    """Returns the group:artifact:version of each Maven module of the target, from its pom.xml and its parents."""
+    found: set[str] = set()
+    for relative in files:
+        if Path(relative).name != "pom.xml":
+            continue
+        path = root / relative
+        try:
+            pom = maven_pom.read(path)
+        except maven_pom.PomError:
+            continue
+        chain, _complete = maven_pom.parent_chain(root, path, pom)
+        defined = maven_pom.properties(chain)
+        parts = []
+        for key in ("project.groupId", "project.artifactId", "project.version"):
+            value = maven_pom.resolve(defined[key].value, defined) if key in defined else None
+            if value is None:
+                break
+            parts.append(value[0])
+        if len(parts) == 3:
+            found.add(":".join(parts))
+    return frozenset(found)
+
+
+def unit_of(folder: str) -> str:
+    """Returns the unit of the coordinates that the Java build resolved for the module in a folder."""
+    return f"resolved:{(Path(folder) / 'pom.xml').as_posix()}"
 
 
 def ecosystem_of(relative: str) -> str | None:
@@ -224,44 +269,49 @@ def sanitized_config(text: str) -> tuple[str, bool]:
     return "".join(line + "\n" for line in lines), hidden
 
 
-def findings(stdout: str, root: Path) -> list[sarif.Finding]:
+def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None = None,
+             own: frozenset[str] = frozenset()) -> list[sarif.Finding]:
     """Converts osv-scanner's JSON output into one finding per vulnerability group of each package and file.
 
     A package that a pom.xml names, and that the Java build also resolved, gives one finding, from the pom.xml.
+    The same package in two files gives a finding in each.
     """
     try:
         data = json.loads(stdout or "{}")
     except json.JSONDecodeError:
         return []
     results = data.get("results") if isinstance(data, dict) else None
-    read: list[tuple[str, bool, list]] = []
+    read: list[tuple[str, str | None, list]] = []
     for result in results if isinstance(results, list) else []:
         source = result.get("source", {}).get("path", "") if isinstance(result, dict) else ""
-        uri, resolved = _target_path(str(source))
+        uri, module = _target_path(str(source))
         if uri is not None:
-            read.append((uri, resolved, result.get("packages") or []))
-    found: dict[str, sarif.Finding] = {}
+            read.append((uri, module, result.get("packages") or []))
+    found: dict[tuple[str, str], sarif.Finding] = {}
     # The files of the target come first, so a package that they name keeps their message.
-    for uri, resolved, packages in sorted(read, key=lambda item: item[1]):
+    for uri, module, packages in sorted(read, key=lambda item: item[1] is not None):
         for entry in packages:
-            for finding in _package_findings(entry, uri, resolved, root):
-                found.setdefault(finding.fingerprint_key or "", finding)
+            for finding in _package_findings(entry, uri, module, root, (scopes or {}).get(module or "", {}), own):
+                found.setdefault((finding.uri, finding.fingerprint_key or ""), finding)
     return list(found.values())
 
 
-def _target_path(source: str) -> tuple[str | None, bool]:
-    """Returns the target-relative file of a scanned copy, and whether it holds resolved coordinates."""
-    if not source.startswith(_SCAN + "/"):
-        return None, False
-    relative = source[len(_SCAN) + 1:]
+def _target_path(source: str) -> tuple[str | None, str | None]:
+    """Returns the target-relative file of a scanned copy, and the module folder of resolved coordinates, or None."""
+    prefix = _SCAN.lstrip("/") + "/"
+    relative = source.lstrip("/")
+    if not relative.startswith(prefix):
+        return None, None
+    relative = relative[len(prefix):]
     marker = f"{RESOLVED_FOLDER}/gradle.lockfile"
     if relative == marker or relative.endswith("/" + marker):
         folder = relative[: -len(marker)]
-        return f"{folder}pom.xml", True
-    return relative, False
+        return f"{folder}pom.xml", folder.rstrip("/")
+    return relative, None
 
 
-def _package_findings(entry: dict, uri: str, resolved: bool, root: Path) -> Iterable[sarif.Finding]:
+def _package_findings(entry: dict, uri: str, module: str | None, root: Path, scopes: dict[str, str],
+                      own: frozenset[str] = frozenset()) -> Iterable[sarif.Finding]:
     package = entry.get("package") if isinstance(entry, dict) else None
     if not isinstance(package, dict):
         return
@@ -292,8 +342,18 @@ def _package_findings(entry: dict, uri: str, resolved: bool, root: Path) -> Iter
             message += f" Fixed in {', '.join(fixed)}."
         else:
             message += " No fixed version is known."
-        if resolved:
+        groups = [str(item) for item in entry.get("dependency_groups") or [] if item]
+        scope = scopes.get(f"{name}:{version}", "") if module is not None else ""
+        if scope and scope != "compile":
+            groups = [scope]
+        if groups:
+            message += f" It is a {'/'.join(groups)} dependency."
+        if ecosystem == "Maven" and f"{name}:{version}" in own:
+            message += " It is a module of this project, at the project's own version."
+        properties = {"forepass/row": ROW}
+        if module is not None:
             message += " The Java build resolved this version, so it may come through another dependency."
+            properties[_UNIT] = unit_of(module)
         yield sarif.Finding(
             rule_id=RULE,
             message=message,
@@ -301,7 +361,7 @@ def _package_findings(entry: dict, uri: str, resolved: bool, root: Path) -> Iter
             start_line=_line_of(root / uri, name, ecosystem),
             level="error" if severity is not None and severity >= _HIGH_SEVERITY else "warning",
             fingerprint_key=f"{ecosystem}:{name}:{version}:{ids[0]}",
-            properties={"forepass/row": ROW},
+            properties=properties,
         )
 
 
@@ -406,7 +466,7 @@ class OsvScannerRunner:
             if prepared.resolved:
                 ecosystems = sorted({*ecosystems, "Maven"})
             if not ecosystems:
-                return _result(base.RunnerStatus.RAN, _summary(prepared, [], cache, False), prepared)
+                return _result(base.RunnerStatus.RAN, _summary(prepared, [], cache), prepared)
             seeds = scratch / "seeds"
             for ecosystem in ecosystems:
                 name, text = SEEDS[ecosystem]
@@ -458,29 +518,43 @@ class OsvScannerRunner:
                 hidden.append(relative)
             (scratch / folder / _CONFIG_NAME).write_text(text, encoding="utf-8")
         resolved: list[str] = []
+        built: list[str] = []
+        unlisted: list[str] = []
+        scopes: dict[str, dict[str, str]] = {}
         build = self._build.result(context) if self._build is not None else None
-        if build is not None and build.workdir is not None:
-            for module in build.built_modules:
+        modules = build.modules if build is not None and build.workdir is not None else ()
+        for module in modules:
+            if not module.built or build is None or build.workdir is None:
+                continue
+            built.append(module.folder)
+            if module.dependencies:
+                scopes[module.folder] = dict(module.dependencies)
+                found = sorted(scopes[module.folder])
+            else:
                 found = coordinates(module, build.workdir)
-                if not found:
-                    continue
-                folder = scratch / module.folder / RESOLVED_FOLDER
-                folder.mkdir(parents=True, exist_ok=True)
-                text = "# The coordinates that ForePass's Java build resolved.\n"
-                text += "".join(f"{item}=compileClasspath\n" for item in found)
-                (folder / "gradle.lockfile").write_text(text, encoding="utf-8")
-                resolved.append(module.folder)
+                unlisted.append(module.folder)
+            if not found:
+                continue
+            folder = scratch / module.folder / RESOLVED_FOLDER
+            folder.mkdir(parents=True, exist_ok=True)
+            text = "# The coordinates that ForePass's Java build resolved.\n"
+            text += "".join(f"{item}=compileClasspath\n" for item in found)
+            (folder / "gradle.lockfile").write_text(text, encoding="utf-8")
+            resolved.append(module.folder)
+        failed = tuple(module.folder for module in modules if not module.built)
         return Prepared(tuple(copied), tuple(resolved), tuple(hidden), tuple(unreadable), tuple(skipped),
-                        tuple(no_database))
+                        tuple(no_database), tuple(built), failed, tuple(unlisted), scopes, own_modules(root, copied))
 
     def _scan(self, locked: tool_lock.LockedTool, root: Path, scratch: Path, cache: Path,
               prepared: Prepared) -> base.RunnerResult:
         image = locked.source or locked.digest
         download = self._argv(image, scratch / "seeds", cache, download=True)
         scan = self._argv(image, scratch / "copies", cache, download=False)
+        expected = (0, _EXIT_FOUND, _EXIT_NO_DATABASE, _EXIT_NO_PACKAGES)
         try:
             fetched = self._command_runner.run(download, timeout=_TIMEOUT_SECONDS)
-            if fetched.exit_code not in (0, _EXIT_FOUND, _EXIT_NO_PACKAGES):
+            not_refreshed = _failed_databases(fetched.stderr)
+            if fetched.exit_code not in expected or (fetched.exit_code == _EXIT_NO_DATABASE and not not_refreshed):
                 if _image_missing(fetched.stderr):
                     return _result(base.RunnerStatus.SKIPPED,
                                    "The osv-scanner image is not built. Build it with containers/osv-scanner/build.sh.")
@@ -491,11 +565,17 @@ class OsvScannerRunner:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
             return _result(base.RunnerStatus.FAILED, str(error))
-        if result.exit_code not in (0, _EXIT_FOUND, _EXIT_NO_PACKAGES):
+        not_loaded = _failed_databases(result.stderr)
+        if result.exit_code not in expected or (result.exit_code == _EXIT_NO_DATABASE and not not_loaded):
             return _result(base.RunnerStatus.FAILED, f"osv-scanner did not finish: {_last_line(result.stderr)}")
-        found = findings(result.stdout, root)
-        message = _summary(prepared, found, cache, result.exit_code == _EXIT_NO_PACKAGES)
-        return _result(base.RunnerStatus.RAN, message, prepared, found)
+        outcome = Outcome(
+            not_loaded=tuple(sorted(not_loaded)),
+            stale=tuple(sorted(not_refreshed - not_loaded)),
+            unparsed=tuple(sorted({match["path"][len("scan/"):] for match in _UNPARSED.finditer(result.stderr)})),
+            no_packages=result.exit_code == _EXIT_NO_PACKAGES,
+        )
+        found = findings(result.stdout, root, prepared.scopes, prepared.own)
+        return _result(base.RunnerStatus.RAN, _summary(prepared, found, cache, outcome), prepared, found, outcome)
 
     def _argv(self, image: str, folder: Path, cache: Path, *, download: bool) -> list[str]:
         command = ["scan", "source", "--offline", "--format", "json", "--recursive", _SCAN]
@@ -517,13 +597,63 @@ class OsvScannerRunner:
         )
 
 
-def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, no_packages: bool) -> str:
+@dataclass(frozen=True)
+class Outcome:
+    """What the scan could not check.
+
+    Attributes:
+        not_loaded: Each ecosystem whose database osv-scanner could not load, so its files were not checked.
+        stale: Each ecosystem whose database osv-scanner could not refresh, so it used the copy it had.
+        unparsed: Each scanned file that osv-scanner could not read, relative to the scan folder.
+        no_packages: Whether osv-scanner found no package at all.
+    """
+
+    not_loaded: tuple[str, ...] = ()
+    stale: tuple[str, ...] = ()
+    unparsed: tuple[str, ...] = ()
+    no_packages: bool = False
+
+
+def _failed_databases(stderr: str) -> set[str]:
+    return {match["ecosystem"] for match in _DATABASE_FAILED.finditer(stderr)}
+
+
+def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], frozenset[str]]:
+    """Returns the paths and the units that the run could not check."""
+    paths = {*prepared.skipped, *prepared.no_database}
+    paths |= {name for name in prepared.files if ecosystem_of(name) in outcome.not_loaded}
+    poms = {str(Path(name).parent) for name in prepared.files if Path(name).name == "pom.xml"}
+    units = {unit_of(folder) for folder in poms} - {unit_of(folder) for folder in prepared.built}
+    if "Maven" in outcome.not_loaded:
+        units |= {unit_of(folder) for folder in prepared.resolved}
+    for relative in outcome.unparsed:
+        uri, module = _target_path(f"{_SCAN}/{relative}")
+        if module is not None:
+            units.add(unit_of(module))
+        elif uri is not None:
+            paths.add(uri)
+    return frozenset(paths), frozenset(units)
+
+
+def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, outcome: Outcome | None = None) -> str:
+    outcome = outcome or Outcome()
     message = (
         f"osv-scanner 2.7.1 read {len(prepared.files)} dependency file(s) and reported {len(found)} vulnerable"
         " version(s)."
     )
-    if no_packages:
+    if outcome.no_packages:
         message += " It found no package in them."
+    if outcome.not_loaded:
+        message += (
+            f" It could not load the database of {', '.join(outcome.not_loaded)}, so it did not check those files."
+        )
+    if outcome.stale:
+        message += f" It could not refresh the database of {', '.join(outcome.stale)}, so it used its earlier copy."
+    if outcome.unparsed:
+        message += (
+            f" It could not read {len(outcome.unparsed)} file(s), so it did not check them:"
+            f" {', '.join(outcome.unparsed[:5])}."
+        )
     if prepared.resolved:
         names = ", ".join(folder or "the root module" for folder in prepared.resolved[:5])
         message += (
@@ -535,8 +665,19 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, no
             " Offline, osv-scanner reads only the direct dependencies of a pom.xml, and drops one whose version a BOM"
             " manages."
         )
-        if not prepared.resolved:
+        if not prepared.built:
             message += " The Java build resolved no module, so transitive Maven dependencies were not read."
+    if prepared.built and prepared.failed:
+        names = ", ".join(folder or "the root module" for folder in prepared.failed[:5])
+        message += (
+            f" The Java build did not compile {len(prepared.failed)} module(s), so their transitive dependencies were"
+            f" not read: {names}."
+        )
+    if prepared.unlisted:
+        message += (
+            f" The build did not list the scopes of {len(prepared.unlisted)} module(s), so their versions come from"
+            " the classpath, test dependencies included."
+        )
     downloaded = _downloaded(cache)
     if downloaded:
         message += f" osv-scanner last downloaded the OSV database on {downloaded}, UTC."
@@ -576,9 +717,10 @@ def _image_missing(stderr: str) -> bool:
 
 
 def _result(status: base.RunnerStatus, message: str, prepared: Prepared | None = None,
-            found: Sequence[sarif.Finding] = ()) -> base.RunnerResult:
+            found: Sequence[sarif.Finding] = (), outcome: Outcome | None = None) -> base.RunnerResult:
     if prepared is None:
         return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=None, message=message)
     log = sarif.build_log(TOOL_ID, list(found), information_uri=_INFO_URI)
-    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
-                             unchecked_paths=frozenset((*prepared.skipped, *prepared.no_database)))
+    paths, units = _unchecked(prepared, outcome or Outcome())
+    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message, unchecked_paths=paths,
+                             unchecked_units=units)

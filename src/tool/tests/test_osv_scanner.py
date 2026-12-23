@@ -337,13 +337,75 @@ def test_a_missing_image_skips_with_the_build_command(tmp_path: Path) -> None:
     assert "containers/osv-scanner/build.sh" in result.message
 
 
-def test_a_failed_download_fails_with_its_last_line(tmp_path: Path) -> None:
-    download = process.CommandResult(exit_code=127, stdout="", stderr="x\ncould not load db for Maven ecosystem: 503\n")
+def test_a_database_that_did_not_refresh_uses_the_earlier_copy(tmp_path: Path) -> None:
+    download = process.CommandResult(exit_code=127, stdout="", stderr="could not load db for Maven ecosystem: 503\n")
+    fake = _FakeCommandRunner(download=download)
+    result = _run(tmp_path, fake)
+    assert result.status is base.RunnerStatus.RAN
+    assert len(fake.calls) == 2
+    assert "could not refresh the database of Maven, so it used its earlier copy" in result.message
+
+
+def test_an_unexpected_download_error_fails_with_its_last_line(tmp_path: Path) -> None:
+    download = process.CommandResult(exit_code=2, stdout="", stderr="x\nunknown flag\n")
     fake = _FakeCommandRunner(download=download)
     result = _run(tmp_path, fake)
     assert result.status is base.RunnerStatus.FAILED
-    assert "could not load db for Maven ecosystem: 503" in result.message
+    assert "unknown flag" in result.message
     assert len(fake.calls) == 1
+
+
+def test_a_database_that_did_not_load_names_its_files_as_not_checked(tmp_path: Path) -> None:
+    stderr = "could not load db for Maven ecosystem: no offline version of the OSV database is available\n"
+    canned = json.dumps({"results": [{"source": {"path": "/scan/web/package-lock.json"}, "packages": [_LODASH]}]})
+    scan = process.CommandResult(exit_code=1, stdout=canned, stderr=stderr)
+    result = _run(tmp_path, _FakeCommandRunner(scan=scan))
+    assert result.status is base.RunnerStatus.RAN
+    assert result.unchecked_paths == frozenset({"app/pom.xml"})
+    assert "could not load the database of Maven" in result.message
+
+
+def test_a_file_that_did_not_parse_is_not_checked(tmp_path: Path) -> None:
+    stderr = (
+        "Error during extraction: (extracting as javascript/packagelockjson) scan/web/package-lock.json: could not"
+        " extract: invalid character 'b' looking for beginning of object key string\n"
+    )
+    scan = process.CommandResult(exit_code=1, stdout=_CANNED, stderr=stderr)
+    result = _run(tmp_path, _FakeCommandRunner(scan=scan))
+    assert "web/package-lock.json" in result.unchecked_paths
+    assert "could not read 1 file(s), so it did not check them: web/package-lock.json." in result.message
+
+
+def test_the_same_package_in_two_files_gives_a_finding_in_each(tmp_path: Path) -> None:
+    canned = json.dumps({"results": [
+        {"source": {"path": "/scan/a/package-lock.json"}, "packages": [_LODASH]},
+        {"source": {"path": "/scan/b/package-lock.json"}, "packages": [_LODASH]},
+        {"source": {"path": "/scan/m1/forepass-resolved/gradle.lockfile"}, "packages": [_SNAKEYAML]},
+        {"source": {"path": "/scan/m2/forepass-resolved/gradle.lockfile"}, "packages": [_SNAKEYAML]},
+    ]})
+    found = osv_scanner.findings(canned, tmp_path)
+    places = sorted((item.uri, item.message.split(", ")[1]) for item in found)
+    assert places == [
+        ("a/package-lock.json", "GHSA-29mw-wpgm-hmr9"), ("a/package-lock.json", "GHSA-p6mc-m468-83gw"),
+        ("b/package-lock.json", "GHSA-29mw-wpgm-hmr9"), ("b/package-lock.json", "GHSA-p6mc-m468-83gw"),
+        ("m1/pom.xml", "GHSA-3mc7-4q67-w48m"), ("m2/pom.xml", "GHSA-3mc7-4q67-w48m"),
+    ]
+    units = {item.uri: (item.properties or {}).get("forepass/unit") for item in found}
+    assert units["m1/pom.xml"] == "resolved:m1/pom.xml"
+    assert units["a/package-lock.json"] is None
+
+
+def test_the_dependency_group_and_the_maven_scope_are_named(tmp_path: Path) -> None:
+    dev = {**_LODASH, "dependency_groups": ["dev"]}
+    canned = json.dumps({"results": [
+        {"source": {"path": "/scan/web/package-lock.json"}, "packages": [dev]},
+        {"source": {"path": "/scan/app/forepass-resolved/gradle.lockfile"}, "packages": [_SNAKEYAML, _BEANUTILS]},
+    ]})
+    scopes = {"app": {"org.yaml:snakeyaml:1.28": "test", "commons-beanutils:commons-beanutils:1.7.0": "compile"}}
+    found = {item.message.split(", ")[1]: item.message for item in osv_scanner.findings(canned, tmp_path, scopes)}
+    assert "It is a dev dependency." in found["GHSA-29mw-wpgm-hmr9"]
+    assert "It is a test dependency. The Java build resolved" in found["GHSA-3mc7-4q67-w48m"]
+    assert "It is a" not in found["GHSA-6phf-73q6-gh87"]
 
 
 def test_a_failed_scan_fails(tmp_path: Path) -> None:
@@ -370,6 +432,22 @@ def test_a_missing_runtime_skips(tmp_path: Path) -> None:
 def test_a_pom_without_a_resolved_build_says_transitive_dependencies_were_not_read(tmp_path: Path) -> None:
     result = _run(tmp_path, _FakeCommandRunner())
     assert "transitive Maven dependencies were not read" in result.message
+
+
+def test_a_module_of_the_target_itself_is_named(tmp_path: Path) -> None:
+    target = _target(tmp_path, {
+        "pom.xml": "<project><groupId>org.example</groupId><artifactId>parent</artifactId>"
+                   "<version>9.9-SNAPSHOT</version></project>",
+        "core/pom.xml": "<project><parent><groupId>org.example</groupId><artifactId>parent</artifactId>"
+                        "<version>9.9-SNAPSHOT</version></parent><artifactId>core</artifactId></project>",
+    })
+    own = osv_scanner.own_modules(target, ["pom.xml", "core/pom.xml"])
+    assert own == frozenset({"org.example:parent:9.9-SNAPSHOT", "org.example:core:9.9-SNAPSHOT"})
+    package = _package("org.example:core", "9.9-SNAPSHOT", "Maven",
+                       [{"ids": ["GHSA-y"], "aliases": [], "max_severity": "4.9"}], [{"id": "GHSA-y"}])
+    stdout = json.dumps({"results": [{"source": {"path": "/scan/app/pom.xml"}, "packages": [package]}]})
+    (finding,) = osv_scanner.findings(stdout, target, own=own)
+    assert finding.message.endswith("It is a module of this project, at the project's own version.")
 
 
 # The Java build's coordinates.
@@ -412,6 +490,39 @@ class _Build:
 
     def result(self, context: base.RunnerContext) -> java_build.JavaBuild:
         return self._build
+
+
+def test_listed_dependencies_go_to_the_lockfile_and_a_module_that_did_not_build_is_not_checked(
+        tmp_path: Path) -> None:
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    listed = java_build.JavaModule(folder="app", classes=workdir, dependencies=(
+        ("org.yaml:snakeyaml:1.28", "runtime"), ("junit:junit:4.12", "test")))
+    broken = java_build.JavaModule(folder="lib", classes=None, reason="did not compile")
+    build = java_build.JavaBuild(path="", status=base.RunnerStatus.RAN, message="", modules=(listed, broken),
+                                 workdir=workdir)
+
+    class _Reading(_FakeCommandRunner):
+        lockfile = ""
+
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            source = Path(_mount_source(list(args), "/scan"))
+            resolved = source / "app" / osv_scanner.RESOLVED_FOLDER / "gradle.lockfile"
+            if resolved.is_file():
+                _Reading.lockfile = resolved.read_text(encoding="utf-8")
+            return super().run(args, timeout=timeout)
+
+    files = {"app/pom.xml": _POM, "lib/pom.xml": _POM}
+    result = _run(tmp_path, _Reading(), files, build=_Build(build))
+    assert "junit:junit:4.12=compileClasspath" in _Reading.lockfile
+    assert "org.yaml:snakeyaml:1.28=compileClasspath" in _Reading.lockfile
+    assert result.unchecked_units == frozenset({"resolved:lib/pom.xml"})
+    assert "did not compile 1 module(s), so their transitive dependencies were not read: lib" in result.message
+
+
+def test_without_a_build_each_module_unit_is_not_checked(tmp_path: Path) -> None:
+    result = _run(tmp_path, _FakeCommandRunner())
+    assert result.unchecked_units == frozenset({"resolved:app/pom.xml"})
 
 
 def test_resolved_coordinates_go_to_a_lockfile_and_the_maven_seed(tmp_path: Path) -> None:

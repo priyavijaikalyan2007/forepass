@@ -1585,11 +1585,16 @@ grant of issue #98. Whether Dependency-Check reads dependencies in the
 Task #472 ships osv-scanner with the grant `osv = "download"`. A spike on 24
 December 2026 found that offline osv-scanner 2.7.1 reads only the direct
 dependencies of a `pom.xml`. It drops a dependency whose version a BOM
-manages, and it resolves no transitive dependency. So the runner also passes
-the coordinates of each jar on the classpath that the Java build resolved. That
-classpath is the `compile` scope, which holds the `provided` dependencies too.
-On a planted module, this found a transitive snakeyaml and a jackson-databind
-from a BOM, which the `pom.xml` alone missed.
+manages, and it resolves no transitive dependency. So the Java build now lists
+each module's dependencies with their scopes, through `dependency:list`, and the
+runner passes those versions too. On a planted module, this found a transitive
+snakeyaml and a jackson-databind from a BOM, which the `pom.xml` alone missed.
+
+The same work found that the Java build's flag `-Dmdep.includeScope` had no
+effect. The dependency plugin 3.11.0 reads the property `includeScope`. So the
+classpath of the Java build holds every scope, test included, and the `provided`
+question above is moot for osv-scanner. ForePass reports a test dependency too,
+and its message names the scope.
 
 ## FreeMarker templates
 
@@ -2158,7 +2163,7 @@ work:
 | #455 | Velocity template checks | Shipped, closed on 20 December 2026 |
 | #456 | Java properties file checks | Shipped, closed on 19 December 2026 |
 | #457 | Cloud Run service file checks | Shipped, closed on 19 December 2026 |
-| #458 | Dependency-Check, after #98 | Open. It waits for osv-scanner, #98 |
+| #458 | Dependency-Check, after #98 | Open. osv-scanner shipped with #472 on 24 December 2026, so it can start |
 | #459 | Infer, under Epic #47 | Shipped, closed on 22 December 2026 |
 | #460 | PIT and JaCoCo | Shipped, closed on 22 December 2026 |
 | #461 | Jazzer | Shipped, closed on 23 December 2026 |

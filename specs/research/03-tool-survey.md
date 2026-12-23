@@ -85,7 +85,7 @@ The method has five limits:
 
 | Tool | Rows | License, class | Latest release | Maintenance | SARIF | Offline | Decision |
 |---|---|---|---|---|---|---|---|
-| osv-scanner | T02-01, T02-02, every ecosystem of step 2 | Apache-2.0, A | v2.7.1, 9 November 2026 | Active | Native | Cached data | Select. Primary dependency scanner |
+| osv-scanner | T02-01, every ecosystem of step 2 | Apache-2.0, A | v2.7.1, 9 November 2026 | Active | Native | Cached data | Select. Primary dependency scanner |
 | Syft | T02-12, T02-14, inventory | Apache-2.0, A | v1.57.2, 16 November 2026 | Active | Not a finding | Yes | Select. Builds the component inventory |
 | Grype | T02-03, X-04 | Apache-2.0, A | v0.122.1, 18 November 2026 | Active | Native | Cached data | Select. Image and inventory vulnerabilities |
 | Trivy | T02-03, T02-07 | Apache-2.0, A | v0.77.0, 1 December 2026 | Active | Native | Cached data | Exclude from the core. A malicious release, v0.69.4, was published in March 2026 |

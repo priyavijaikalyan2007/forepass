@@ -87,6 +87,12 @@ version that your build installs.
 
 OSV publishes no database for ConanCenter. So a `conan.lock` is not checked,
 and the run names it as not checked. A file over 16 MB is not checked either.
+Nor is a file that osv-scanner could not read, or a file of an ecosystem whose
+database did not load.
+
+The summary names each such file. An earlier finding in such a file counts as
+not checked, not as fixed. When a database could not be downloaded again,
+osv-scanner uses its earlier copy, and the summary says so.
 
 ## Maven projects
 
@@ -96,17 +102,18 @@ dependency whose version comes from a BOM, the `dependencyManagement` of an
 imported POM.
 
 So ForePass also reads the versions that its own Java build resolved. For each
-module that the build compiled, it passes the exact coordinates of each jar on
-the module's classpath to osv-scanner. These include the dependencies of a
-dependency, and the versions that a BOM manages. A finding of such a version
-names the module's `pom.xml`, and says that the version may come through
-another dependency. Run `mvn dependency:tree` in the module to see which one.
+module that the build compiled, Maven lists each dependency with its scope.
+ForePass passes those exact versions to osv-scanner. They include the
+dependencies of a dependency, and the versions that a BOM manages. A finding of
+such a version names the module's `pom.xml`, and says that the version may come
+through another dependency. Run `mvn dependency:tree` in the module to see
+which one.
 
-The Java build resolves the `compile` scope, which also holds `provided`
-dependencies. A `runtime` or `test` dependency comes only from the `pom.xml`
-itself. The Java build needs its own grant, `maven = "resolve"`. See
-[The Java build](java-build.md). Without it, or when the build fails, the
-summary says that the transitive Maven dependencies were not read.
+The Java build needs its own grant, `maven = "resolve"`. See
+[The Java build](java-build.md). Without it, the summary says that the
+transitive Maven dependencies were not read. A module that did not compile is
+named in the summary, and its earlier transitive findings count as not checked,
+not as fixed.
 
 ## What it reports
 
@@ -125,7 +132,12 @@ Denial of Service (ReDoS) in lodash. Fixed in 4.17.21.
 | Rule | `osv-scanner.vulnerable-dependency` |
 | Level | Error for a CVSS score of 7.0 or more, otherwise warning. A group with no score is a warning |
 | Line | The first line of the file that names the package, when ForePass finds it |
-| Message | The advisory identifiers, the score, the advisory's summary, and the versions that fix it. It also says when an affected range of the advisory has no fixed version |
+| Message | The advisory identifiers, the score, the advisory's summary, and the versions that fix it. It also says when an affected range has no fixed version. It names a dependency group, or a Maven scope other than `compile` |
+
+ForePass reports each dependency, as osv-scanner does, and names its group. So
+a test dependency, such as `junit` in the `test` scope, or an npm package in
+`devDependencies`, gives a finding too. Its message says "It is a test
+dependency" or "It is a dev dependency".
 
 The fingerprint is the ecosystem, the package, the version, and the first
 advisory identifier. So a finding is the same across runs, and it is fixed when

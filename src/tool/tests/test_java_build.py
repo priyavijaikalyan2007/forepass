@@ -543,3 +543,24 @@ def test_the_folders_of_a_module_that_did_not_compile_are_unchecked() -> None:
     assert build.unbuilt_paths == frozenset({"core/src/main/java/", "core/src/test/java/", "tools/"})
     # A root module that names no source folder covers the whole target.
     assert root.paths == frozenset({"/"})
+
+
+def test_listed_dependencies_read_the_output_of_dependency_list() -> None:
+    # Real maven-dependency-plugin 3.11.0 output, with a classifier line added.
+    text = (
+        "The following files have been resolved:\n"
+        "   commons-codec:commons-codec:jar:1.11:compile -- module org.apache.commons.codec [auto]\n"
+        "   junit:junit:jar:4.12:test -- module junit (auto)\n"
+        "   org.postgresql:postgresql:jar:42.2.0:runtime -- module postgresql (auto)\n"
+        "   javax.servlet:javax.servlet-api:jar:3.1.0:provided -- module javax.servlet.api (auto)\n"
+        "   io.netty:netty-transport-native-epoll:jar:linux-x86_64:4.1.100.Final:compile\n"
+        "   none\n"
+        "\n"
+    )
+    assert jb.listed_dependencies(text) == (
+        ("commons-codec:commons-codec:1.11", "compile"),
+        ("junit:junit:4.12", "test"),
+        ("org.postgresql:postgresql:42.2.0", "runtime"),
+        ("javax.servlet:javax.servlet-api:3.1.0", "provided"),
+        ("io.netty:netty-transport-native-epoll:4.1.100.Final", "compile"),
+    )
