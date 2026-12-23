@@ -256,17 +256,22 @@ class ShellCheckRunner:
             note_categories=self._config.note_categories(),
         )
         message = f"ShellCheck checked {len(scripts)} script(s) and reported {len(findings)} finding(s)."
-        unparsed = shellcheck_json.unparsed_files(result.stdout)
+        unparsed = shellcheck_json.unparsed_paths(result.stdout, prefix)
         if unparsed:
-            message += f" ShellCheck stopped at a syntax error in {unparsed} script(s), so it checked them only in part."
+            message += (
+                f" ShellCheck stopped at a syntax error in {len(unparsed)} script(s), so it checked them only in part."
+            )
         if result.exit_code == 2:
+            # ShellCheck names no unreadable script in its JSON, so no earlier finding of this run counts as fixed.
             message += " ShellCheck could not read some scripts."
+            unparsed = frozenset(scripts)
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
             sarif=log,
             message=message + not_checked,
+            unchecked_paths=frozenset(unparsed),
         )
 
     def _copy_scripts(self, target: Path, scripts: list[str], workdir: Path, *, strip: bool) -> list[str] | None:

@@ -179,7 +179,8 @@ class FreeMarkerParseRunner:
                 f" too deeply, or named with a line break: {', '.join(repr(item) for item in skipped[:3])}."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(skipped))
 
 
 def _finding(record: dict) -> sarif.Finding:

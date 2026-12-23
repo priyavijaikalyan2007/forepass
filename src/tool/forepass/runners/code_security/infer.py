@@ -460,10 +460,14 @@ class InferRunner:
         report = to_findings(report_json, analyzed, context.target_path.resolve(), base.honors_tool_comments(context),
                              context.scope, self._config.note_categories())
         report.failed_captures = failed
+        # A module that did not compile, or that Infer could not capture, was not read, so its findings are not fixed.
+        unread = build.unbuilt_paths | frozenset(
+            path for job in jobs if f"/{job.module.folder}" in failed for path in job.module.paths
+        )
         message = _summary(report, len(modules_read), target, skip, base.honors_tool_comments(context))
         status = base.RunnerStatus.FAILED if len(failed) == len(modules_read) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message, unchecked_paths=unread)
 
 
 def _summary(report: Report, modules: int, target: TargetConfig, skip: tuple[str, ...], honored: bool) -> str:

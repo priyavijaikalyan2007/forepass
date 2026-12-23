@@ -549,7 +549,7 @@ class JazzerRunner:
         # A fuzz test with a problem did not look for its earlier failures, so they are not fixed.
         unchecked = frozenset(run.test.name for run in problems)
         return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
-                                 unchecked_units=unchecked)
+                                 unchecked_units=unchecked, unchecked_paths=build.unbuilt_paths)
 
     def _chosen(self, build: java_build.JavaBuild) -> tuple[list[java_build.JavaModule], list[str]]:
         """Returns the compiled modules of the slice, and the slice's names that match no module."""

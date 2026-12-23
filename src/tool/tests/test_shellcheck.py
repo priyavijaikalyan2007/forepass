@@ -137,6 +137,7 @@ def test_an_unused_variable_is_a_note_unless_the_setting_leaves_out_category_6(n
 
 def test_a_file_where_the_parser_stopped_is_counted() -> None:
     assert shellcheck_json.unparsed_files(_CANNED_OUTPUT) == 1
+    assert shellcheck_json.unparsed_paths(_CANNED_OUTPUT, "/work/src") == frozenset({"broken.bash"})
 
 
 @pytest.mark.parametrize("stdout", ["", "not json", "[]", '{"comments": 3}', '{"comments": [1, {"code": true}]}'])

@@ -179,7 +179,8 @@ class MavenBuildRunner:
         if report.unreadable:
             message += f" It could not read {len(report.unreadable)} Maven file(s), which are over 2 MB or not XML."
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(report.unreadable))
 
 
 def check(root: Path, files: list[str]) -> Report:

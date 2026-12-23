@@ -113,6 +113,7 @@ def test_converter_names_each_rule_and_leaves_out_parse_failures() -> None:
         ("sqlfluff.ST03", "db/logic.sql", 10, "warning"),
     ]
     assert sqlfluff_json.unparsed_files(_CANNED_OUTPUT) == 1
+    assert sqlfluff_json.unparsed_paths(_CANNED_OUTPUT, "src/") == frozenset({"db/broken.sql"})
 
 
 def test_a_redundancy_rule_is_a_note_by_default() -> None:

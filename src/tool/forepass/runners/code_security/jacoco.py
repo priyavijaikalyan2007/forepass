@@ -215,6 +215,7 @@ class JaCoCoRunner:
 
         reports: list[Coverage] = []
         unreadable: list[str] = []
+        unread: set[str] = set()
         out_of_scope: list[str] = []
         for relative, path in sorted(sources.items()):
             module = module_of(relative)
@@ -226,6 +227,7 @@ class JaCoCoRunner:
                 reports.append(read_report(path, relative))
             except NotJaCoCo as error:
                 unreadable.append(f"{relative}, because {error}")
+                unread.add(relative)
         findings: list[sarif.Finding] = []
         unplaced: list[str] = []
         for report in reports:
@@ -248,7 +250,8 @@ class JaCoCoRunner:
                 f" hold the finding, such as {unplaced[0]}. Name the module's build file, or put the report in a"
                 " folder that the scan reads."
             )
-        return _result(base.RunnerStatus.RAN, message, findings)
+        # A report that JaCoCo could not read may still be below the limit, so its earlier finding is not fixed.
+        return _result(base.RunnerStatus.RAN, message, findings, frozenset(unread))
 
     def _copy_root(self, context: base.RunnerContext) -> Path | None:
         """Returns the build's copy of the target when the target's own build command wrote it, or None."""
@@ -297,7 +300,7 @@ def _finding(report: Coverage, limit: float, anchor: tuple[str, int | None]) -> 
         uri=uri,
         start_line=line,
         level="warning",
-        properties={"forepass/row": "T10-04"},
+        properties={"forepass/row": "T10-04", "forepass/unit": report.path},
     )
 
 
@@ -341,7 +344,12 @@ def _latest(dumps: list[str]) -> datetime.datetime | None:
     return datetime.datetime.fromtimestamp(max(times) / 1000, tz=datetime.timezone.utc)
 
 
-def _result(status: base.RunnerStatus, message: str, findings: list[sarif.Finding] | None = None) -> base.RunnerResult:
+def _result(
+    status: base.RunnerStatus,
+    message: str,
+    findings: list[sarif.Finding] | None = None,
+    unchecked: frozenset[str] = frozenset(),
+) -> base.RunnerResult:
     log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI) if findings is not None else None
-    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message)
+    return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message, unchecked_units=unchecked)
 

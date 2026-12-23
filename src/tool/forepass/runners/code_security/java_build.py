@@ -223,6 +223,17 @@ class JavaModule:
         """Returns whether the module compiled."""
         return self.classes is not None
 
+    @property
+    def paths(self) -> frozenset[str]:
+        """Returns the module's source folders, each ending in "/", or its folder when it names none.
+
+        A root module that names no source folder covers the whole target, as "/".
+        """
+        folders = {f"{folder.strip('/')}/" for folder in (*self.sources, *self.test_sources) if folder.strip("/")}
+        if folders:
+            return frozenset(folders)
+        return frozenset({f"{self.folder.strip('/')}/" if self.folder.strip("/") else "/"})
+
 
 @dataclass(frozen=True)
 class JavaBuild:
@@ -247,6 +258,11 @@ class JavaBuild:
     def built_modules(self) -> tuple[JavaModule, ...]:
         """Returns the modules that compiled."""
         return tuple(module for module in self.modules if module.built)
+
+    @property
+    def unbuilt_paths(self) -> frozenset[str]:
+        """Returns the source folders of the modules that did not compile, where no class-based tool looked."""
+        return frozenset(path for module in self.modules if not module.built for path in module.paths)
 
     def container_path(self, host: Path) -> str:
         """Returns where a host path under the work folder appears in a container that mounts it at /work."""

@@ -153,19 +153,19 @@ class FreeMarkerTemplateRunner:
         known = build_context(root, context.scope, files, extra)
         known.versions = keycloak_version.target_versions(root, context.scope)
         findings: list[sarif.Finding] = []
-        unreadable = 0
+        unreadable: list[str] = []
         for relative in templates:
             text = _read(root / relative)
             if text is None:
-                unreadable += 1
+                unreadable.append(relative)
                 continue
             findings.extend(check_template(relative, text, sanitizers, known))
         message = (
-            f"The FreeMarker check read {len(templates) - unreadable} template(s) and reported"
+            f"The FreeMarker check read {len(templates) - len(unreadable)} template(s) and reported"
             f" {len(findings)} finding(s)."
         )
         if unreadable:
-            message += f" It could not read {unreadable} template(s), which are over 2 MB or not text."
+            message += f" It could not read {len(unreadable)} template(s), which are over 2 MB or not text."
         pinned = keycloak_theme_messages.KEYCLOAK_VERSION
         if known.versions and pinned not in known.versions:
             message += (
@@ -173,7 +173,8 @@ class FreeMarkerTemplateRunner:
                 f" {', '.join(sorted(known.versions))}. So a missing key is a note."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(unreadable))
 
 
 def check_template(

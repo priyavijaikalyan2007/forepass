@@ -336,7 +336,16 @@ class PlpgsqlCheckRunner:
         )
         message = self._message(output, findings, base_image, base_id, entries)
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        # A file with a function that the check could not check, or a schema file that stopped at an error, may still
+        # hold an earlier finding, so it is not fixed.
+        unchecked = frozenset(
+            finding.uri
+            for finding in findings
+            if finding.rule_id in (plpgsql_check_report.NOT_CHECKED_RULE, plpgsql_check_report.SCHEMA_FILE_FAILED_RULE)
+            and finding.uri
+        )
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=unchecked)
 
     def _build_argv(
         self, context: base.RunnerContext, image: str, entries: list[str], command: str | None

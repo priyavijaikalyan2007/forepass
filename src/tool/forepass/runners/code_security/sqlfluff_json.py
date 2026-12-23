@@ -94,10 +94,16 @@ def is_json_list(stdout: str) -> bool:
 
 def unparsed_files(stdout: str) -> int:
     """Returns how many files hold a part that SQLFluff could not parse."""
-    return sum(
-        1
+    return len(unparsed_paths(stdout))
+
+
+def unparsed_paths(stdout: str, path_prefix: str = "") -> frozenset[str]:
+    """Returns the target-relative paths of the files that hold a part that SQLFluff could not parse."""
+    return frozenset(
+        record["filepath"].removeprefix("./").removeprefix(path_prefix).lstrip("/")
         for record in records(stdout)
-        if isinstance(record.get("violations"), list)
+        if isinstance(record.get("filepath"), str) and record["filepath"]
+        and isinstance(record.get("violations"), list)
         and any(isinstance(item, dict) and item.get("code") == _PARSE_CODE for item in record["violations"])
     )
 

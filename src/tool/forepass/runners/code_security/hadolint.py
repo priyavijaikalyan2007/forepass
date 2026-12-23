@@ -167,13 +167,14 @@ class HadolintRunner:
             note_categories=self._config.note_categories(),
         )
         message = f"hadolint checked {len(files)} Dockerfile(s) and reported {len(findings)} finding(s)."
-        unparsed = hadolint_json.unparsed_files(result.stdout)
+        unparsed = hadolint_json.unparsed_paths(result.stdout)
         if unparsed:
-            message += f" hadolint could not parse {unparsed} Dockerfile(s), so it did not check them."
+            message += f" hadolint could not parse {len(unparsed)} Dockerfile(s), so it did not check them."
         if note:
             message += f" {note}"
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=unparsed)
 
     def _build_argv(
         self, locked: tool_lock.LockedTool, context: base.RunnerContext, files: list[str], config_text: str

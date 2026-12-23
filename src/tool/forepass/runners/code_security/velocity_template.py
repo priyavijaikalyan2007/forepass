@@ -196,11 +196,11 @@ class VelocityTemplateRunner:
         html_globs = self._config.velocity_html_templates() if self._config else ()
         html_patterns = [glob_pattern(glob) for glob in html_globs]
         scanned: dict[str, tuple[str, list[Reference], list[Directive]]] = {}
-        unreadable = 0
+        unreadable: list[str] = []
         for relative in templates:
             text = _read(root / relative)
             if text is None:
-                unreadable += 1
+                unreadable.append(relative)
                 continue
             code = blank(text)
             references, directives = scan(code)
@@ -218,7 +218,7 @@ class VelocityTemplateRunner:
             f"The Velocity check read {len(scanned)} template(s) and reported {len(findings)} finding(s)."
         )
         if unreadable:
-            message += f" It could not read {unreadable} template(s), which are over 2 MB or not text."
+            message += f" It could not read {len(unreadable)} template(s), which are over 2 MB or not text."
         if custom:
             message += (
                 f" It found {len(custom)} custom directive(s) in the target's Java code: {', '.join(sorted(custom))}."
@@ -235,7 +235,8 @@ class VelocityTemplateRunner:
                 " template."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(unreadable))
 
 
 def check_template(

@@ -88,7 +88,16 @@ def is_json_list(stdout: str) -> bool:
 
 def unparsed_files(stdout: str) -> int:
     """Returns how many Dockerfiles hadolint could not parse, so it did not check them."""
-    return len({record.get("file") for record in records(stdout) if record.get("code") == _PARSE_ERROR})
+    return len(unparsed_paths(stdout))
+
+
+def unparsed_paths(stdout: str) -> frozenset[str]:
+    """Returns the target-relative paths of the Dockerfiles that hadolint could not parse."""
+    return frozenset(
+        record["file"].removeprefix("./").lstrip("/")
+        for record in records(stdout)
+        if record.get("code") == _PARSE_ERROR and isinstance(record.get("file"), str) and record["file"]
+    )
 
 
 def _finding_from_record(record: dict) -> sarif.Finding | None:

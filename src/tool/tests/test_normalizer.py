@@ -432,3 +432,20 @@ def test_the_earlier_findings_of_an_unchecked_unit_are_not_fixed() -> None:
                             unchecked_units=frozenset({"demo.A::m"}))
     report = normalizer.normalize([ran], baseline=dict([stalled, fixed]))
     assert report.unchecked == [stalled[0]] and report.fixed == [fixed[0]]
+
+
+def test_the_earlier_findings_in_an_unchecked_file_or_folder_are_not_fixed() -> None:
+    in_file, in_folder, elsewhere = (_finding("ruff.E1", uri, uri) for uri in ("a.py", "mod/b.py", "c.py"))
+    ran = base.RunnerResult(tool_id="trufflehog", status=base.RunnerStatus.RAN, sarif=sarif.build_log("trufflehog", []),
+                            unchecked_paths=frozenset({"a.py", "mod/"}))
+    report = normalizer.normalize([ran], baseline=_entries(in_file, in_folder, elsewhere))
+    assert sorted(report.unchecked) == sorted([_fp(in_file), _fp(in_folder)])
+    assert report.fixed == [_fp(elsewhere)]
+
+
+def test_an_accepted_risk_on_an_unchecked_finding_is_not_unmatched() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    skipped = base.RunnerResult(tool_id="trufflehog", status=base.RunnerStatus.SKIPPED, sarif=None, message="off")
+    report = normalizer.normalize([skipped], baseline=_entries(finding), risks=_register(_entry(_fp(finding))),
+                                  run_date=_day("2026-12-16"))
+    assert report.unchecked == [_fp(finding)] and report.unmatched_risks == []

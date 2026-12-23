@@ -424,7 +424,7 @@ class PitRunner:
         # A module with a problem, or one that ran out of time, did not look at each of its earlier lines.
         unchecked = frozenset(unit_of(run.folder) for run in runs if run.problem or run.timed_out)
         return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
-                                 unchecked_units=unchecked)
+                                 unchecked_units=unchecked, unchecked_paths=build.unbuilt_paths)
 
     def _chosen(self, build: java_build.JavaBuild) -> tuple[list[java_build.JavaModule], list[str]]:
         """Returns the modules of the slice with compiled tests, and the slice's names that match no module."""

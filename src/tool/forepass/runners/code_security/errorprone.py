@@ -719,7 +719,8 @@ class ErrorProneRunner:
             # No module finished its pass, so zero findings would say that the code is clean when it was not read.
             status = base.RunnerStatus.FAILED
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
+                                 unchecked_paths=build.unbuilt_paths)
 
 
 def _summary(

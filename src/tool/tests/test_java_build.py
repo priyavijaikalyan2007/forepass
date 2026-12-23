@@ -527,3 +527,18 @@ def test_the_compile_records_each_javac_call_and_each_module_keeps_its_own(tmp_p
     failed = jb.JavaModule(folder="a", classes=None, reason="no")
     assert jb._with_records(failed, {"a": "/work/src/a/target/classes"}, records).javac == ()
     assert jb._with_records(module, {}, records).javac == ()
+
+
+def test_the_folders_of_a_module_that_did_not_compile_are_unchecked() -> None:
+    from forepass.runners.code_security import java_build
+
+    built = java_build.JavaModule(folder="api", classes=Path("/c"), sources=("api/src/main/java",))
+    broken = java_build.JavaModule(folder="core", classes=None, sources=("core/src/main/java",),
+                                   test_sources=("core/src/test/java",))
+    bare = java_build.JavaModule(folder="tools", classes=None)
+    root = java_build.JavaModule(folder="", classes=None)
+    build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="",
+                                 modules=(built, broken, bare))
+    assert build.unbuilt_paths == frozenset({"core/src/main/java/", "core/src/test/java/", "tools/"})
+    # A root module that names no source folder covers the whole target.
+    assert root.paths == frozenset({"/"})

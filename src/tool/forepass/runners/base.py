@@ -77,6 +77,9 @@ class RunnerResult:
         unchecked_units: The units that the runner could not check in this run, such as a fuzz test that did not
             start. Each finding of a unit names it in its `forepass/unit` property. An earlier finding of an
             unchecked unit is not fixed, since the run did not look.
+        unchecked_paths: The target-relative files that the runner could not check, such as a file it could not
+            parse, and the folders, each ending in "/", such as a module that did not build. "/" alone is the whole
+            target. An earlier finding of the runner in such a file or folder is not fixed.
     """
 
     tool_id: str
@@ -84,6 +87,7 @@ class RunnerResult:
     sarif: dict | None
     message: str = ""
     unchecked_units: frozenset[str] = frozenset()
+    unchecked_paths: frozenset[str] = frozenset()
 
 
 def honors_tool_comments(context: RunnerContext) -> bool:

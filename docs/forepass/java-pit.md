@@ -110,6 +110,10 @@ runs the line. A skipped test may run it. When no test of a module
 passes, the module gives no finding per line. The note names the problem
 instead.
 
+The earlier findings of such a module count as "not checked", and not as
+fixed. So do those of a module that ran out of time or did not compile. The
+page [Run outputs](run-outputs.md) describes that count.
+
 ```sh
 containers/pit/build.sh
 ```

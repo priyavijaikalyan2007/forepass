@@ -103,6 +103,7 @@ def test_a_pyflakes_rule_is_an_error_and_another_rule_is_a_warning() -> None:
 
 def test_a_file_that_does_not_parse_is_counted_not_reported() -> None:
     assert ruff_json.unparsed_files(_CANNED_OUTPUT) == 1
+    assert ruff_json.unparsed_paths(_CANNED_OUTPUT) == frozenset({"broken.py"})
 
 
 @pytest.mark.parametrize("stdout", ["", "not json", "{}", "[1, 2]"])
@@ -116,6 +117,7 @@ def test_run_converts_output_to_sarif(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.RAN
     assert len(result.sarif["runs"][0]["results"]) == 2
     assert "could not parse 1 file(s)" in result.message
+    assert result.unchecked_paths == frozenset({"broken.py"})
 
 
 def test_run_keeps_ruff_offline_with_the_forepass_rule_set(tmp_path: Path) -> None:

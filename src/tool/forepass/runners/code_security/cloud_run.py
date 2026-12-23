@@ -140,11 +140,11 @@ class CloudRunRunner:
         root = context.target_path.resolve()
         findings: list[sarif.Finding] = []
         services = 0
-        unreadable = 0
+        unreadable: list[str] = []
         for relative in _candidate_files(root, context.scope):
             documents = _documents(root / relative)
             if documents is None:
-                unreadable += 1
+                unreadable.append(relative)
                 continue
             for document in documents:
                 if is_service(document):
@@ -154,7 +154,7 @@ class CloudRunRunner:
             message = "The target has no Cloud Run service file, so the Cloud Run check did not run."
             if unreadable:
                 message = (
-                    f"The Cloud Run check read no service. {unreadable} file(s) name {_MARKER} but do not parse"
+                    f"The Cloud Run check read no service. {len(unreadable)} file(s) name {_MARKER} but do not parse"
                     " as YAML, such as a template, so they were not checked."
                 )
             return base.RunnerResult(
@@ -162,9 +162,10 @@ class CloudRunRunner:
             )
         message = f"The Cloud Run check read {services} service(s) and reported {len(findings)} finding(s)."
         if unreadable:
-            message += f" It could not parse {unreadable} file(s) that name {_MARKER}, such as a template."
+            message += f" It could not parse {len(unreadable)} file(s) that name {_MARKER}, such as a template."
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(unreadable))
 
 
 def is_service(document: yaml.Node) -> bool:

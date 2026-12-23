@@ -83,7 +83,16 @@ def is_json1(stdout: str) -> bool:
 
 def unparsed_files(stdout: str) -> int:
     """Returns how many files ShellCheck stopped parsing, so it checked them only in part."""
-    return len({record.get("file") for record in _records(stdout) if record.get("code") in _PARSE_STOPPED})
+    return len(unparsed_paths(stdout))
+
+
+def unparsed_paths(stdout: str, mount_prefix: str = "") -> frozenset[str]:
+    """Returns the target-relative paths of the files that ShellCheck stopped parsing."""
+    return frozenset(
+        _strip_prefix(record["file"], mount_prefix)
+        for record in _records(stdout)
+        if record.get("code") in _PARSE_STOPPED and isinstance(record.get("file"), str) and record["file"]
+    )
 
 
 def _records(stdout: str) -> list[dict]:

@@ -255,7 +255,9 @@ def to_findings(
     if not honor_in_source:
         findings.extend(suppressed)
     unparsed = [
-        str(item.get("filename", "")) for item in _records(report.get("processingErrors")) if item.get("filename")
+        str(item.get("filename", "")).removeprefix(_MOUNT + "/").lstrip("/")
+        for item in _records(report.get("processingErrors"))
+        if item.get("filename")
     ]
     configuration_errors = [
         f"{item.get('rule', '?')} ({item.get('message', '')})" for item in _records(report.get("configurationErrors"))
@@ -433,7 +435,8 @@ class PmdRunner:
                 f" ForePass does not set: {shown}."
             )
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(report.unparsed))
 
     def _built_modules(self, context: base.RunnerContext) -> tuple[tuple | None, str]:
         """Returns the build and its compiled modules, or None and why there are none."""

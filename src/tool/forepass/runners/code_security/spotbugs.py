@@ -429,7 +429,8 @@ class SpotBugsRunner:
                 " them from the class files. The suppression finder reports each one."
             )
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=build.unbuilt_paths)
 
 
 def _summary(report: Report, modules: int, threshold: str, effort: str, skip: tuple[str, ...]) -> str:

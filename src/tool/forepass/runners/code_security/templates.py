@@ -297,7 +297,8 @@ class TemplateRunner:
         note = self._note(output)
         if note:
             message += f" {note}"
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(unread))
 
     def _engine_names(self) -> str:
         """Returns the names of the engines, joined for a message."""

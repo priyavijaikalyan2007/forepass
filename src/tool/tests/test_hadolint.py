@@ -115,6 +115,7 @@ def test_a_deprecated_instruction_is_a_note_by_default() -> None:
 
 def test_a_dockerfile_that_does_not_parse_is_counted() -> None:
     assert hadolint_json.unparsed_files(_CANNED_OUTPUT) == 1
+    assert hadolint_json.unparsed_paths(_CANNED_OUTPUT) == frozenset({"svc/broken.dockerfile"})
 
 
 @pytest.mark.parametrize("stdout", ["", "not json", "{}", "[1]", '[{"code": "DL3008", "level": "warning"}]', '[{"code": "XX1", "file": "a", "level": "error"}]'])

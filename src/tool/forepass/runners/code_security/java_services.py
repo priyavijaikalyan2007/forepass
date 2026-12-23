@@ -129,7 +129,7 @@ class Project:
         poms: The path of each pom.xml, relative to the target root.
         keycloak: Whether any Java source or pom.xml names `org.keycloak`.
         other_jvm_packages: The packages of Kotlin, Groovy, and Scala sources.
-        unreadable: The Java files that the reader could not read.
+        unreadable: The Java files that the reader could not read, relative to the target root.
     """
 
     sources: list[Source] = field(default_factory=list)
@@ -137,7 +137,7 @@ class Project:
     poms: list[str] = field(default_factory=list)
     keycloak: bool = False
     other_jvm_packages: set[str] = field(default_factory=set)
-    unreadable: int = 0
+    unreadable: list[str] = field(default_factory=list)
 
 
 class Index:
@@ -262,9 +262,12 @@ class JavaServicesRunner:
         if report.skipped_poms:
             message += f" It could not read {report.skipped_poms} pom.xml file(s)."
         if project.unreadable:
-            message += f" It could not read {project.unreadable} Java file(s)."
+            message += f" It could not read {len(project.unreadable)} Java file(s)."
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        # A file with a line that the check could not read in full may still hold an earlier finding there.
+        unchecked = frozenset(report.unchecked_paths) | frozenset(project.unreadable)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=unchecked)
 
 
 @dataclass
@@ -275,6 +278,7 @@ class Report:
         findings: Each finding.
         unchecked: The services lines that name a class outside the target.
         skipped_poms: The pom.xml files that the reader refused.
+        unchecked_paths: The files with a line or a build file that the check could not read in full.
     """
 
     findings: list[sarif.Finding] = field(default_factory=list)
@@ -282,6 +286,7 @@ class Report:
     skipped_poms: int = 0
     class_checked: int = 0
     class_unchecked: int = 0
+    unchecked_paths: set[str] = field(default_factory=set)
 
 
 def load(root: Path, scope: ScanScope) -> Project:
@@ -298,7 +303,7 @@ def load(root: Path, scope: ScanScope) -> Project:
             try:
                 java = java_source.read(text)
             except (IndexError, ValueError, RecursionError):
-                project.unreadable += 1
+                project.unreadable.append(relative)
                 continue
             project.sources.append(Source(relative, bool(_TEST_SOURCE.search(relative)), java))
         elif relative.endswith(_OTHER_JVM_SUFFIXES):
@@ -379,6 +384,7 @@ def _services_findings(
             # A class that the build holds, such as one that a build step generates, is read from its class file.
             if problem == "":
                 report.unchecked += 1
+                report.unchecked_paths.add(line.path)
             other_jvm = line.provider.split("$", 1)[0].rpartition(".")[0] in project.other_jvm_packages
             finding = classes.check(line, from_source=problem is None, report=report, other_jvm=other_jvm)
             if finding is not None:
@@ -431,6 +437,7 @@ class _ModuleClasses:
         found = self._index(line.path)
         if found is None or not _BINARY_NAME.match(line.provider):
             report.class_unchecked += 1
+            report.unchecked_paths.add(line.path)
             return None
         index, classpath_known = found
         provider = java_classes.internal(line.provider)
@@ -438,6 +445,7 @@ class _ModuleClasses:
         if header is None:
             if from_source or other_jvm or not classpath_known or not index.complete:
                 report.class_unchecked += 1
+                report.unchecked_paths.add(line.path)
                 return None
             report.class_checked += 1
             return _class_finding(
@@ -461,6 +469,7 @@ class _ModuleClasses:
         subtype = index.is_subtype(provider, java_classes.internal(line.interface))
         if subtype is None:
             report.class_unchecked += 1
+            report.unchecked_paths.add(line.path)
             return None
         report.class_checked += 1
         if subtype:
@@ -733,6 +742,7 @@ def _scope_findings(
             pom = maven_pom.read(root / relative)
         except maven_pom.PomError:
             report.skipped_poms += 1
+            report.unchecked_paths.add(relative)
             continue
         chain, complete = maven_pom.parent_chain(root, root / relative, pom)
         if keycloak_spi.builds_keycloak(chain):

@@ -116,7 +116,7 @@ class Scan:
     poms: int = 0
     dockerfiles: int = 0
     unknown: int = 0
-    unreadable: int = 0
+    unreadable: list[str] = field(default_factory=list)
     places: set[tuple[str, int]] = field(default_factory=set)
 
 
@@ -162,12 +162,13 @@ class KeycloakVersionRunner:
                 " resolve, or an image without a version tag."
             )
         if scan.unreadable:
-            message += f" It could not read {scan.unreadable} pom.xml file(s)."
+            message += f" It could not read {len(scan.unreadable)} pom.xml file(s)."
         age = (datetime.date.today() - datetime.date.fromisoformat(keycloak_releases.DATA_DATE)).days
         if age > _STALE_DAYS:
             message += f" The release data is {age} days old, so a newer Keycloak release may be missing from it."
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(scan.unreadable))
 
 
 def target_versions(root: Path, scope: ScanScope) -> frozenset[str]:
@@ -335,7 +336,7 @@ def _read_pom(root: Path, relative: str, scan: Scan) -> None:
     try:
         pom = maven_pom.read(root / relative)
     except maven_pom.PomError:
-        scan.unreadable += 1
+        scan.unreadable.append(relative)
         return
     entries = list(_keycloak_entries(pom))
     if not entries:

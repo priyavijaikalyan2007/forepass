@@ -252,6 +252,7 @@ def test_a_file_that_does_not_parse_is_named_and_a_bad_exit_fails(tmp_path: Path
     errors = [{"filename": "src/A.java", "message": "ParseException"}]
     result = _run(tmp_path, root, _FakeCommandRunner(_report(errors=errors), exit_code=5))
     assert result.status is base.RunnerStatus.RAN and "could not parse 1 file(s): 'src/A.java'" in result.message
+    assert result.unchecked_paths == frozenset({"src/A.java"})
     failed = _run(tmp_path, root, _FakeCommandRunner("", exit_code=2, stderr="Invalid auxiliary classpath"))
     assert failed.status is base.RunnerStatus.FAILED and "Invalid auxiliary classpath" in failed.message
     unknown_rule = _run(tmp_path, root, _FakeCommandRunner("", exit_code=1, stderr="Unable to find rule 'Foo'"))

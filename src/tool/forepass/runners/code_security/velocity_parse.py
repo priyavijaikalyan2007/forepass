@@ -176,7 +176,8 @@ class VelocityParseRunner:
                 f" {', '.join(repr(item) for item in left[:3])}."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
-        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(left))
 
 
 def _syntax_finding(record: dict, text: str, substituted: bool) -> sarif.Finding:

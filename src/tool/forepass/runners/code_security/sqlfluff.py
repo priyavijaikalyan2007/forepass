@@ -197,9 +197,9 @@ class SqlfluffRunner:
             note_categories=self._config.note_categories(),
         )
         message = f"SQLFluff checked {len(copied)} SQL file(s) and reported {len(findings)} finding(s)."
-        unparsed = sqlfluff_json.unparsed_files(result.stdout)
+        unparsed = sqlfluff_json.unparsed_paths(result.stdout, f"{self._SOURCE_DIR}/")
         if unparsed:
-            message += f" SQLFluff could not parse part of {unparsed} file(s), so it checked them only in part."
+            message += f" SQLFluff could not parse part of {len(unparsed)} file(s), so it checked them only in part."
         if len(files) > len(copied):
             message += f" {len(files) - len(copied)} file(s) over 2 MB were not checked."
         if used:
@@ -207,7 +207,10 @@ class SqlfluffRunner:
         if rejected:
             message += " SQLFluff rejected the target's SQLFluff settings, so it ran with the ForePass defaults."
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        # A file that SQLFluff parsed only in part, or did not check for its size, may still hold an earlier finding.
+        skipped = frozenset(unparsed) | frozenset(set(files) - set(copied))
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=skipped)
 
     def _prepare(
         self, target: Path, files: list[str], workdir: Path, dialect: str, *, strip: bool, use_settings: bool = True

@@ -107,6 +107,9 @@ ForePass runs three steps for each fuzz test, each in a hardened container:
    and the note counts it as fixed. A replay passes only when Jazzer ran the
    input to the end. When a replay does not run, such as when the fuzz test
    fails to start, each stored input stays, and the fuzz test stops there.
+
+   The run then counts the fuzz test's earlier findings as "not checked", and
+   not as fixed. The page [Run outputs](run-outputs.md) describes that count.
 2. It fuzzes for the time limit. Jazzer skips the failures of step 1, so the
    time goes to new failures.
 3. It replays each new failing input on its own. An input that fails again

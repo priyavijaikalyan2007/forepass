@@ -168,6 +168,15 @@ and the next run compares against them. So a finding that comes back after a
 skipped run is existing, and not new. `forepass diff` reads `unchecked.sarif`
 beside each `findings.sarif` in the same way.
 
+A tool that a setting disables, such as `infer = false`, does not run. So its
+earlier findings stay "not checked" in each run until it runs again. A finding
+of a rule that a setting omits, such as one in `spotbugs_skip`, counts as
+fixed, since the tool ran.
+
+A run from before 23 December 2026 does not name the part of a tool that found
+each finding. So the first run after an upgrade can still count a Jazzer, PIT,
+or JaCoCo finding as fixed when that part did not run.
+
 `diff.md` names the level, rule, file, line, and tool of each finding. For an
 updated finding, it names the parts that changed. It never prints a message,
 because a message can hold the secret that a finding is about. `diff.sarif`

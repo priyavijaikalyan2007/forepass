@@ -357,6 +357,7 @@ def normalize(
 
     not_run = {result.tool_id for result in results if result.status is not base.RunnerStatus.RAN}
     partial = {result.tool_id: result.unchecked_units for result in results if result.unchecked_units}
+    paths = {result.tool_id: result.unchecked_paths for result in results if result.unchecked_paths}
     for result in results:
         for tool_name, sarif_result in _iter_results(result):
             fingerprint = _fingerprint_of(sarif_result)
@@ -406,11 +407,13 @@ def normalize(
     unchecked = [
         fingerprint
         for fingerprint in gone
-        if isinstance(baseline, Mapping) and _unchecked(baseline[fingerprint], not_run, partial)
+        if isinstance(baseline, Mapping) and _unchecked(baseline[fingerprint], not_run, partial, paths)
     ]
-    fixed = [fingerprint for fingerprint in gone if fingerprint not in set(unchecked)]
+    not_looked = set(unchecked)
+    fixed = [fingerprint for fingerprint in gone if fingerprint not in not_looked]
     fixed_entries = [baseline[fingerprint] for fingerprint in fixed] if isinstance(baseline, Mapping) else []
-    unmatched = [entry for entry in register.entries if entry.fingerprint not in seen]
+    # A finding that this run did not check may still be there, so its entry is not unmatched.
+    unmatched = [entry for entry in register.entries if entry.fingerprint not in seen | not_looked]
     return NormalizationReport(
         findings=findings,
         fixed=fixed,
@@ -515,8 +518,13 @@ def _state_against(
     return (FindingState.UPDATED, changes) if changes else (FindingState.EXISTING, ())
 
 
-def _unchecked(entry: comparison.Entry, not_run: set[str], partial: Mapping[str, frozenset[str]]) -> bool:
-    """Returns whether an earlier finding's runner did not run, or could not check its unit, in this run.
+def _unchecked(
+    entry: comparison.Entry,
+    not_run: set[str],
+    partial: Mapping[str, frozenset[str]],
+    paths: Mapping[str, frozenset[str]],
+) -> bool:
+    """Returns whether an earlier finding's runner did not run, or could not check its unit or path, in this run.
 
     A finding names its runner in its properties. An earlier finding without the property falls back to its tool's
     name, which is the runner's identifier for each runner but the template runner.
@@ -528,7 +536,13 @@ def _unchecked(entry: comparison.Entry, not_run: set[str], partial: Mapping[str,
     if runner in not_run:
         return True
     unit = properties.get(UNIT_PROPERTY)
-    return unit is not None and str(unit) in partial.get(runner, frozenset())
+    if unit is not None and str(unit) in partial.get(runner, frozenset()):
+        return True
+    uri = _uri_of(result)
+    # "/" is the whole target, such as a root module that did not compile.
+    return any(
+        uri == path or path == "/" or (path.endswith("/") and uri.startswith(path)) for path in paths.get(runner, ())
+    )
 
 
 def _iter_results(result: base.RunnerResult):

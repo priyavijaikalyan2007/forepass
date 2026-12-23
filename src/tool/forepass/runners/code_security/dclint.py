@@ -333,7 +333,10 @@ class DclintRunner:
         if settings_note:
             message += f" {settings_note}"
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        # A file over the size limit was not copied, so dclint did not check it either.
+        unchecked = frozenset(skipped) | frozenset(set(files) - set(copied))
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=unchecked)
 
     def _copy(self, target: Path, files: list[str], workdir: Path, *, strip: bool) -> list[str]:
         """Copies each Compose file to the scratch folder, without dclint comments in a strict mode."""

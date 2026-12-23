@@ -159,13 +159,14 @@ class RuffRunner:
             result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
         )
         message = f"Ruff reported {len(findings)} logic finding(s)."
-        unparsed = ruff_json.unparsed_files(result.stdout)
+        unparsed = ruff_json.unparsed_paths(result.stdout, self._MOUNT_TARGET)
         if unparsed:
-            message += f" Ruff could not parse {unparsed} file(s), so it did not check them."
+            message += f" Ruff could not parse {len(unparsed)} file(s), so it did not check them."
         if versions:
             message += f" Ruff checked {versions} folder(s) for the Python version that each declares."
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=unparsed)
 
     def _build_argv(
         self, locked: tool_lock.LockedTool, context: base.RunnerContext, overlays: list[tuple[Path, str]]

@@ -67,12 +67,16 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
 
 def unparsed_files(stdout: str) -> int:
     """Returns how many files Ruff could not parse, from the records without a code."""
-    return len(
-        {
-            record.get("filename")
-            for record in _records(stdout)
-            if not _is_rule_code(record.get("code")) and not _is_version_syntax(record)
-        }
+    return len(unparsed_paths(stdout))
+
+
+def unparsed_paths(stdout: str, mount_prefix: str = "/scan") -> frozenset[str]:
+    """Returns the target-relative paths of the files that Ruff could not parse."""
+    return frozenset(
+        _strip_prefix(record["filename"], mount_prefix)
+        for record in _records(stdout)
+        if isinstance(record.get("filename"), str) and record["filename"]
+        and not _is_rule_code(record.get("code")) and not _is_version_syntax(record)
     )
 
 
