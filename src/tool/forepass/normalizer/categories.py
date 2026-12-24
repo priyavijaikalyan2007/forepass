@@ -880,6 +880,10 @@ _OPENGREP_JAVA_OVERLAPS = {
 # view of a run counts a finding once when these rules report it at one file and
 # one line, and names each tool that agreed. Only a fork of a tool is left out.
 SAME_ISSUE_RULES = {
+    # Both report one advisory of one dependency version. The issue property of each finding, the package and the
+    # CVE, keeps two different advisories at one line apart.
+    "osv-scanner.vulnerable-dependency": "vulnerable-dependency",
+    "dependency-check.vulnerable-dependency": "vulnerable-dependency",
     "compose.duplicate-published-port": "compose-duplicate-published-port",
     "dclint.no-duplicate-exported-ports": "compose-duplicate-published-port",
     "compose.duplicate-container-name": "compose-duplicate-container-name",
@@ -1191,7 +1195,7 @@ class CategoryMap:
             if code in SQLFLUFF_MAINTAINABILITY_RULES:
                 return _MAINTAINABILITY
             return _LOGIC
-        if tool_name == "osv-scanner":
+        if tool_name in ("osv-scanner", "dependency-check"):
             # Row T02-01: a dependency with a known vulnerability.
             return _SUPPLY_CHAIN
         if tool_name == "kics":

@@ -1177,6 +1177,21 @@ class Configuration:
             return mode.strip().lower() not in ("", "none", "off")
         return bool(mode)
 
+    def network_mode(self, tool_id: str) -> str:
+        """Returns the mode that the per-target configuration grants a tool, in lower case, or "" for none.
+
+        A runner whose grant chooses among sources, such as `nvd = "nvd-feeds"`, reads the mode here. A tool absent
+        from the table, or set to "none" or "off", has no mode. `true` reads as "true".
+
+        Args:
+            tool_id: The tool identifier to check, such as "nvd".
+        """
+        if not self.network_granted(tool_id):
+            return ""
+        table = self.raw.get("network")
+        mode = table.get(tool_id) if isinstance(table, Mapping) else None
+        return mode.strip().lower() if isinstance(mode, str) else "true"
+
     def container_runtime(self) -> str:
         """Returns the container runtime, or the default when unset.
 

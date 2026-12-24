@@ -39,6 +39,10 @@ CATEGORY_PROPERTY = "forepass/category"
 RUNNER_PROPERTY = "forepass/runner"
 # The unit of a runner that a finding belongs to, such as one fuzz test, which the runner can report as unchecked.
 UNIT_PROPERTY = "forepass/unit"
+# The issue that a finding reports, when one file and line can hold several, such as each advisory of one dependency.
+# The merged view joins the findings of two tools only when their issues match, so two tools that each report a
+# different advisory of one dependency stay two rows.
+ISSUE_PROPERTY = "forepass/issue"
 
 # The rule of a suppression comment finding. No comment can hide one.
 _COMMENT_RULE = "forepass.suppression-comment"
@@ -232,7 +236,7 @@ class NormalizationReport:
             groups.setdefault((*key, occurrence), []).append(finding)
 
         merged: list[MergedFinding] = []
-        for (uri, line, _normalized, _occurrence), members in groups.items():
+        for (uri, line, _normalized, _issue, _occurrence), members in groups.items():
             rule_ids = tuple(sorted({member.rule_id for member in members}))
             tools = tuple(sorted({member.tool_name for member in members}))
             state = _merged_state(members)
@@ -462,12 +466,19 @@ def _share_acceptance(
 
 def _group_key(finding: NormalizedFinding) -> tuple:
     """Returns the key of the merged view: the file, the line, and the issue."""
-    return (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id))
+    return (finding.uri, _start_line_of(finding), _normalized_rule(finding.rule_id), _issue_of(finding))
 
 
 def _twin_key(finding: NormalizedFinding) -> tuple:
     """Returns the key of a finding and its twins from other tools: the file, the line, and the twin rule."""
-    return (finding.uri, _start_line_of(finding), category_map.twin_key(finding.rule_id))
+    return (finding.uri, _start_line_of(finding), category_map.twin_key(finding.rule_id), _issue_of(finding))
+
+
+def _issue_of(finding: NormalizedFinding) -> str:
+    """Returns the issue property of a finding, or an empty string when it has none."""
+    properties = finding.result.get("properties")
+    issue = properties.get(ISSUE_PROPERTY) if isinstance(properties, dict) else None
+    return issue if isinstance(issue, str) else ""
 
 
 def _accepted_in_baseline(baseline: Collection[str] | Mapping[str, comparison.Entry], fingerprint: str) -> bool:

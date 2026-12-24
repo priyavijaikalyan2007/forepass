@@ -115,7 +115,7 @@ The method has four limits:
 | FreeMarker, as a parse check | `.ftl`, `.ftlh`, `.ftlx` | Apache-2.0, A | 2.3.35, 23 August 2026, the version that Keycloak 26.8.3 uses | Active | ForePass writes it | No |
 | Velocity, as a parse check | `.vm`, `.vtl` | Apache-2.0, A | 2.5, 25 November 2026 | Active | ForePass writes it | No |
 | osv-scanner | `pom.xml` | Apache-2.0, A | 2.7.1, 9 November 2026. 2.8.0 is eligible on 24 December | Active | Native | No. It needs advisory data |
-| OWASP Dependency-Check | `pom.xml` and jar files | Apache-2.0, A | 13.0.0, 3 August 2026. 13.1.0 is eligible on 20 December | Active. The project moved from `jeremylong` to `dependency-check` | Native | No. It needs the NVD data |
+| OWASP Dependency-Check | Jar files. Its command line reads no `pom.xml` | Apache-2.0, A | 13.1.0, 13 December 2026, which #458 pins | Active. The project moved from `jeremylong` to `dependency-check` | Native | No. It needs the NVD data |
 | PIT | Class files and tests | Apache-2.0, A | 1.30.2, 5 November 2026. 1.31.0 is eligible on 21 December | Active | Converter | Yes, and a test run |
 | Jazzer | Class files | Apache-2.0, A | 0.30.0, 24 February 2026 | Slow. Pushes continue | Converter | Yes |
 
@@ -1152,8 +1152,12 @@ The advisory lookup misses the first group today. The OSV data returned no
 vulnerability for `org.keycloak:keycloak-services` 26.8.2, a release that the
 issue of CVE-2026-127227 names as affected. Its OSV record names a git commit
 range and no Maven package. Keycloak's own GitHub advisories list one CVE since
-October 2026. So osv-scanner on a `pom.xml` reports none of these CVEs. Whether
-Dependency-Check finds them through the NVD is not tested.
+October 2026. So osv-scanner on a `pom.xml` reports none of these CVEs.
+
+Dependency-Check reports none either. On 24 December 2026, it matched
+`keycloak-services` 26.8.2 to the NVD product `keycloak:keycloak`, and found no
+CVE. The NVD records of CVE-2026-127227 and CVE-2026-114461 have the status
+"Awaiting Analysis", and name no product, so no CPE match can find them.
 
 So the Keycloak version check carries this case. Task #453 built it:
 
@@ -1579,8 +1583,7 @@ Eight faults came out of these runs and the review, and are fixed:
 
 Dependency-Check needs the NVD data. A download needs the network, and the NVD
 asks for an API key. osv-scanner needs the OSV data. Both follow the network
-grant of issue #98. Whether Dependency-Check reads dependencies in the
-`provided` scope is not tested.
+grant of issue #98.
 
 Task #472 ships osv-scanner with the grant `osv = "download"`. A spike on 24
 December 2026 found that offline osv-scanner 2.7.1 reads only the direct
@@ -1595,6 +1598,35 @@ effect. The dependency plugin 3.11.0 reads the property `includeScope`. So the
 classpath of the Java build holds every scope, test included, and the `provided`
 question above is moot for osv-scanner. ForePass reports a test dependency too,
 and its message names the scope.
+
+Task #458 ships Dependency-Check 13.1.0 with its own grant, `nvd = "download"`.
+The user chose on 24 December 2026 a self-built image, and the Dependency-Check
+project's mirror as the default source. The command line reads jars, so the
+runner scans the jars on each resolved module's classpath. That classpath holds
+every scope, so the `provided` question is moot here too. The runner also scans
+the jar, war, ear, and aar files of the target. A spike found three hazards:
+
+- A scan on a read-only data folder waits without end for a write lock.
+- A refresh that stops leaves a lock file, and a later scan then waits without
+  end. It also leaves a partial database that looks whole.
+- The scan sends a usage report to `scarf.sh` unless `DO_NOT_TRACK` is set.
+
+So the refresh runs on a staging copy, and only a refresh that finishes
+replaces the data. The scan runs on a copy of the database file alone, with a
+timeout, and the image sets `DO_NOT_TRACK`.
+
+The runs on public code show the noise. On a planted Spring Boot 2.5.0
+module, Dependency-Check gave 396 findings. Each of six Spring Framework jars
+got the same 48 CVEs of the NVD product `vmware:spring_framework`, and
+`log4j-api` got the CVEs of `log4j-core`. On Commons Compress and
+json-sanitizer, both tools found nothing.
+
+On Scoold, osv-scanner found a
+transitive Tomcat CVE, CVE-2026-118028, of CVSS score 9.1. Dependency-Check
+matched the jar to `apache:tomcat` 11.0.27, with the highest confidence, and
+found nothing. The NVD record of that CVE awaits analysis, and names no
+product. So the two tools miss different advisories, and the merged view joins
+them only on the same CVE of the same package version.
 
 ## FreeMarker templates
 
@@ -2110,7 +2142,7 @@ rule, its results are not recorded here.
 | Velocity | 2.5 | None |
 | Maven, for ForePass's own build under B3 | 3.10.3, which the user approved on 20 December 2026 | None |
 | osv-scanner | 2.7.1 | 2.8.0, 24 December 2026 |
-| Dependency-Check | 13.0.0 | 13.1.0, 20 December 2026 |
+| Dependency-Check | 13.1.0, which #458 pins on 24 December 2026 | None |
 | PIT | 1.31.0, which #460 pins on 22 December 2026 | 1.31.1, 28 December 2026 |
 | Infer | 1.3.0 | None |
 | Jazzer | 0.30.0, which #461 pins on 22 December 2026 | None |
@@ -2163,7 +2195,7 @@ work:
 | #455 | Velocity template checks | Shipped, closed on 20 December 2026 |
 | #456 | Java properties file checks | Shipped, closed on 19 December 2026 |
 | #457 | Cloud Run service file checks | Shipped, closed on 19 December 2026 |
-| #458 | Dependency-Check, after #98 | Open. osv-scanner shipped with #472 on 24 December 2026, so it can start |
+| #458 | Dependency-Check, after #98 | Shipped, closed on 24 December 2026 |
 | #459 | Infer, under Epic #47 | Shipped, closed on 22 December 2026 |
 | #460 | PIT and JaCoCo | Shipped, closed on 22 December 2026 |
 | #461 | Jazzer | Shipped, closed on 23 December 2026 |

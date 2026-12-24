@@ -20,10 +20,18 @@ Created: 2026
 - A finding of osv-scanner names its advisories, the CVSS score, the fixed versions, and the line of the dependency file (#472). A score of 7.0 or more is an error. The runner drops `IgnoredVulns` and `PackageOverrides` of an `osv-scanner.toml`, per decision D36, and names the file. A `conan.lock` is not checked, since OSV publishes no ConanCenter database.
 - An osv-scanner finding names a test or dev dependency, and a package that is a module of the target itself (#472). The same package in two files gives a finding in each.
 - osv-scanner names what it could not check (#472). That is a file that it could not read, or the files of an ecosystem whose database did not load. It is also the transitive dependencies of a Maven module that did not compile. Their earlier findings count as not checked, not as fixed.
+- OWASP Dependency-Check 13.1.0 checks the jars of a Java project against the NVD data, row T02-01, as a second opinion after osv-scanner (#458). It runs from the self-built image `forepass/dependency-check:13.1.0`. It reads the jars on each resolved module's classpath, and the jar, war, ear, and aar files of the target.
+- Dependency-Check runs only with the grant `[network] nvd = "download"` in the target's `forepass.toml` (#458). The value chooses the source: the project's mirror by default, `nvd-feeds` for the NVD's own feeds, or `nvd-api` for the NVD API. The API key comes only from the environment variable `NVD_API_KEY`, and no command line or report shows it.
+- The NVD data refreshes in a staging copy of `nvd-db/` in the output folder, with no file of the target (#458). Only a refresh that finishes replaces the database. The scan runs with no network, on a copy of the data.
+- A Dependency-Check finding names the module's `pom.xml` and line, the CVE, the CVSS score, the fixed versions, the matched NVD product, and its confidence (#458). A score of 7.0 or more, or a CVE in the CISA catalog of known exploited vulnerabilities, is an error.
+- A Dependency-Check suppression file is a note in category 12, and ForePass does not apply it (#458). ForePass applies the `add` entries of a hints file, and drops its `remove` entries, per decision D36.
+- When osv-scanner and Dependency-Check report the same CVE of the same package version, the merged view shows one row that names both (#458). An accepted risk of one covers the other's finding of that CVE, and no other.
 
 ### Changed
 
 - ForePass's own Java build lists the dependencies of each module, with the scope of each, through `dependency:list` (#472).
+- A finding can carry the issue that it reports, such as one advisory of one dependency (#458). The merged view and the shared accepted risks then join two tools only on the same issue.
+- A container can take an environment variable by name only, so its value never shows in the command line (#458).
 
 ### Fixed
 

@@ -150,7 +150,9 @@ Second, with no network, Maven compiles the copy and writes each module's
 classpath. Your project's plugins and annotation processors run in this step.
 The classpath holds the jars of every scope, test included. Maven also lists
 each module's dependencies with the scope of each, for
-[osv-scanner](dependencies-osv-scanner.md).
+[osv-scanner](dependencies-osv-scanner.md) and
+[Dependency-Check](dependencies-dependency-check.md). Dependency-Check also
+reads the jars of each module's classpath.
 
 The compile runs javac in its own process, through a small wrapper in the
 image. The wrapper copies javac's arguments into the work folder, so the Error

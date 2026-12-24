@@ -20,8 +20,12 @@ output folder, so it is never the baseline of a code run. See
 [Mutation testing with PIT](java-pit.md). A run of `forepass fuzz` writes its
 folder in `fuzz/<SLICE>/`, and keeps the corpus and the failing inputs of each
 fuzz test in `fuzz/state/`. See [Fuzz testing with Jazzer](java-jazzer.md).
+
 osv-scanner keeps the OSV database in `osv-db/` under the output folder, and
 each run reuses it. See [Dependencies with osv-scanner](dependencies-osv-scanner.md).
+Dependency-Check keeps the NVD data in `nvd-db/` under the output folder, and
+each run refreshes it. See
+[Dependencies with Dependency-Check](dependencies-dependency-check.md).
 
 | File | Reader | Content |
 |---|---|---|

@@ -40,6 +40,8 @@ The `code` command runs today. It runs these tools:
 - hadolint for Dockerfiles, and Docker Compose, dclint, and KICS for Compose files
 - SQLFluff for SQL, and plpgsql_check for PL/pgSQL functions
 - osv-scanner for dependencies with known vulnerabilities, with a network grant
+- Dependency-Check as a second opinion on Java dependencies, with its own network
+  grant
 
 The `mutate` command runs PIT's mutation tests on Java code, on the whole
 target or on a slice of it. See [Mutation testing with PIT](java-pit.md).
@@ -146,6 +148,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Dependencies with osv-scanner](dependencies-osv-scanner.md): dependencies
   with known vulnerabilities, in each ecosystem, from a self-built image. It
   downloads the OSV database only with the grant `osv = "download"`.
+- [Dependencies with Dependency-Check](dependencies-dependency-check.md): the
+  jars of a Java project, checked against the NVD data, as a second opinion.
+  It downloads the data only with the grant `nvd = "download"`.
 - [Dependabot coverage](dependabot-coverage.md): manifest folders and
   ecosystems that the Dependabot file does not watch, checked inside ForePass.
 - [Dockerfiles with hadolint](docker-hadolint.md): the Dockerfile analyzer,

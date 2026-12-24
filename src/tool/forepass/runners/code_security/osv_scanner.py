@@ -78,6 +78,7 @@ _EXIT_NO_PACKAGES = 128
 _CONFIG_NAME = tool_settings.OSV_SCANNER_NAMES[0]
 _EXIT_NO_DATABASE = 127
 _UNIT = "forepass/unit"
+_ISSUE = "forepass/issue"
 # osv-scanner's stderr line for an ecosystem whose database it could not load, and for a file it could not read.
 _DATABASE_FAILED = re.compile(r"could not load db for (?P<ecosystem>\S+) ecosystem")
 _UNPARSED = re.compile(r"Error during extraction: \(extracting as [^)]*\) (?P<path>scan/[^:\n]+): ")
@@ -180,6 +181,15 @@ def own_modules(root: Path, files: Iterable[str]) -> frozenset[str]:
         if len(parts) == 3:
             found.add(":".join(parts))
     return frozenset(found)
+
+
+def issue_key(ecosystem: str, name: str, version: str, advisory: str) -> str:
+    """Returns the issue property of an advisory of one package version, shared with Dependency-Check.
+
+    The merged view joins the findings of osv-scanner and Dependency-Check only when this key matches, so each tool's
+    advisories of one dependency join their own twins and no others.
+    """
+    return f"{ecosystem.lower()}:{name}@{version}#{advisory}"
 
 
 def unit_of(folder: str) -> str:
@@ -342,7 +352,7 @@ def _package_findings(entry: dict, uri: str, module: str | None, root: Path, sco
             message += f" It is a {'/'.join(groups)} dependency."
         if ecosystem == "Maven" and f"{name}:{version}" in own:
             message += " It is a module of this project, at the project's own version."
-        properties = {"forepass/row": ROW}
+        properties = {"forepass/row": ROW, _ISSUE: issue_key(ecosystem, name, version, (cves or ids)[0])}
         if module is not None:
             message += " The Java build resolved this version, so it may come through another dependency."
             properties[_UNIT] = unit_of(module)
@@ -350,7 +360,7 @@ def _package_findings(entry: dict, uri: str, module: str | None, root: Path, sco
             rule_id=RULE,
             message=message,
             uri=uri,
-            start_line=_line_of(root / uri, name, ecosystem),
+            start_line=line_of(root / uri, name, ecosystem),
             level="error" if severity is not None and severity >= _HIGH_SEVERITY else "warning",
             fingerprint_key=f"{ecosystem}:{name}:{version}:{ids[0]}",
             properties=properties,
@@ -381,7 +391,7 @@ def _fixed_versions(details: Sequence[dict], name: str) -> tuple[list[str], bool
     return fixed[:5], unfixed
 
 
-def _line_of(path: Path, name: str, ecosystem: str) -> int | None:
+def line_of(path: Path, name: str, ecosystem: str) -> int | None:
     """Returns the first line of a dependency file that names the package, or None."""
     needle = name.rsplit(":", 1)[-1] if ecosystem == "Maven" else name
     if not needle:

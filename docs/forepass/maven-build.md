@@ -156,8 +156,9 @@ In an XML file, the words after the rule are its reason:
 
 ## What it does not check
 
-- Dependencies with known vulnerabilities. See osv-scanner and
-  Dependency-Check, issue #98.
+- Dependencies with known vulnerabilities. See
+  [osv-scanner](dependencies-osv-scanner.md) and
+  [Dependency-Check](dependencies-dependency-check.md).
 - A parent or a BOM from a repository. Its versions and plugin versions are
   out of sight.
 - Maven's user and global settings, outside your repository

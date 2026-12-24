@@ -642,6 +642,7 @@ target.
 | djLint | `[tool.djlint]` in `pyproject.toml`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`, in the folder of a template or a folder above it, and `.djlint_rules.yaml` | `custom_blocks`, `custom_html`, and each custom rule that is a pattern | `ignore`, `per-file-ignores`, `exclude`, `extend_exclude`, `require_pragma`, `ignore_blocks`, and `use_gitignore`. Also each custom rule with a `python_module`, which would run target code |
 | Infer | `.inferconfig` at the target root, unless the setting `infer = false` skips Infer | A checker set to `true`, `enable-issue-type`, and the taint options `pulse-taint-sources`, `pulse-taint-sinks`, `pulse-taint-propagators`, and `pulse-taint-policies` | Every other option, such as a checker set to `false`, `disable-issue-type`, a path list, `pulse-taint-sanitizers`, and `pulse-taint-config` |
 | osv-scanner | `osv-scanner.toml` in the folder of each dependency file | `GoVersionOverride` and `ScanGoModVersion` | `IgnoredVulns` and `PackageOverrides` |
+| Dependency-Check | A hints file, an XML file of any name with the hints namespace | Each `add` entry | Each `remove` entry. A suppression file, which only hides findings, is not applied at all |
 | SQLFluff | `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, or `pyproject.toml` in each folder | `dialect`, and the `placeholder` templater with a known `param_style`, from the target root only | `rules`, `exclude_rules`, and `ignore`. Also the `jinja` and `python` templaters, which run template code, and `param_regex` |
 
 ForePass also drops each setting of a file that this table does not name. An example is an output format, which ForePass sets for itself. ForePass also
@@ -794,6 +795,18 @@ target. Then it scans with the network off. See
 ```toml
 [network]
 osv = "download"
+```
+
+Dependency-Check needs the NVD data. The grant `nvd = "download"` lets it
+download the data from the Dependency-Check project's mirror. The value
+`nvd-feeds` chooses the NVD's own feeds, and `nvd-api` chooses the NVD API,
+with a key in the environment variable `NVD_API_KEY`. Its container with the
+network gets no file of the target. See
+[Dependencies with Dependency-Check](dependencies-dependency-check.md).
+
+```toml
+[network]
+nvd = "download"
 ```
 
 ## Examples

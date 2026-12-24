@@ -136,6 +136,12 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/osv-scanner:2.7.1"
 
+[tools.dependency-check]
+version = "13.1.0"
+digest = "self-built"
+license_class = "A"
+source = "forepass/dependency-check:13.1.0"
+
 [tools.velocity]
 version = "2.5"
 digest = "self-built"

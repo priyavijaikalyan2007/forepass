@@ -80,6 +80,7 @@ _TOOL_LABELS = {
     "kics": "KICS",
     "djlint": "djLint",
     "osv-scanner": "osv-scanner",
+    "dependency-check": "Dependency-Check",
     "pmd": "PMD",
     "spotbugs": "SpotBugs",
     "infer": "Infer",
@@ -195,6 +196,11 @@ _SPOTBUGS_IMPORT = re.compile(r"^\s*import\s+edu\.umd\.cs\.findbugs\.annotations
 _FB_JUSTIFICATION = re.compile(r"\bjustification\s*=\s*\"(?P<text>(?:[^\"\\]|\\.)*)\"")
 # The root element of a SpotBugs filter file. ForePass passes no filter of the target to SpotBugs.
 _SPOTBUGS_FILTER = re.compile(r"<FindBugsFilter[\s>/]")
+# The namespace of a Dependency-Check suppression file, of any schema version. Its file name is the target's choice.
+_DEPENDENCY_CHECK_SUPPRESSIONS = re.compile(r"jeremylong\.github\.io/DependencyCheck/dependency-suppression")
+# A Dependency-Check hints file, and a `remove` entry in it, which takes evidence away and can hide a finding.
+_DEPENDENCY_CHECK_HINTS = re.compile(r"jeremylong\.github\.io/DependencyCheck/dependency-hint")
+_HINTS_REMOVE = re.compile(r"<\s*(?:[\w.-]+:)?remove[\s>/]")
 _FOREPASS = re.compile(r"(?P<marker>forepass:ignore)\b(?P<rest>.*)")
 # Infer's comments, which hide the issue types that they list on the next line or lines, per Suppressions.ml in Infer
 # 1.3.0. Infer matches each keyword with a space after it.
@@ -401,6 +407,15 @@ class SuppressionCommentRunner:
                 continue
             if path.name.lower().endswith(".xml") and any(_SPOTBUGS_FILTER.search(line) for line in lines[:50]):
                 findings.append(_file_finding(relative, "spotbugs"))
+            if path.name.lower().endswith(".xml") and any(
+                _DEPENDENCY_CHECK_SUPPRESSIONS.search(line) for line in lines[:50]
+            ):
+                findings.append(_file_finding(relative, "dependency-check"))
+            if path.name.lower().endswith(".xml") and any(_DEPENDENCY_CHECK_HINTS.search(line) for line in lines[:50]):
+                if any(_HINTS_REMOVE.search(line) for line in lines):
+                    review = tool_settings.Review("dependency-check", kept=("add",), hiding=("remove",))
+                    if (note := _review_finding(path, relative, review)) is not None:
+                        findings.append(note)
             javac_pass = folders is None or any(relative.startswith(f"{folder}/") for folder in folders)
             found = _findings_for(relative, lines, javac_pass)
             if not javac_pass and relative.lower().endswith(".java"):

@@ -18,7 +18,10 @@ database. That database gathers the advisories of each ecosystem, such as the
 GitHub Advisory Database, PyPA, RustSec, and the Go vulnerability database.
 
 ForePass runs osv-scanner 2.7.1 in `forepass code`. Each finding is row T02-01
-of category 2, "Supply chain and system".
+of category 2, "Supply chain and system". For Java, ForePass also runs
+[Dependency-Check](dependencies-dependency-check.md) as a second opinion. When
+both tools report the same CVE of the same package version, the report shows
+one row that names both.
 
 ## The grant
 

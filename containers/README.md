@@ -78,4 +78,5 @@ a registry under the same name.
 | pit | `pit/` | `forepass/pit:1.31.0` |
 | jazzer | `jazzer/` | `forepass/jazzer:0.30.0` |
 | osv-scanner | `osv-scanner/` | `forepass/osv-scanner:2.7.1` |
+| dependency-check | `dependency-check/` | `forepass/dependency-check:13.1.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

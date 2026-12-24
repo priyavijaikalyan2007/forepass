@@ -22,6 +22,7 @@ network only when the target's configuration grants it for that tool.
 """
 
 import os
+import re
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -41,6 +42,8 @@ TMP_HOME_ENV = {"HOME": CONTAINER_TMP}
 
 # The separator between an image name and its content digest.
 _DIGEST_SEPARATOR = "@sha256:"
+# A name that `pass_env` accepts, so a value can never ride in as `NAME=value`.
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # Each container gets a name with this prefix, so a run that times out can stop it by name. Killing the runtime's
 # client alone leaves the container running.
@@ -77,6 +80,7 @@ def build_run_command(
     platform: str | None = None,
     name: str | None = None,
     exec_tmp: bool = False,
+    pass_env: Sequence[str] = (),
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -107,6 +111,9 @@ def build_run_command(
         exec_tmp: Whether programs may run from the scratch folder /tmp. It is false by default, so /tmp is
             mounted with the runtime's own noexec option. Only a tool that must unpack and load its own native
             library there, such as Jazzer, asks for it.
+        pass_env: The names of environment variables that the runtime copies from ForePass's own environment into
+            the container. Each name becomes a `-e NAME` flag with no value, so a secret, such as an API key, never
+            shows in the command line. The runtime leaves out a name that is not set.
 
     Returns:
         The full argument vector for the runtime.
@@ -152,6 +159,10 @@ def build_run_command(
 
     for key, value in (env or {}).items():
         argv += ["-e", f"{key}={value}"]
+    for key in pass_env:
+        if not _ENV_NAME.fullmatch(key):
+            raise ForePassError(f"The environment variable name '{key}' is not valid.")
+        argv += ["-e", key]
 
     for mount in mounts:
         mode = "ro" if mount.read_only else "rw"
