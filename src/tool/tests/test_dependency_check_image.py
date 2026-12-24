@@ -94,7 +94,8 @@ def test_dependency_check_reads_the_resolved_jars_and_the_archives_offline(tmp_p
     assert ("managed/pom.xml", "org.yaml:snakeyaml") in found, result.message
     assert ("lib/commons-text-1.9.jar", "org.apache.commons:commons-text") in found, result.message
     text4shell = [item for item in results if "CVE-2022-42889" in item["message"]["text"]]
-    assert text4shell and text4shell[0]["level"] == "error"
+    assert text4shell and text4shell[0]["level"] == "warning"
+    assert all(item["level"] == "error" for item in results if "CISA lists it" in item["message"]["text"])
     assert all(item["properties"]["forepass/issue"].count("#CVE-") == 1 for item in results)
     junit = [item["message"]["text"] for item in results if item["message"]["text"].startswith("junit:junit 4.12")]
     assert all("It is a test dependency." in text for text in junit), junit

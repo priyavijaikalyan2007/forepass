@@ -97,6 +97,9 @@ SPOTBUGS_THRESHOLDS = ("high", "medium", "low")
 # Where the suppression finder counts a @SuppressWarnings value that only the Error Prone pass honors: in the main
 # code that the pass compiles, or in every Java file. The user chose the setting and its default on 21 December 2026.
 ERRORPRONE_SUPPRESSION_SCOPES = ("honored", "everywhere")
+# How a Dependency-Check finding gets its level: "kev" makes only a CVE of the CISA catalog an error, "score" also
+# a CVSS score of 7.0 or more.
+DEPENDENCY_CHECK_LEVELS = ("kev", "score")
 SPOTBUGS_EFFORTS = ("min", "default", "max")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 # An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
@@ -208,6 +211,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     "errorprone_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "nullaway_annotated_packages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "errorprone_suppressions": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "dependency_check_level": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Infer runs by default, and `infer = false` skips it (#459).
     "infer": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "template_accessibility": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -734,6 +738,21 @@ class Configuration:
         """
         return _as_choice(
             "errorprone_suppressions", self.raw.get("errorprone_suppressions", "honored"), ERRORPRONE_SUPPRESSION_SCOPES
+        )
+
+    def dependency_check_level(self) -> str:
+        """Returns how a Dependency-Check finding gets its level.
+
+        "kev", the default that the user chose on 24 December 2026, makes a finding a warning, unless the CISA catalog
+        lists its CVE as exploited. Dependency-Check's CPE matching gives each jar of a product family the CVEs of
+        the whole family, so most of its findings are noise. "score" also makes a CVSS score of 7.0 or more an error,
+        as for osv-scanner.
+
+        Raises:
+            ForePassError: If the value is not one of them.
+        """
+        return _as_choice(
+            "dependency_check_level", self.raw.get("dependency_check_level", "kev"), DEPENDENCY_CHECK_LEVELS
         )
 
     def errorprone_skip(self) -> tuple[str, ...]:
@@ -1423,6 +1442,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "spotbugs_threshold": lambda key, value: _as_choice(key, value, SPOTBUGS_THRESHOLDS),
     "spotbugs_effort": lambda key, value: _as_choice(key, value, SPOTBUGS_EFFORTS),
     "errorprone_suppressions": lambda key, value: _as_choice(key, value, ERRORPRONE_SUPPRESSION_SCOPES),
+    "dependency_check_level": lambda key, value: _as_choice(key, value, DEPENDENCY_CHECK_LEVELS),
     "nullaway_annotated_packages": lambda key, value: Configuration(raw={key: value}).nullaway_annotated_packages(),
 }
 

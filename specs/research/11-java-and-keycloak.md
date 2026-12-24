@@ -1616,10 +1616,13 @@ replaces the data. The scan runs on a copy of the database file alone, with a
 timeout, and the image sets `DO_NOT_TRACK`.
 
 The runs on public code show the noise. On a planted Spring Boot 2.5.0
-module, Dependency-Check gave 396 findings. Each of six Spring Framework jars
-got the same 48 CVEs of the NVD product `vmware:spring_framework`, and
-`log4j-api` got the CVEs of `log4j-core`. On Commons Compress and
-json-sanitizer, both tools found nothing.
+module, Dependency-Check gave 396 findings.
+
+Each of six Spring Framework jars
+got the same 48 CVEs of the NVD product `vmware:spring_framework`. `log4j-api`
+got three CVEs of the product `apache:log4j`. Only CVE-2026-49844 concerns the
+Log4j API. The others concern the Log4j 1 bridge and a TLS host name check.
+On Commons Compress and json-sanitizer, both tools found nothing.
 
 On Scoold, osv-scanner found a
 transitive Tomcat CVE, CVE-2026-118028, of CVSS score 9.1. Dependency-Check
@@ -1627,6 +1630,13 @@ matched the jar to `apache:tomcat` 11.0.27, with the highest confidence, and
 found nothing. The NVD record of that CVE awaits analysis, and names no
 product. So the two tools miss different advisories, and the merged view joins
 them only on the same CVE of the same package version.
+
+The noise decided the level. The user chose on 24 December 2026 that a
+Dependency-Check finding is a warning, unless the CISA catalog lists its CVE.
+When osv-scanner reports the same CVE, its finding gives the merged row its
+level. The setting `dependency_check_level = "score"` brings back an error at a
+CVSS score of 7.0. The source `nvd-feeds` worked on a second try. The first
+download timed out on a file of the NVD, as the project's documentation warns.
 
 ## FreeMarker templates
 

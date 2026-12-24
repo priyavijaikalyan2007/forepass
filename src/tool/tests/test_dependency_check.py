@@ -71,8 +71,7 @@ _LOG4J_VULNS = [
 ]
 
 
-def _report(work_jars: dict[str, list[dict]], archives: dict[str, list[dict]] | None = None,
-            suppressed: int = 0) -> dict:
+def _report(work_jars: dict[str, list[dict]], archives: dict[str, list[dict]] | None = None) -> dict:
     dependencies = []
     for relative, vulns in work_jars.items():
         name = relative.rsplit("/", 1)[-1]
@@ -83,9 +82,7 @@ def _report(work_jars: dict[str, list[dict]], archives: dict[str, list[dict]] | 
             "fileName": name, "filePath": f"/work/{relative}", "packages": [{"id": purl, "confidence": "HIGH"}],
             "vulnerabilityIds": [{"id": f"cpe:2.3:a:{product}:{parts[-2]}:*:*:*:*:*:*:*", "confidence": "HIGHEST"}],
             "vulnerabilities": vulns,
-            "suppressedVulnerabilities": [{"name": f"CVE-0-{index}"} for index in range(suppressed)],
         })
-        suppressed = 0
     for relative, vulns in (archives or {}).items():
         dependencies.append({"fileName": relative.rsplit("/", 1)[-1], "filePath": f"/archives/{relative}",
                              "vulnerabilities": vulns})
@@ -324,7 +321,8 @@ def test_findings_name_the_module_pom_the_line_the_fix_and_the_score(tmp_path: P
     assert len(results) == 2
     first = next(item for item in results if "CVE-2022-1471" in item["message"]["text"])
     text = first["message"]["text"]
-    assert first["level"] == "error"
+    # By default, only a CVE in the CISA catalog is an error, since most of Dependency-Check's matches are noise.
+    assert first["level"] == "warning"
     assert first["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "app/pom.xml"
     assert first["locations"][0]["physicalLocation"]["region"]["startLine"] == 5
     assert text.startswith("org.yaml:snakeyaml 1.28 has a known vulnerability, CVE-2022-1471, of CVSS score 9.8.")
@@ -341,16 +339,30 @@ def test_findings_name_the_module_pom_the_line_the_fix_and_the_score(tmp_path: P
 def test_a_known_exploited_vulnerability_is_an_error_and_the_scope_is_named(tmp_path: Path) -> None:
     report = _report({_LOG4J_JAR: _LOG4J_VULNS})
     results = _results(_run(tmp_path, _FakeCommandRunner(report=report)))
+    assert {item["level"] for item in results if "CVE-2026-34479" in item["message"]["text"]} == {"warning"}
     exploited = next(item for item in results if "CVE-2021-44228" in item["message"]["text"])
     assert exploited["level"] == "error"
     assert "CISA lists it as exploited in the wild." in exploited["message"]["text"]
     assert "It is a test dependency." in exploited["message"]["text"]
     assert "of CVSS score 10." in exploited["message"]["text"]
     assert "Fixed in 2.15.0." in exploited["message"]["text"]
-    # The highest score of the versions decides the level, not the severity word.
     highest = next(item for item in results if "CVE-2026-34479" in item["message"]["text"])
-    assert highest["level"] == "error"
     assert "The NVD record names no fixed version." in highest["message"]["text"]
+
+
+def test_the_score_level_makes_a_cvss_score_of_seven_an_error(tmp_path: Path) -> None:
+    config = configuration.Configuration(raw={"network": {"nvd": "download"}, "dependency_check_level": "score"})
+    report = _report({_LOG4J_JAR: _LOG4J_VULNS, _SNAKEYAML_JAR: _SNAKEYAML_VULNS})
+    results = _results(_run(tmp_path, _FakeCommandRunner(report=report), config=config))
+    levels = {item["message"]["text"].split(", ")[1]: item["level"] for item in results}
+    # The highest score of the versions decides the level, not the severity word: v3 7.5 against v4 6.9.
+    assert levels == {"CVE-2021-44228": "error", "CVE-2026-34479": "error", "CVE-2022-1471": "error",
+                      "CVE-2022-38750": "warning"}
+
+
+def test_an_unknown_level_fails_the_configuration() -> None:
+    with pytest.raises(ForePassError):
+        configuration.Configuration(raw={"dependency_check_level": "loud"}).dependency_check_level()
 
 
 def test_a_jar_on_two_modules_gives_a_finding_in_each(tmp_path: Path) -> None:
@@ -410,12 +422,6 @@ def test_without_a_build_each_pom_is_not_checked_and_no_container_runs(tmp_path:
     assert result.unchecked_units == frozenset({"resolved:app/pom.xml"})
     assert "resolved no module" in result.message and 'maven = "resolve"' in result.message
     assert fake.calls == []
-
-
-def test_the_projects_own_list_of_false_positives_is_counted(tmp_path: Path) -> None:
-    report = _report({_SNAKEYAML_JAR: _SNAKEYAML_VULNS}, suppressed=2)
-    result = _run(tmp_path, _FakeCommandRunner(report=report))
-    assert "list of false positives hid 2 match(es)" in result.message
 
 
 _HINTS = (

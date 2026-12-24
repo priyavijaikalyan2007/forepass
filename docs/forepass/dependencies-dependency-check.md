@@ -64,7 +64,7 @@ root, and neither can gain privileges.
 1. With the network, Dependency-Check refreshes the NVD data. Its container
    gets no file of your project, only the data folder. The first download takes
    under a minute from the mirror, and makes a database of about 270 MB. A
-   later refresh fetches only the changes.
+   later refresh downloads only the feed files that changed since the last one.
 2. With no network, Dependency-Check reads the jars, and checks them against
    the data.
 
@@ -121,9 +121,20 @@ another dependency.
 | Field | Meaning |
 |---|---|
 | Rule | `dependency-check.vulnerable-dependency` |
-| Level | Error for a CVSS score of 7.0 or more, or for a vulnerability in the CISA catalog. Otherwise warning. The score is the highest of the CVSS version 2, 3, and 4 scores |
+| Level | Error for a CVE in the CISA catalog of known exploited vulnerabilities. Otherwise warning, by default. The setting below can make a CVSS score of 7.0 or more an error too |
 | Line | The first line of the `pom.xml` that names the artifact, when ForePass finds it |
 | Message | The CVE, the score, the NVD description, and the versions that fix it. It says when CISA lists the CVE as exploited. It names the NVD product that Dependency-Check matched, with its confidence, and a Maven scope other than `compile` |
+
+Most findings of Dependency-Check are warnings by default, because its matches
+are noisy. When osv-scanner reports the same CVE, its finding gives the row its
+level. To make a CVSS score of 7.0 or more an error, as for osv-scanner, set:
+
+```toml
+dependency_check_level = "score"
+```
+
+The default is `"kev"`. The score is the highest of the CVSS version 2, 3, and
+4 scores.
 
 The fingerprint is the package, the version, and the CVE. So a finding is the
 same across runs, and it is fixed when you upgrade the package.
@@ -143,16 +154,18 @@ such as its name and its manifest. The NVD often names one product for a whole
 family of jars. Then each jar of the family gets each CVE of the product. For
 example, each Spring Framework jar, such as `spring-core` and `spring-jcl`,
 gets each CVE of the product `vmware:spring_framework`. The CVE may concern
-only one module, such as `spring-webmvc`. In the same way, `log4j-api` gets the
-CVEs of `log4j-core`.
+only one module, such as `spring-webmvc`. In the same way, `log4j-api` gets
+the CVEs of other Log4j modules, such as the Log4j 1 bridge, besides its own.
 
 So expect more findings from Dependency-Check than from osv-scanner, and more
 false positives. The message names the matched product and its confidence, so
 you can judge each match. To accept a false positive, add it to the register of
 [Accepted risks](accepted-risks.md), with a reason and a review date.
 
-The project's own list of false positives hides the matches that the project
-knows to be wrong. The summary says how many matches it hid.
+The project's own list of false positives removes the matches that the project
+knows to be wrong. Each refresh fetches the list, and the scan reads the copy.
+Dependency-Check removes these matches without a record, so the report cannot
+count them.
 
 ## Your suppression and hints files
 
@@ -175,8 +188,9 @@ the settings files of the other tools.
   "Awaiting Analysis", names no product, so Dependency-Check cannot match it to
   a jar. osv-scanner reads other advisory data, so it often reports such a CVE.
   This is one reason that ForePass runs both tools.
-- A Gradle project, unless the target's own build gives the Java build its
-  classpath. See [The Java build](java-build.md).
+- The dependencies of a Gradle project. ForePass's own Java build reads Maven
+  projects only. The jar files in your repository are still checked. See
+  [The Java build](java-build.md).
 - The JavaScript, Python, .NET, Go, and Ruby files that Dependency-Check can
   also read. ForePass gives it jar files only. osv-scanner reads the lock files
   of those ecosystems.

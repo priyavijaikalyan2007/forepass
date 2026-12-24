@@ -128,6 +128,7 @@ This rule stops one global file from widening access to every target.
 | `errorprone_skip` | Neutral | Global or per-target | The lists join |
 | `nullaway_annotated_packages` | Neutral | Global or per-target | The per-target list replaces the global list |
 | `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `dependency_check_level` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `template_accessibility` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer_skip` | Neutral | Global or per-target | The lists join |
@@ -346,6 +347,11 @@ errorprone_skip = ["InvalidBlockTag", "deprecation"]
 nullaway_annotated_packages = ["org.example"]
 errorprone_suppressions = "everywhere"
 ```
+
+`dependency_check_level` sets the level of a Dependency-Check finding. The
+default, `"kev"`, makes a finding an error only when the CISA catalog lists its
+CVE as exploited. `"score"` also makes a CVSS score of 7.0 or more an error. See
+[Dependencies with Dependency-Check](dependencies-dependency-check.md).
 
 Two settings control Infer. See [Infer for Java](java-infer.md#settings).
 

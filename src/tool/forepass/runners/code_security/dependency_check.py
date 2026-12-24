@@ -171,13 +171,11 @@ class Outcome:
         unreadable: The container path of each file that Dependency-Check could not read.
         stale: Whether the refresh failed, so the scan used the earlier database.
         modified: When the NVD data was last modified, as Dependency-Check reports it, or "".
-        hidden: How many matches the project's own list of false positives hid.
     """
 
     unreadable: tuple[str, ...] = ()
     stale: bool = False
     modified: str = ""
-    hidden: int = 0
 
 
 def target_files(root: Path, scope: ScanScope) -> tuple[list[str], list[str], list[str]]:
@@ -275,19 +273,20 @@ def _renamed(element: ElementTree.Element) -> ElementTree.Element:
     return element
 
 
-def findings(report: Mapping, prepared: Prepared, root: Path) -> tuple[list[sarif.Finding], int]:
-    """Converts Dependency-Check's JSON report into findings, and counts the matches its own list hid.
+def findings(report: Mapping, prepared: Prepared, root: Path, level: str = "kev") -> list[sarif.Finding]:
+    """Converts Dependency-Check's JSON report into findings.
+
+    With the level "kev", a finding is an error only when the CISA catalog lists its CVE. With "score", a CVSS score
+    of 7.0 or more is an error too.
 
     A vulnerability of a jar that the build resolved gives one finding at the build file of each module whose
     classpath holds the jar. A vulnerability of an archive of the target gives one finding at the archive.
     """
     by_path = {jar.container: jar for jar in prepared.jars}
     found: dict[tuple[str, str], sarif.Finding] = {}
-    hidden = 0
     for dependency in report.get("dependencies") or []:
         if not isinstance(dependency, dict):
             continue
-        hidden += len(dependency.get("suppressedVulnerabilities") or [])
         jar = _owner(str(dependency.get("filePath", "")), by_path)
         if jar is None:
             continue
@@ -296,9 +295,10 @@ def findings(report: Mapping, prepared: Prepared, root: Path) -> tuple[list[sari
         for vulnerability in dependency.get("vulnerabilities") or []:
             if not isinstance(vulnerability, dict) or not vulnerability.get("name"):
                 continue
-            for finding in _placed(vulnerability, dependency, jar, name, version, ecosystem, nested, prepared, root):
+            for finding in _placed(vulnerability, dependency, jar, name, version, ecosystem, nested, prepared, root,
+                                   level):
                 found.setdefault((finding.uri, finding.fingerprint_key or ""), finding)
-    return list(found.values()), hidden
+    return list(found.values())
 
 
 def _owner(path: str, by_path: Mapping[str, Jar]) -> Jar | None:
@@ -325,7 +325,7 @@ def _package(dependency: Mapping, jar: Jar) -> tuple[str, str, str]:
 
 
 def _placed(vulnerability: Mapping, dependency: Mapping, jar: Jar, name: str, version: str, ecosystem: str,
-            nested: bool, prepared: Prepared, root: Path) -> Iterable[sarif.Finding]:
+            nested: bool, prepared: Prepared, root: Path, levels: str) -> Iterable[sarif.Finding]:
     """Yields the finding of one vulnerability at each place that holds the dependency."""
     advisory = str(vulnerability["name"])
     score = _score(vulnerability)
@@ -353,7 +353,8 @@ def _placed(vulnerability: Mapping, dependency: Mapping, jar: Jar, name: str, ve
         message += f", with {confidence.lower()} confidence." if confidence else "."
     if nested:
         message += f" It is inside {jar.uri or jar.coordinates}."
-    level = "error" if exploited or (score is not None and score >= _HIGH_SEVERITY) else "warning"
+    high = levels == "score" and score is not None and score >= _HIGH_SEVERITY
+    level = "error" if exploited or high else "warning"
     issue = osv_scanner.issue_key(ecosystem, name, version, advisory)
     properties: dict[str, object] = {"forepass/row": ROW, _ISSUE: issue}
     if jar.uri is not None:
@@ -615,9 +616,9 @@ class DependencyCheckRunner:
             return _result(base.RunnerStatus.FAILED, f"ForePass could not read Dependency-Check's report: {error}")
         if not isinstance(report, dict):
             return _result(base.RunnerStatus.FAILED, "Dependency-Check's report is not a JSON object.")
-        found, hidden = findings(report, prepared, root)
+        found = findings(report, prepared, root, self._config.dependency_check_level())
         unreadable = sorted({match["path"] for match in _ANALYSIS_FAILED.finditer(result.stdout + result.stderr)})
-        outcome = Outcome(tuple(unreadable), stale, _modified(report), hidden)
+        outcome = Outcome(tuple(unreadable), stale, _modified(report))
         return _result(base.RunnerStatus.RAN, _summary(prepared, found, outcome), prepared, found, outcome)
 
     def _refresh(self, image: str, staging: Path, cache: Path, mode: str) -> bool:
@@ -795,8 +796,6 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
         message += f" The NVD data was last modified on {outcome.modified}, UTC."
     if outcome.stale:
         message += " The refresh of the NVD data failed, so it used the earlier copy."
-    if outcome.hidden:
-        message += f" The project's own list of false positives hid {outcome.hidden} match(es)."
     if prepared.poms and not prepared.built:
         reason = f" {prepared.build_message}" if prepared.build_message else ""
         message += f" The Java build resolved no module, so no Maven dependency was checked.{reason}"
