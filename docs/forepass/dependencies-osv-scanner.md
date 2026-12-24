@@ -119,6 +119,24 @@ named in the summary, and its earlier transitive findings count as not checked,
 not as fixed. So is a `pom.xml` that no Maven build of ForePass read, such as
 one outside each reactor.
 
+## Gradle projects
+
+osv-scanner reads a Gradle project's `gradle.lockfile`, if it has one. Most
+Gradle projects have none, so ForePass also reads the versions that its own
+Gradle build resolved, with the grant `gradle = "resolve"`. The build gives each
+dependency a scope from the classpaths that hold it, as
+[ForePass's own Gradle build](java-build.md#forepasss-own-gradle-build) says.
+A finding of such a version names the project's `build.gradle` or
+`build.gradle.kts`. Run `gradle dependencies` in the project to see which
+dependency brings it.
+
+Without the grant, or when Gradle cannot configure the build, the summary
+names the Gradle files that were not read. Their earlier findings count as not
+checked, not as fixed.
+
+A project whose classpaths Gradle could not all resolve counts the same way.
+The summary names it.
+
 ## What it reports
 
 osv-scanner groups the advisories of each package that name the same

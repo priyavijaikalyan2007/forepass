@@ -143,8 +143,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
   from the JaCoCo report that the project's own build wrote. A limit setting
   turns low coverage into a finding.
 - [The Java build](java-build.md): how ForePass compiles a copy of your Java
-  code for the tools that read class files. It uses your build command or its
-  own Maven build.
+  code for the tools that read class files. It uses your build command, or its
+  own Maven or Gradle build.
 - [Dependencies with osv-scanner](dependencies-osv-scanner.md): dependencies
   with known vulnerabilities, in each ecosystem, from a self-built image. It
   downloads the OSV database only with the grant `osv = "download"`.

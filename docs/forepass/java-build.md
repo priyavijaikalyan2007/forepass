@@ -28,7 +28,7 @@ ForePass takes the first way that applies.
 | Way | When | Network |
 |---|---|---|
 | Your own build | The per-target settings `java_build_command` and `java_build_image` are both set | None |
-| ForePass's own build | The per-target grant `network = { maven = "resolve" }` is set, and the project has a `pom.xml` | For the download only |
+| ForePass's own build | The per-target grant `maven = "resolve"` is set for a `pom.xml`, or `gradle = "resolve"` for a Gradle build | For the download only |
 | No build | Neither is set | None |
 
 With no build, the tools that read class files skip. The run summary has a
@@ -100,7 +100,7 @@ or from `build/classes/java/main`, as Gradle writes them. A module that wrote no
 classpath file is still checked, without its dependencies, and the summary says
 so. So the command can run Gradle too, if it writes each classpath file.
 
-## ForePass's own build
+## ForePass's own Maven build
 
 With the grant, ForePass builds a Maven project itself:
 
@@ -251,6 +251,150 @@ java_build_profiles = ["extension"]
 
 A test fixture pom, under `src/test` or `src/it`, is not a reactor root.
 
+## ForePass's own Gradle build
+
+With this grant, ForePass builds each Gradle build of your project itself:
+
+```toml
+[network]
+gradle = "resolve"
+```
+
+A Gradle build is a top-most folder with a settings file or a build file, such
+as `settings.gradle.kts` or `build.gradle`. A build file under that folder
+belongs to that build, so ForePass does not build it alone. A project with
+both a `pom.xml` and a Gradle build needs both grants for both builds.
+
+This grant reaches further than the Maven grant. To learn what to download,
+Gradle runs your settings and build scripts, and the build logic that they
+include, such as `buildSrc`. That code runs with the network, in a container
+with no access to your machine. So grant it only for a project whose build
+scripts you trust with the network.
+
+### Which Gradle runs
+
+ForePass never runs your Gradle wrapper script or its jar. It reads the
+release that `gradle/wrapper/gradle-wrapper.properties` names in
+`distributionUrl`, such as 9.9.4. Then it downloads that release from
+services.gradle.org, whatever host the file names. The download runs in a
+container that holds no copy of your project.
+
+On each run, ForePass checks the release in a container with no network:
+
+- Its SHA-256 must match the one that services.gradle.org publishes. If the
+  wrapper pins a `distributionSha256Sum` for a `-bin` release, it must match
+  that too.
+- Its PGP signature must come from one of Gradle's release keys, as
+  [gradle.org/keys](https://gradle.org/keys/) lists them. ForePass's image
+  holds both keys.
+- Gradle revoked its previous key on 8 August 2026, when a new key replaced
+  it. A signature of the previous key counts only when it is older than that
+  date.
+- The signature must be at least seven days old, by the setting
+  `min_tool_age_days`.
+
+ForePass keeps each release in the `gradle-dists` folder of the output folder,
+so a later run downloads none. It checks the kept release again on each run.
+
+Gradle runs on Java 21 from release 8.5 on, so a wrapper that names an older
+release does not build. Neither does a wrapper that names a release candidate
+or a custom distribution. The setting `java_build_gradle_version` names a final
+release to run instead, as for a build with no wrapper:
+
+```toml
+java_build_gradle_version = "8.14.9"
+```
+
+The setting replaces the wrapper's release for each Gradle build of the
+project.
+
+### The two steps
+
+For each Gradle build, ForePass takes two steps on the copy:
+
+1. With the network, Gradle configures the build and downloads its plugins.
+   Then a ForePass init script resolves each configuration of each project.
+   So each dependency is in the copy's own Gradle folder.
+2. With no network, and with Gradle's `--offline` flag, Gradle compiles the
+   main classes. Your plugins and annotation processors run in this step.
+
+For PIT and Jazzer, step 2 also compiles the test classes. Gradle adds the
+JUnit Platform launcher only while the tests run, so a test classpath often
+lacks it. Then ForePass's own Maven downloads it from Maven Central, with the
+network, at your JUnit version. It does so under the same grant, and no code of
+your build runs in that step.
+
+Each Gradle call runs like this:
+
+- With `--no-daemon`, `--no-scan`, `--no-build-cache`, and
+  `--no-configuration-cache`. So Gradle publishes no build scan, and it reads
+  and writes no build cache.
+- With Isolated Projects off, because ForePass's init scripts read across
+  projects.
+- With its own Gradle user home in the work folder, not your `~/.gradle`. So
+  your own `gradle.properties` and init scripts do not apply.
+- With JDK downloads off. Gradle downloads no toolchain and no JDK for itself.
+
+### Java toolchains
+
+The image has one JDK, Temurin 21. A ForePass init script makes each project's
+toolchain use it. javac gets `--release` set to the Java version that the
+toolchain asks for. So a project that asks for Java 17 compiles with
+`--release 17`. A project that sets its own `release` keeps it.
+
+A project whose release is newer than 21, such as 25, does not compile, and
+the summary says so. Gradle 8.9 and later read the JDK for Gradle itself from
+`gradle/gradle-daemon-jvm.properties`, and Gradle 8.8 from
+`gradle/daemon-jvm.properties`. ForePass removes both files from the copy, so
+Gradle runs on JDK 21, and the summary says so.
+
+### What the build writes
+
+After the compile, a ForePass init script writes these for each Java project:
+
+- its source folders and its class folders. A project with no Java file, such
+  as one of Kotlin or of resources only, is no module for the Java tools.
+- the compile and runtime classpath of each source set, such as `main`,
+  `test`, `integrationTest`, or `testFixtures`. A sibling project's jar becomes
+  the class and resource folders of its source set, such as `testFixtures`
+  for `testFixtures(project(':lib'))`, since ForePass does not package.
+- each dependency, with the jar that Gradle resolved.
+- the javac options of each compile, for the Error Prone pass. For a source
+  set with `module-info.java`, each module of the classpath goes on the module
+  path, as Gradle does.
+- the settings of the `info.solidsoft.pitest` plugin, for PIT. Its
+  `timeoutConstInMillis` is pitest-maven's `timeoutConstant`.
+
+Gradle has no Maven scopes. So ForePass gives each dependency a scope from the
+classpaths that hold it:
+
+| Classpaths | Scope |
+|---|---|
+| The `main` compile and runtime classpaths | `compile` |
+| The `main` compile classpath only, such as `compileOnly` | `provided` |
+| The `main` runtime classpath only, such as `runtimeOnly` | `runtime` |
+| Another source set only, such as `test` or `integrationTest` | `test` |
+
+A classpath that Gradle cannot resolve, such as for a dependency that no
+repository holds, is named in the summary. osv-scanner and Dependency-Check
+then count that project as not fully checked. So an earlier finding of it
+stays open, and is not reported as fixed.
+
+The init script runs inside your build, so ForePass reads what it writes as
+untrusted. Each path must sit under the work folder, as
+[Links in the build](#links-in-the-build) says.
+
+A finding of a dependency names the project's `build.gradle` or
+`build.gradle.kts`. A project with no build file of its own names the nearest
+build file or settings file above it.
+
+The tools skip a project that does not compile. The summary gives its first
+compiler error, and the failed tasks that Gradle reports. A task that runs
+`git`, such as one that writes a jar manifest, fails. The image has no `git`
+program, and the copy has no `.git` folder. If Gradle cannot configure the
+build, such as for a plugin that does not resolve, no project is read. The
+summary then gives Gradle's reason.
+
 ## Links in the build
 
 Your command, plugins, and annotation processors run with the work folder
@@ -276,14 +420,16 @@ outside the work folder.
 ## What ForePass reads from the build
 
 For each module, ForePass records its folder, its class files, its classpath,
-its source folders, and its Java release. ForePass reads the release from the
-compiler plugin's `release` or `source`, or from the properties
-`maven.compiler.release` and `maven.compiler.source`.
+its source folders, and its Java release. For Maven, ForePass reads the release
+from the compiler plugin's `release` or `source`, or from the properties
+`maven.compiler.release` and `maven.compiler.source`. For Gradle, it reads the
+`release` of the `compileJava` task, or else its target compatibility.
 
 ## Limits
 
-- ForePass's own build reads Maven projects only. A Gradle project needs your
-  own build, with a command that writes each classpath file.
+- ForePass's own Gradle build needs Gradle 8.5 or later, which runs on Java
+  21.
+- A project whose release is newer than Java 21 does not compile.
 - A test that starts its own containers, such as with Testcontainers, cannot
   run. No container gets the Docker engine's socket. Issue #466 tracks a
   separate engine for such tests.

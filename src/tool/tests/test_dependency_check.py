@@ -520,3 +520,59 @@ def test_network_mode_reads_the_grant_value() -> None:
     assert config.network_mode("osv") == "true"
     assert config.network_mode("maven") == ""
     assert config.network_mode("absent") == ""
+
+
+# Gradle builds (#467).
+
+_GRADLE_JAR = "gh/caches/modules-2/files-2.1/org.yaml/snakeyaml/1.28/7cae037c/snakeyaml-1.28.jar"
+
+
+def test_a_jar_of_the_gradle_build_gets_its_listed_coordinates_and_build_file(tmp_path: Path) -> None:
+    workdir = _work(tmp_path, (_GRADLE_JAR,))
+    module = java_build.JavaModule(folder="app", classes=workdir / "classes", classpath=(workdir / _GRADLE_JAR,),
+                                   dependencies=(("org.yaml:snakeyaml:1.28", "runtime"),))
+    build = _Build(java_build.JavaBuild(
+        path="forepass", status=base.RunnerStatus.RAN, message="", modules=(module,), workdir=workdir,
+        listed=(("app", module.dependencies),), artifacts=((f"/work/{_GRADLE_JAR}", "org.yaml:snakeyaml:1.28"),),
+        gradle_read=("",)))
+    report = _report({})
+    report["dependencies"].append({
+        "fileName": "snakeyaml-1.28.jar", "filePath": f"/work/{_GRADLE_JAR}",
+        "packages": [{"id": "pkg:maven/org.yaml/snakeyaml@1.28", "confidence": "HIGH"}],
+        "vulnerabilities": _SNAKEYAML_VULNS,
+    })
+    files = {"settings.gradle.kts": "include(\"app\")\n", "app/build.gradle.kts": "plugins { java }\n"}
+    result = _run(tmp_path, _FakeCommandRunner(report=report), files, build=build)
+    assert result.status is base.RunnerStatus.RAN and not result.no_input, result.message
+    results = _results(result)
+    assert {item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for item in results} == {
+        "app/build.gradle.kts"}
+    assert all(item["message"]["text"].startswith("org.yaml:snakeyaml 1.28") for item in results)
+    assert all("It is a runtime dependency." in item["message"]["text"] for item in results)
+    assert result.unchecked_paths == frozenset() and result.unchecked_units == frozenset()
+
+
+def test_without_the_gradle_build_its_files_are_not_checked(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    none = _Build(java_build.JavaBuild(path="none", status=base.RunnerStatus.SKIPPED,
+                                       message='The Java build needs the grant gradle = "resolve".'))
+    files = {"settings.gradle": "include 'app'\n", "app/build.gradle": ""}
+    result = _run(tmp_path, fake, files, build=none)
+    assert result.status is base.RunnerStatus.RAN and not result.no_input
+    assert result.unchecked_paths == frozenset({"app/build.gradle", "settings.gradle"})
+    assert "no Gradle dependency was checked" in result.message and 'gradle = "resolve"' in result.message
+    assert fake.calls == []
+
+
+def test_a_module_with_an_unresolved_classpath_is_not_fully_checked(tmp_path: Path) -> None:
+    workdir = _work(tmp_path, (_GRADLE_JAR,))
+    module = java_build.JavaModule(folder="app", classes=workdir / "classes", classpath=(workdir / _GRADLE_JAR,),
+                                   dependencies=(("org.yaml:snakeyaml:1.28", "compile"),))
+    build = _Build(java_build.JavaBuild(
+        path="forepass", status=base.RunnerStatus.RAN, message="", modules=(module,), workdir=workdir,
+        listed=(("app", module.dependencies),), artifacts=((f"/work/{_GRADLE_JAR}", "org.yaml:snakeyaml:1.28"),),
+        gradle_read=("",), unresolved=(("app", ("test runtime",)),)))
+    files = {"settings.gradle": "include 'app'\n", "app/build.gradle": ""}
+    result = _run(tmp_path, _FakeCommandRunner(report=_report({})), files, build=build)
+    assert result.unchecked_units == frozenset({"resolved:app/pom.xml"}), result.message
+    assert "could not resolve each classpath of 1 module(s)" in result.message

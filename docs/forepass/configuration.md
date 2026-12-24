@@ -151,6 +151,7 @@ This rule stops one global file from widening access to every target.
 | `java_build_profiles` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_maven_config` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_skip_plugins` | Neutral | Global or per-target | A later layer replaces the value |
+| `java_build_gradle_version` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -454,6 +455,10 @@ tools that read class files. See [The Java build](java-build.md).
 - `java_build_skip_plugins` is false by default. When it is true, ForePass's
   own build skips the plugins that change no class file, such as Spotless and
   Checkstyle.
+- `java_build_gradle_version` names the Gradle release that ForePass's own
+  Gradle build runs, such as `"8.14.9"`. When it is not set, the build runs
+  the release that the project's Gradle wrapper names. A value that is not a
+  final release number stops the run.
 
 ```toml
 java_build_image = "my-build:21"
@@ -462,6 +467,7 @@ java_build_classpath = "classpath.txt"
 java_build_profiles = ["extension"]
 java_build_maven_config = "drop"
 java_build_skip_plugins = true
+java_build_gradle_version = "8.14.9"
 ```
 
 The setting `compose_hardening` sets the level of a KICS finding about an absent Compose setting, per decision D39. An example is a service with no health check. The default, `"advice"`, makes it a note. `"required"` keeps the
@@ -790,6 +796,17 @@ the network off. See [The Java build](java-build.md).
 ```toml
 [network]
 maven = "resolve"
+```
+
+The grant `gradle = "resolve"` does the same for a Gradle build. It reaches
+further, because Gradle runs your settings and build scripts with the network,
+to learn what to download. Its download of Gradle itself runs in a container
+that holds no copy of your project. See
+[ForePass's own Gradle build](java-build.md#forepasss-own-gradle-build).
+
+```toml
+[network]
+gradle = "resolve"
 ```
 
 osv-scanner needs the OSV database. The grant `osv = "download"` lets it

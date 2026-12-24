@@ -313,6 +313,83 @@ stage builds a copy in the run's scratch folder instead.
 | commons-lang | One module | 1 of 1 |
 | maven-resolver | 28 modules | 0 of 28 by default, since Spotless downloads its formatter. 24 of 28 with `java_build_skip_plugins = true`. One unpacks sibling jars, which needs a packaged jar, and three depend on it |
 
+#### The Gradle build, #467
+
+Task #467 added a Gradle path to ForePass's own build on 24 December 2026. The
+user made three choices that day. The grant is its own, `[network] gradle =
+"resolve"`, because Gradle runs the target's build scripts with the network.
+The build runs the exact release that the target's wrapper names. Each
+toolchain compiles on the image's JDK 21, for the release that it asks for.
+
+The wrapper never runs. ForePass downloads the release from
+services.gradle.org, and each run checks Gradle's SHA-256 and its PGP
+signature. These facts came out of the spikes:
+
+- Gradle signs each release with a key that gradle.org/keys lists. The
+  current primary key is `EA96F38569C044AAEF7FCF732887F479B0B9771A`, created
+  on 14 August 2026, with signing subkey `51FBF517CE6D6B80`. Gradle 9.9.4 and
+  8.14.9 carry its signature, dated 10 December 2026.
+- Older releases, such as 8.6 and 9.5.1, carry only a signature of the
+  previous key, `1BD97A6A154E7810EE0BC832E2F38302C8075E3D`. Gradle revoked it
+  on 8 August 2026 as superseded. gpg reports such a signature with
+  `REVKEYSIG` and `VALIDSIG`, and exits with 0. So ForePass reads gpg's status
+  lines, and takes the previous key only for a signature before the revocation.
+- The SHA-256 values of 9.9.4 and 8.14.9 on services.gradle.org match those
+  of gradle.org/release-checksums, a second Gradle site.
+- Gradle runs on Java 21 from 8.5 on, per its compatibility matrix. rskj's
+  wrapper names 8.6. Gradle 9.9.4 could not read its build script. On 8.14.9
+  its dependency verification failed. That release's default JaCoCo is 0.8.13,
+  and rskj's verification file lists 0.8.11, the default of 8.6. On 8.6 it
+  resolved with no failure.
+- With JDK downloads off, a toolchain request for a missing JDK fails the task
+  graph, so no project gets written. An init script that points each toolchain
+  at JDK 21, with `--release` at the requested version, let each other project
+  compile.
+- A compile task can name its own compiler, such as smithy-java's
+  `compileJdk25Java` for a multi-release jar. Its failure stopped 60 of 86
+  modules. The init script now checks each compile task when the task graph
+  is ready. A request up to Java 21 compiles on JDK 21, and a newer one skips
+  the task, so 88 of 89 compiled.
+- caffeine's `gradle/gradle-daemon-jvm.properties` asks for JDK 27 for Gradle
+  itself, and Gradle stopped before any init script ran. The copy drops the
+  file, and the summary says so. The Gradle 8.8 user guide names the file
+  `gradle/daemon-jvm.properties`, and the 8.9 guide names the current one. The
+  copy drops both.
+- A project with a source folder and no Java file, such as smithy-java's
+  `mcp-traits-example` with Smithy models only, has a `compileJava` task of
+  `NO-SOURCE`. ForePass first named it as not compiled. It now skips a
+  project with no Java file.
+- `gradle-pitest-plugin` 1.19.0 has no `maxMutationsPerClass` property, so
+  ForePass reads the other parameters that the PIT stage knows.
+- junit-framework enables Isolated Projects, which needs the configuration
+  cache, so `--no-configuration-cache` stopped the build. The init scripts read
+  across projects, so the build turns Isolated Projects off by its property.
+- The export file of a project first named a sibling's jar, which `classes`
+  does not build. The export now names that sibling's class and resource
+  folders, for the tests mode.
+- Reading a sibling's jar files still failed on Spring Web Services. Gradle
+  said that `testFixturesJar` of `spring-ws-core` had no `archiveFile`, so
+  four test classpaths were lost with no note. The export now reads siblings
+  from the resolution graph, and maps each to a source set by the capability
+  of its variant. Then each classpath resolved.
+- A module with `module-info.java` failed in the Error Prone pass with "module
+  not found", because the record put each jar on the class path. The record
+  now puts each module on the module path, by the rule that Gradle uses.
+
+| Project | Gradle | Modules compiled |
+|---|---|---|
+| A planted build | 9.9.4 | 2 of 4. One asks for Java 25, and one has a type error |
+| Spring Web Services | 9.9.3 | 5 of 5 |
+| rskj | 8.6 | 1 of 1 |
+| smithy-java | 9.5.1 | 88 of 89. One asks for Java 25. ForePass skipped one other compile task for Java 25, of a multi-release jar |
+| junit-framework | 9.9.4 | 2 of 20. A `jar` task runs `git` for its manifest, and the image has no `git` program |
+| caffeine | 9.9.4 | None. Its build logic needs a JVM of 25 or later |
+
+On Spring Web Services, `forepass code` ran each Java tool on the five
+modules. SpotBugs gave 286 findings, 58 of them warnings. osv-scanner gave 15
+and Dependency-Check 8, each at the module's `build.gradle`. `forepass mutate`
+on a planted Gradle build killed its mutant.
+
 #### The interface check, #452
 
 The services check reads class files once the build stage compiles a module.
@@ -2218,16 +2295,18 @@ The Tasks found work outside their scope. These Tasks carry it:
 | Task | Work |
 |---|---|
 | #466 | Run the container tests on a separate engine with no file sharing |
-| #467 | A Gradle path for ForePass's own Java build |
+| #467 | A Gradle path for ForePass's own Java build. Shipped, closed on 24 December 2026 |
 | #468 | PIT and Jazzer for a target with its own build command |
 | #469 | Run the code track on a slice of a target |
 | #470 | An earlier finding that a run did not check is not fixed. Closed on 23 December 2026 |
 | #472 | osv-scanner for each ecosystem, under Feature #98, with the database download that the grant allows |
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
+| #473 | Category 3 checks for Java code |
+| #474 | Category 7 checks for Java code |
 
 Three cells of the section "Categories" stay open. Category 3 has no Java
-tool, and category 7 waits for the map to read Java. Checkstyle and
-google-java-format belong to Epic #55.
+tool, and Task #473 holds its survey. Category 7 was not surveyed, and Task
+#474 holds that survey. Checkstyle and google-java-format belong to Epic #55.
 
 ## Sources
 

@@ -341,6 +341,12 @@ def test_a_key_shaped_value_is_masked_and_a_file_name_stays() -> None:
     assert "20261022_0001_rbac_rows.sql" in masked and "3f2b1c4d-aaaa-bbbb-cccc-1234567890ab" in masked
 
 
+def test_a_name_and_value_split_at_an_inner_equals_sign() -> None:
+    assert masking.mask_secrets("matching: {languageVersion=25}") == "matching: {languageVersion=25}"
+    assert masking.mask_secrets("API_KEY=AKIAZ7Q4KX2M9TPLWR3N") == "API_KEY=[masked]"
+    assert masking.mask_secrets("token dGVzdHRva2VuMTIzNDU2Nzg5MA==") == "token [masked]"
+
+
 def test_the_error_text_of_a_schema_file_is_masked() -> None:
     output = plpgsql_check_report.parse("@@apply\t1\t3\tpsql:/scan/db/001.sql:1: ERROR:  token AKIAZ7Q4KX2M9TPLWR3N\n")
     (finding,) = plpgsql_check_report.to_findings(output, files=[], applied_files=["db/001.sql"])

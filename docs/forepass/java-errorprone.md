@@ -149,9 +149,11 @@ value `"deprecation"` of `errorprone_skip` omits both.
 
 ## How the pass compiles
 
-ForePass's own build runs javac through a small wrapper, which copies javac's
-arguments into the work folder. So the pass knows each module's options, such
-as its release, its annotation processors, and their options. The pass then
+ForePass's own Maven build runs javac through a small wrapper, which copies
+javac's arguments into the work folder. Its Gradle build writes the same
+options from each compile task, with an init script. So the pass knows each
+module's options, such as its release, its annotation processors, and their
+options. The pass then
 compiles each module's main code again, with these options and with Error Prone
 added. It writes its classes to its own folder, not to the build's.
 

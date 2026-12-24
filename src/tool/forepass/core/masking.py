@@ -28,12 +28,25 @@ def mask_secrets(text: str) -> str:
     to a report. A masked value is a run of 16 or more letters, digits, and
     "+/=_-" that holds both a letter and a digit, and at most one "_" or "-".
     A file name or a UUID has more separators, so it stays.
+
+    Base64 puts "=" only at the end of a value. So a run with "=" inside it, such as `languageVersion=25` or
+    `KEY=<token>`, is a name and a value, and each side is judged on its own.
     """
-    def masked(match: re.Match[str]) -> str:
-        value = match.group(0)
+    def judged(value: str) -> str:
         letters = any(char.isalpha() for char in value)
         digits = any(char.isdigit() for char in value)
         separators = value.count("_") + value.count("-")
-        return "[masked]" if letters and digits and separators <= 1 else value
+        return "[masked]" if len(value) >= 16 and letters and digits and separators <= 1 else value
+
+    def masked(match: re.Match[str]) -> str:
+        value = match.group(0)
+        body = value.rstrip("=")
+        if "=" not in body:
+            return judged(value)
+        name, _sign, rest = body.partition("=")
+        return judged(name) + "=" + masked_text(rest + value[len(body):])
+
+    def masked_text(value: str) -> str:
+        return _TOKEN.sub(masked, value) if "=" in value.rstrip("=") else judged(value)
 
     return _TOKEN.sub(masked, text)

@@ -26,15 +26,23 @@ Created: 2026
 - A Dependency-Check finding names the module's `pom.xml` and line, the CVE, the CVSS score, the fixed versions, the matched NVD product, and its confidence (#458). By default, only a CVE in the CISA catalog of known exploited vulnerabilities is an error, and each other finding is a warning. The setting `dependency_check_level = "score"` also makes a score of 7.0 or more an error.
 - A Dependency-Check suppression file is a note in category 12, and ForePass does not apply it (#458). ForePass applies the `add` entries of a hints file, and drops its `remove` entries, per decision D36.
 - When osv-scanner and Dependency-Check report the same CVE of the same package version, the merged view shows one row that names both (#458). An accepted risk of one covers the other's finding of that CVE, and no other.
+- ForePass's own Java build builds a Gradle build, with the grant `[network] gradle = "resolve"` in the target's `forepass.toml` (#467). The grant has its own name, because Gradle runs the target's settings and build scripts with the network.
+- The Gradle build runs the exact release that the target's wrapper names, and never the wrapper itself (#467). ForePass downloads the release from services.gradle.org into `gradle-dists/` in the output folder. On each run it checks Gradle's SHA-256 and the PGP signature against Gradle's keys, and the seven-day rule. The setting `java_build_gradle_version` names another final release.
+- The Gradle build resolves each configuration with the network, then compiles a copy with Gradle's `--offline` flag and no network (#467). Each project's toolchain compiles on the image's JDK 21, for the release that it asks for. A compile task that needs a newer JDK is skipped, and the summary names it.
+- For each Gradle project, the build gives the tools its classes, classpaths, and javac options, and its dependencies with a Maven scope (#467). It reads the classpaths of each source set, such as `integrationTest`. A classpath that Gradle cannot resolve is named, and osv-scanner and Dependency-Check count that project as not fully checked. osv-scanner, Dependency-Check, SpotBugs, PMD, Error Prone, Infer, PIT, and Jazzer read Gradle projects through it. A dependency finding names the project's `build.gradle` or `build.gradle.kts`.
 
 ### Changed
 
 - ForePass's own Java build lists the dependencies of each module, with the scope of each, through `dependency:list` (#472).
 - A finding can carry the issue that it reports, such as one advisory of one dependency (#458). The merged view and the shared accepted risks then join two tools only on the same issue.
 - A container can take an environment variable by name only, so its value never shows in the command line (#458).
+- The Java build image `forepass/java-build:3.10.3` holds Gradle's release keys from gradle.org/keys (#467).
+- PIT's note about the settings that it did not use says "PIT setting(s)", since they can come from the Gradle plugin too (#467).
+- osv-scanner and Dependency-Check name the Gradle files of a Gradle build that the Java build did not read (#467). Their earlier findings count as not checked, not as fixed.
 
 ### Fixed
 
+- A run no longer masks a name and a value with `=` between them, such as `languageVersion=25`, as one token. Each side is judged on its own, so `KEY=<token>` still masks the token. Base64 puts `=` only at the end (#467).
 - The example `java_build_command` passed `-Dmdep.includeScope`, which the dependency plugin ignores, so its classpath held every scope. It now passes `-DincludeScope` (#472). ForePass's own build drops the flag that had no effect. Its classpath holds every scope, as before.
 
 ## 2026-12-23

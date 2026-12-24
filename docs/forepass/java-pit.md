@@ -68,10 +68,13 @@ never reports the findings of another package as fixed. The run record
 ## How it runs
 
 PIT needs the compiled tests and their classpath. `forepass mutate` runs
-ForePass's own Maven build with tests. The build compiles the tests with
-`test-compile`, and writes each module's test-scope classpath. It needs the
-grant `network = { maven = "resolve" }` in the target's `forepass.toml`, as
-the [Java build](java-build.md) does. The target's own build command does not
+ForePass's own Maven or Gradle build with tests. Maven compiles the tests with
+`test-compile`, and writes each module's test-scope classpath. Gradle compiles
+them with `testClasses`, and writes each project's test classpaths. The build
+needs the grant `maven = "resolve"` or `gradle = "resolve"` in the target's
+`forepass.toml`, as the [Java build](java-build.md) does.
+
+The target's own build command does not
 write the test classpath, so PIT skips a target that sets
 `java_build_command`. Task #468 covers that case.
 
@@ -125,7 +128,9 @@ pinned by its SHA-256 and checked against its project's PGP key.
 ## The project's own PIT settings
 
 ForePass reads the `pitest-maven` plugin's configuration from each module's
-effective pom. Per decision D36, it honors the parts that describe the tests:
+effective pom. For Gradle, it reads the settings of the `info.solidsoft.pitest`
+plugin, whose `timeoutConstInMillis` is `timeoutConstant`. Per decision D36, it
+honors the parts that describe the tests:
 
 - `targetTests`, `excludedTestClasses`, `includedTestMethods`, and
   `excludedRunners`

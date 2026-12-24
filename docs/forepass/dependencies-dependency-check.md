@@ -85,7 +85,8 @@ step ends.
 Dependency-Check reads jar files, not a `pom.xml`. So ForePass gives it two
 kinds of files:
 
-- The jars on the classpath of each module that ForePass's Java build resolved.
+- The jars on the classpath of each module that ForePass's Java build
+  resolved, for Maven or for Gradle.
   They include the dependencies of a dependency, the versions that a BOM
   manages, and the dependencies in each scope, such as `provided` and `test`.
   The scan mounts the build's own folder, read-only.
@@ -96,18 +97,20 @@ kinds of files:
 Dependency-Check also looks inside a war or a jar, and reads each jar it finds
 there.
 
-The Java build needs its own grant, `maven = "resolve"`. See
-[The Java build](java-build.md). Without it, no Maven dependency is checked,
-and each `pom.xml` counts as not checked. A module that did not compile is
-named in the summary, and its earlier findings count as not checked, not as
-fixed. So is a `pom.xml` that no Maven build of ForePass read, and so is a jar
-that Dependency-Check could not read.
+The Java build needs its own grant, `maven = "resolve"` for Maven, or
+`gradle = "resolve"` for Gradle. See [The Java build](java-build.md). Without
+it, no dependency of that build is checked, and each of its build files counts
+as not checked. A module that did not compile is named in the summary, and its
+earlier findings count as not checked, not as fixed. So is a `pom.xml` that no
+Maven build of ForePass read, and so is a jar that Dependency-Check could not
+read.
 
 ## What it reports
 
 ForePass reports one finding for each vulnerability of each jar. A jar that the
-Java build resolved gives its finding at the `pom.xml` of each module whose
-classpath holds the jar. A jar of your repository gives its finding at the jar.
+Java build resolved gives its finding at the build file of each module whose
+classpath holds the jar. That is the module's `pom.xml`, `build.gradle`, or
+`build.gradle.kts`. A jar of your repository gives its finding at the jar.
 
 ```text
 app/pom.xml:5: org.yaml:snakeyaml 1.28 has a known vulnerability,
@@ -188,9 +191,9 @@ the settings files of the other tools.
   "Awaiting Analysis", names no product, so Dependency-Check cannot match it to
   a jar. osv-scanner reads other advisory data, so it often reports such a CVE.
   This is one reason that ForePass runs both tools.
-- The dependencies of a Gradle project. ForePass's own Java build reads Maven
-  projects only. The jar files in your repository are still checked. See
-  [The Java build](java-build.md).
+- The dependencies of a Gradle project that ForePass's own Gradle build could
+  not configure, or that no grant lets it build. The jar files in your
+  repository are still checked. See [The Java build](java-build.md).
 - The JavaScript, Python, .NET, Go, and Ruby files that Dependency-Check can
   also read. ForePass gives it jar files only. osv-scanner reads the lock files
   of those ecosystems.

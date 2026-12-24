@@ -381,8 +381,8 @@ class PitRunner:
         if build.path == "command":
             return _result(
                 base.RunnerStatus.SKIPPED,
-                "PIT did not run, because it needs ForePass's own Maven build, which compiles the tests and writes"
-                " their classpath. The target's own build command does not.",
+                "PIT did not run, because it needs ForePass's own Maven or Gradle build, which compiles the tests and"
+                " writes their classpath. The target's own build command does not.",
             )
         if build.path == "none" or build.workdir is None:
             skipped = _result(base.RunnerStatus.SKIPPED, f"PIT did not run, because no Java build ran. {build.message}")
@@ -601,7 +601,7 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
             )
         if run.dropped:
             message += (
-                f" Per decision D36, PIT did not use the pitest-maven parameter(s) {', '.join(run.dropped)} of {name},"
+                f" Per decision D36, PIT did not use the PIT setting(s) {', '.join(run.dropped)} of {name},"
                 " which leave code out."
             )
     if unplaced:

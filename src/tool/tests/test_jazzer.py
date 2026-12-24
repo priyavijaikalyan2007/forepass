@@ -404,7 +404,7 @@ def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("build_path, run_slice, expected", [
-    ("command", pit.Slice(), "needs ForePass's own Maven build"),
+    ("command", pit.Slice(), "needs ForePass's own Maven or Gradle build"),
     ("none", pit.Slice(), "no Java build ran"),
     ("forepass", pit.Slice(classes=("org.*",)), "no compiled module has a fuzz test"),
     ("forepass", pit.Slice(modules=("web",)), "names no module of the build: web"),

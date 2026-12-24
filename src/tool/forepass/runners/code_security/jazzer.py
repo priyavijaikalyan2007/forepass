@@ -490,8 +490,8 @@ class JazzerRunner:
         if build.path == "command":
             return _result(
                 base.RunnerStatus.SKIPPED,
-                "Jazzer did not run, because it needs ForePass's own Maven build, which compiles the tests and writes"
-                " their classpath. The target's own build command does not.",
+                "Jazzer did not run, because it needs ForePass's own Maven or Gradle build, which compiles the tests"
+                " and writes their classpath. The target's own build command does not.",
             )
         if build.path == "none" or build.workdir is None:
             message = f"Jazzer did not run, because no Java build ran. {build.message}"

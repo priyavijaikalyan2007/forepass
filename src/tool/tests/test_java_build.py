@@ -455,7 +455,7 @@ def test_files_that_target_code_links_outside_the_work_folder_are_not_read(tmp_p
     (workdir / "deps").mkdir()
     (workdir / "deps" / "x.jar").symlink_to(secret)
     assert jb._tail(workdir / "logs" / "command.log") == ""
-    assert jb._read_inside(workdir / "logs" / "plain.log") == "plain"
+    assert jb.read_inside(workdir / "logs" / "plain.log") == "plain"
     modules = jb._command_modules(tmp_path / "target", workdir, "forepass-classpath.txt")
     assert [(module.folder, module.built, module.classpath) for module in modules] == []
 

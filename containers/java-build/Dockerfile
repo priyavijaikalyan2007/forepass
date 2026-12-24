@@ -8,7 +8,9 @@
 # The image of ForePass's own Java build (#447, decision D42). It adds Apache
 # Maven to the pinned Temurin JDK. ForePass uses Maven to download a target's
 # dependencies, with the network grant, and then to compile a copy of the
-# target with no network.
+# target with no network. For a Gradle build (#467), the image holds Gradle's
+# release keys, and ForePass runs the Gradle release that the target's wrapper
+# names, after it checks that release's signature.
 #
 # The base image is pinned by digest. The user approved this digest on
 # 20 December 2026, four days after its build, as an exception to the
@@ -71,5 +73,19 @@ ENV MAVEN_HOME=/opt/maven
 # The javac wrapper that records the arguments of each compile, for the Error Prone pass (#449). It runs the
 # JDK's own javac after the record.
 COPY --chmod=0755 javac-record /opt/forepass/bin/javac
+
+# Gradle's release keys, current and previous, from gradle.org/keys on 24 December 2026 (#467). ForePass's Gradle
+# build downloads the Gradle release that a target's wrapper names, and checks its PGP signature against these keys
+# on each run. The build fails here unless the file holds the two primary keys that gradle.org/keys lists.
+COPY gradle-release-keys.asc /opt/forepass/gradle/release-keys.asc
+RUN set -eu; \
+    export GNUPGHOME=/tmp/gnupg; \
+    mkdir -m 700 "${GNUPGHOME}"; \
+    gpg --batch --quiet --import /opt/forepass/gradle/release-keys.asc; \
+    gpg --batch --with-colons --fingerprint > /tmp/keys.txt; \
+    grep -q "^fpr:::::::::EA96F38569C044AAEF7FCF732887F479B0B9771A:" /tmp/keys.txt; \
+    grep -q "^fpr:::::::::1BD97A6A154E7810EE0BC832E2F38302C8075E3D:" /tmp/keys.txt; \
+    chmod -R a+rX /opt/forepass/gradle; \
+    rm -rf /tmp/*
 
 RUN mvn --version

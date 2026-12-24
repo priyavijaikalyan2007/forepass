@@ -477,7 +477,8 @@ def test_coordinates_read_both_repositories_and_skip_class_folders(tmp_path: Pat
         "m2/odd/name/1.0/other-1.0.jar",
         "elsewhere/a/b/1/b-1.jar",
     ])
-    assert osv_scanner.coordinates(module, workdir) == [
+    build = java_build.JavaBuild("forepass", base.RunnerStatus.RAN, "", (module,), workdir)
+    assert osv_scanner.coordinates(module, build) == [
         "io.netty:netty-transport-native-epoll:4.1.0",
         "org.keycloak:keycloak-core:26.0.0",
         "org.yaml:snakeyaml:1.28",
@@ -544,7 +545,7 @@ def test_resolved_coordinates_go_to_a_lockfile_and_the_maven_seed(tmp_path: Path
     result = _run(tmp_path, fake, {"web/package-lock.json": _LOCKFILE}, build=_Build(build))
     assert "org.yaml:snakeyaml:1.28=compileClasspath" in _Reading.lockfile
     assert "Maven/gradle.lockfile" in fake.seeds
-    assert "the Java build resolved for 1 Maven module(s): app" in result.message
+    assert "the Java build resolved for 1 module(s): app" in result.message
 
 
 # Categories.
@@ -577,7 +578,7 @@ def test_a_listed_pom_project_is_read_and_an_unread_pom_is_named(tmp_path: Path)
     files = {"dist/pom.xml": _POM, "relocation/pom.xml": _POM, "web/package-lock.json": _LOCKFILE}
     result = _run(tmp_path, _FakeCommandRunner(), files, build=_Build(build))
     assert result.unchecked_units == frozenset({"resolved:relocation/pom.xml"})
-    assert "the Java build resolved for 1 Maven module(s): dist" in result.message
+    assert "the Java build resolved for 1 module(s): dist" in result.message
     assert "did not read the dependencies of 1 other pom.xml file(s)" in result.message
     assert "relocation/pom.xml" in result.message
 
@@ -586,3 +587,55 @@ def test_an_unknown_ecosystem_that_did_not_load_leaves_each_file_not_checked(tmp
     scan = process.CommandResult(exit_code=1, stdout=_CANNED, stderr="could not load db for GIT ecosystem: 404\n")
     result = _run(tmp_path, _FakeCommandRunner(scan=scan))
     assert result.unchecked_paths == frozenset({"app/pom.xml", "web/package-lock.json"})
+
+
+# Gradle builds (#467).
+
+
+def test_a_finding_of_a_gradle_module_names_its_build_file(tmp_path: Path) -> None:
+    canned = json.dumps({"results": [
+        {"source": {"path": "/scan/app/forepass-resolved/gradle.lockfile"}, "packages": [_SNAKEYAML]},
+    ]})
+    found = osv_scanner.findings(canned, tmp_path, build_files={"app": "app/build.gradle.kts"})
+    assert [item.uri for item in found] == ["app/build.gradle.kts"]
+    assert (found[0].properties or {})["forepass/unit"] == "resolved:app/pom.xml"
+
+
+def test_a_gradle_only_target_runs_and_reads_the_gradle_modules(tmp_path: Path) -> None:
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    module = java_build.JavaModule(folder="app", classes=workdir,
+                                   dependencies=(("org.yaml:snakeyaml:1.28", "compile"),))
+    build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="", modules=(module,),
+                                 workdir=workdir, gradle_read=("",))
+    files = {"settings.gradle": "include 'app'\n", "app/build.gradle.kts": "plugins { java }\n"}
+    canned = json.dumps({"results": [
+        {"source": {"path": "/scan/app/forepass-resolved/gradle.lockfile"}, "packages": [_SNAKEYAML]},
+    ]})
+    fake = _FakeCommandRunner(scan=process.CommandResult(exit_code=1, stdout=canned, stderr=""))
+    result = _run(tmp_path, fake, files, build=_Build(build))
+    assert result.status is base.RunnerStatus.RAN and not result.no_input, result.message
+    assert [item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for item in _results(result)] == [
+        "app/build.gradle.kts"]
+    assert result.unchecked_paths == frozenset() and result.unchecked_units == frozenset()
+
+
+def test_the_files_of_a_gradle_build_that_the_java_build_did_not_read_are_unchecked(tmp_path: Path) -> None:
+    files = {"settings.gradle": "include 'app'\n", "app/build.gradle": "", "web/package-lock.json": _LOCKFILE}
+    none = java_build.JavaBuild(path="none", status=base.RunnerStatus.SKIPPED, message="no grant")
+    result = _run(tmp_path, _FakeCommandRunner(), files, build=_Build(none))
+    assert result.unchecked_paths == frozenset({"app/build.gradle", "settings.gradle"}), result.message
+    assert "did not read 2 Gradle build file(s), so their dependencies were not checked" in result.message
+
+
+def test_a_module_with_an_unresolved_classpath_is_not_fully_checked(tmp_path: Path) -> None:
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    module = java_build.JavaModule(folder="app", classes=workdir,
+                                   dependencies=(("org.yaml:snakeyaml:1.28", "compile"),))
+    build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="", modules=(module,),
+                                 workdir=workdir, gradle_read=("",), unresolved=(("app", ("main runtime",)),))
+    files = {"settings.gradle": "include 'app'\n", "app/build.gradle": ""}
+    result = _run(tmp_path, _FakeCommandRunner(), files, build=_Build(build))
+    assert result.unchecked_units == frozenset({"resolved:app/pom.xml"}), result.message
+    assert "could not resolve each classpath of 1 module(s)" in result.message

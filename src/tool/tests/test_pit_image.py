@@ -170,7 +170,7 @@ def test_pit_mutates_junit_5_and_junit_4_modules_and_skips_a_module_without_test
     ]
     assert "ran on 2 module(s)" in result.message and "did not finish" not in result.message
     assert "demo.a.CalcTest.needsANetwork()" in result.message
-    assert "pitest-maven parameter(s) excludedMethods of module a" in result.message
+    assert "PIT setting(s) excludedMethods of module a" in result.message
     assert outcome.layout.run_dir.parent == tmp_path / "out" / "mutate" / "all"
 
 

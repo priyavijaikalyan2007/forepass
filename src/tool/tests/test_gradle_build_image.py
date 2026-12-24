@@ -1,0 +1,140 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4d88b0cd-e6d0-4d19-9e1b-ae8421f8a7a2
+# Created: 2026
+
+# COMPONENT: ForePassGradleBuildImageTests
+# PURPOSE: Runs ForePass's own Gradle build on a planted Gradle target, in the Java build image, with the network.
+# RELATES: [[ForePassGradleBuild]] [[ForePassJavaBuild]] [[ForePassErrorProne]]
+# FLOW: pytest -> planted Gradle build -> JavaBuildStage -> Gradle download and check -> resolve -> offline compile
+# SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1, under pytest's temporary folder.
+#           The resolve step downloads from services.gradle.org and Maven Central.
+
+"""Image tests of ForePass's own Gradle build (#467).
+
+They need the image forepass/java-build:3.10.3 and the network. The Gradle release
+is 9.9.4, which Gradle signed on 10 December 2026 with its current key.
+"""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from forepass.core import output_layout, process, tool_lock
+from forepass.core.configuration import Configuration
+from forepass.runners import base
+from forepass.runners.code_security import errorprone, java_build
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("FOREPASS_IMAGE_TESTS") != "1" or os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
+    reason="Set FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1 to run the Gradle build image tests.",
+)
+
+_LOCK = tool_lock.load(Path(__file__).resolve().parents[3] / "tools.lock")
+_FILES = {
+    "settings.gradle": "rootProject.name = 'planted'\ninclude 'app', 'lib', 'newer', 'broken'\n",
+    "gradle/wrapper/gradle-wrapper.properties": (
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n"
+    ),
+    "gradle/gradle-daemon-jvm.properties": "toolchainVersion=27\n",
+    "app/build.gradle": (
+        "plugins { id 'java' }\nrepositories { mavenCentral() }\n"
+        "java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }\n"
+        "dependencies {\n  implementation project(':lib')\n  implementation 'org.yaml:snakeyaml:1.28'\n"
+        "  compileOnly 'com.google.code.findbugs:jsr305:3.0.2'\n  runtimeOnly 'org.postgresql:postgresql:42.2.5'\n"
+        "  testImplementation 'junit:junit:4.12'\n  testImplementation testFixtures(project(':lib'))\n}\n"
+    ),
+    "app/src/main/java/module-info.java": (
+        "module demo.app {\n  requires demo.lib;\n  requires org.yaml.snakeyaml;\n}\n"
+    ),
+    "app/src/main/java/demo/app/App.java": (
+        "package demo.app;\n\nimport demo.lib.Lib;\nimport org.yaml.snakeyaml.Yaml;\n\npublic class App {\n"
+        "  public Object load(String text) {\n    return new Yaml().load(text + Lib.NAME);\n  }\n\n"
+        "  public boolean same(String a, String b) {\n    return a == b;\n  }\n}\n"
+    ),
+    "app/src/test/java/demo/app/AppTest.java": (
+        "package demo.app;\n\nimport org.junit.Test;\n\npublic class AppTest {\n  @Test\n  public void loads() {\n"
+        "    new App();\n  }\n}\n"
+    ),
+    "lib/build.gradle.kts": (
+        "plugins {\n  `java-library`\n  `java-test-fixtures`\n}\nrepositories { mavenCentral() }\n"
+        "tasks.withType<JavaCompile>().configureEach { options.release.set(11) }\n"
+    ),
+    # A sibling's test fixtures, whose jar task the export realizes late. Its classpaths must still resolve.
+    "lib/src/testFixtures/java/demo/lib/Fixture.java": (
+        "package demo.lib;\n\npublic class Fixture {\n  public static final String NAME = Lib.NAME;\n}\n"
+    ),
+    "lib/src/main/java/module-info.java": "module demo.lib {\n  exports demo.lib;\n}\n",
+    "lib/src/main/java/demo/lib/Lib.java": (
+        "package demo.lib;\n\npublic class Lib {\n  public static final String NAME = \"lib\";\n}\n"
+    ),
+    "newer/build.gradle": (
+        "plugins { id 'java' }\njava { toolchain { languageVersion = JavaLanguageVersion.of(25) } }\n"
+    ),
+    "newer/src/main/java/demo/Newer.java": "package demo;\n\npublic class Newer {\n}\n",
+    "broken/build.gradle": "plugins { id 'java' }\n",
+    "broken/src/main/java/demo/Broken.java": "package demo;\n\npublic class Broken {\n  int x = \"not an int\";\n}\n",
+}
+
+
+def _plant(tmp_path: Path) -> Path:
+    target = tmp_path / "target"
+    for relative, text in _FILES.items():
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return target
+
+
+def test_the_gradle_build_compiles_the_planted_target_and_error_prone_reads_it(tmp_path: Path) -> None:
+    target = _plant(tmp_path)
+    config = Configuration(raw={"network": {"gradle": "resolve"}})
+    runner = process.SubprocessRunner()
+    stage = java_build.JavaBuildStage(lock=_LOCK, config=config, command_runner=runner)
+    context = base.RunnerContext(target_path=target, layout=output_layout.OutputLayout(tmp_path / "out", "run-1"))
+    try:
+        build = stage.result(context)
+        modules = {module.folder: module for module in build.modules}
+        assert build.status is base.RunnerStatus.RAN, build.message
+        assert "Gradle 9.9.4 ran" in build.message and "ran on JDK 21" in build.message
+        assert modules["app"].built and modules["lib"].built, build.message
+        assert modules["app"].release == "17" and modules["lib"].release == "11"
+        assert dict(modules["app"].dependencies) == {
+            "org.yaml:snakeyaml:1.28": "compile", "com.google.code.findbugs:jsr305:3.0.2": "provided",
+            "org.postgresql:postgresql:42.2.5": "runtime", "junit:junit:4.12": "test", "org.hamcrest:hamcrest-core:1.3":
+            "test"}
+        assert modules["newer"].reason.startswith("It asks for Java 25")
+        assert "Broken.java:4: error: incompatible types" in modules["broken"].reason
+        jar = build.jar_of("org.yaml:snakeyaml:1.28")
+        assert jar is not None and build.coordinates_of(jar) == "org.yaml:snakeyaml:1.28"
+        assert modules["app"].javac, "the export script records each javac call"
+        assert build.unresolved == (), build.message
+        result = errorprone.ErrorProneRunner(_LOCK, config, runner, build=stage).run(context)
+        assert result.status is base.RunnerStatus.RAN, result.message
+        texts = [item["message"]["text"] for item in result.sarif["runs"][0]["results"]]
+        assert any("ReferenceEquality" in text or "==" in text for text in texts), (result.message, texts)
+    finally:
+        stage.cleanup()
+    assert (target / "gradle" / "gradle-daemon-jvm.properties").is_file()
+    assert not (tmp_path / "out" / "run-1" / "scratch").exists()
+    assert (tmp_path / "out" / "gradle-dists" / "9.9.4" / "gradle-9.9.4-bin.zip").is_file()
+
+
+def test_a_sibling_s_test_fixtures_reach_the_test_classpath(tmp_path: Path) -> None:
+    target = _plant(tmp_path)
+    config = Configuration(raw={"network": {"gradle": "resolve"}})
+    stage = java_build.JavaBuildStage(lock=_LOCK, config=config, command_runner=process.SubprocessRunner(), tests=True)
+    context = base.RunnerContext(target_path=target, layout=output_layout.OutputLayout(tmp_path / "out", "run-1"))
+    try:
+        build = stage.result(context)
+        app = next(module for module in build.modules if module.folder == "app")
+        assert build.unresolved == (), build.message
+        assert app.test_classes is not None, build.message
+        names = [path.as_posix() for path in app.classpath]
+        assert any(name.endswith("lib/build/classes/java/testFixtures") for name in names), names
+        assert any(name.endswith("lib/build/classes/java/main") for name in names), names
+    finally:
+        stage.cleanup()

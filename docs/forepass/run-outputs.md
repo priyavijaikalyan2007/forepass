@@ -27,6 +27,12 @@ Dependency-Check keeps the NVD data in `nvd-db/` under the output folder, and
 each run refreshes it. See
 [Dependencies with Dependency-Check](dependencies-dependency-check.md).
 
+ForePass's own Gradle build keeps each Gradle release that it downloaded in
+`gradle-dists/` under the output folder, and checks it again on each run.
+`forepass mutate` and `forepass fuzz` keep their own in each slice's folder,
+such as `mutate/all/gradle-dists/`. See
+[ForePass's own Gradle build](java-build.md#forepasss-own-gradle-build).
+
 | File | Reader | Content |
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |

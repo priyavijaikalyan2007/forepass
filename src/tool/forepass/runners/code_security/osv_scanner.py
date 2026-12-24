@@ -56,7 +56,7 @@ from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions, tool_settings
-from forepass.runners.code_security import java_build, maven_pom
+from forepass.runners.code_security import gradle_build, java_build, maven_pom
 from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "osv-scanner"
@@ -144,6 +144,9 @@ class Prepared:
             from its classpath.
         scopes: For each module folder, the Maven scope of each group:artifact:version that the build listed.
         own: The group:artifact:version of each Maven module of the target itself.
+        build_files: For each module folder that the build read, the build file that its findings name.
+        gradle_unread: Each Gradle settings file and build file of a Gradle build that the Java build did not read.
+        partial: The folder of each module whose classpaths the Java build could not all resolve.
     """
 
     files: tuple[str, ...]
@@ -157,6 +160,9 @@ class Prepared:
     unlisted: tuple[str, ...] = ()
     scopes: dict[str, dict[str, str]] = field(default_factory=dict)
     own: frozenset[str] = frozenset()
+    build_files: dict[str, str] = field(default_factory=dict)
+    gradle_unread: tuple[str, ...] = ()
+    partial: tuple[str, ...] = ()
 
 
 def own_modules(root: Path, files: Iterable[str]) -> frozenset[str]:
@@ -227,36 +233,12 @@ def dependency_files(root: Path, scope: ScanScope) -> list[str]:
     return sorted(found)
 
 
-def coordinates(module: java_build.JavaModule, workdir: Path) -> list[str]:
-    """Returns the group:artifact:version of each jar of a module's classpath in a local Maven repository.
+def coordinates(module: java_build.JavaModule, build: java_build.JavaBuild) -> list[str]:
+    """Returns the group:artifact:version of each jar of a module's classpath that the build resolved.
 
-    A jar sits in the build's own repository, `m2/`, or in the copy of the image's repository, `deps/opt/forepass/m2/`.
     A class folder, such as a sibling module's, has no coordinates.
     """
-    repositories = [(workdir / "m2").resolve(), (workdir / "deps" / "opt" / "forepass" / "m2").resolve()]
-    found: list[str] = []
-    for entry in module.classpath:
-        parts = _repository_parts(entry, repositories)
-        if parts is None:
-            continue
-        if len(parts) < 4 or not parts[-1].endswith(".jar"):
-            continue
-        artifact, version = parts[-3], parts[-2]
-        if not parts[-1].startswith(f"{artifact}-{version}"):
-            continue
-        found.append(f"{'.'.join(parts[:-3])}:{artifact}:{version}")
-    return sorted(set(found))
-
-
-def _repository_parts(entry: Path, repositories: Sequence[Path]) -> tuple[str, ...] | None:
-    try:
-        resolved = entry.resolve()
-    except OSError:
-        return None
-    for repository in repositories:
-        if resolved.is_relative_to(repository):
-            return resolved.relative_to(repository).parts
-    return None
+    return sorted({found for entry in module.classpath if (found := build.coordinates_of(entry)) is not None})
 
 
 def sanitized_config(text: str) -> tuple[str, bool]:
@@ -272,7 +254,7 @@ def sanitized_config(text: str) -> tuple[str, bool]:
 
 
 def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None = None,
-             own: frozenset[str] = frozenset()) -> list[sarif.Finding]:
+             own: frozenset[str] = frozenset(), build_files: dict[str, str] | None = None) -> list[sarif.Finding]:
     """Converts osv-scanner's JSON output into one finding per vulnerability group of each package and file.
 
     A package that a pom.xml names, and that the Java build also resolved, gives one finding, from the pom.xml.
@@ -286,7 +268,7 @@ def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None =
     read: list[tuple[str, str | None, list]] = []
     for result in results if isinstance(results, list) else []:
         source = result.get("source", {}).get("path", "") if isinstance(result, dict) else ""
-        uri, module = _target_path(str(source))
+        uri, module = _target_path(str(source), build_files or {})
         if uri is not None:
             read.append((uri, module, result.get("packages") or []))
     found: dict[tuple[str, str], sarif.Finding] = {}
@@ -298,8 +280,11 @@ def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None =
     return list(found.values())
 
 
-def _target_path(source: str) -> tuple[str | None, str | None]:
-    """Returns the target-relative file of a scanned copy, and the module folder of resolved coordinates, or None."""
+def _target_path(source: str, build_files: dict[str, str]) -> tuple[str | None, str | None]:
+    """Returns the target-relative file of a scanned copy, and the module folder of resolved coordinates, or None.
+
+    A finding of resolved coordinates names the module's build file: its pom.xml, or a Gradle build file.
+    """
     prefix = _SCAN.lstrip("/") + "/"
     relative = source.lstrip("/")
     if not relative.startswith(prefix):
@@ -308,7 +293,7 @@ def _target_path(source: str) -> tuple[str | None, str | None]:
     marker = f"{RESOLVED_FOLDER}/gradle.lockfile"
     if relative == marker or relative.endswith("/" + marker):
         folder = relative[: -len(marker)]
-        return f"{folder}pom.xml", folder.rstrip("/")
+        return build_files.get(folder.rstrip("/"), f"{folder}pom.xml"), folder.rstrip("/")
     return relative, None
 
 
@@ -446,7 +431,8 @@ class OsvScannerRunner:
             return _result(base.RunnerStatus.SKIPPED, f"osv-scanner is not pinned in tools.lock: {error}")
         root = context.target_path.resolve()
         files = dependency_files(root, context.scope)
-        if not files:
+        gradle_files = gradle_build.build_files(root, context.scope)
+        if not files and not gradle_files:
             message = "The target has no dependency file that osv-scanner reads, so it did not run."
             return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
         if not self._config.network_granted(NETWORK_GRANT):
@@ -463,7 +449,7 @@ class OsvScannerRunner:
         scratch = layout.ensure_inside(layout.run_dir / "scratch" / TOOL_ID)
         try:
             shutil.rmtree(scratch, ignore_errors=True)
-            prepared = self._prepare(root, files, scratch / "copies", context)
+            prepared = self._prepare(root, files, scratch / "copies", context, gradle_files)
             ecosystems = sorted({eco for name in prepared.files if (eco := ecosystem_of(name)) is not None})
             if prepared.resolved:
                 ecosystems = sorted({*ecosystems, "Maven"})
@@ -486,7 +472,8 @@ class OsvScannerRunner:
             # The scratch folder holds copies of the target's files, so it never outlives the run.
             shutil.rmtree(scratch, ignore_errors=True)
 
-    def _prepare(self, root: Path, files: Sequence[str], scratch: Path, context: base.RunnerContext) -> Prepared:
+    def _prepare(self, root: Path, files: Sequence[str], scratch: Path, context: base.RunnerContext,
+                 gradle_files: Sequence[str] = ()) -> Prepared:
         """Copies each dependency file and each sanitized osv-scanner.toml, and writes the resolved coordinates."""
         copied: list[str] = []
         skipped: list[str] = []
@@ -537,7 +524,7 @@ class OsvScannerRunner:
                 scopes[module.folder] = dict(module.dependencies)
                 found_by_folder[module.folder] = sorted(scopes[module.folder])
             else:
-                found_by_folder[module.folder] = coordinates(module, build.workdir)
+                found_by_folder[module.folder] = coordinates(module, build)
                 unlisted.append(module.folder)
         for module_folder, found in sorted(found_by_folder.items()):
             built.append(module_folder)
@@ -551,8 +538,13 @@ class OsvScannerRunner:
             resolved.append(module_folder)
         failed = tuple(module.folder for module in modules
                        if not module.built and module.folder not in found_by_folder)
+        build_files = {folder: java_build.module_build_file(root, folder) for folder in built}
+        gradle_unread = gradle_build.unread_files(root, context.scope, gradle_files,
+                                                  build.gradle_read if build is not None and ran else ())
         return Prepared(tuple(copied), tuple(resolved), tuple(hidden), tuple(unreadable), tuple(skipped),
-                        tuple(no_database), tuple(built), failed, tuple(unlisted), scopes, own_modules(root, copied))
+                        tuple(no_database), tuple(built), failed, tuple(unlisted), scopes, own_modules(root, copied),
+                        build_files, gradle_unread,
+                        tuple(folder for folder, _kinds in build.unresolved) if build is not None and ran else ())
 
     def _scan(self, locked: tool_lock.LockedTool, root: Path, scratch: Path, cache: Path,
               prepared: Prepared) -> base.RunnerResult:
@@ -583,7 +575,7 @@ class OsvScannerRunner:
             unparsed=tuple(sorted({match["path"][len("scan/"):] for match in _UNPARSED.finditer(result.stderr)})),
             no_packages=result.exit_code == _EXIT_NO_PACKAGES,
         )
-        found = findings(result.stdout, root, prepared.scopes, prepared.own)
+        found = findings(result.stdout, root, prepared.scopes, prepared.own, prepared.build_files)
         return _result(base.RunnerStatus.RAN, _summary(prepared, found, cache, outcome), prepared, found, outcome)
 
     def _argv(self, image: str, folder: Path, cache: Path, *, download: bool) -> list[str]:
@@ -629,17 +621,18 @@ def _failed_databases(stderr: str) -> set[str]:
 
 def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], frozenset[str]]:
     """Returns the paths and the units that the run could not check."""
-    paths = {*prepared.skipped, *prepared.no_database}
+    paths = {*prepared.skipped, *prepared.no_database, *prepared.gradle_unread}
     if set(outcome.not_loaded) - set(ECOSYSTEMS.values()):
         # An ecosystem that no file name maps to, such as one inside a lock file, can sit in any file.
         paths |= set(prepared.files)
     paths |= {name for name in prepared.files if ecosystem_of(name) in outcome.not_loaded}
     poms = {str(Path(name).parent) for name in prepared.files if Path(name).name == "pom.xml"}
     units = {unit_of(folder) for folder in poms} - {unit_of(folder) for folder in prepared.built}
+    units |= {unit_of(folder) for folder in (*prepared.failed, *prepared.partial)}
     if "Maven" in outcome.not_loaded or set(outcome.not_loaded) - set(ECOSYSTEMS.values()):
         units |= {unit_of(folder) for folder in prepared.resolved}
     for relative in outcome.unparsed:
-        uri, module = _target_path(f"{_SCAN}/{relative}")
+        uri, module = _target_path(f"{_SCAN}/{relative}", prepared.build_files)
         if module is not None:
             units.add(unit_of(module))
         elif uri is not None:
@@ -676,7 +669,7 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, ou
     if prepared.resolved:
         names = ", ".join(folder or "the root module" for folder in prepared.resolved[:5])
         message += (
-            f" It also read the versions that the Java build resolved for {len(prepared.resolved)} Maven module(s):"
+            f" It also read the versions that the Java build resolved for {len(prepared.resolved)} module(s):"
             f" {names}."
         )
     if any(Path(name).name == "pom.xml" for name in prepared.files):
@@ -697,6 +690,16 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, ou
         message += (
             f" The Java build did not read the dependencies of {len(unread)} other pom.xml file(s), so their"
             f" transitive dependencies were not read: {', '.join(unread[:5])}."
+        )
+    if prepared.partial:
+        message += (
+            f" The Java build could not resolve each classpath of {len(prepared.partial)} module(s), so their"
+            f" dependencies were not all checked: {', '.join(prepared.partial[:5])}."
+        )
+    if prepared.gradle_unread:
+        message += (
+            f" The Java build did not read {len(prepared.gradle_unread)} Gradle build file(s), so their dependencies"
+            f" were not checked: {', '.join(prepared.gradle_unread[:5])}."
         )
     if prepared.unlisted:
         message += (

@@ -62,6 +62,10 @@ On 20 December 2026 the user approved one set of self-built images for the Java 
 
 The user added Apache Maven 3.10.3 the same day, for the dependency download of ForePass's own build. ForePass never runs a target's Maven wrapper, because it downloads from an address the target controls. The user also approved the Maven goals that the image holds: maven-dependency-plugin 3.11.0 and maven-help-plugin 3.6.0. The image checks each jar by SHA-256. The approval covers the default lifecycle plugins of Maven 3.10.3 that come with these goals.
 
+On 24 December 2026 the user chose that ForePass's Gradle build runs the exact Gradle release that a target's wrapper names, for #467. ForePass never runs the wrapper script or its jar. It downloads that release from services.gradle.org only, in a container with no copy of the target.
+
+On each run, the release must match Gradle's published SHA-256 and carry a PGP signature from a key that gradle.org/keys lists. The image holds those keys. A signature of Gradle's previous key counts only before its revocation on 8 August 2026. The seven-day rule holds for the release, by its signature date.
+
 Infer's release is an xz archive for Linux x86_64 only, so its image is built for linux/amd64 on the same Temurin index digest. A builder stage installs `xz-utils` 5.6.1+really5.4.5-1ubuntu0.4 from Ubuntu's signed archive to unpack it. The final image keeps only Infer's folder. The user approved this package on 22 December 2026, for the Infer work of #459. The precedent is the plpgsql_check image, with its PGDG package on Debian.
 
 Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026. Issue #466, at P0, gives such tests a separate VM after the Java arc.

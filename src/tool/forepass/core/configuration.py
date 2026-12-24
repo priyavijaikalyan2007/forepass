@@ -264,6 +264,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "java_build_maven_config": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Whether ForePass's own Java build skips the plugins that change no class file, such as source formatters.
     "java_build_skip_plugins": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The Gradle release that ForePass's own Gradle build runs with. Unset, it is the release of the target's wrapper.
+    "java_build_gradle_version": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Limits are caps or floors. The target decides its own budget, its inline
     # suppression mode, and its note categories, so the per-target file
     # replaces a global value. The seven-day rule protects the machine that
@@ -1174,6 +1176,18 @@ class Configuration:
             raise ForePassError("The setting 'java_build_skip_plugins' expects true or false.")
         return value
 
+    def java_build_gradle_version(self) -> str | None:
+        """Returns the Gradle release that ForePass's own Gradle build runs with, or None for the wrapper's release.
+
+        The user decided on 24 December 2026 that the build runs the release that the target's wrapper names. This
+        setting names another final release, such as "8.14.9", for a build with no wrapper, or one whose wrapper
+        names a release that ForePass cannot use.
+
+        Raises:
+            ForePassError: If the value is not a final release number.
+        """
+        return _as_gradle_version("java_build_gradle_version", self.raw.get("java_build_gradle_version"))
+
     def network_granted(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration grants a tool the network.
 
@@ -1439,6 +1453,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "java_build_classpath": lambda key, value: _as_classpath_file(key, value),
     "java_build_profiles": lambda key, value: _as_profiles(key, value),
     "java_build_maven_config": lambda key, value: _as_maven_config(key, value),
+    "java_build_gradle_version": lambda key, value: _as_gradle_version(key, value),
     "spotbugs_threshold": lambda key, value: _as_choice(key, value, SPOTBUGS_THRESHOLDS),
     "spotbugs_effort": lambda key, value: _as_choice(key, value, SPOTBUGS_EFFORTS),
     "errorprone_suppressions": lambda key, value: _as_choice(key, value, ERRORPRONE_SUPPRESSION_SCOPES),
@@ -1549,6 +1564,15 @@ def _as_maven_config(key: str, value: object) -> str:
     if value not in ("keep", "drop"):
         raise ForePassError(f"The setting '{key}' accepts \"keep\" or \"drop\". It got '{value}'.")
     return str(value)
+
+
+def _as_gradle_version(key: str, value: object) -> str | None:
+    """Returns the value as a final Gradle release, such as "9.9.4", or raises a literate error."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"\d{1,3}\.\d{1,3}(?:\.\d{1,3})?", value):
+        raise ForePassError(f"The setting '{key}' expects a final Gradle release, such as \"9.9.4\". It got '{value}'.")
+    return value
 
 
 def _as_profiles(key: str, value: object) -> tuple[str, ...] | None:

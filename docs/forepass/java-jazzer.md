@@ -167,9 +167,10 @@ the same slice. The run record `run.json` gives the track and the slice.
 ## How it runs
 
 Jazzer needs the compiled tests and their classpath. `forepass fuzz` runs
-ForePass's own Maven build with tests, as [`forepass mutate`](java-pit.md)
-does. It needs the grant `network = { maven = "resolve" }` in the target's
-`forepass.toml`, as the [Java build](java-build.md) does. The target's own
+ForePass's own Maven or Gradle build with tests, as
+[`forepass mutate`](java-pit.md) does. It needs the grant `maven = "resolve"`
+or `gradle = "resolve"` in the target's `forepass.toml`, as the
+[Java build](java-build.md) does. The target's own
 build command does not write the test classpath, so Jazzer skips a target that
 sets `java_build_command`. Task #468 covers that case for PIT, and the same
 work covers Jazzer.

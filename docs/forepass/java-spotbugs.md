@@ -28,13 +28,12 @@ SpotBugs 4.10.5 has 518 bug patterns, and Find Security Bugs 1.14.0 has 144.
 ForePass runs the set that the authors enable by default. It uses SpotBugs'
 default confidence threshold, "medium", and its default effort.
 
-On seven public Java projects, this set gave 825 findings in main code. Each
-category takes the level of its ForePass category, so 685 are notes and 140 are
-warnings. None is an error, at the default threshold or at the low threshold
-with the "max" effort. Spring Web Services, the eighth project, builds
-with Gradle, which ForePass's own build does not read, so SpotBugs did not run.
-A Gradle project needs your own build command, as
-[Java build](java-build.md#limits) explains.
+On eight public Java projects, this set gave 1111 findings in main code. Each
+category takes the level of its ForePass category, so 913 are notes and 198 are
+warnings. None is an error. On the seven Maven projects, none is an error at
+the low threshold with the "max" effort either. Spring Web Services builds with
+Gradle, through
+[ForePass's own Gradle build](java-build.md#forepasss-own-gradle-build).
 
 | Project | Warnings | Notes |
 |---|---|---|
@@ -45,10 +44,11 @@ A Gradle project needs your own build command, as
 | Keycloak quickstarts | 11 | 40 |
 | keycloak-restrict-client-auth | 0 | 7 |
 | Spring PetClinic | 7 | 5 |
+| Spring Web Services | 58 | 228 |
 
-466 of the 825 come from SpotBugs' category "malicious code". Most are
+646 of the 1111 come from SpotBugs' category "malicious code". Most are
 `EI_EXPOSE_REP` and `EI_EXPOSE_REP2`: a method returns, or stores, a mutable
-object that a caller can change. Another 130 are `CT_CONSTRUCTOR_THROW`, which
+object that a caller can change. Another 170 are `CT_CONSTRUCTOR_THROW`, which
 guards against an attack through a finalizer. Both are notes. The setting
 `spotbugs_skip` omits them.
 

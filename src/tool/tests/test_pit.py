@@ -259,7 +259,7 @@ def test_the_runner_runs_one_hardened_container_per_module_and_reports_its_lines
         == [("pit.survived", 9)]
     assert "1 KILLED, 1 SURVIVED" in result.message
     assert "skipped 1 failing test(s) of the root module" in result.message and "demo.NetTest.fetch()" in result.message
-    assert "pitest-maven parameter(s) excludedMethods" in result.message
+    assert "PIT setting(s) excludedMethods" in result.message
     assert not (tmp_path / "out" / "run-1" / "scratch" / "pit").exists()
 
 
@@ -283,7 +283,7 @@ def test_a_timeout_keeps_the_finished_mutants(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("build_path, tests, expected", [
-    ("command", True, "needs ForePass's own Maven build"),
+    ("command", True, "needs ForePass's own Maven or Gradle build"),
     ("none", True, "no Java build ran"),
     ("forepass", False, "no compiled module has compiled tests"),
 ])

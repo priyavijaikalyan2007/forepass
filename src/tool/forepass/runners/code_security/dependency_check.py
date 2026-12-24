@@ -53,7 +53,7 @@ from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
-from forepass.runners.code_security import java_build, osv_scanner
+from forepass.runners.code_security import gradle_build, java_build, osv_scanner
 from forepass.runners.scan_scope import ScanScope
 
 TOOL_ID = "dependency-check"
@@ -148,6 +148,9 @@ class Prepared:
         hints: The target's hints files.
         build_message: Why the Java build gave no module, or "".
         workdir: The Java build's work folder, which the scan mounts at /work, or None.
+        gradle_files: Each Gradle settings file and build file of the target.
+        gradle_unread: Each Gradle file of a Gradle build that the Java build did not read.
+        partial: The folder of each module whose classpaths the Java build could not all resolve.
     """
 
     jars: tuple[Jar, ...] = ()
@@ -161,6 +164,9 @@ class Prepared:
     hints: Hints = field(default_factory=Hints)
     build_message: str = ""
     workdir: Path | None = None
+    gradle_files: tuple[str, ...] = ()
+    gradle_unread: tuple[str, ...] = ()
+    partial: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -460,8 +466,12 @@ class DependencyCheckRunner:
             return _result(base.RunnerStatus.SKIPPED, f"Dependency-Check is not pinned in tools.lock: {error}")
         root = context.target_path.resolve()
         poms, archives, xml_files = target_files(root, context.scope)
-        if not poms and not archives:
-            message = "The target has no pom.xml and no jar, war, ear, or aar file, so Dependency-Check did not run."
+        gradle_files = gradle_build.build_files(root, context.scope)
+        if not poms and not gradle_files and not archives:
+            message = (
+                "The target has no pom.xml, no Gradle build, and no jar, war, ear, or aar file, so Dependency-Check"
+                " did not run."
+            )
             return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
         mode = self._config.network_mode(NETWORK_GRANT)
         if not mode:
@@ -488,7 +498,7 @@ class DependencyCheckRunner:
         scratch = layout.ensure_inside(layout.run_dir / "scratch" / TOOL_ID)
         try:
             shutil.rmtree(scratch, ignore_errors=True)
-            prepared = self._prepare(root, poms, archives, xml_files, scratch, context)
+            prepared = self._prepare(root, poms, archives, xml_files, scratch, context, gradle_files)
             if not prepared.jars:
                 return _result(base.RunnerStatus.RAN, _summary(prepared, []), prepared)
             cache.mkdir(parents=True, exist_ok=True)
@@ -504,7 +514,7 @@ class DependencyCheckRunner:
             shutil.rmtree(scratch, ignore_errors=True)
 
     def _prepare(self, root: Path, poms: Sequence[str], archives: Sequence[str], xml_files: Sequence[str],
-                 scratch: Path, context: base.RunnerContext) -> Prepared:
+                 scratch: Path, context: base.RunnerContext, gradle_files: Sequence[str] = ()) -> Prepared:
         """Collects the jars of the Java build, copies the archives of the target, and merges the hints files."""
         jars: list[Jar] = []
         skipped: list[str] = []
@@ -525,7 +535,7 @@ class DependencyCheckRunner:
         failed: tuple[str, ...] = ()
         build_message = ""
         workdir: Path | None = None
-        build = self._build.result(context) if self._build is not None and poms else None
+        build = self._build.result(context) if self._build is not None and (poms or gradle_files) else None
         if build is not None and build.workdir is not None:
             workdir = build.workdir
             listed = dict(build.listed)
@@ -534,12 +544,13 @@ class DependencyCheckRunner:
                 if not module.built:
                     continue
                 for entry in module.classpath:
-                    jar = _resolved_jar(entry, workdir)
+                    jar = _resolved_jar(entry, build)
                     if jar is not None:
                         resolved.setdefault(jar.container, jar)
             for folder, dependencies in listed.items():
                 for coordinates, _scope in dependencies:
-                    jar = _repository_jar(coordinates, workdir)
+                    path = build.jar_of(coordinates)
+                    jar = _resolved_jar(path, build) if path is not None else None
                     if jar is not None:
                         resolved.setdefault(jar.container, jar)
             jars.extend(resolved[key] for key in sorted(resolved))
@@ -552,23 +563,26 @@ class DependencyCheckRunner:
                     modules[module.folder] = dict(module.dependencies)
                 else:
                     found = {jar.coordinates for entry in module.classpath
-                             if (jar := _resolved_jar(entry, workdir)) is not None and jar.coordinates}
+                             if (jar := _resolved_jar(entry, build)) is not None and jar.coordinates}
                     modules[module.folder] = dict.fromkeys(sorted(found), "")
                     unlisted.append(module.folder)
             built = sorted(modules)
             failed = tuple(module.folder for module in build.modules
                            if not module.built and module.folder not in modules)
             for folder in built:
-                build_files[folder] = _build_file(root, folder)
+                build_files[folder] = java_build.module_build_file(root, folder)
         elif build is not None:
             build_message = build.message
+        read = build.gradle_read if build is not None and build.workdir is not None else ()
+        gradle_unread = gradle_build.unread_files(root, context.scope, gradle_files, read)
         scratch.mkdir(parents=True, exist_ok=True)
         merged = hints(root, xml_files)
         if merged.text:
             (scratch / "hints").mkdir(parents=True, exist_ok=True)
             (scratch / "hints" / "hints.xml").write_text(merged.text, encoding="utf-8")
         return Prepared(tuple(jars), modules, build_files, tuple(poms), tuple(built), failed, tuple(unlisted),
-                        tuple(skipped), merged, build_message, workdir)
+                        tuple(skipped), merged, build_message, workdir, tuple(gradle_files), gradle_unread,
+                        tuple(folder for folder, _kinds in build.unresolved) if workdir is not None and build else ())
 
     def _scan(self, locked: tool_lock.LockedTool, root: Path, scratch: Path, cache: Path, prepared: Prepared,
               mode: str) -> base.RunnerResult:
@@ -693,57 +707,19 @@ class _ImageMissing(Exception):
     """The Dependency-Check image is not built."""
 
 
-def _resolved_jar(entry: Path, workdir: Path) -> Jar | None:
-    """Returns a classpath entry as a scanned jar, with its coordinates when it sits in a local Maven repository."""
+def _resolved_jar(entry: Path, build: java_build.JavaBuild) -> Jar | None:
+    """Returns a classpath entry as a scanned jar, with the coordinates that the build gives it."""
+    if build.workdir is None:
+        return None
     try:
         resolved = entry.resolve()
+        workdir = build.workdir.resolve()
     except OSError:
         return None
-    if resolved.suffix != ".jar" or not resolved.is_file() or not resolved.is_relative_to(workdir.resolve()):
+    if resolved.suffix != ".jar" or not resolved.is_file() or not resolved.is_relative_to(workdir):
         return None
-    relative = resolved.relative_to(workdir.resolve()).as_posix()
-    return Jar(container=f"{_WORK}/{relative}", coordinates=_coordinates(resolved, workdir))
-
-
-def _repository_jar(coordinates: str, workdir: Path) -> Jar | None:
-    """Returns the jar of a listed group:artifact:version in the build's local Maven repositories, or None."""
-    parts = coordinates.split(":")
-    if len(parts) != 3:
-        return None
-    group, artifact, version = parts
-    for repository in _repositories(workdir):
-        path = repository.joinpath(*group.split("."), artifact, version, f"{artifact}-{version}.jar")
-        if path.is_file() and not path.is_symlink():
-            return _resolved_jar(path, workdir)
-    return None
-
-
-def _repositories(workdir: Path) -> list[Path]:
-    """Returns the build's own local Maven repository, then the copy of the image's repository."""
-    return [(workdir / "m2").resolve(), (workdir / "deps" / "opt" / "forepass" / "m2").resolve()]
-
-
-def _coordinates(jar: Path, workdir: Path) -> str | None:
-    """Returns the group:artifact:version of a jar in a local Maven repository, or None."""
-    for repository in _repositories(workdir):
-        if not jar.is_relative_to(repository):
-            continue
-        parts = jar.relative_to(repository).parts
-        if len(parts) < 4:
-            return None
-        artifact, version = parts[-3], parts[-2]
-        if not parts[-1].startswith(f"{artifact}-{version}"):
-            return None
-        return f"{'.'.join(parts[:-3])}:{artifact}:{version}"
-    return None
-
-
-def _build_file(root: Path, folder: str) -> str:
-    """Returns the build file of a module folder that a finding names: its pom.xml, or its Gradle build file."""
-    for name in ("pom.xml", "build.gradle.kts", "build.gradle"):
-        if (root / folder / name).is_file():
-            return (Path(folder) / name).as_posix()
-    return (Path(folder) / "pom.xml").as_posix()
+    relative = resolved.relative_to(workdir).as_posix()
+    return Jar(container=f"{_WORK}/{relative}", coordinates=build.coordinates_of(resolved))
 
 
 def _modified(report: Mapping) -> str:
@@ -758,9 +734,10 @@ def _modified(report: Mapping) -> str:
 
 def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], frozenset[str]]:
     """Returns the paths and the units that the run could not check."""
-    paths = set(prepared.skipped)
+    paths = {*prepared.skipped, *prepared.gradle_unread}
     built = {osv_scanner.unit_of(folder) for folder in prepared.built}
     units = {osv_scanner.unit_of(str(Path(name).parent)) for name in prepared.poms} - built
+    units |= {osv_scanner.unit_of(folder) for folder in (*prepared.failed, *prepared.partial)}
     by_path = {jar.container: jar for jar in prepared.jars}
     for path in outcome.unreadable:
         jar = _owner(path, by_path)
@@ -796,9 +773,11 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
         message += f" The NVD data was last modified on {outcome.modified}, UTC."
     if outcome.stale:
         message += " The refresh of the NVD data failed, so it used the earlier copy."
-    if prepared.poms and not prepared.built:
+    if (prepared.poms or prepared.gradle_files) and not prepared.built:
         reason = f" {prepared.build_message}" if prepared.build_message else ""
-        message += f" The Java build resolved no module, so no Maven dependency was checked.{reason}"
+        kinds = " or ".join(kind for kind, present in (("Maven", prepared.poms), ("Gradle", prepared.gradle_files))
+                            if present)
+        message += f" The Java build resolved no module, so no {kinds} dependency was checked.{reason}"
     if prepared.built and prepared.failed:
         names = ", ".join(folder or "the root module" for folder in prepared.failed[:5])
         message += (
@@ -811,6 +790,16 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
         message += (
             f" The Java build did not read the dependencies of {len(unread)} other pom.xml file(s), so they were not"
             f" checked: {', '.join(unread[:5])}."
+        )
+    if prepared.partial:
+        message += (
+            f" The Java build could not resolve each classpath of {len(prepared.partial)} module(s), so their"
+            f" dependencies were not all checked: {', '.join(prepared.partial[:5])}."
+        )
+    if prepared.built and prepared.gradle_unread:
+        message += (
+            f" The Java build did not read {len(prepared.gradle_unread)} Gradle build file(s), so their dependencies"
+            f" were not checked: {', '.join(prepared.gradle_unread[:5])}."
         )
     if prepared.unlisted:
         message += (
