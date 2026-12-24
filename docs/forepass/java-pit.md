@@ -142,6 +142,10 @@ leave code out, and the note names them: `targetClasses`, `excludedClasses`,
 `excludedMethods`, `avoidCallsTo`, `features`, `maxMutationsPerClass`, and
 `maxSurviving`.
 
+The Gradle plugin, at version 1.19.0, has no `excludedRunners`, `argLine`, or
+`maxMutationsPerClass`. ForePass checked the plugin's settings on a planted
+Gradle build.
+
 ## Suppressions
 
 PIT skips a class or a method with an annotation named `DoNotMutate` or

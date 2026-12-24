@@ -194,6 +194,9 @@ the settings files of the other tools.
 - The dependencies of a Gradle project that ForePass's own Gradle build could
   not configure, or that no grant lets it build. The jar files in your
   repository are still checked. See [The Java build](java-build.md).
+- Some dependencies of a Gradle project whose classpaths Gradle could not all
+  resolve. The summary names the project, and its earlier findings count as
+  not checked, not as fixed.
 - The JavaScript, Python, .NET, Go, and Ruby files that Dependency-Check can
   also read. ForePass gives it jar files only. osv-scanner reads the lock files
   of those ecosystems.

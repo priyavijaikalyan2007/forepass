@@ -386,9 +386,11 @@ signature. These facts came out of the spikes:
 | caffeine | 9.9.4 | None. Its build logic needs a JVM of 25 or later |
 
 On Spring Web Services, `forepass code` ran each Java tool on the five
-modules. SpotBugs gave 286 findings, 58 of them warnings. osv-scanner gave 15
-and Dependency-Check 8, each at the module's `build.gradle`. `forepass mutate`
-on a planted Gradle build killed its mutant.
+modules, on 24 December 2026. SpotBugs gave 286 findings, 58 of them warnings.
+Error Prone gave 206, PMD 185, and Infer 18. osv-scanner gave 15 and
+Dependency-Check 9, each at the module's `build.gradle`. An earlier run gave
+Dependency-Check 8 and PMD 177, before the four lost test classpaths resolved.
+`forepass mutate` on a planted Gradle build killed its mutant.
 
 #### The interface check, #452
 
@@ -2303,6 +2305,8 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
 | #473 | Category 3 checks for Java code |
 | #474 | Category 7 checks for Java code |
+| #475 | Gradle tasks that run `git` in ForePass's own build |
+| #476 | A newer JDK for ForePass's own Gradle build |
 
 Three cells of the section "Categories" stay open. Category 3 has no Java
 tool, and Task #473 holds its survey. Category 7 was not surveyed, and Task

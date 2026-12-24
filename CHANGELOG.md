@@ -42,7 +42,7 @@ Created: 2026
 
 ### Fixed
 
-- A run no longer masks a name and a value with `=` between them, such as `languageVersion=25`, as one token. Each side is judged on its own, so `KEY=<token>` still masks the token. Base64 puts `=` only at the end (#467).
+- A run no longer masks `languageVersion=25` as one token (#467). A run with `=` inside it is a name and a value. Where the old rule masked the run, the new one shows only two parts. A name without a key's shape shows, and so does a number of at most four digits. So `password=Xk92mPq7Lw3` stays masked.
 - The example `java_build_command` passed `-Dmdep.includeScope`, which the dependency plugin ignores, so its classpath held every scope. It now passes `-DincludeScope` (#472). ForePass's own build drops the flag that had no effect. Its classpath holds every scope, as before.
 
 ## 2026-12-23

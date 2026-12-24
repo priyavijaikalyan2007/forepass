@@ -30,23 +30,27 @@ def mask_secrets(text: str) -> str:
     A file name or a UUID has more separators, so it stays.
 
     Base64 puts "=" only at the end of a value. So a run with "=" inside it, such as `languageVersion=25` or
-    `KEY=<token>`, is a name and a value, and each side is judged on its own.
+    `password=Xk92mPq7Lw3`, is a name and a value, and the run is never shown more than this. Its name shows unless
+    it has the shape of a key at any length. Its value shows only when the run as a whole would show, or when the
+    value is a number of at most four digits, such as a version or a port. Else the value is masked.
     """
-    def judged(value: str) -> str:
+    def shaped(value: str) -> bool:
         letters = any(char.isalpha() for char in value)
         digits = any(char.isdigit() for char in value)
-        separators = value.count("_") + value.count("-")
-        return "[masked]" if len(value) >= 16 and letters and digits and separators <= 1 else value
+        return letters and digits and value.count("_") + value.count("-") <= 1
+
+    def hidden(item: str, whole: bool) -> bool:
+        return shaped(item) or (whole and bool(item) and not (item.isdigit() and len(item) <= 4))
 
     def masked(match: re.Match[str]) -> str:
         value = match.group(0)
         body = value.rstrip("=")
+        whole = shaped(value)
         if "=" not in body:
-            return judged(value)
+            return "[masked]" if whole else value
         name, _sign, rest = body.partition("=")
-        return judged(name) + "=" + masked_text(rest + value[len(body):])
-
-    def masked_text(value: str) -> str:
-        return _TOKEN.sub(masked, value) if "=" in value.rstrip("=") else judged(value)
+        items = (rest + value[len(body):]).split("=")
+        shown = ["[masked]" if shaped(name) else name, *("[masked]" if hidden(item, whole) else item for item in items)]
+        return "=".join(shown)
 
     return _TOKEN.sub(masked, text)
