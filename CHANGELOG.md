@@ -26,6 +26,7 @@ Created: 2026
 
 ### Fixed
 
+- A module of the Gradle build puts its own resource folders on its classpath, test resources first (#466). Before, a PIT test that loaded a file of its resources, such as an SQL script, failed. Gradle keeps resources apart from classes, and its classpath configurations name neither.
 - A name in the `[network]` table that is not a grant stops the run with an error, which names each grant (#477). A typo, or a setting placed under the `[network]` header, no longer leaves a tool offline with no word.
 
 ## 2026-12-24

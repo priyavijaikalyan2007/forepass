@@ -1086,6 +1086,15 @@ def module_of(
     test = export.compile.get("test", "")
     own = {main, test}
     classpath: list[Path] = []
+    # Gradle keeps a source set's resources apart from its classes, and its classpath configurations name neither.
+    # A test that loads a file of its resources, such as an SQL script, finds it as Gradle's own test task does:
+    # the test resources, then the main resources, before each dependency.
+    for name in ("test", "main"):
+        for entry in export.resources.get(name, ()):
+            path = java_build.host_path(workdir, entry.rstrip("/"))
+            if path is not None and path.is_dir() and java_build.resolves_inside(path, workdir) \
+                    and path not in classpath:
+                classpath.append(path)
     for key in _CLASSPATHS:
         for entry in export.classpath.get(key, ()):
             path = java_build.host_path(workdir, entry.rstrip("/"))

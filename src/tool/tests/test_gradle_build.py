@@ -373,8 +373,10 @@ def test_the_gradle_build_gives_modules_with_scopes_classpaths_and_reasons(tmp_p
     assert app.dependencies == (("com.google.code.findbugs:jsr305:3", "provided"), ("org.yaml:snakeyaml:1.28",
                                                                                      "compile"))
     names = [path.relative_to(build.workdir).as_posix() for path in app.classpath]
-    # The module's own class folders are not on its classpath, and a path outside the work folder is dropped.
-    assert names[0] == "src/lib/build/classes/java/main" and "src/app/build/resources/main" in names
+    # The module's own class folders are not on its classpath, and a path outside the work folder is dropped. Its
+    # own resources come first, as in Gradle's test task.
+    assert names[0] == "src/app/build/resources/main" and "src/lib/build/classes/java/main" in names
+    assert "src/app/build/classes/java/main" not in names
     assert not any("app/build/classes" in name for name in names) and not any("passwd" in name for name in names)
     assert app.pitest == (("targetTests", ("demo.*Test",)), ("timeoutConstant", ("5000",)))
     assert len(app.javac) == 1 and app.javac[0][:2] == ("-d", "/work/src/app/build/classes/java/main")
@@ -673,3 +675,26 @@ def test_the_daemon_jvm_file_leaves_the_copy_before_the_one_commit(tmp_path: Pat
     stage, context = _stage(tmp_path, _GRANT, runtime)
     stage.result(context)
     assert runtime.seen == [False]
+
+
+def test_a_module_puts_its_own_resources_first_on_its_classpath(tmp_path: Path) -> None:
+    # Gradle keeps resources apart from classes, so a test that loads an SQL script of its resources needs them
+    # on PIT's classpath, as Gradle's own test task has them.
+    export = gb.parse_export(
+        "project\t:db\t/work/src/db\nsource\tmain\t/work/src/db/src/main/java\n"
+        "resources\tmain\t/work/src/db/build/resources/main\nresources\ttest\t/work/src/db/build/resources/test\n"
+        "compile\tmain\t/work/src/db/build/classes/java/main\ncompile\ttest\t/work/src/db/build/classes/java/test\n"
+        "cp\ttest\truntime\t/work/m2/a.jar\nrelease\t17\t17\nrequest\t\n"
+    )
+    (tmp_path / "src/db/src/main/java").mkdir(parents=True)
+    (tmp_path / "src/db/src/main/java/Db.java").write_text("class Db {}\n")
+    for folder in ("build/resources/main", "build/resources/test", "build/classes/java/main",
+                   "build/classes/java/test"):
+        (tmp_path / "src/db" / folder).mkdir(parents=True)
+    (tmp_path / "m2").mkdir()
+    (tmp_path / "m2/a.jar").write_bytes(b"x")
+    compiled = {"/work/src/db/build/classes/java/main", "/work/src/db/build/classes/java/test"}
+    module = gb.module_of(tmp_path, export, compiled, {})
+    assert module is not None
+    assert module.classpath[:2] == (tmp_path / "src/db/build/resources/test", tmp_path / "src/db/build/resources/main")
+    assert tmp_path / "m2/a.jar" in module.classpath

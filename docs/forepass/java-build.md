@@ -327,6 +327,11 @@ lacks it. Then ForePass's own Maven downloads it from Maven Central, with the
 network, at your JUnit version. It does so under the same grant, and no code of
 your build runs in that step.
 
+Gradle keeps a module's resources apart from its classes. So each module's
+test classpath starts with its own test resources, then its main resources, as
+in Gradle's own test task. A test that loads a file of its resources, such as
+an SQL script, finds it.
+
 Each Gradle call runs like this:
 
 - With `--no-daemon`, `--no-scan`, `--no-build-cache`, and

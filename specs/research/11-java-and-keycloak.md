@@ -557,6 +557,13 @@ The build, `forepass init` and the setting `test_vm`, found more:
 - The summary first named each image of `tester`'s own store, which a test can
   write. It now names an image only when a mirror's cache holds that digest for
   that repository.
+- On public code, `forepass mutate --module modules/postgresql` ran on
+  Testcontainers 2.0.5, a Gradle build of 65 modules, in 12 minutes. Its tests
+  pulled 6 images through the mirrors. The first run skipped 8 failing tests.
+  Seven failed because ForePass's Gradle build left each module's own resource
+  folders off its classpath, so a test's SQL script was missing. After that fix,
+  one test failed: `postgis/postgis:16-3.4-alpine` has no arm64 build, and the
+  VM has no emulation. PIT made 73 mutants and killed 25.
 
 #### The interface check, #452
 

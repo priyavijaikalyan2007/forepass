@@ -171,6 +171,10 @@ VM's state:
 - The VM pins each package at the version that ForePass tested. When Ubuntu
   replaces one of those versions, `forepass init` fails until ForePass updates
   the pin.
+- The VM runs images for its own processor, with no emulation. On a Mac with
+  Apple silicon, an image with no arm64 build does not start, such as
+  `postgis/postgis:16-3.4-alpine`. The test that needs it fails, and PIT's note
+  names it.
 - Only `forepass mutate` uses the VM. Jazzer's fuzz tests run in their normal
   container.
 - The mirrors keep each image on the VM's disk. `forepass init --replace`
