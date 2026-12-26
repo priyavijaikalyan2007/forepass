@@ -72,11 +72,22 @@ Each Java image copies the JDK 25 folder into `/opt/java/jdk25`, beside its Temu
 
 A compile task can ask for a JDK newer than 25, such as javac 27, but set a release that JDK 25 covers. It then compiles on JDK 25 for that release, and the summary names it. A `JavaExec` task that asks for a newer JVM runs on JDK 25 the same way. ForePass added this rule on 26 December 2026, for caffeine, which compiles for release 21 with javac 27. The user can reverse it.
 
-The same day the user approved Ubuntu's `git` package 1:2.43.0-1ubuntu7.5 in the Java build image, for #475. Ubuntu published it on 1 December 2026. Its dependencies, such as `git-man`, come from Ubuntu's signed archive at the versions of the build day, without a pin. A Gradle build of the copy gets a new repository of one commit, which holds the copy's files. The copy never gets the target's `.git` folder, because its history can hold anything. The commit has a fixed author and date, so the same files give the same revision.
+On 24 December 2026 the user also approved Ubuntu's `git` package 1:2.43.0-1ubuntu7.5 in the Java build image, for #475. Ubuntu published it on 1 December 2026. Its dependencies, such as `git-man`, come from Ubuntu's signed archive at the versions of the build day, without a pin. A Gradle build of the copy gets a new repository of one commit, which holds the copy's files. The copy never gets the target's `.git` folder, because its history can hold anything. The commit has a fixed author and date, so the same files give the same revision.
 
 Infer's release is an xz archive for Linux x86_64 only, so its image is built for linux/amd64 on the same Temurin index digest. A builder stage installs `xz-utils` 5.6.1+really5.4.5-1ubuntu0.4 from Ubuntu's signed archive to unpack it. The final image keeps only Infer's folder. The user approved this package on 22 December 2026, for the Infer work of #459. The precedent is the plpgsql_check image, with its PGDG package on Debian.
 
 Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026. Issue #466, at P0, gives such tests a separate VM after the Java arc.
+
+On 26 December 2026 the user chose the test VM of #466. It is a Lima VM of its own, `forepass-tests`, with the design of the research 07 lab VM. It runs in plain mode, with no mount, no port forward, and no access to the host's loopback. The command `forepass init` creates it, and a scan never creates or deletes a VM. The grant `[network] testcontainers = "pull"` lets the VM download the images that the target's tests name.
+
+The same day the user chose rootless Podman for the test VM, Ubuntu's package 4.9.3+ds1-1ubuntu0.2. A spike showed that the socket of root Docker is root on the VM. The tests run as the VM user `tester`, whose rules let it reach only the VM's loopback. Image downloads go through Squid on that loopback, which allows only registry hosts.
+
+The test VM is a scoped exception to four rules. Each holds everywhere else:
+
+- The test container gets the socket of the VM's rootless Podman. It never gets the socket of the user's engine.
+- The target's service images, such as `postgres`, run as their images define. In rootless Podman, their root user maps to `tester`.
+- The target names its service images, so the user cannot confirm each one. The grant is the consent, and the summary names each image with its digest.
+- PIT's container in the VM has the VM's network as `tester`, so it reaches the ports that the test containers map. The rules of `tester` still apply.
 
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
 

@@ -442,6 +442,48 @@ The same Jazzer test showed a defect, #477. Its `forepass.toml` had
 network table, and ForePass ignored it with no word. A name in that table that
 is not a grant is now an error.
 
+#### The test VM, #466
+
+On 26 December 2026 the user chose a Lima VM of its own for tests that start
+containers, `forepass-tests`. It follows the design of the research 07 lab VM. A new
+command, `forepass init`, creates it. The grant `[network] testcontainers =
+"pull"` lets it download the images that the target's tests name.
+
+A spike on a throwaway VM found that the lab design does not carry over as it
+is. A Testcontainers test needs the socket of the VM's container engine. With
+root Docker, that socket is root on the VM, so firewall rules inside the VM do
+not hold. A privileged container with the VM's network, started through the
+socket, gave these results:
+
+| Target | Root Docker | Rootless Podman as the user `tester` |
+|---|---|---|
+| The host's loopback: Postgres, Redis, OrbStack | Closed | Closed |
+| The host's files, and the user's Docker engine | None | None |
+| A web server on the host's LAN address | Open | Closed |
+| The LAN gateway's web page | Open | Closed |
+| The internet | Open | Closed |
+| The VM's own loopback | Open | Open: its sshd and the registry proxy |
+
+The user then chose rootless Podman, Ubuntu's package 4.9.3. These facts came
+out of the spike:
+
+- Rules of `iptables` and `ip6tables` match the user `tester` by owner. They
+  let it reach only the VM's loopback. A rootless container runs as that user,
+  even with the host network, and that user cannot change the rules.
+- Squid runs as its own user on the VM's loopback, and allows only registry
+  hosts. Docker Hub serves layers from `production.cloudfront.docker.com`, so
+  the list needs that host too. A request for `example.com` got a 403.
+- Podman takes the proxy from its service's environment. Its setting
+  `http_proxy = false` keeps the proxy out of each container.
+- A planted Testcontainers 1.21.3 test with `postgres:16-alpine` passed. The
+  test JVM ran in a container with the host network and Podman's socket.
+  Testcontainers took `DOCKER_HOST` for that socket,
+  `TESTCONTAINERS_RYUK_DISABLED=true`, and
+  `TESTCONTAINERS_HOST_OVERRIDE=localhost`.
+- A copy made with the macOS `tar` holds AppleDouble files, such as
+  `._postgresql-42.7.4.jar`, which javac cannot read. The copy needs
+  `COPYFILE_DISABLE=1` and `--no-xattrs`.
+
 #### The interface check, #452
 
 The services check reads class files once the build stage compiles a module.
