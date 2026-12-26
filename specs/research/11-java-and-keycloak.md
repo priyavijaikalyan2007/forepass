@@ -564,6 +564,10 @@ The build, `forepass init` and the setting `test_vm`, found more:
   folders off its classpath, so a test's SQL script was missing. After that fix,
   one test failed: `postgis/postgis:16-3.4-alpine` has no arm64 build, and the
   VM has no emulation. PIT made 73 mutants and killed 25.
+- The resource fix puts each Gradle module's resource folders on the classpath
+  that every Java tool reads. `forepass code` on caffeine, whose resources hold
+  service files, gave the same summaries and the same 1881 findings before and
+  after it. The Gradle, PIT, and Jazzer image tests passed.
 
 #### The interface check, #452
 
