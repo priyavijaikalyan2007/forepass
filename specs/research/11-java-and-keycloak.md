@@ -462,19 +462,39 @@ socket, gave these results:
 | A web server on the host's LAN address | Open | Closed |
 | The LAN gateway's web page | Open | Closed |
 | The internet | Open | Closed |
-| The VM's own loopback | Open | Open: its sshd and the registry proxy |
+| The VM's own loopback | Open | Open, through `tester` only. The next rules close it but for the mirrors |
 
 The user then chose rootless Podman, Ubuntu's package 4.9.3. These facts came
 out of the spike:
 
-- Rules of `iptables` and `ip6tables` match the user `tester` by owner. They
-  let it reach only the VM's loopback. A rootless container runs as that user,
-  even with the host network, and that user cannot change the rules.
-- Squid runs as its own user on the VM's loopback, and allows only registry
-  hosts. Docker Hub serves layers from `production.cloudfront.docker.com`, so
-  the list needs that host too. A request for `example.com` got a 403.
-- Podman takes the proxy from its service's environment. Its setting
-  `http_proxy = false` keeps the proxy out of each container.
+- A first rule matched only the uid of `tester`. A container that names its
+  own user, such as `--user 1234`, runs as a uid of `tester`'s subuid range,
+  from 100000 up. Through that uid, a host-network container reached the LAN
+  gateway's web page, a LAN service, and the internet. It also resolved names
+  through the VM's resolver on 127.0.0.53.
+- The rules now match each uid from 1000 up, which holds `tester` and its
+  whole subuid range. Such a uid reaches only the VM's loopback, and there
+  neither sshd nor the resolver. System users below 1000, such as root and the
+  mirrors' user, keep the network.
+- Each probe ran against temporary listeners on the host's loopback and on its
+  LAN address. A control from the VM's own user reached the LAN listener, so a
+  closed result means a block. Three containers ran the probe: a privileged one
+  as root, a host-network one as uid 1234, and one on the default network.
+  Each found every target closed: the host's loopback, the LAN, the internet,
+  DNS, and the VM's sshd.
+- Squid first gave the downloads. CONNECT is opaque, so with a token of its own,
+  test code could upload to a registry. The user chose read-only mirrors
+  instead, from Ubuntu's `docker-registry` 2.8.2. One mirror runs for each
+  registry the user chose: Docker Hub, GitHub's registry, and Quay.
+- Each mirror is a pull-through cache on the VM's loopback. Pulls of
+  `postgres:16-alpine`, `ghcr.io/containerd/busybox:1.36`, and
+  `quay.io/prometheus/busybox:latest` worked. A blob upload and a manifest
+  write each got `405 UNSUPPORTED` from all three mirrors.
+- A test still chooses which images it pulls, and a registry can show the
+  owner of an image its pulls. So a test could signal a little data through
+  the tags that it pulls.
+- Podman's setting `http_proxy = false` keeps the host's proxy settings out of
+  each container.
 - A planted Testcontainers 1.21.3 test with `postgres:16-alpine` passed. The
   test JVM ran in a container with the host network and Podman's socket.
   Testcontainers took `DOCKER_HOST` for that socket,

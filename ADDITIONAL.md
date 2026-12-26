@@ -80,14 +80,16 @@ Never give a container the Docker engine's socket. The engine can mount the user
 
 On 26 December 2026 the user chose the test VM of #466. It is a Lima VM of its own, `forepass-tests`, with the design of the research 07 lab VM. It runs in plain mode, with no mount, no port forward, and no access to the host's loopback. The command `forepass init` creates it, and a scan never creates or deletes a VM. The grant `[network] testcontainers = "pull"` lets the VM download the images that the target's tests name.
 
-The same day the user chose rootless Podman for the test VM, Ubuntu's package 4.9.3+ds1-1ubuntu0.2. A spike showed that the socket of root Docker is root on the VM. The tests run as the VM user `tester`, whose rules let it reach only the VM's loopback. Image downloads go through Squid on that loopback, which allows only registry hosts.
+The same day the user chose rootless Podman for the test VM, Ubuntu's package 4.9.3+ds1-1ubuntu0.2. A spike showed that the socket of root Docker is root on the VM. The tests run as the VM user `tester`. A rule covers each uid from 1000 up, which holds `tester` and its subuid range. Such a uid reaches only the VM's loopback, and there neither sshd nor DNS.
+
+Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.
 
 The test VM is a scoped exception to four rules. Each holds everywhere else:
 
 - The test container gets the socket of the VM's rootless Podman. It never gets the socket of the user's engine.
 - The target's service images, such as `postgres`, run as their images define. In rootless Podman, their root user maps to `tester`.
 - The target names its service images, so the user cannot confirm each one. The grant is the consent, and the summary names each image with its digest.
-- PIT's container in the VM has the VM's network as `tester`, so it reaches the ports that the test containers map. The rules of `tester` still apply.
+- PIT's container in the VM has the VM's network as `tester`, so it reaches the ports that the test containers map. The rules for each uid from 1000 up still apply.
 
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
 
