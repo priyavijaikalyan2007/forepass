@@ -503,6 +503,19 @@ out of the spike:
 - A copy made with the macOS `tar` holds AppleDouble files, such as
   `._postgresql-42.7.4.jar`, which javac cannot read. The copy needs
   `COPYFILE_DISABLE=1` and `--no-xattrs`.
+- The real PIT image ran on the planted project in the VM in 7 seconds. The
+  Testcontainers test ran, and PIT killed its one mutant. With Podman's
+  `--userns=keep-id` and `--user 1000:1000`, the container's user is
+  `tester`, so PIT could write its report to a folder of `tester`. No
+  container stayed after the run.
+- A reset removes `tester` with each process, file, image, and user unit, and
+  makes it again from root-owned settings. It took 2 seconds, and a reload of
+  the PIT image took 6 seconds more.
+- A planted poison, run as `tester`, retagged a busybox image as
+  `postgres:16-alpine`, left a process, and enabled a user unit. After the
+  reset, no process, unit, or image stayed. A pull of `postgres:16-alpine`
+  gave the digest of the first pull, not the one of busybox. The mirrors keep
+  their cache as their own user, so a test cannot change it.
 
 #### The interface check, #452
 
