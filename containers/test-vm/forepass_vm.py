@@ -69,9 +69,10 @@ SUBUID_COUNT = 65536
 RANGES = ((TESTER_UID, TESTER_UID), (SUBUID_START, SUBUID_START + SUBUID_COUNT - 1))
 TESTER_HOME = Path("/home/tester")
 RUNTIME = Path("/run/forepass-tests")
-# The file systems that the reset sweeps for tester's files, and the folders that it does not walk into.
-_SWEPT = (Path("/"), Path("/run"), Path("/dev/shm"), Path("/tmp"), Path("/var/tmp"))
-_SWEPT_SKIP = frozenset({Path("/proc"), Path("/sys"), Path("/dev")})
+# The kinds of file system that hold no file a user can make, which the reset does not sweep. Each other mount of
+# /proc/mounts is swept, such as the disk, each tmpfs, and the POSIX message queues of /dev/mqueue.
+_NOT_SWEPT = frozenset({"proc", "sysfs", "cgroup", "cgroup2", "devpts", "securityfs", "debugfs", "tracefs", "bpf",
+                        "pstore", "configfs", "fusectl", "autofs", "binfmt_misc", "efivarfs", "nsfs", "rpc_pipefs"})
 # The helper's installed copy, which a unit runs at each boot to set the firewall before any other service.
 INSTALLED = Path("/usr/local/libexec/forepass/forepass_vm.py")
 BOOT_UNIT = Path("/etc/systemd/system/forepass-firewall.service")
@@ -256,7 +257,7 @@ def tester_files() -> list[Path]:
     The walk stays on each file system that it starts on, so it skips /proc, /sys, and any other mount.
     """
     found: list[Path] = []
-    for top in _SWEPT:
+    for top in swept_mounts():
         if not top.is_dir():
             continue
         device = top.lstat().st_dev
@@ -271,7 +272,7 @@ def tester_files() -> list[Path]:
                     continue
                 if _tester_uid(info.st_uid):
                     found.append(path)
-                elif info.st_dev == device and path not in _SWEPT_SKIP:
+                elif info.st_dev == device:
                     kept.append(name)
             folders[:] = kept
             for name in files:
@@ -282,6 +283,19 @@ def tester_files() -> list[Path]:
                 except OSError:
                     continue
     return found
+
+
+def swept_mounts() -> list[Path]:
+    """Returns the mount point of each file system that may hold a file of tester, from /proc/mounts."""
+    tops: list[Path] = []
+    for line in Path("/proc/mounts").read_text().splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[2] not in _NOT_SWEPT:
+            # /proc/mounts writes a space in a path as \040.
+            top = Path(fields[1].replace("\\040", " "))
+            if top not in tops:
+                tops.append(top)
+    return tops
 
 
 def remove_ipc() -> None:

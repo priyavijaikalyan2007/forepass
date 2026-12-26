@@ -408,7 +408,7 @@ class _Session:
         return test_vm.StepResult(exit_code=0, timed_out=False, stdout="", stderr="",
                                   files={"report/mutations.xml": self.report.encode(), "log.txt": b""},
                                   images=(("docker.io/library/postgres:16-alpine", "sha256:" + "b" * 64),)
-                                  if self.pull else ())
+                                  if self.pull else (), other_images=2 if self.pull else 0)
 
     def close(self) -> None:
         self.closed = True
@@ -455,6 +455,7 @@ def test_with_test_vm_pit_runs_each_module_in_the_vm_with_its_podman_socket(
     assert "probe tried 19 routes" in result.message
     assert "mirrors served the tests 1 image(s)" in result.message
     assert "postgres:16-alpine (sha256:bbbb" in result.message
+    assert "also held 2 image(s) that no mirror's cache confirms" in result.message
 
 
 def test_a_hostile_module_folder_reaches_the_vm_as_one_argument(tmp_path: Path,

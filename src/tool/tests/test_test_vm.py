@@ -66,12 +66,13 @@ def _ok(stdout: str = "") -> Callable[[list[str]], process.CommandResult]:
     return lambda _argv: process.CommandResult(0, stdout, "")
 
 
-_LIST = json.dumps({"name": "forepass-tests", "status": "Running", "cpus": 4}) + "\n"
+_LIST = json.dumps({"name": "forepass-tests", "status": "Running", "cpus": 4, "dir": "/lima/forepass-tests"}) + "\n"
 
 
 def test_the_state_comes_from_limactl_list() -> None:
     runner = _Runner({("limactl", "list"): _ok(json.dumps({"name": "other"}) + "\n" + _LIST)})
-    assert test_vm.state(runner) == test_vm.VmState(exists=True, status="Running", cpus=4)
+    expected = test_vm.VmState(exists=True, status="Running", cpus=4, folder="/lima/forepass-tests")
+    assert test_vm.state(runner) == expected
     assert test_vm.state(_Runner({("limactl", "list"): _ok("")})) == test_vm.VmState(exists=False)
 
 
@@ -152,12 +153,14 @@ def test_a_result_keeps_only_its_known_regular_files() -> None:
                          "more": 0, "unverified": 1})
     data = _tar(("log.txt", b"log", b""), ("report/mutations.xml", b"<mutations/>", b""),
                 ("../escape", b"x", b""), ("report/other.xml", b"x", b""), ("images.json", images.encode(), b""))
-    files, found = test_vm.read_result(data)
+    files, found, others = test_vm.read_result(data)
     assert files == {"log.txt": b"log", "report/mutations.xml": b"<mutations/>"}
     assert found == (("docker.io/library/postgres:16-alpine", "sha256:" + "b" * 64),)
-    linked, _ = test_vm.read_result(_tar(("log.txt", b"", b"link")))
+    # The helper counted one, and the host drops two malformed entries.
+    assert others == 3
+    linked, _, _ = test_vm.read_result(_tar(("log.txt", b"", b"link")))
     assert linked == {}
-    assert test_vm.read_result(b"not a tar") == ({}, ())
+    assert test_vm.read_result(b"not a tar") == ({}, (), 0)
 
 
 def test_the_host_and_the_helper_agree_on_the_result_files_and_paths() -> None:
@@ -217,8 +220,10 @@ class _Vm:
         self.calls.append(list(argv))
         words = _helper_words(argv)
         if argv[:2] == ["limactl", "list"]:
+            folder = self.tmp_path / "lima" / "forepass-tests"
+            folder.mkdir(parents=True, exist_ok=True)
             return process.CommandResult(0, json.dumps({"name": "forepass-tests", "status": self.status,
-                                                        "cpus": 6}) + "\n", "")
+                                                        "cpus": 6, "dir": str(folder)}) + "\n", "")
         if argv[-2:] == ["printenv", "HOME"]:
             return process.CommandResult(0, "/home/lima.guest\n", "")
         if argv[:3] == ["docker", "image", "inspect"]:
@@ -242,11 +247,6 @@ class _Vm:
 def _safe_probe() -> dict[str, object]:
     return {"problems": [], "results": {"default network": ["closed internet", "closed dns-name"]},
             "control": "open"}
-
-
-@pytest.fixture(autouse=True)
-def _lock_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(test_vm, "LOCK_FILE", tmp_path / "lock" / "test-vm.lock")
 
 
 def test_a_second_session_waits_for_none_and_says_the_vm_is_busy(tmp_path: Path) -> None:

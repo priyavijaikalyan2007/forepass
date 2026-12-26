@@ -164,6 +164,7 @@ class ModuleRun:
     problem: str = ""
     dropped: list[str] = dataclasses.field(default_factory=list)
     images: tuple[tuple[str, str], ...] = ()
+    other_images: int = 0
 
 
 def read_mutations(text: str) -> list[Mutant]:
@@ -555,6 +556,7 @@ class PitRunner:
                 (out / name).parent.mkdir(parents=True, exist_ok=True)
                 (out / name).write_bytes(data)
             run.images = step.images
+            run.other_images = step.other_images
             run.timed_out = step.timed_out
             result = None if step.timed_out else process.CommandResult(step.exit_code, step.stdout, step.stderr)
         else:
@@ -707,6 +709,10 @@ def _vm_note(session: test_vm.Session | None, wanted: bool, granted: bool, runs:
         note += f" The VM's read-only mirrors served the tests {len(pulled)} image(s): {shown}{more}."
     elif not session.pull:
         note += ' Without the grant [network] testcontainers = "pull", the VM could download no image.'
+    others = sum(run.other_images for run in runs)
+    if others:
+        note += (f" The tests also held {others} image(s) that no mirror's cache confirms, such as one that a test"
+                 " built, so the note does not name them.")
     return note
 
 

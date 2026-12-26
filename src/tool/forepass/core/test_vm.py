@@ -64,8 +64,6 @@ TESTCONTAINERS_ENV = {
     "TESTCONTAINERS_RYUK_DISABLED": "true",
     "TESTCONTAINERS_HOST_OVERRIDE": "localhost",
 }
-# The host's lock of the test VM. One run at a time uses the VM, since each run makes the test user again.
-LOCK_FILE = Path.home() / ".cache" / "forepass" / "test-vm.lock"
 DEFAULT_CPUS = 4
 DEFAULT_MEMORY_GIB = 8
 DEFAULT_DISK_GIB = 40
@@ -99,11 +97,13 @@ class VmState:
         exists: Whether the VM exists.
         status: Lima's status, such as "Running" or "Stopped", or "" when the VM does not exist.
         cpus: The VM's processors, or 0 when the VM does not exist.
+        folder: Lima's own folder of the VM, which a run locks, or "" when the VM does not exist.
     """
 
     exists: bool
     status: str = ""
     cpus: int = 0
+    folder: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,9 @@ class StepResult:
         stdout: The end of the container's standard output.
         stderr: The end of its standard error.
         files: Each result file, by its name, such as "report/mutations.xml".
-        images: Each image that the test user held after the step, as (name, digest).
+        images: Each image that a mirror served the step, as (name, digest).
+        other_images: How many more images the test user held that no mirror's cache confirms, such as one that a
+            test built, or that the summary does not list.
     """
 
     exit_code: int
@@ -125,6 +127,7 @@ class StepResult:
     stderr: str
     files: Mapping[str, bytes]
     images: tuple[tuple[str, str], ...]
+    other_images: int = 0
 
 
 def files_dir() -> Path:
@@ -157,7 +160,7 @@ def state(runner: process.CommandRunner) -> VmState:
             if isinstance(entry, dict) and entry.get("name") == VM_NAME:
                 cpus = entry.get("cpus")
                 return VmState(exists=True, status=str(entry.get("status", "")),
-                               cpus=cpus if isinstance(cpus, int) else 0)
+                               cpus=cpus if isinstance(cpus, int) else 0, folder=str(entry.get("dir", "")))
     return VmState(exists=False)
 
 
@@ -304,13 +307,14 @@ def build_tar(source: Path, target: Path) -> int:
     return left_out
 
 
-def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...]]:
+def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...], int]:
     """Reads a step's result tar: each known result file within its limit, and the test user's images.
 
     A member with another name, a link, or a size past its limit is left out. Nothing is unpacked to disk.
     """
     files: dict[str, bytes] = {}
     images: tuple[tuple[str, str], ...] = ()
+    others = 0
     limits = {**RESULT_FILES, _IMAGES_FILE: 16 << 20}
     with contextlib.suppress(tarfile.TarError, OSError), tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
         for member in tar:
@@ -322,32 +326,41 @@ def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], .
                 continue
             content = handle.read(limit + 1)[:limit]
             if member.name == _IMAGES_FILE:
-                images = _images(content)
+                images, others = _images(content)
             else:
                 files[member.name] = content
-    return files, images
+    return files, images, others
 
 
-def _images(content: bytes) -> tuple[tuple[str, str], ...]:
+def _images(content: bytes) -> tuple[tuple[tuple[str, str], ...], int]:
     """Returns each image that the helper found in a mirror's cache, as (name, digest), sorted.
 
     The helper checks each image of the test user's store against the mirrors' cache, which tests cannot write.
     The host checks each name and digest again, so the report shows only a well-formed reference, and at most 50.
+    It also returns how many other images the test user held, which the report counts.
     """
     try:
         found = json.loads(content.decode("utf-8", errors="replace"))
     except ValueError:
-        return ()
+        return (), 0
     served = found.get("served") if isinstance(found, dict) else None
     images: set[tuple[str, str]] = set()
+    others = 0
+    for key in ("unverified", "more"):
+        value = found.get(key) if isinstance(found, dict) else None
+        others += value if isinstance(value, int) and 0 <= value < 1 << 20 else 0
     for entry in served if isinstance(served, list) else []:
         if not isinstance(entry, dict):
+            others += 1
             continue
         name, digest = entry.get("name"), entry.get("digest")
         if isinstance(name, str) and isinstance(digest, str) and _IMAGE_NAME.fullmatch(name) \
                 and _IMAGE_ID.fullmatch(digest):
             images.add((name, digest))
-    return tuple(sorted(images))[:_MAX_IMAGES]
+        else:
+            others += 1
+    kept = tuple(sorted(images))
+    return kept[:_MAX_IMAGES], others + max(0, len(kept) - _MAX_IMAGES)
 
 
 @dataclass
@@ -396,7 +409,7 @@ class Session:
         current = state(self.runner)
         if not current.exists:
             raise TestVmError(f"The test VM {VM_NAME} does not exist. forepass init creates it.")
-        self._take_lock()
+        self._take_lock(current.folder)
         self.cpus = current.cpus
         if current.status != "Running":
             _check(self.runner, lima("start", "--tty=false", VM_NAME), _START_SECONDS,
@@ -430,14 +443,18 @@ class Session:
                "The test VM could not get ready")
         self._probe()
 
-    def _take_lock(self) -> None:
-        """Holds the host's lock of the test VM, so that a second run cannot remove the test user under this one."""
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(LOCK_FILE, "a+")
+    def _take_lock(self, folder: str) -> None:
+        """Locks Lima's own folder of the VM, so that a second run cannot remove the test user under this one.
+
+        The lock is on the folder itself, so it writes no file. The system drops it when the run ends.
+        """
+        if not folder or not Path(folder).is_dir():
+            raise TestVmError(f"Lima gave no folder for the test VM {VM_NAME}, so the run cannot lock it.")
+        handle = os.open(folder, os.O_RDONLY)
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
-            handle.close()
+            os.close(handle)
             raise TestVmError("Another ForePass run uses the test VM. Run this one when it ends.") from error
         self._lock = handle
 
@@ -508,7 +525,7 @@ class Session:
             outcome = json.loads(exit_info.decode("utf-8"))
         except ValueError as error:
             raise TestVmError("The test VM gave no exit code for the step.") from error
-        found, images = read_result(self._fetch(f"jobs/{self._job}/steps/{index}/result.tar"))
+        found, images, others = read_result(self._fetch(f"jobs/{self._job}/steps/{index}/result.tar"))
         return StepResult(
             exit_code=int(outcome.get("code", 1)),
             timed_out=bool(outcome.get("timed_out", False)),
@@ -516,6 +533,7 @@ class Session:
             stderr=ran.stderr,
             files=found,
             images=images,
+            other_images=others,
         )
 
     def close(self) -> None:
@@ -528,8 +546,8 @@ class Session:
                 self.runner.run(lima("stop", VM_NAME), timeout=_START_SECONDS)
         if self._local is not None:
             shutil.rmtree(self._local, ignore_errors=True)
-        if self._lock is not None:
-            self._lock.close()  # type: ignore[attr-defined]
+        if isinstance(self._lock, int):
+            os.close(self._lock)
             self._lock = None
 
     def _shell(self, *command: str) -> list[str]:

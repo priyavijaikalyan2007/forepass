@@ -86,8 +86,10 @@ For each run of `forepass mutate`, ForePass does these steps:
    its own containers.
 6. The helper removes each container after a module. It returns only PIT's
    report and log, and the list of images, with their digests.
-7. At the end, the helper removes `tester`, with each of its files, processes,
-   and images. Nothing of one run reaches the next.
+7. At the end, the helper removes `tester`, with each of its processes and
+   images. It sweeps each file system of the VM for the files of `tester`'s
+   users, and removes their System V IPC objects. It stops if anything stays.
+   Only the mirrors' downloads stay for the next run.
 
 The PIT row's note names each image that the tests pulled, with its digest:
 
@@ -167,7 +169,8 @@ VM's state:
   such as `db`, through Podman's aardvark-dns. A name outside that network
   does not resolve.
 - One run at a time uses the VM, since each run creates the test user again. A
-  second run says that the VM is busy, and PIT does not run there.
+  run locks Lima's own folder of the VM, which writes no file. A second run
+  says that the VM is busy, and PIT does not run there.
 - The VM pins each package at the version that ForePass tested. When Ubuntu
   replaces one of those versions, `forepass init` fails until ForePass updates
   the pin.

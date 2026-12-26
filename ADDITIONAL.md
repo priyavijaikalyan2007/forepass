@@ -76,7 +76,7 @@ On 24 December 2026 the user also approved Ubuntu's `git` package 1:2.43.0-1ubun
 
 Infer's release is an xz archive for Linux x86_64 only, so its image is built for linux/amd64 on the same Temurin index digest. A builder stage installs `xz-utils` 5.6.1+really5.4.5-1ubuntu0.4 from Ubuntu's signed archive to unpack it. The final image keeps only Infer's folder. The user approved this package on 22 December 2026, for the Infer work of #459. The precedent is the plpgsql_check image, with its PGDG package on Debian.
 
-Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026. Issue #466, at P0, gives such tests a separate VM after the Java arc.
+Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. The user decided this on 20 December 2026. A test that needs Testcontainers is skipped in PIT's normal container, and the report names it. Since 26 December 2026, the setting `test_vm = true` runs such tests in ForePass's test VM (#466), under the scoped exceptions below.
 
 On 26 December 2026 the user chose the test VM of #466. It is a Lima VM of its own, `forepass-tests`, with the design of the research 07 lab VM. It runs in plain mode, with no mount, no port forward, and no access to the host's loopback. The command `forepass init` creates it, and a scan never creates or deletes a VM. The grant `[network] testcontainers = "pull"` lets the VM download the images that the target's tests name.
 
@@ -88,7 +88,7 @@ Rootless Podman needs Ubuntu's `uidmap` 1:4.13+dfsg1-4ubuntu3.4 and `slirp4netns
 
 The same day the user chose Ubuntu's `netavark` 1.4.0-4 and `aardvark-dns` 1.4.0-5 for the test VM. With them, a test's containers on a network of their own find each other by name. netavark starts aardvark-dns through a systemd user manager, so the helper starts `tester`'s manager for each job, with no linger. The manager stops when the job ends.
 
-The summary names an image only when a mirror's cache holds that digest for that repository. A test can write `tester`'s own list of images, and it cannot write the mirrors' cache. A unit installed by the helper sets the firewall at each boot, before cron. Each reset sweeps the whole disk and System V IPC for `tester`'s uids, and stops when anything stays. A host lock lets one run at a time use the VM.
+The summary names an image only when a mirror's cache holds that digest for that repository. A test can write `tester`'s own list of images, and it cannot write the mirrors' cache. A unit installed by the helper sets the firewall at each boot, before cron. Each reset sweeps each file system of `/proc/mounts` and System V IPC for `tester`'s uids, and stops when anything stays. A lock on Lima's own folder of the VM lets one run at a time use it, and writes no file.
 
 A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
