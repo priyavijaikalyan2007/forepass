@@ -155,3 +155,67 @@ def test_a_sibling_s_test_fixtures_reach_the_test_classpath(tmp_path: Path) -> N
         assert any(name.endswith("lib/build/classes/java/main") for name in names), names
     finally:
         stage.cleanup()
+
+
+# A Gradle 8 build with Groovy, Scala, and Kotlin source next to Java (#480). The Groovy and Scala plugins work out
+# each compiler's classpath from the Groovy or Scala jar of the classpath, outside each project configuration.
+_LANGUAGES = {
+    "settings.gradle": "rootProject.name = 'languages'\ninclude 'grv', 'sca', 'kot', 'badgrv'\n",
+    "gradle/wrapper/gradle-wrapper.properties": (
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-bin.zip\n"
+    ),
+    # As in Testcontainers' Spock module, Groovy comes from Spock, and the compile also needs groovy-astbuilder.
+    "grv/build.gradle": (
+        "plugins { id 'groovy' }\nrepositories { mavenCentral() }\n"
+        "dependencies { implementation 'org.spockframework:spock-core:2.3-groovy-4.0' }\n"
+    ),
+    "grv/src/main/java/demo/G.java": "package demo;\n\npublic class G {\n}\n",
+    "grv/src/main/groovy/demo/Greeter.groovy": "package demo\n\nclass Greeter {\n  String hello() { 'hi' }\n}\n",
+    "sca/build.gradle": (
+        "plugins { id 'scala' }\nrepositories { mavenCentral() }\n"
+        "dependencies { implementation 'org.scala-lang:scala-library:2.13.14' }\n"
+    ),
+    "sca/src/main/java/demo/S.java": "package demo;\n\npublic class S {\n}\n",
+    "sca/src/main/scala/demo/Hello.scala": "package demo\n\nobject Hello {\n  def hello: String = \"hi\"\n}\n",
+    "kot/build.gradle": (
+        "plugins { id 'java'\n  id 'org.jetbrains.kotlin.jvm' version '2.2.0' }\nrepositories { mavenCentral() }\n"
+    ),
+    "kot/src/main/java/demo/K.java": "package demo;\n\npublic class K {\n}\n",
+    "kot/src/main/kotlin/demo/Kt.kt": "package demo\n\nfun hello(): String = \"hi\"\n",
+    # The Java code compiles, and the Groovy code does not.
+    "badgrv/build.gradle": (
+        "plugins { id 'groovy' }\nrepositories { mavenCentral() }\n"
+        "dependencies { implementation 'org.apache.groovy:groovy:4.0.24' }\n"
+    ),
+    "badgrv/src/main/java/demo/B.java": "package demo;\n\npublic class B {\n}\n",
+    "badgrv/src/main/groovy/demo/Bad.groovy": "package demo\n\nclass Bad {\n  int x( {\n}\n",
+}
+
+
+def test_groovy_scala_and_kotlin_code_compiles_with_no_network(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    for relative, text in _LANGUAGES.items():
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    config = Configuration(raw={"network": {"gradle": "resolve"}})
+    stage = java_build.JavaBuildStage(lock=_LOCK, config=config, command_runner=process.SubprocessRunner())
+    context = base.RunnerContext(target_path=target, layout=output_layout.OutputLayout(tmp_path / "out", "run-1"))
+    try:
+        build = stage.result(context)
+        assert build.status is base.RunnerStatus.RAN, build.message
+        assert "Gradle 8.14.3 ran" in build.message, build.message
+        for task in (":grv:compileGroovy", ":sca:compileScala", ":kot:compileKotlin"):
+            assert task not in build.message, build.message
+        src = build.workdir / "src"
+        assert (src / "grv/build/classes/groovy/main/demo/Greeter.class").is_file(), build.message
+        assert (src / "sca/build/classes/scala/main/demo/Hello.class").is_file(), build.message
+        assert (src / "kot/build/classes/kotlin/main/demo/KtKt.class").is_file(), build.message
+        # The module's Java classes compiled, so the Java tools read them, and the note says that its Groovy
+        # classes are missing.
+        modules = {module.folder: module for module in build.modules}
+        assert modules["badgrv"].built, build.message
+        assert ":badgrv:compileGroovy" in build.message, build.message
+        assert "and the Java tools read only their Java classes" in build.message, build.message
+    finally:
+        stage.cleanup()

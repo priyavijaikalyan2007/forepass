@@ -92,6 +92,8 @@ The summary names an image only when a mirror's cache holds that digest for that
 
 On 26 December 2026 the user chose that only the per-target file may set `test_vm`, as for the grant. The setting gives the target's tests a container engine.
 
+On 26 December 2026 the user also chose two more rules for the test VM. `forepass fuzz` honors `test_vm = true`, as PIT does (#481). And `forepass tools check` (#316) reports each package pin of the test VM that Ubuntu has replaced, while `forepass init` names a pin that does not install (#482).
+
 A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
 Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.

@@ -128,6 +128,8 @@ _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 # The classpaths that a module's classpath joins, in order: those of the main and the test source sets.
 _CLASSPATHS = (("main", "compile"), ("main", "runtime"), ("test", "compile"), ("test", "runtime"))
 _FAILED_TASK = re.compile(r"Execution failed for task '(?P<task>[^']+)'")
+# A compile task of the Groovy, Scala, or Kotlin plugin, such as :app:compileTestGroovy.
+_OTHER_COMPILE = re.compile(r":compile\w*(Groovy|Scala|Kotlin)$")
 _COMPILER_ERROR = re.compile(r"^\s*(?P<file>/work/src/\S+?\.java):(?P<line>\d+): error: (?P<message>.*)$")
 _DAY = 86400
 
@@ -259,14 +261,23 @@ gradle.taskGraph.whenReady { graph ->
 }
 """
 
-# Resolves each configuration that can be resolved, so that the build step runs offline.
+# Resolves each configuration that can be resolved, so that the build step runs offline. The Groovy and Scala plugins
+# work out the classpath of each compiler from the Groovy or Scala jar of the task's classpath, outside each project
+# configuration (#480), so the script also resolves the classpath that each such task uses. Kotlin's compiler
+# classpath is a configuration.
 RESOLVE_SCRIPT = """\
-// ForePass: resolves each resolvable configuration, so that the build can run offline.
+// ForePass: resolves each resolvable configuration, and each compiler classpath of a Groovy or Scala task, so that
+// the build can run offline.
 allprojects { p ->
   p.tasks.register('forepassResolve') {
     doLast {
       p.configurations.findAll { it.canBeResolved }.each { c ->
         try { c.resolve() } catch (Exception e) { println "@@forepass unresolved ${p.path} ${c.name}" }
+      }
+      p.tasks.matching { it.hasProperty('groovyClasspath') || it.hasProperty('scalaClasspath') }.each { t ->
+        ['groovyClasspath', 'scalaClasspath'].findAll { t.hasProperty(it) }.each { name ->
+          try { t.property(name)?.files } catch (Exception e) { println "@@forepass unresolved ${t.path} ${name}" }
+        }
       }
     }
   }
@@ -921,6 +932,13 @@ class GradleBuild:
         if tasks:
             shown_tasks = "; ".join(f"{task}: {cause.rstrip('.')}" for task, cause in tasks[:3])
             outcome.notes.append(f"Gradle reported {len(tasks)} failed task(s) in {shown}: {shown_tasks}.")
+            other = sorted({task for task, _ in tasks if _OTHER_COMPILE.search(task)})
+            if other:
+                outcome.notes.append(
+                    f"{len(other)} compile(s) of Groovy, Scala, or Kotlin code failed, such as {other[0]}. Their"
+                    " projects count as compiled when their Java code compiled, and the Java tools read only their"
+                    " Java classes."
+                )
         for export in sorted(exports, key=lambda item: item.directory):
             module_folder = _module_folder(export.directory)
             if module_folder is None:

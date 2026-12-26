@@ -317,6 +317,8 @@ For each Gradle build, ForePass takes two steps on the copy:
 
 1. With the network, Gradle configures the build and downloads its plugins.
    Then a ForePass init script resolves each configuration of each project.
+   It also resolves the compiler classpath of each Groovy and Scala task,
+   which Gradle works out from the Groovy or Scala version of the classpath.
    So each dependency is in the copy's own Gradle folder.
 2. With no network, and with Gradle's `--offline` flag, Gradle compiles the
    main classes. Your plugins and annotation processors run in this step.
@@ -326,6 +328,10 @@ JUnit Platform launcher only while the tests run, so a test classpath often
 lacks it. Then ForePass's own Maven downloads it from Maven Central, with the
 network, at your JUnit version. It does so under the same grant, and no code of
 your build runs in that step.
+
+The Java tools read Java classes only. A module whose Groovy, Scala, or
+Kotlin code does not compile still counts as compiled when its Java code
+compiles. The note names the failed task.
 
 Gradle keeps a module's resources apart from its classes. So each module's
 classpath starts with its own test resources, then its main resources, as in

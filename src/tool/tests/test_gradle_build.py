@@ -698,3 +698,12 @@ def test_a_module_puts_its_own_resources_first_on_its_classpath(tmp_path: Path) 
     assert module is not None
     assert module.classpath[:2] == (tmp_path / "src/db/build/resources/test", tmp_path / "src/db/build/resources/main")
     assert tmp_path / "m2/a.jar" in module.classpath
+
+
+def test_a_compile_of_groovy_scala_or_kotlin_code_is_known(tmp_path: Path) -> None:
+    # A failed compile of other code leaves a project's Java classes, and the note says so (#480).
+    for task in (":grv:compileGroovy", ":a:b:compileTestScala", ":kot:compileKotlin", ":x:compileIntegrationTestGroovy"):
+        assert gb._OTHER_COMPILE.search(task), task
+    for task in (":app:compileJava", ":app:compileTestJava", ":app:groovydoc"):
+        assert not gb._OTHER_COMPILE.search(task), task
+    assert "groovyClasspath" in gb.RESOLVE_SCRIPT and "scalaClasspath" in gb.RESOLVE_SCRIPT
