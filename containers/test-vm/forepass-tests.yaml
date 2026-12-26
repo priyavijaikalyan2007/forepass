@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: eaaefe1f-4fab-4aa1-9c45-4d1596901719
+# Created: 2026
+
+# COMPONENT: ForePassTestVm
+# PURPOSE: The Lima settings of ForePass's test VM, forepass-tests, where a target's tests may start their own
+#   containers (#466). `forepass init` creates the VM from this file.
+# RELATES: [[ForePassTestVmHelper]] [[ForePassTestVmHost]] [[ForePassPitRunner]]
+# FLOW: forepass init -> limactl start forepass-tests.yaml -> provision (packages only) -> forepass_vm.py each run
+# SECURITY: The VM has its own kernel. Plain mode turns off every mount, every port forward, and Lima's containerd,
+#   so the VM sees no host file and the host exposes no guest port. The guest cannot reach the host's loopback.
+#   The provision installs packages and removes the services that could carry data out for an ordinary user. The
+#   helper forepass_vm.py sets the firewall, the test user, and the mirrors at the start of each run.
+
+# The design is the one of the research 07 lab VM, which the user chose for #466 on 26 December 2026. The user then
+# chose rootless Podman, and read-only mirrors of Docker Hub, GitHub's registry, and Quay. The same day the user chose
+# netavark and aardvark-dns, so a test's containers on a network of their own find each other by name. Each package
+# comes from Ubuntu's signed archive, at the version that the user approved. Its dependencies come unpinned.
+
+# Lima 2.3 added the switch for the host's loopback.
+minimumLimaVersion: 2.3.0
+vmType: vz
+plain: true
+# `forepass init` sets the size from its options --cpus, --memory, and --disk. These are the defaults.
+cpus: 4
+memory: 8GiB
+disk: 40GiB
+
+images:
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:50e24e1fb79e89116e939d90aa7738f7af48c442fa1bc2510131e0b39c50348e"
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img"
+  arch: "x86_64"
+  digest: "sha256:04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94"
+
+mounts: []
+
+# The default network lets the guest reach each service on the host's 127.0.0.1, through 192.168.5.2. This switch
+# closes it. It works only with vmType vz.
+networkOpts:
+  hostLoopback: false
+
+ssh:
+  forwardAgent: false
+  forwardX11: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    # Runs at each boot. The work happens once, and a marker file names the version of the provision.
+    set -eux -o pipefail
+    marker=/etc/forepass-tests/provisioned-2
+    [ -f "$marker" ] && exit 0
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends \
+      "podman=4.9.3+ds1-1ubuntu0.2" \
+      "uidmap=1:4.13+dfsg1-4ubuntu3.4" \
+      "slirp4netns=1.2.1-1build2" \
+      "netavark=1.4.0-4" \
+      "aardvark-dns=1.4.0-5" \
+      "docker-registry=2.8.2+ds1-1ubuntu0.24.04.3"
+    # The package's own registry service would accept pushes. ForePass runs its own read-only mirrors instead.
+    systemctl disable --now docker-registry.service
+    # Podman's root service would hand out root's containers. Only tester's rootless service runs.
+    systemctl disable --now podman.socket podman.service
+    # Each of these answers an ordinary user on a socket or on the system bus, and can reach the internet for it,
+    # such as to look up a package or firmware. A test VM needs none of them.
+    for package in snapd lxd-installer packagekit fwupd modemmanager udisks2; do
+      apt-get purge -y --autoremove "$package" || true
+    done
+    # systemd-resolved answers an ordinary user on its socket and on the system bus, so a test could send data out
+    # in a name. A fixed resolv.conf names the upstream servers, which the firewall lets only system users reach.
+    grep '^nameserver' /run/systemd/resolve/resolv.conf > /etc/resolv.conf.forepass
+    systemctl mask --now systemd-resolved.service systemd-resolved-varlink.socket \
+      systemd-resolved-monitor.socket 2>/dev/null || systemctl mask --now systemd-resolved.service
+    rm -f /etc/resolv.conf
+    mv /etc/resolv.conf.forepass /etc/resolv.conf
+    sed -i -E 's/^hosts:.*/hosts:          files dns/' /etc/nsswitch.conf
+    # systemd-resolved also gave the VM's own name, which sudo looks up.
+    grep -q "[[:space:]]$(hostname)\$" /etc/hosts || echo "127.0.1.1 $(hostname)" >> /etc/hosts
+    mkdir -p /etc/forepass-tests
+    touch "$marker"

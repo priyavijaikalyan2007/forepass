@@ -235,6 +235,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "fuzz_modules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "fuzz_classes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # Whether PIT runs the target's tests in ForePass's test VM, where a test may start its own containers (#466).
+    # It is off by default. The grant `[network] testcontainers = "pull"` lets the VM download their images.
+    "test_vm": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
@@ -927,6 +930,20 @@ class Configuration:
         """
         return _class_globs("mutate_classes", self.raw.get("mutate_classes"))
 
+    def test_vm(self) -> bool:
+        """Returns whether PIT runs the target's tests in ForePass's test VM, false by default (#466).
+
+        In the VM a test may start its own containers, such as with Testcontainers, on the VM's rootless Podman.
+        `forepass init` creates the VM.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("test_vm", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'test_vm' expects true or false.")
+        return value
+
     def fuzz_minutes(self) -> float:
         """Returns the fuzzing time of each fuzz test of `forepass fuzz`, in minutes, 5 by default.
 
@@ -1343,6 +1360,19 @@ def load(
     return LoadedConfiguration(config=Configuration(raw=merge_layers(layers)), files=tuple(files))
 
 
+def load_global(global_path: Path | None) -> Configuration:
+    """Reads the global file alone, for a command with no target, such as `forepass init`.
+
+    Raises:
+        ForePassError: If the file is missing, malformed, or breaks a rule of its layer.
+    """
+    if global_path is None:
+        return Configuration(raw={})
+    if not global_path.is_file():
+        raise ForePassError(f"The global configuration file '{global_path}' does not exist.")
+    return Configuration(raw=merge_layers([(Layer.GLOBAL, _read_layer(Layer.GLOBAL, global_path))]))
+
+
 def _folders_with_a_file(root: Path, skip_dirs: Collection[str]) -> list[Path]:
     """Returns each folder below the root that holds a per-folder file, widest first.
 
@@ -1391,7 +1421,7 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 
 # The names that the network table grants, each read by one runner. A name outside them is an error, so that a typo
 # or a setting under the [network] header does not leave a tool offline with no word.
-NETWORK_GRANTS = frozenset({"dotnet", "gradle", "maven", "nvd", "osv", "trufflehog"})
+NETWORK_GRANTS = frozenset({"dotnet", "gradle", "maven", "nvd", "osv", "testcontainers", "trufflehog"})
 
 
 def _check_network(value: object) -> None:

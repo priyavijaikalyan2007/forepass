@@ -350,7 +350,9 @@ def test_the_target_note_categories_replace_the_global_ones() -> None:
 
 
 def test_the_seven_day_floor_of_the_global_file_holds_for_the_target() -> None:
-    merged = configuration.merge_layers([(Layer.GLOBAL, {"min_tool_age_days": 14}), (Layer.TARGET, {"min_tool_age_days": 0})])
+    merged = configuration.merge_layers(
+        [(Layer.GLOBAL, {"min_tool_age_days": 14}), (Layer.TARGET, {"min_tool_age_days": 0})]
+    )
     assert configuration.Configuration(raw=merged).min_tool_age_days() == 14
 
 
@@ -367,7 +369,8 @@ def test_the_shipped_global_file_sets_nothing() -> None:
 
 
 def test_output_folder_is_a_relative_path() -> None:
-    assert configuration.Configuration(raw={"output_folder": "./reports/forepass/"}).output_folder() == "reports/forepass"
+    config = configuration.Configuration(raw={"output_folder": "./reports/forepass/"})
+    assert config.output_folder() == "reports/forepass"
 
 
 @pytest.mark.parametrize("value", ["/tmp/out", "../out", "out/*"])
@@ -402,7 +405,7 @@ def test_a_network_name_that_is_not_a_grant_is_an_error(tmp_path: Path) -> None:
     _write(tmp_path / "forepass.toml", '[network]\ngradle = "resolve"\nfuzz_minutes = 0.5\n')
     with pytest.raises(ForePassError, match="'fuzz_minutes', which is not a grant") as raised:
         configuration.load(tmp_path)
-    assert "dotnet, gradle, maven, nvd, osv, trufflehog" in str(raised.value)
+    assert "dotnet, gradle, maven, nvd, osv, testcontainers, trufflehog" in str(raised.value)
     assert "forepass.toml" in str(raised.value)
 
 

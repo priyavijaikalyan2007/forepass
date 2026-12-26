@@ -49,6 +49,9 @@ target or on a slice of it. See [Mutation testing with PIT](java-pit.md).
 The `fuzz` command runs Jazzer on the fuzz tests of Java code, on all of them
 or on a slice. See [Fuzz testing with Jazzer](java-jazzer.md).
 
+The `init` command creates ForePass's test VM, where tests may start their own
+containers. See [The test VM](test-vm.md).
+
 The `diff` command compares two finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
@@ -136,6 +139,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
   from a self-built image. The setting `infer = false` skips it.
 - [Mutation testing with PIT](java-pit.md): `forepass mutate`, which finds the
   lines whose changes no test catches, one slice of a project at a time.
+- [The test VM](test-vm.md): `forepass init`, and a separate VM where PIT's
+  tests may start their own containers, such as with Testcontainers.
 - [Fuzz testing with Jazzer](java-jazzer.md): `forepass fuzz`, which runs
   each fuzz test of a project for a set time. It reports each crash, hang, and
   bug detector finding.

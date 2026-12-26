@@ -472,10 +472,12 @@ out of the spike:
   from 100000 up. Through that uid, a host-network container reached the LAN
   gateway's web page, a LAN service, and the internet. It also resolved names
   through the VM's resolver on 127.0.0.53.
-- The rules now match each uid from 1000 up, which holds `tester` and its
-  whole subuid range. Such a uid reaches only the VM's loopback, and there
+- The spike's rules matched each uid from 1000 up, which holds `tester` and
+  its whole subuid range. Such a uid reaches only the VM's loopback, and there
   neither sshd nor the resolver. System users below 1000, such as root and the
-  mirrors' user, keep the network.
+  mirrors' user, keep the network. The build narrowed the rules to `tester`'s
+  uid 2000 and its range 200000 to 265535, since Lima's own user takes the
+  host's uid.
 - Each probe ran against temporary listeners on the host's loopback and on its
   LAN address. A control from the VM's own user reached the LAN listener, so a
   closed result means a block. Three containers ran the probe: a privileged one
@@ -516,6 +518,45 @@ out of the spike:
   reset, no process, unit, or image stayed. A pull of `postgres:16-alpine`
   gave the digest of the first pull, not the one of busybox. The mirrors keep
   their cache as their own user, so a test cannot change it.
+
+The build, `forepass init` and the setting `test_vm`, found more:
+
+- systemd-resolved answers any user on its socket and on the system bus. The
+  VM disables it, and a fixed `resolv.conf` names Lima's DNS server, which
+  only system users reach. snapd, PackageKit, fwupd, ModemManager, UDisks,
+  and lxd-installer each answer an ordinary user too, so the VM removes them.
+- With no systemd session for `tester`, Podman's journal log gave
+  Testcontainers no log, and its wait for Postgres timed out. Podman's
+  `k8s-file` log fixed it.
+- After a VM restart, no rule was set and no process of `tester` ran. The
+  helper sets the rules at the start of each run, before `tester` exists.
+- From a new VM with an empty mirror, a Testcontainers test pulled
+  `postgres:16-alpine` through Podman's socket and passed. PIT killed its
+  mutant, and the summary named the image's digest. Without the grant, no
+  mirror listened, and the pull failed after Testcontainers' retries, in
+  about 7 minutes.
+- `forepass init --replace` took 78 seconds with Lima's cached Ubuntu image,
+  and its probe found 28 routes closed. A run of `forepass mutate` on a
+  stopped VM took 68 seconds, and the VM was stopped again after it.
+- A mutant that loops forever timed out. While PIT ran, a second Postgres
+  container stayed from the stopped test, and the helper removed it after the
+  module. A module past its time limit ended in the VM, and the note said so.
+  After each run, the VM held no user `tester`, no process of its uids, and no
+  job.
+- A review found more. Two containers on a network of their own could not find
+  each other by name, since the VM's CNI backend had no DNS plugin. The user
+  chose netavark and aardvark-dns. netavark starts aardvark-dns through
+  `systemd-run --user`, so the helper starts `tester`'s systemd user manager
+  for each job. Then a Testcontainers test reached its peer as `db`, and a
+  name outside the network did not resolve.
+- A poison test planted a file in `/var/crash` and a file deep in `/var/tmp`.
+  It also made three System V IPC objects and a running container of
+  `tester`. Each was gone after the reset. The reset now sweeps the whole disk for `tester`'s uids.
+- A unit that the helper installs sets the firewall at boot. After a restart,
+  the rules were in place before any run.
+- The summary first named each image of `tester`'s own store, which a test can
+  write. It now names an image only when a mirror's cache holds that digest for
+  that repository.
 
 #### The interface check, #452
 
@@ -2421,7 +2462,7 @@ The Tasks found work outside their scope. These Tasks carry it:
 
 | Task | Work |
 |---|---|
-| #466 | Run the container tests on a separate engine with no file sharing |
+| #466 | Run the container tests on a separate engine with no file sharing. Shipped for macOS on 26 December 2026, under Feature #478. Task #479 carries a Linux host |
 | #467 | A Gradle path for ForePass's own Java build. Shipped, closed on 24 December 2026 |
 | #468 | PIT and Jazzer for a target with its own build command |
 | #469 | Run the code track on a slice of a target |

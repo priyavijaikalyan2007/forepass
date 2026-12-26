@@ -80,3 +80,11 @@ a registry under the same name.
 | osv-scanner | `osv-scanner/` | `forepass/osv-scanner:2.7.1` |
 | dependency-check | `dependency-check/` | `forepass/dependency-check:13.1.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |
+
+## The test VM
+
+The folder `test-vm/` holds no image. It holds the Lima settings of ForePass's
+test VM, `forepass-tests.yaml`, and the helper that runs as root in the VM,
+`forepass_vm.py`. `forepass init` creates the VM from them, and each run of
+`forepass mutate` with `test_vm = true` sends the helper again. See
+[The test VM](../docs/forepass/test-vm.md).

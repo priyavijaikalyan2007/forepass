@@ -81,6 +81,7 @@ def build_run_command(
     name: str | None = None,
     exec_tmp: bool = False,
     pass_env: Sequence[str] = (),
+    userns: str | None = None,
 ) -> list[str]:
     """Builds a hardened container run command.
 
@@ -114,6 +115,8 @@ def build_run_command(
         pass_env: The names of environment variables that the runtime copies from ForePass's own environment into
             the container. Each name becomes a `-e NAME` flag with no value, so a secret, such as an API key, never
             shows in the command line. The runtime leaves out a name that is not set.
+        userns: The user namespace mode, or None for the runtime's own. The test VM's rootless Podman takes
+            "keep-id", so the container's user is the VM's test user and may write that user's folders.
 
     Returns:
         The full argument vector for the runtime.
@@ -155,6 +158,8 @@ def build_run_command(
     if _DIGEST_SEPARATOR not in image:
         argv += ["--pull", "never"]
 
+    if userns is not None:
+        argv += ["--userns", userns]
     argv += ["--user", user or _default_user()]
 
     for key, value in (env or {}).items():

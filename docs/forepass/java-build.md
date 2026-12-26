@@ -473,6 +473,7 @@ from the compiler plugin's `release` or `source`, or from the properties
   Gradle older than 9.1.0, a project whose release is newer than Java 21 does
   not compile.
 - A test that starts its own containers, such as with Testcontainers, cannot
-  run. No container gets the Docker engine's socket. Issue #466 tracks a
-  separate engine for such tests.
+  run in PIT's normal container. No container gets your engine's socket. The
+  setting `test_vm = true` runs such tests in ForePass's test VM. See
+  [The test VM](test-vm.md).
 - ForePass compiles the main code, not the tests.

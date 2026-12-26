@@ -108,7 +108,9 @@ open its files by a relative path.
 
 PIT skips each failing test, and the note names it. A test that needs a network
 or a container engine fails in PIT's container, such as a test that starts
-Testcontainers.
+Testcontainers. The setting `test_vm = true` runs the tests in ForePass's test
+VM instead, where a test may start its own containers. See
+[The test VM](test-vm.md).
 
 PIT measures coverage without the failing tests. So in a module
 with a skipped test, a `pit.no-coverage` finding says that no passing test
@@ -166,9 +168,10 @@ with either annotation. It still skips `@Generated` code.
 | Setting | Values | Default |
 |---|---|---|
 | `pit_no_coverage` | `true` or `false` | `true` |
-| `pit_threads` | A whole number from 1 to 256 | Half the host's processors |
+| `pit_threads` | A whole number from 1 to 256 | Half the processors of the host, or of the test VM |
 | `pit_timeout_minutes` | A number above 0 | `240` |
 | `mutate_modules` | Module folders, relative to the target root | Every module |
 | `mutate_classes` | PIT class globs | Every class |
+| `test_vm` | `true` or `false` | `false` |
 
 See [Configuration](configuration.md).

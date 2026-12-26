@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
 
-from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core import container, masking, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
@@ -163,6 +163,7 @@ class ModuleRun:
     timed_out: bool = False
     problem: str = ""
     dropped: list[str] = dataclasses.field(default_factory=list)
+    images: tuple[tuple[str, str], ...] = ()
 
 
 def read_mutations(text: str) -> list[Mutant]:
@@ -407,13 +408,29 @@ class PitRunner:
         scratch.mkdir(parents=True, exist_ok=True)
         out_dir = Path(tempfile.mkdtemp(prefix="pit-", dir=scratch))
         runs: list[ModuleRun] = []
+        session: test_vm.Session | None = None
         try:
+            if self._config.test_vm():
+                session = test_vm.Session(runner=self._command_runner, runtime=self._config.container_runtime(),
+                                          pull=self._config.network_granted("testcontainers"), scratch=out_dir)
+                try:
+                    session.open(locked.source or locked.digest, build.workdir)
+                except test_vm.TestVmError as error:
+                    status = base.RunnerStatus.SKIPPED if "does not exist" in str(error) else base.RunnerStatus.FAILED
+                    return _result(status, f"PIT did not run, because the setting test_vm = true asks for ForePass's"
+                                           f" test VM. {error}")
+                if "pit_threads" not in self._config.raw and session.cpus:
+                    # The VM has its own processors, so the default is half of them, as on the host.
+                    threads = max(1, session.cpus // 2)
             for index, module in enumerate(chosen):
-                outcome = self._run_module(context, build, module, out_dir / str(index), locked, threads, timeout)
+                outcome = self._run_module(context, build, module, out_dir / str(index), locked, threads, timeout,
+                                           session, index)
                 if isinstance(outcome, base.RunnerResult):
                     return outcome
                 runs.append(outcome)
         finally:
+            if session is not None:
+                session.close()
             shutil.rmtree(out_dir, ignore_errors=True)
             with contextlib.suppress(OSError):
                 scratch.rmdir()
@@ -421,6 +438,7 @@ class PitRunner:
         modules = {module.folder: module for module in chosen}
         found, unplaced = findings(runs, modules, root, no_coverage)
         message = _summary(runs, found, unplaced, unknown, no_coverage, self._slice)
+        message += _vm_note(session, self._config.test_vm(), self._config.network_granted("testcontainers"), runs)
         problems = [run for run in runs if run.problem]
         status = base.RunnerStatus.FAILED if len(problems) == len(runs) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, found, information_uri=_INFO_URI)
@@ -448,8 +466,14 @@ class PitRunner:
         locked: tool_lock.LockedTool,
         threads: int,
         timeout: float,
+        session: test_vm.Session | None = None,
+        index: int = 0,
     ) -> ModuleRun | base.RunnerResult:
-        """Runs PIT on one module. Returns a result only when the run must stop, such as for a missing image."""
+        """Runs PIT on one module. Returns a result only when the run must stop, such as for a missing image.
+
+        With a test VM session, the module's PIT container runs in the VM, as its test user, with the VM's network
+        and the socket of its rootless Podman, so a test may start its own containers.
+        """
         run = ModuleRun(folder=module.folder)
         if module.classes is None or module.test_classes is None or build.workdir is None:
             run.problem = "it has no compiled classes or tests"
@@ -497,28 +521,64 @@ class PitRunner:
             f" > {_OUT}/log.txt || true; }};"
             " exit ${PIPESTATUS[0]}"
         )
-        argv = container.build_run_command(
-            runtime=self._config.container_runtime(),
-            image=locked.source or locked.digest,
-            command=["-c", script],
-            mounts=[
-                container.Mount(source=build.workdir, target=_WORK, read_only=True),
-                container.Mount(source=out, target=_OUT, read_only=False),
-            ],
-            network=container.NETWORK_NONE,
-            # Surefire runs the tests in the module folder, so a test that opens a file by a relative path finds it.
-            workdir=f"{_WORK}/src/{module.folder}".rstrip("/"),
-            env={**container.TMP_HOME_ENV, **java_build.jdk_env(jdk)},
-            entrypoint="bash",
-            hostname="localhost",
-        )
-        try:
-            result = self._command_runner.run(argv, timeout=timeout)
-        except process.CommandNotFoundError as error:
-            return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
-        except process.CommandTimeoutError:
-            run.timed_out = True
-            result = None
+        # Surefire runs the tests in the module folder, so a test that opens a file by a relative path finds it.
+        workdir = f"{_WORK}/src/{module.folder}".rstrip("/")
+        env = {**container.TMP_HOME_ENV, **java_build.jdk_env(jdk)}
+        result: process.CommandResult | None
+        if session is not None:
+            # The VM holds the build at /work and the output at /pit, the same paths as in the container, so a
+            # Testcontainers bind mount of a test's file finds it.
+            argv = container.build_run_command(
+                runtime="podman",
+                image=locked.source or locked.digest,
+                command=["-c", script],
+                mounts=[
+                    container.Mount(source=Path(test_vm.WORK), target=_WORK, read_only=True),
+                    container.Mount(source=Path(test_vm.OUT), target=_OUT, read_only=False),
+                    container.Mount(source=Path(test_vm.SOCKET), target=test_vm.CONTAINER_SOCKET, read_only=False),
+                ],
+                network="host",
+                user=test_vm.TESTER_USER,
+                userns="keep-id",
+                workdir=workdir,
+                env={**env, **test_vm.TESTCONTAINERS_ENV},
+                entrypoint="bash",
+                hostname="localhost",
+            )
+            try:
+                step = session.run_step(index, argv, {"classpath.txt": (out / "classpath.txt").read_bytes()},
+                                        timeout)
+            except test_vm.TestVmError as error:
+                run.problem = str(error).rstrip(".")
+                return run
+            for name, data in step.files.items():
+                (out / name).parent.mkdir(parents=True, exist_ok=True)
+                (out / name).write_bytes(data)
+            run.images = step.images
+            run.timed_out = step.timed_out
+            result = None if step.timed_out else process.CommandResult(step.exit_code, step.stdout, step.stderr)
+        else:
+            argv = container.build_run_command(
+                runtime=self._config.container_runtime(),
+                image=locked.source or locked.digest,
+                command=["-c", script],
+                mounts=[
+                    container.Mount(source=build.workdir, target=_WORK, read_only=True),
+                    container.Mount(source=out, target=_OUT, read_only=False),
+                ],
+                network=container.NETWORK_NONE,
+                workdir=workdir,
+                env=env,
+                entrypoint="bash",
+                hostname="localhost",
+            )
+            try:
+                result = self._command_runner.run(argv, timeout=timeout)
+            except process.CommandNotFoundError as error:
+                return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
+            except process.CommandTimeoutError:
+                run.timed_out = True
+                result = None
         if result is not None and result.exit_code != 0:
             if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
                 hint = "The PIT image is not built. Build it with containers/pit/build.sh."
@@ -527,10 +587,21 @@ class PitRunner:
         run.mutants = read_mutations(_read(out / "report" / "mutations.xml"))
         run.failed_tests = failed_tests(log)
         if run.failed_tests and run.mutants and all(mutant.status == "NO_COVERAGE" for mutant in run.mutants):
+            if session is None:
+                where = (
+                    "A test that needs a network or a container engine fails there. The setting test_vm = true runs"
+                    " the tests in ForePass's test VM, where a test may start its own containers"
+                )
+            elif not session.pull:
+                where = (
+                    "In the test VM, a test that starts a container needs its image, and the grant"
+                    ' [network] testcontainers = "pull" lets the VM download it'
+                )
+            else:
+                where = "In the test VM, a test still has no network of its own"
             run.problem = (
                 f"no test passed in PIT's container, and PIT skipped {len(run.failed_tests)} failing test(s), so"
-                " the run says nothing about the module's lines. A test that needs a network or a container engine"
-                " fails there"
+                f" the run says nothing about the module's lines. {where}"
             )
         elif result is not None and result.exit_code != 0 and not run.mutants:
             if _NO_TESTS_MARKER in log.lower():
@@ -613,6 +684,30 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
         names = ", ".join(unknown)
         message += f" The slice names {len(unknown)} folder(s) that are not a module of the build: {names}."
     return message
+
+
+def _vm_note(session: test_vm.Session | None, wanted: bool, granted: bool, runs: Sequence[ModuleRun]) -> str:
+    """Returns the summary's note on the test VM: where the tests ran, and each image that they pulled."""
+    if session is None:
+        if granted and not wanted:
+            return (' The grant [network] testcontainers = "pull" does nothing without the setting test_vm = true, so'
+                    " the tests ran in PIT's container with no network and no container engine.")
+        return ""
+    note = (
+        f" PIT ran the tests in ForePass's test VM, {test_vm.VM_NAME}, where a test may start its own containers."
+        f" Before the tests, the probe tried {session.probe.checks} routes out of the VM's containers, and each was"
+        " closed."
+    )
+    if session.left_out:
+        note += f" The copy of the build left out {session.left_out} link(s) and special file(s)."
+    pulled = [f"{name} ({digest})" for name, digest in sorted({image for run in runs for image in run.images})]
+    if pulled:
+        shown = ", ".join(pulled[:_MAX_NAMED])
+        more = f", and {len(pulled) - _MAX_NAMED} more" if len(pulled) > _MAX_NAMED else ""
+        note += f" The VM's read-only mirrors served the tests {len(pulled)} image(s): {shown}{more}."
+    elif not session.pull:
+        note += ' Without the grant [network] testcontainers = "pull", the VM could download no image.'
+    return note
 
 
 def _read(path: Path) -> str:

@@ -19,10 +19,14 @@ Created: 2026
 - The Gradle build compiles a project that asks for Java 22 to 25 on JDK 25, from Gradle 9.1.0 on (#476). Gradle runs on JDK 25 when the build's daemon JVM file asks for a JDK newer than 21. A task can ask for a JDK newer than 25 but set a release that JDK 25 covers. It runs on JDK 25, and the summary names it.
 - The Maven build compiles a module whose release, source, or target is 22 to 25 with the javac of JDK 25 (#476).
 - A Gradle build of the copy gets a new git repository of one commit, so a task that calls `git` runs (#475). The repository holds the copy's files, with a fixed author and date. The copy never gets the target's history.
+- A new command, `forepass init`, creates ForePass's test VM, a Lima VM named `forepass-tests` (#466). It runs on macOS with Lima 2.3 or later. The VM has no shared folder, no port forward, and no access to the host's loopback. The command probes the VM, then stops it. A scan never creates or deletes the VM.
+- The setting `test_vm = true` runs PIT's tests in the test VM, where a test may start its own containers, such as with Testcontainers (#466). Each module's PIT container holds the socket of the VM's rootless Podman, as the VM's test user. A scan starts a stopped VM and stops it at the end.
+- The grant `[network] testcontainers = "pull"` lets the test VM download the images that the tests name, through read-only mirrors of Docker Hub, GitHub's registry, and Quay (#466). PIT's note names each image that a mirror served the tests, with its digest. A test's containers on a network of their own find each other by name.
+- Before each run, a probe tries each route out of the test VM's containers (#466). It tries the host's LAN address and loopback, the internet, DNS, and the VM's SSH server. An open route stops the run, and PIT's row says why. Between runs, the VM keeps no file, process, or image of the test user.
 
 ### Fixed
 
-- A name in the `[network]` table that is not a grant stops the run with an error, which names the six grants (#477). A typo, or a setting placed under the `[network]` header, no longer leaves a tool offline with no word.
+- A name in the `[network]` table that is not a grant stops the run with an error, which names each grant (#477). A typo, or a setting placed under the `[network]` header, no longer leaves a tool offline with no word.
 
 ## 2026-12-24
 

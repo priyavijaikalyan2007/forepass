@@ -80,7 +80,17 @@ Never give a container the Docker engine's socket. The engine can mount the user
 
 On 26 December 2026 the user chose the test VM of #466. It is a Lima VM of its own, `forepass-tests`, with the design of the research 07 lab VM. It runs in plain mode, with no mount, no port forward, and no access to the host's loopback. The command `forepass init` creates it, and a scan never creates or deletes a VM. The grant `[network] testcontainers = "pull"` lets the VM download the images that the target's tests name.
 
-The same day the user chose rootless Podman for the test VM, Ubuntu's package 4.9.3+ds1-1ubuntu0.2. A spike showed that the socket of root Docker is root on the VM. The tests run as the VM user `tester`. A rule covers each uid from 1000 up, which holds `tester` and its subuid range. Such a uid reaches only the VM's loopback, and there neither sshd nor DNS.
+The same day the user chose rootless Podman for the test VM, Ubuntu's package 4.9.3+ds1-1ubuntu0.2. A spike showed that the socket of root Docker is root on the VM. The tests run as the VM user `tester`, uid 2000, with the subuid range 200000 to 265535. A firewall rule for IPv4 and IPv6 covers that uid and that range. So each container of the tests falls under it, whatever user it names. Such a uid reaches only the VM's loopback, and there no port below 1024, so neither sshd nor DNS.
+
+The spike's rule covered each uid from 1000 up. The build narrowed it, since Lima's own user takes the host's uid, which is often 1000 on Linux. The wider rule would cut Lima's own session.
+
+Rootless Podman needs Ubuntu's `uidmap` 1:4.13+dfsg1-4ubuntu3.4 and `slirp4netns` 1.2.1-1build2, which the VM pins with Podman. The VM's setup removes snapd, lxd-installer, PackageKit, fwupd, ModemManager, and UDisks, and disables systemd-resolved and Podman's root service. Each of them answers an ordinary user and could reach the network for it. A fixed `resolv.conf` names Lima's DNS server, which the firewall lets only system users reach.
+
+The same day the user chose Ubuntu's `netavark` 1.4.0-4 and `aardvark-dns` 1.4.0-5 for the test VM. With them, a test's containers on a network of their own find each other by name. netavark starts aardvark-dns through a systemd user manager, so the helper starts `tester`'s manager for each job, with no linger. The manager stops when the job ends.
+
+The summary names an image only when a mirror's cache holds that digest for that repository. A test can write `tester`'s own list of images, and it cannot write the mirrors' cache. A unit installed by the helper sets the firewall at each boot, before cron. Each reset sweeps the whole disk and System V IPC for `tester`'s uids, and stops when anything stays. A host lock lets one run at a time use the VM.
+
+A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
 Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.
 
@@ -89,7 +99,7 @@ The test VM is a scoped exception to four rules. Each holds everywhere else:
 - The test container gets the socket of the VM's rootless Podman. It never gets the socket of the user's engine.
 - The target's service images, such as `postgres`, run as their images define. In rootless Podman, their root user maps to `tester`.
 - The target names its service images, so the user cannot confirm each one. The grant is the consent, and the summary names each image with its digest.
-- PIT's container in the VM has the VM's network as `tester`, so it reaches the ports that the test containers map. The rules for each uid from 1000 up still apply.
+- PIT's container in the VM has the VM's network as `tester`, so it reaches the ports that the test containers map. The rules for `tester`'s uids still apply.
 
 A tool with no published image gets a `Dockerfile` and a `build.sh` under `containers/<tool>/`, so a user can build the image.
 

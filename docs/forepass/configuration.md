@@ -139,6 +139,7 @@ This rule stops one global file from widening access to every target.
 | `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_classes` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `test_vm` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_input_seconds` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_memory_mb` | Neutral | Global or per-target | The per-target value replaces the global value |
@@ -776,8 +777,8 @@ The `network` setting is a table that maps a tool identifier to a mode. A tool
 with a truthy mode may open the network. Every other tool runs offline, which is
 the default. Only the per-target file may set it.
 
-The table takes six names: `dotnet`, `gradle`, `maven`, `nvd`, `osv`, and
-`trufflehog`. Any other name stops the run with an error, so a typo cannot
+The table takes seven names: `dotnet`, `gradle`, `maven`, `nvd`, `osv`,
+`testcontainers`, and `trufflehog`. Any other name stops the run with an error, so a typo cannot
 leave a tool offline with no word. In TOML, each line under the `[network]`
 header belongs to the table. So put every other setting, such as
 `fuzz_minutes`, above that header.
@@ -836,6 +837,19 @@ network gets no file of the target. See
 ```toml
 [network]
 nvd = "download"
+```
+
+The grant `testcontainers = "pull"` lets ForePass's test VM download the
+images that your tests name, such as `postgres:16`. It works with the setting
+`test_vm = true`. The images come through read-only mirrors of Docker Hub,
+GitHub's registry, and Quay, and the tests themselves get no network. See
+[The test VM](test-vm.md).
+
+```toml
+test_vm = true
+
+[network]
+testcontainers = "pull"
 ```
 
 ## Examples

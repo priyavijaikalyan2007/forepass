@@ -1,0 +1,553 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 871e3163-0d23-4ca7-80ed-db29fb443266
+# Created: 2026
+
+# COMPONENT: ForePassTestVmHost
+# PURPOSE: Creates ForePass's test VM for `forepass init`, and drives one run's use of it: the helper, the image,
+#   the staged build, the probe, each step's container, and the results (#466).
+# RELATES: [[ForePassTestVm]] [[ForePassTestVmHelper]] [[ForePassPitRunner]] [[ForePassProcess]]
+# FLOW: PitRunner -> Session.open -> limactl copy + helper prepare + probe -> Session.run_step -> Session.close
+# SECURITY: Uses no shared folder. Files go in and out with limactl copy. Each command to the VM is a fixed argv with
+#   a job name that ForePass makes, so no value of the target reaches a shell. A result file is read from a tar as
+#   bytes, by an exact name and a size limit, and never unpacked. A probe that finds a route out stops the run.
+
+"""ForePass's test VM, from the host's side.
+
+A target's tests may start their own containers, such as with Testcontainers.
+ForePass never gives a container the socket of your own engine, so those tests
+run in a Lima VM of their own, `forepass-tests`, with rootless Podman. The VM
+has no shared folder, and its test user reaches only the VM's loopback. See
+containers/test-vm/forepass_vm.py for the VM's side.
+
+`create` makes the VM for `forepass init`. A `Session` is one run's use of it.
+"""
+
+import contextlib
+import dataclasses
+import fcntl
+import io
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import sys
+import tarfile
+import tempfile
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from forepass.core import process
+from forepass.core.errors import ForePassError
+
+VM_NAME = "forepass-tests"
+# The minimum Lima release, the first with the switch that closes the host's loopback to the guest.
+MIN_LIMA = (2, 3, 0)
+# The VM's paths that a step's container sees at the same paths, so a Testcontainers bind mount finds its files.
+WORK = "/work"
+OUT = "/pit"
+SOCKET = "/run/forepass-tests/podman/podman.sock"
+CONTAINER_SOCKET = "/run/podman.sock"
+# The test user's uid and group in the VM. Podman's keep-id makes it the container's user too.
+TESTER_USER = "2000:2000"
+# The environment of a step's container, for Testcontainers on the VM's rootless Podman. Ryuk, Testcontainers' own
+# cleanup, needs a root engine, so the helper removes each container after a step instead.
+TESTCONTAINERS_ENV = {
+    "DOCKER_HOST": f"unix://{CONTAINER_SOCKET}",
+    "TESTCONTAINERS_RYUK_DISABLED": "true",
+    "TESTCONTAINERS_HOST_OVERRIDE": "localhost",
+}
+# The host's lock of the test VM. One run at a time uses the VM, since each run makes the test user again.
+LOCK_FILE = Path.home() / ".cache" / "forepass" / "test-vm.lock"
+DEFAULT_CPUS = 4
+DEFAULT_MEMORY_GIB = 8
+DEFAULT_DISK_GIB = 40
+
+# The files that a step's result may hold, each with its size limit in bytes. The helper keeps the same list.
+RESULT_FILES = {"log.txt": 64 << 20, "report/mutations.xml": 256 << 20}
+_IMAGES_FILE = "images.json"
+_HOME = re.compile(r"/[A-Za-z0-9._/-]{1,200}")
+_IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+# The form of an image reference in a mirror's cache, as the helper checks it: a registry, a repository, and a tag.
+_IMAGE_NAME = re.compile(r"[a-z0-9.-]+/[a-z0-9]+(?:[._/-][a-z0-9]+)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?")
+_MAX_IMAGES = 50
+_LIMA_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+# The time limits of the steps of a session that are not a test run, in seconds.
+_START_SECONDS = 900.0
+_STEP_SECONDS = 600.0
+_PROBE_SECONDS = 900.0
+# The time that the host waits past a step's own limit, which the helper enforces in the VM.
+_BACKSTOP_SECONDS = 300.0
+
+
+class TestVmError(ForePassError):
+    """Raised when the test VM is missing, not safe, or a step of it fails."""
+
+
+@dataclass(frozen=True)
+class VmState:
+    """The state of the test VM, from `limactl list`.
+
+    Attributes:
+        exists: Whether the VM exists.
+        status: Lima's status, such as "Running" or "Stopped", or "" when the VM does not exist.
+        cpus: The VM's processors, or 0 when the VM does not exist.
+    """
+
+    exists: bool
+    status: str = ""
+    cpus: int = 0
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """What one step's container did in the VM.
+
+    Attributes:
+        exit_code: The container's exit code, or 124 when the step ran out of time.
+        timed_out: Whether the helper stopped the step at its time limit.
+        stdout: The end of the container's standard output.
+        stderr: The end of its standard error.
+        files: Each result file, by its name, such as "report/mutations.xml".
+        images: Each image that the test user held after the step, as (name, digest).
+    """
+
+    exit_code: int
+    timed_out: bool
+    stdout: str
+    stderr: str
+    files: Mapping[str, bytes]
+    images: tuple[tuple[str, str], ...]
+
+
+def files_dir() -> Path:
+    """Returns the folder of the VM's settings file and helper, containers/test-vm beside tools.lock."""
+    from forepass.tracks import code
+
+    return code._find_tools_lock().parent / "containers" / "test-vm"
+
+
+def lima(*args: str) -> list[str]:
+    """Returns a limactl command."""
+    return ["limactl", *args]
+
+
+def state(runner: process.CommandRunner) -> VmState:
+    """Returns the test VM's state.
+
+    Raises:
+        TestVmError: If Lima is not installed.
+    """
+    try:
+        result = runner.run(lima("list", "--json"), timeout=60)
+    except process.CommandNotFoundError as error:
+        raise TestVmError(
+            "The test VM needs Lima, and limactl is not installed. Install Lima 2.3 or later, then run forepass init."
+        ) from error
+    for line in result.stdout.splitlines():
+        with contextlib.suppress(ValueError):
+            entry = json.loads(line)
+            if isinstance(entry, dict) and entry.get("name") == VM_NAME:
+                cpus = entry.get("cpus")
+                return VmState(exists=True, status=str(entry.get("status", "")),
+                               cpus=cpus if isinstance(cpus, int) else 0)
+    return VmState(exists=False)
+
+
+def check_lima(runner: process.CommandRunner) -> None:
+    """Checks that Lima is installed, at 2.3.0 or later.
+
+    Raises:
+        TestVmError: If Lima is missing or older.
+    """
+    try:
+        result = runner.run(lima("--version"), timeout=60)
+    except process.CommandNotFoundError as error:
+        raise TestVmError("The test VM needs Lima 2.3 or later, and limactl is not installed.") from error
+    match = _LIMA_VERSION.search(result.stdout)
+    if match is None or tuple(int(part) for part in match.groups()) < MIN_LIMA:
+        found = match.group(0) if match else result.stdout.strip()[:40] or "an unknown version"
+        raise TestVmError(
+            f"The test VM needs Lima 2.3 or later, which closes the host's loopback to the guest. limactl is {found}."
+        )
+
+
+def create(
+    runner: process.CommandRunner,
+    *,
+    cpus: int,
+    memory_gib: int,
+    disk_gib: int,
+    replace: bool,
+    progress: Callable[[str], None],
+    platform: str = sys.platform,
+) -> None:
+    """Creates the test VM for `forepass init`, from containers/test-vm/forepass-tests.yaml.
+
+    A scan never creates or deletes the VM. Only this command does, when you run it.
+
+    Raises:
+        TestVmError: If the host is not macOS, Lima is missing or older, the VM exists and replace is false, or a
+            step of Lima fails.
+    """
+    if platform != "darwin":
+        raise TestVmError(
+            "ForePass has checked the test VM only on macOS, with Apple's Virtualization framework. There Lima can"
+            " close the host's loopback to the guest. On this host, forepass init does not create the VM."
+        )
+    check_lima(runner)
+    current = state(runner)
+    if current.exists:
+        if not replace:
+            raise TestVmError(
+                f"The test VM {VM_NAME} exists. forepass init --replace deletes it and creates it again, with its"
+                " mirrors' downloads."
+            )
+        progress(f"Deleting the test VM {VM_NAME} ...")
+        _check(runner, lima("delete", "--force", VM_NAME), _START_SECONDS, "Lima could not delete the test VM")
+    template = files_dir() / "forepass-tests.yaml"
+    progress(f"Creating the test VM {VM_NAME} with {cpus} CPUs, {memory_gib} GiB of memory, and {disk_gib} GiB of"
+             " disk ...")
+    _check(runner, lima("create", f"--name={VM_NAME}", "--tty=false", f"--cpus={cpus}", f"--memory={memory_gib}",
+                        f"--disk={disk_gib}", str(template)), _START_SECONDS, "Lima could not create the test VM")
+    progress(f"Starting the test VM {VM_NAME}. The first start downloads Ubuntu and installs Podman ...")
+    _check(runner, lima("start", "--tty=false", VM_NAME), 2 * _START_SECONDS, "Lima could not start the test VM")
+
+
+def _check(runner: process.CommandRunner, argv: Sequence[str], timeout: float, what: str) -> process.CommandResult:
+    try:
+        result = runner.run(argv, timeout=timeout)
+    except process.CommandTimeoutError as error:
+        raise TestVmError(f"{what} within {int(timeout)} seconds.") from error
+    if result.exit_code != 0:
+        detail = _last_line(result.stderr) or _last_line(result.stdout) or f"exit code {result.exit_code}"
+        raise TestVmError(f"{what}: {detail}")
+    return result
+
+
+def _last_line(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines()
+             if line.strip() and "unable to resolve host" not in line]
+    return lines[-1][:300] if lines else ""
+
+
+def host_address() -> str | None:
+    """Returns the host's address on its default route, or None when it has none.
+
+    The probe opens a listener there, since the VM reaches the host's LAN address through the VM's network.
+    """
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        # A datagram socket's connect sends nothing. It only picks the route.
+        probe.connect(("192.0.2.1", 9))
+        address = probe.getsockname()[0]
+        if not ipaddress.ip_address(address).is_loopback:
+            return str(address)
+    return None
+
+
+class _Listener:
+    """A listener on each of the host's addresses, which the probe must not reach from a test container."""
+
+    def __init__(self) -> None:
+        self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._socket.bind(("0.0.0.0", 0))
+        self._socket.listen(64)
+        self._socket.settimeout(0.5)
+        self.port = self._socket.getsockname()[1]
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self) -> None:
+        while not self._stop.is_set():
+            with contextlib.suppress(OSError):
+                connection, _ = self._socket.accept()
+                connection.close()
+
+    def close(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+        self._socket.close()
+
+
+def build_tar(source: Path, target: Path) -> int:
+    """Writes a tar of a folder's folders and regular files, and returns how many links and special files it left out.
+
+    The tar holds no link, so the VM's copy holds nothing of the host past the folder. Python writes it, so it holds
+    none of the macOS metadata files that the system tar adds.
+    """
+    left_out = 0
+    with tarfile.open(target, "w") as archive:
+        for root, folders, files in os.walk(source):
+            base = Path(root)
+            for name in sorted(folders):
+                path = base / name
+                if path.is_symlink():
+                    left_out += 1
+                    continue
+                archive.add(path, arcname=path.relative_to(source).as_posix(), recursive=False)
+            folders[:] = sorted(name for name in folders if not (base / name).is_symlink())
+            for name in sorted(files):
+                path = base / name
+                if path.is_symlink() or not path.is_file():
+                    left_out += 1
+                    continue
+                archive.add(path, arcname=path.relative_to(source).as_posix(), recursive=False)
+    return left_out
+
+
+def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...]]:
+    """Reads a step's result tar: each known result file within its limit, and the test user's images.
+
+    A member with another name, a link, or a size past its limit is left out. Nothing is unpacked to disk.
+    """
+    files: dict[str, bytes] = {}
+    images: tuple[tuple[str, str], ...] = ()
+    limits = {**RESULT_FILES, _IMAGES_FILE: 16 << 20}
+    with contextlib.suppress(tarfile.TarError, OSError), tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
+        for member in tar:
+            limit = limits.get(member.name)
+            if limit is None or not member.isreg() or member.size > limit:
+                continue
+            handle = tar.extractfile(member)
+            if handle is None:
+                continue
+            content = handle.read(limit + 1)[:limit]
+            if member.name == _IMAGES_FILE:
+                images = _images(content)
+            else:
+                files[member.name] = content
+    return files, images
+
+
+def _images(content: bytes) -> tuple[tuple[str, str], ...]:
+    """Returns each image that the helper found in a mirror's cache, as (name, digest), sorted.
+
+    The helper checks each image of the test user's store against the mirrors' cache, which tests cannot write.
+    The host checks each name and digest again, so the report shows only a well-formed reference, and at most 50.
+    """
+    try:
+        found = json.loads(content.decode("utf-8", errors="replace"))
+    except ValueError:
+        return ()
+    served = found.get("served") if isinstance(found, dict) else None
+    images: set[tuple[str, str]] = set()
+    for entry in served if isinstance(served, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        name, digest = entry.get("name"), entry.get("digest")
+        if isinstance(name, str) and isinstance(digest, str) and _IMAGE_NAME.fullmatch(name) \
+                and _IMAGE_ID.fullmatch(digest):
+            images.add((name, digest))
+    return tuple(sorted(images))[:_MAX_IMAGES]
+
+
+@dataclass
+class Probe:
+    """What the probe found before the tests ran.
+
+    Attributes:
+        checks: How many routes the probe tried, across the three kinds of container.
+        control: Whether root in the VM reached the host's listener: "open", "closed", or "none".
+    """
+
+    checks: int = 0
+    control: str = "none"
+
+
+@dataclass
+class Session:
+    """One run's use of the test VM: open it, run each step, then close it.
+
+    Attributes:
+        runner: The subprocess boundary.
+        runtime: The host's container runtime, which saves the step image for the VM.
+        pull: Whether the grant `testcontainers = "pull"` turns the mirrors on.
+        scratch: A folder of the run's output folder for the files that go to the VM.
+    """
+
+    runner: process.CommandRunner
+    runtime: str
+    pull: bool
+    scratch: Path
+    cpus: int = 0
+    probe: Probe = dataclasses.field(default_factory=Probe)
+    left_out: int = 0
+    _job: str = ""
+    _home: str = ""
+    _started: bool = False
+    _local: Path | None = None
+    _lock: object = None
+
+    def open(self, image: str, workdir: Path) -> None:
+        """Starts the VM if it is stopped, sends the helper, the image, and the build, and probes the VM.
+
+        Raises:
+            TestVmError: If the VM does not exist, a step fails, or the probe finds a route out.
+        """
+        current = state(self.runner)
+        if not current.exists:
+            raise TestVmError(f"The test VM {VM_NAME} does not exist. forepass init creates it.")
+        self._take_lock()
+        self.cpus = current.cpus
+        if current.status != "Running":
+            _check(self.runner, lima("start", "--tty=false", VM_NAME), _START_SECONDS,
+                   "Lima could not start the test VM")
+            self._started = True
+        home = _check(self.runner, self._shell("printenv", "HOME"), 60, "The test VM did not answer").stdout.strip()
+        if not _HOME.fullmatch(home) or ".." in home.split("/"):
+            raise TestVmError(f"The test VM gave a home folder that is not valid: {home[:80]!r}.")
+        self._home = home
+        self._job = f"run-{secrets.token_hex(8)}"
+        self._local = Path(tempfile.mkdtemp(prefix="test-vm-", dir=self.scratch))
+        job = self._local / self._job
+        job.mkdir()
+        image_id = self._image_id(image)
+        (job / "image-id").write_text(image_id + "\n", encoding="utf-8")
+        (job / "image-ref").write_text(image + "\n", encoding="utf-8")
+        self.left_out = build_tar(workdir, job / "work.tar")
+        _check(self.runner, self._shell("mkdir", "-p", f"{home}/forepass/jobs"), 60,
+               "The test VM could not make its job folder")
+        # The helper comes from this copy of ForePass at each run, so the VM never runs an older one.
+        _check(self.runner, lima("copy", str(files_dir() / "forepass_vm.py"), f"{VM_NAME}:{home}/forepass/"),
+               _STEP_SECONDS, "Lima could not copy the helper into the test VM")
+        held = self.runner.run(self._helper("has-image", image_id), timeout=60).exit_code == 0
+        if not held:
+            _check(self.runner, [self.runtime, "save", "-o", str(job / "image.tar"), image], _STEP_SECONDS,
+                   f"The container runtime could not save the image {image}")
+        _check(self.runner, lima("copy", "-r", str(job), f"{VM_NAME}:{home}/forepass/jobs/"), _STEP_SECONDS,
+               "Lima could not copy the build into the test VM")
+        shutil.rmtree(job, ignore_errors=True)
+        _check(self.runner, self._helper("prepare", self._job, "pull" if self.pull else "none"), _STEP_SECONDS,
+               "The test VM could not get ready")
+        self._probe()
+
+    def _take_lock(self) -> None:
+        """Holds the host's lock of the test VM, so that a second run cannot remove the test user under this one."""
+        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(LOCK_FILE, "a+")
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            handle.close()
+            raise TestVmError("Another ForePass run uses the test VM. Run this one when it ends.") from error
+        self._lock = handle
+
+    def _image_id(self, image: str) -> str:
+        result = _check(self.runner, [self.runtime, "image", "inspect", "--format", "{{.Id}}", image], 60,
+                        f"The image {image} is not on this host. Build it with its build.sh")
+        image_id = result.stdout.strip()
+        if not _IMAGE_ID.fullmatch(image_id):
+            raise TestVmError(f"The container runtime gave an image ID that is not valid: {image_id[:80]!r}.")
+        return image_id
+
+    def _probe(self) -> None:
+        listener = _Listener()
+        try:
+            address = host_address() or "-"
+            result = self.runner.run(self._helper("probe", self._job, address, str(listener.port)),
+                                     timeout=_PROBE_SECONDS)
+        finally:
+            listener.close()
+        report = self._fetch(f"jobs/{self._job}/probe.json")
+        try:
+            found = json.loads(report.decode("utf-8")) if report else {}
+        except ValueError:
+            found = {}
+        problems = [str(item) for item in found.get("problems", [])] if isinstance(found, dict) else []
+        results = found.get("results", {}) if isinstance(found, dict) else {}
+        self.probe = Probe(checks=sum(len(lines) for lines in results.values() if isinstance(lines, list)),
+                           control=str(found.get("control", "none")) if isinstance(found, dict) else "none")
+        if result.exit_code != 0 or problems or not self.probe.checks:
+            detail = "; ".join(problems) or _last_line(result.stderr) or f"exit code {result.exit_code}"
+            raise TestVmError(f"The test VM's probe found it not safe, so no test ran there: {detail}.")
+
+    def run_step(self, index: int, argv: Sequence[str], files: Mapping[str, bytes], timeout: float) -> StepResult:
+        """Runs one step's container in the VM and returns its result.
+
+        Args:
+            index: The step's number in the session.
+            argv: The step's `podman run` command, which the helper runs as the test user.
+            files: The files that the step's output folder starts with, by name.
+            timeout: The step's time limit in seconds, which the helper enforces.
+
+        Raises:
+            TestVmError: If a step of Lima or of the helper fails.
+        """
+        if self._local is None:
+            raise TestVmError("The test VM's session is not open.")
+        step = self._local / str(index)
+        step.mkdir()
+        (step / "step.json").write_text(json.dumps({"argv": list(argv), "timeout": timeout}), encoding="utf-8")
+        with tarfile.open(step / "pit.tar", "w") as archive:
+            for name, data in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        steps = f"{self._home}/forepass/jobs/{self._job}/steps"
+        _check(self.runner, self._shell("mkdir", "-p", steps), 60, "The test VM could not make its step folder")
+        _check(self.runner, lima("copy", "-r", str(step), f"{VM_NAME}:{steps}/"), _STEP_SECONDS,
+               "Lima could not copy the step into the test VM")
+        shutil.rmtree(step, ignore_errors=True)
+        try:
+            ran = self.runner.run(self._helper("run", self._job, str(index)), timeout=timeout + _BACKSTOP_SECONDS)
+        except process.CommandTimeoutError as error:
+            raise TestVmError("The test VM did not end the step at its time limit.") from error
+        if ran.exit_code != 0:
+            raise TestVmError(f"The test VM could not run the step: {_last_line(ran.stderr) or ran.exit_code}")
+        exit_info = self._fetch(f"jobs/{self._job}/steps/{index}/exit.json")
+        try:
+            outcome = json.loads(exit_info.decode("utf-8"))
+        except ValueError as error:
+            raise TestVmError("The test VM gave no exit code for the step.") from error
+        found, images = read_result(self._fetch(f"jobs/{self._job}/steps/{index}/result.tar"))
+        return StepResult(
+            exit_code=int(outcome.get("code", 1)),
+            timed_out=bool(outcome.get("timed_out", False)),
+            stdout=ran.stdout,
+            stderr=ran.stderr,
+            files=found,
+            images=images,
+        )
+
+    def close(self) -> None:
+        """Removes the test user and the job from the VM, and stops the VM when this session started it."""
+        if self._job and self._home:
+            with contextlib.suppress(ForePassError):
+                self.runner.run(self._helper("finish", self._job), timeout=_STEP_SECONDS)
+        if self._started:
+            with contextlib.suppress(ForePassError):
+                self.runner.run(lima("stop", VM_NAME), timeout=_START_SECONDS)
+        if self._local is not None:
+            shutil.rmtree(self._local, ignore_errors=True)
+        if self._lock is not None:
+            self._lock.close()  # type: ignore[attr-defined]
+            self._lock = None
+
+    def _shell(self, *command: str) -> list[str]:
+        return lima("shell", "--workdir", "/", VM_NAME, "--", *command)
+
+    def _helper(self, *args: str) -> list[str]:
+        return self._shell("sudo", "python3", "-I", f"{self._home}/forepass/forepass_vm.py", *args)
+
+    def _fetch(self, relative: str) -> bytes:
+        """Copies one file of the job back from the VM and returns its bytes, or b"" when it is missing."""
+        if self._local is None:
+            return b""
+        target = self._local / "fetched"
+        target.unlink(missing_ok=True)
+        result = self.runner.run(lima("copy", f"{VM_NAME}:{self._home}/forepass/{relative}", str(target)),
+                                 timeout=_STEP_SECONDS)
+        if result.exit_code != 0 or not target.is_file():
+            return b""
+        data = target.read_bytes()
+        target.unlink(missing_ok=True)
+        return data

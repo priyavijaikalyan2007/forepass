@@ -39,6 +39,7 @@ _COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "diff": ("Compare two runs and report the change", ("previous", "current")),
     "tools": ("Check or upgrade the pinned tools", ("action",)),
     "pack": ("Build the pre-engagement pack from the latest runs", ("target",)),
+    "init": ("Create ForePass's test VM, where a target's tests may start their own containers", ()),
 }
 
 _NOT_IMPLEMENTED_EXIT = 2
@@ -136,6 +137,17 @@ def build_parser() -> argparse.ArgumentParser:
                     ),
                 )
             subparser.set_defaults(handler={"code": _handle_code, "mutate": _handle_mutate, "fuzz": _handle_fuzz}[name])
+        elif name == "init":
+            subparser.add_argument("--cpus", type=int, default=None, help="The VM's processors. The default is 4")
+            subparser.add_argument("--memory", type=int, default=None, metavar="GIB",
+                                   help="The VM's memory in GiB. The default is 8")
+            subparser.add_argument("--disk", type=int, default=None, metavar="GIB",
+                                   help="The VM's disk in GiB, which holds the mirrors' downloads. The default is 40")
+            subparser.add_argument("--replace", action="store_true",
+                                   help="Delete the test VM first, with its mirrors' downloads, then create it again")
+            subparser.add_argument("--global-config", metavar="PATH",
+                                   help="The global configuration file, for the container runtime")
+            subparser.set_defaults(handler=_handle_init)
         elif name == "diff":
             subparser.add_argument(
                 "--out",
@@ -217,6 +229,26 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
 
     _print_code_outcome(outcome)
     return outcome.exit_code
+
+
+def _handle_init(args: argparse.Namespace) -> int:
+    """Creates ForePass's test VM, probes it, and stops it."""
+    from forepass.tracks import test_vm_init
+
+    try:
+        message = test_vm_init.run_init(
+            cpus=args.cpus,
+            memory_gib=args.memory,
+            disk_gib=args.disk,
+            replace=args.replace,
+            global_config=args.global_config,
+            progress=lambda line: print(line, file=sys.stderr, flush=True),
+        )
+    except ForePassError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print(message)
+    return 0
 
 
 def _handle_diff(args: argparse.Namespace) -> int:

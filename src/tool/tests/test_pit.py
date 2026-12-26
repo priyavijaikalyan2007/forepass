@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import output_layout, process, tool_lock
+from forepass.core import output_layout, process, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -381,3 +381,123 @@ def test_pit_runs_a_module_on_the_jdk_of_its_release(tmp_path: Path, release: st
     call = runner.calls[0]
     assert f"JAVA_HOME={home}" in call
     assert call[-1].startswith('"$JAVA_HOME/bin/java" -cp')
+
+
+class _Session:
+    """Stands in for the test VM's session, records each step, and returns a PIT report."""
+
+    instances: list["_Session"] = []
+
+    def __init__(self, *, runner: object, runtime: str, pull: bool, scratch: Path) -> None:
+        self.pull, self.runtime, self.cpus, self.left_out = pull, runtime, 6, 0
+        self.probe = test_vm.Probe(checks=19, control="open")
+        self.steps: list[tuple[int, list[str], dict[str, bytes], float]] = []
+        self.opened: tuple[str, Path] | None = None
+        self.closed = False
+        self.report = _report(_mutation("KILLED", 5))
+        self.fail_open = ""
+        _Session.instances.append(self)
+
+    def open(self, image: str, workdir: Path) -> None:
+        if self.fail_open:
+            raise test_vm.TestVmError(self.fail_open)
+        self.opened = (image, workdir)
+
+    def run_step(self, index: int, argv: list[str], files: dict[str, bytes], timeout: float) -> test_vm.StepResult:
+        self.steps.append((index, list(argv), dict(files), timeout))
+        return test_vm.StepResult(exit_code=0, timed_out=False, stdout="", stderr="",
+                                  files={"report/mutations.xml": self.report.encode(), "log.txt": b""},
+                                  images=(("docker.io/library/postgres:16-alpine", "sha256:" + "b" * 64),)
+                                  if self.pull else ())
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _run_vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw: dict[str, object],
+            build: java_build.JavaBuild | None = None, fail_open: str = "") -> tuple[base.RunnerResult, _Session]:
+    _Session.instances = []
+    original = _Session.__init__
+
+    def init(self: _Session, **kwargs: object) -> None:
+        original(self, **kwargs)  # type: ignore[arg-type]
+        self.fail_open = fail_open
+
+    monkeypatch.setattr(_Session, "__init__", init)
+    monkeypatch.setattr(pit.test_vm, "Session", _Session)
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
+    lock = tool_lock.ToolLock(tools={"pit": tool_lock.LockedTool(
+        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0-jdk25")})
+    result = pit.PitRunner(lock, Configuration(raw=raw), _Runner(""), _Stage(build or _build(tmp_path))).run(context)
+    return result, _Session.instances[0]
+
+
+def test_with_test_vm_pit_runs_each_module_in_the_vm_with_its_podman_socket(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = {"test_vm": True, "network": {"testcontainers": "pull"}}
+    result, session = _run_vm(tmp_path, monkeypatch, raw)
+    assert result.status is base.RunnerStatus.RAN and session.pull and session.closed
+    assert session.opened == ("forepass/pit:1.31.0-jdk25", tmp_path / "work")
+    index, argv, files, _ = session.steps[0]
+    assert index == 0 and argv[:2] == ["podman", "run"]
+    assert argv[argv.index("--network") + 1] == "host" and argv[argv.index("--userns") + 1] == "keep-id"
+    assert argv[argv.index("--user") + 1] == "2000:2000"
+    assert "/work:/work:ro" in argv and "/pit:/pit:rw" in argv
+    assert "/run/forepass-tests/podman/podman.sock:/run/podman.sock:rw" in argv
+    for env in ("DOCKER_HOST=unix:///run/podman.sock", "TESTCONTAINERS_RYUK_DISABLED=true",
+                "TESTCONTAINERS_HOST_OVERRIDE=localhost"):
+        assert env in argv
+    assert b"/work/src/target/classes" in files["classpath.txt"]
+    # The VM's processors set the default threads: half of 6.
+    assert "--threads=3" in argv[-1]
+    assert "1 KILLED" in result.message and "ForePass's test VM, forepass-tests" in result.message
+    assert "probe tried 19 routes" in result.message
+    assert "mirrors served the tests 1 image(s)" in result.message
+    assert "postgres:16-alpine (sha256:bbbb" in result.message
+
+
+def test_a_hostile_module_folder_reaches_the_vm_as_one_argument(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    build = _build(tmp_path)
+    folder = "a b;$(touch x)'\""
+    build = dataclasses.replace(build, modules=tuple(dataclasses.replace(m, folder=folder) for m in build.modules))
+    _, session = _run_vm(tmp_path, monkeypatch, {"test_vm": True, "pit_threads": 2}, build)
+    argv = session.steps[0][1]
+    assert argv[argv.index("--workdir") + 1] == f"/work/src/{folder}"
+    assert sum(folder in item for item in argv) == 1 and "--threads=2" in argv[-1]
+
+
+def test_without_the_grant_the_vm_note_says_no_image_could_come(tmp_path: Path,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    result, session = _run_vm(tmp_path, monkeypatch, {"test_vm": True})
+    assert not session.pull
+    assert 'Without the grant [network] testcontainers = "pull", the VM could download no image.' in result.message
+
+
+@pytest.mark.parametrize(("error", "status"), [
+    ("The test VM forepass-tests does not exist. forepass init creates it.", base.RunnerStatus.SKIPPED),
+    ("The test VM's probe found it not safe, so no test ran there: default network reached internet.",
+     base.RunnerStatus.FAILED),
+])
+def test_a_vm_that_is_missing_or_not_safe_runs_no_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                       error: str, status: base.RunnerStatus) -> None:
+    result, session = _run_vm(tmp_path, monkeypatch, {"test_vm": True}, fail_open=error)
+    assert result.status is status and error in result.message and not session.steps and session.closed
+
+
+def test_the_grant_without_the_setting_is_named(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
+    lock = tool_lock.ToolLock(tools={"pit": tool_lock.LockedTool(
+        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0-jdk25")})
+    config = Configuration(raw={"pit_threads": 2, "network": {"testcontainers": "pull"}})
+    result = pit.PitRunner(lock, config, _Runner(_report(_mutation("KILLED", 5))), _Stage(_build(tmp_path))).run(
+        context)
+    assert "does nothing without the setting test_vm = true" in result.message
+
+
+def test_a_module_with_no_passing_test_points_to_the_test_vm(tmp_path: Path) -> None:
+    log = "PIT >> SEVERE : Description [testClass=demo.ItTest, name=[class:demo.ItTest]/[method:db()]]"
+    result = _run(tmp_path, _Runner(_report(_mutation("NO_COVERAGE", 9)), log), _build(tmp_path))
+    assert "The setting test_vm = true runs the tests in ForePass's test VM" in result.message
