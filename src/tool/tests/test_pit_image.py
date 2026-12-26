@@ -185,3 +185,34 @@ def test_a_strict_mode_mutates_annotated_code_and_a_slice_runs_one_module(tmp_pa
     result = next(item for item in sliced.results if item.tool_id == "pit")
     assert "ran on 1 module(s)" in result.message and "KILLED" in result.message
     assert sliced.layout.run_dir.parent.name == pit.Slice(modules=("b",)).key
+
+
+def test_a_maven_module_of_java_25_compiles_on_jdk_25_and_pit_mutates_it(tmp_path: Path) -> None:
+    # The javac wrapper of the Java build image picks JDK 25 for release 25, and PIT runs the module on JDK 25 (#476).
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    target = tmp_path / "java25"
+    files = {
+        "pom.xml": _POM.format(artifact="root", packaging="pom", parent="",
+                               body="<modules><module>d</module></modules>"),
+        "d/pom.xml": _module("d", _JUNIT5).replace("<maven.compiler.release>17<", "<maven.compiler.release>25<"),
+        "d/src/main/java/demo/d/Size.java": (
+            "package demo.d;\n\nimport module java.base;\n\npublic class Size {\n"
+            "    public static int count(List<String> items) {\n        return items.size() * 2;\n    }\n}\n"
+        ),
+        "d/src/test/java/demo/d/SizeTest.java": (
+            "package demo.d;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\n"
+            "import java.util.List;\nimport org.junit.jupiter.api.Test;\n\nclass SizeTest {\n    @Test\n"
+            "    void counts() {\n        assertEquals(4, Size.count(List.of(\"a\", \"b\")));\n    }\n}\n"
+        ),
+    }
+    for relative, text in files.items():
+        (target / relative).parent.mkdir(parents=True, exist_ok=True)
+        (target / relative).write_text(text, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(target)], check=True)
+    outcome = _run(tmp_path, target)
+    build = next(item for item in outcome.results if item.tool_id == "java-build")
+    assert "compiled 1 of 1 module(s)" in build.message, build.message
+    result = next(item for item in outcome.results if item.tool_id == "pit")
+    assert result.status.name == "RAN" and "ran on 1 module(s)" in result.message, result.message
+    assert "KILLED" in result.message, result.message

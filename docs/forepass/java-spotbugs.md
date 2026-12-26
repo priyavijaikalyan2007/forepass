@@ -365,14 +365,19 @@ class that is not public.
 ## Build the image
 
 Neither tool has an official image. ForePass builds
-`forepass/spotbugs:4.10.5` from its own Dockerfile:
+`forepass/spotbugs:4.10.5-jdk25` from its own Dockerfile:
 
 ```bash
 containers/spotbugs/build.sh
 ```
 
-The image is the Eclipse Temurin 21 image, pinned by digest. The build
-downloads three files and checks each one:
+The image is the Eclipse Temurin 21 image, pinned by digest. It also holds
+the Temurin 25 JDK, copied from the official Temurin 25 image and pinned by its
+digest. SpotBugs reads the platform's classes from the JDK that it runs on. So
+when a module compiles for Java 22 to 25, the run uses JDK 25 for each module.
+Otherwise it uses JDK 21.
+
+The build downloads three files and checks each one:
 
 - SpotBugs' archive from its GitHub release. The archive has no signature. Its
   SHA-256 matches the digest that GitHub lists for the asset.

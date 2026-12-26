@@ -11,6 +11,7 @@
 # FLOW: pytest -> planted targets -> PmdRunner with a fake container -> results
 # SECURITY: Writes only under pytest's temporary folder. The canned reports have the shape of PMD 7.30.0's JSON.
 
+import dataclasses
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -27,7 +28,8 @@ from forepass.runners import base, scan_scope
 from forepass.runners.code_security import java_build, pmd
 
 _LOCK = tool_lock.loads(
-    '[tools.pmd]\nversion = "7.30.0"\ndigest = "self-built"\nlicense_class = "A"\nsource = "forepass/pmd:7.30.0"\n'
+    '[tools.pmd]\nversion = "7.30.0"\ndigest = "self-built"\nlicense_class = "A"\n'
+    'source = "forepass/pmd:7.30.0-jdk25"\n'
 )
 _NS = {"r": "http://pmd.sourceforge.net/ruleset/2.0.0"}
 _ROWS = re.compile(r"^T(0[1-9]|1[0-9])-\d\d$")
@@ -282,7 +284,7 @@ def test_a_missing_image_or_no_java_file_skips(tmp_path: Path) -> None:
     _write(root, {"README.md": "# x\n"})
     assert _run(tmp_path, root, _FakeCommandRunner()).status is base.RunnerStatus.SKIPPED
     _write(root, {"A.java": "class A {}\n"})
-    missing = _FakeCommandRunner(exit_code=125, stderr="Unable to find image 'forepass/pmd:7.30.0' locally")
+    missing = _FakeCommandRunner(exit_code=125, stderr="Unable to find image 'forepass/pmd:7.30.0-jdk25' locally")
     result = _run(tmp_path, root, missing)
     assert result.status is base.RunnerStatus.SKIPPED and "containers/pmd/build.sh" in result.message
 
@@ -332,3 +334,20 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     _run(tmp_path, root, runner, raw=raw)
     assert 'value="jakarta.ws.rs.client.Client"' in runner.inputs["pmd-rules.xml"]
     assert ",a.B#c()" in runner.inputs["pmd-rules.xml"]
+
+
+@pytest.mark.parametrize(("release", "home"), [(None, "/opt/java/openjdk"), ("1.8", "/opt/java/openjdk"),
+                                               ("22", "/opt/java/jdk25"), ("25", "/opt/java/jdk25")])
+def test_pmd_reads_the_jdk_s_types_from_jdk_25_when_a_module_compiles_for_java_22_to_25(
+    tmp_path: Path, release: str | None, home: str
+) -> None:
+    root = tmp_path / "target"
+    _write(root, {"src/main/java/A.java": "class A {}\n"})
+    stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
+    stage.build = dataclasses.replace(
+        stage.build, modules=tuple(dataclasses.replace(module, release=release) for module in stage.build.modules)
+    )
+    runner = _FakeCommandRunner(_report(), exit_code=0)
+    _run(tmp_path, root, runner, stage=stage)
+    assert f"JAVA_HOME={home}" in runner.calls[0]
+    assert runner.inputs["pmd-classpath.txt"].splitlines()[-1] == f"{home}/lib/jrt-fs.jar"

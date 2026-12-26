@@ -58,7 +58,7 @@ import functools
 import os
 import re
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -128,6 +128,9 @@ NO_GIT_PROPERTIES = (f"maven.buildNumber.revisionOnScmFailure={NO_GIT_REVISION}"
 # with the build's own options, annotation processors, and sources. The names are the user properties `fork` and
 # `executable` in the descriptor of the compiler plugin, which plexus-compiler then calls with one "@file" argument.
 JAVAC_RECORD = "/opt/forepass/bin/javac"
+# The JDKs of the Java images, by feature release (#476): the base image's Temurin 21, and Temurin 25 beside it. A
+# module that compiles for Java 22 to 25 runs on JDK 25, and every other module on JDK 21.
+JDK_HOMES: Mapping[int, str] = {21: "/opt/java/openjdk", 25: "/opt/java/jdk25"}
 RECORD_PROPERTIES = ("maven.compiler.fork=true", f"maven.compiler.executable={JAVAC_RECORD}")
 _RECORDS = "meta/javac"
 
@@ -1336,6 +1339,38 @@ def _work_root(path: Path) -> Path | None:
         if parent.name == TOOL_ID and parent.parent.name == "scratch":
             return parent
     return None
+
+
+def release_number(release: str | None) -> int | None:
+    """Returns the feature release of a release value, such as 8 for "1.8" and 17 for "17", or None."""
+    text = (release or "").strip()
+    text = text.removeprefix("1.") if text.startswith("1.") else text
+    return int(text) if text.isdigit() else None
+
+
+def jdk_for(release: str | None) -> int | None:
+    """Returns the JDK of the Java images that a module of this release runs on, or None when none covers it.
+
+    A module of no known release runs on JDK 21, the JDK of ForePass's build.
+    """
+    number = release_number(release)
+    if number is None:
+        return min(JDK_HOMES)
+    return next((jdk for jdk in sorted(JDK_HOMES) if jdk >= number), None)
+
+
+def newest_jdk(modules: Sequence["JavaModule"]) -> int:
+    """Returns the JDK for a tool that reads all modules in one run: the newest JDK that one of them needs.
+
+    A JDK runs the classes of older releases, so a run of SpotBugs or PMD over a module of Java 25 and a module of
+    Java 17 runs on JDK 25. A module newer than every JDK gives the newest one.
+    """
+    return max((jdk_for(module.release) or max(JDK_HOMES) for module in modules), default=min(JDK_HOMES))
+
+
+def jdk_env(jdk: int) -> dict[str, str]:
+    """Returns the environment that points a Java image at one of its JDKs."""
+    return {"JAVA_HOME": JDK_HOMES[jdk]}
 
 
 def image_missing(stderr: str) -> bool:

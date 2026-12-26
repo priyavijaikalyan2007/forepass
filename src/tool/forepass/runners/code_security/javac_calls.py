@@ -21,6 +21,7 @@ classpath.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from forepass.runners.code_security import java_build
@@ -50,8 +51,8 @@ _CLASS_PATH = frozenset({"-classpath", "-cp", "--class-path"})
 _OWN_JARS = re.compile(r"/(error_prone_core|error_prone_check_api|dataflow-errorprone|nullaway)-[^/]*\.jar$")
 _RELEASE_OPTIONS = frozenset({"-source", "--source", "-target", "--target", "--release"})
 
-# The JDK of the tool images, and the oldest release that its javac compiles for.
-_JDK = 21
+# The newest JDK of the tool images (#476), and the oldest release that their javac compiles for.
+_JDK = max(java_build.JDK_HOMES)
 _OLDEST_RELEASE = 8
 
 
@@ -91,7 +92,7 @@ def recorded(args: tuple[str, ...]) -> Call:
             if arg in _CLASS_PATH:
                 classpath = value
             if arg in _RELEASE_OPTIONS:
-                # javac 21 takes releases 8 to 21. A newer one compiles at javac's default release.
+                # javac takes releases 8 to its own. A newer one compiles at javac's default release.
                 release = javac_release(value)
                 if release is None:
                     continue
@@ -133,11 +134,24 @@ def fallback(module: java_build.JavaModule, build: java_build.JavaBuild, sources
     return Call(tuple(options), tuple(sources), tuple(jars))
 
 
-def javac_release(value: str | None) -> str | None:
-    """Returns a release that javac 21 takes with --release, from a pom's value, such as "1.8" or "17".
+def jdk_of(options: Sequence[str]) -> int:
+    """Returns the JDK of the tool images whose javac runs a call: JDK 25 for a release of 22 to 25, else JDK 21.
 
-    Maven takes the old form "1.8", and javac's --release takes "8". javac 21 compiles for release 8 and later, so an
-    older release becomes 8. A release that is not a number, or that is newer than 21, gives None.
+    The newest of the call's release, source, and target decides, so "-source 8 -target 25" runs on JDK 25.
+    """
+    numbers = [
+        number
+        for index, arg in enumerate(options[:-1])
+        if arg in _RELEASE_OPTIONS and (number := java_build.release_number(options[index + 1])) is not None
+    ]
+    return java_build.jdk_for(str(max(numbers)) if numbers else None) or _JDK
+
+
+def javac_release(value: str | None) -> str | None:
+    """Returns a release that the javac of the tool images takes with --release, from a value such as "1.8" or "17".
+
+    Maven takes the old form "1.8", and javac's --release takes "8". javac compiles for release 8 and later, so an
+    older release becomes 8. A release that is not a number, or that is newer than JDK 25, gives None.
     """
     if not value:
         return None

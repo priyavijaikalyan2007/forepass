@@ -327,6 +327,8 @@ class Job:
     options: tuple[str, ...]
     sources: tuple[str, ...]
     recorded: bool
+    # The JDK whose javac runs the job: JDK 25 for a release of 22 to 25, else JDK 21 (#476).
+    jdk: int = 21
 
 
 def plugin_argument(
@@ -360,7 +362,7 @@ def recorded_job(
     """Returns the job for one recorded javac call of the build, with the pass's options in place of some."""
     call = javac_calls.recorded(args)
     return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *call.processors]) + call.options,
-               call.sources, True)
+               call.sources, True, javac_calls.jdk_of(call.options))
 
 
 def fallback_job(
@@ -370,7 +372,7 @@ def fallback_job(
     """Returns the job for a module with no recorded javac call, per javac_calls.fallback."""
     call = javac_calls.fallback(module, build, sources)
     return Job(module, _common(index, plugin, deprecation, [*PLUGIN_PATH, *call.processors]) + call.options,
-               call.sources, False)
+               call.sources, False, javac_calls.jdk_of(call.options))
 
 
 javac_release = javac_calls.javac_release
@@ -672,34 +674,36 @@ class ErrorProneRunner:
                 (folder / "options").write_text("".join(f"{item}\0" for item in job.options), encoding="utf-8")
                 (folder / "sources").write_text("".join(f"{item}\0" for item in job.sources), encoding="utf-8")
                 folders.append(folder)
-            argv = container.build_run_command(
-                runtime=self._config.container_runtime(),
-                image=locked.source or locked.digest,
-                command=[f"{_JOBS}/{index}" for index in range(len(jobs))],
-                mounts=[
-                    container.Mount(source=build.workdir, target=_WORK, read_only=True),
-                    container.Mount(source=jobs_dir, target=_JOBS, read_only=False),
-                ],
-                network=container.NETWORK_NONE,
-                workdir=container.CONTAINER_TMP,
-                env=container.TMP_HOME_ENV,
-                hostname="localhost",
-            )
-            try:
-                result = self._command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
-            except process.CommandNotFoundError as error:
-                return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
-            except process.CommandTimeoutError as error:
-                return _result(base.RunnerStatus.FAILED, str(error))
-            if result.exit_code != 0:
-                if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
-                    return _result(
-                        base.RunnerStatus.SKIPPED,
-                        "The Error Prone image is not built. Build it with containers/errorprone/build.sh.",
-                    )
-                # The first lines name the exception, and the stack after them names only the driver's frames.
-                detail = masking.mask_secrets(result.stderr.strip()[:300]) or f"exit code {result.exit_code}"
-                return _result(base.RunnerStatus.FAILED, f"Error Prone did not run: {detail}")
+            # One container for each JDK that the jobs need, since the driver runs the javac of its own JVM.
+            for jdk in sorted({job.jdk for job in jobs}):
+                argv = container.build_run_command(
+                    runtime=self._config.container_runtime(),
+                    image=locked.source or locked.digest,
+                    command=[f"{_JOBS}/{index}" for index, job in enumerate(jobs) if job.jdk == jdk],
+                    mounts=[
+                        container.Mount(source=build.workdir, target=_WORK, read_only=True),
+                        container.Mount(source=jobs_dir, target=_JOBS, read_only=False),
+                    ],
+                    network=container.NETWORK_NONE,
+                    workdir=container.CONTAINER_TMP,
+                    env={**container.TMP_HOME_ENV, **java_build.jdk_env(jdk)},
+                    hostname="localhost",
+                )
+                try:
+                    result = self._command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
+                except process.CommandNotFoundError as error:
+                    return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
+                except process.CommandTimeoutError as error:
+                    return _result(base.RunnerStatus.FAILED, str(error))
+                if result.exit_code != 0:
+                    if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
+                        return _result(
+                            base.RunnerStatus.SKIPPED,
+                            "The Error Prone image is not built. Build it with containers/errorprone/build.sh.",
+                        )
+                    # The first lines name the exception, and the stack after them names only the driver's frames.
+                    detail = masking.mask_secrets(result.stderr.strip()[:300]) or f"exit code {result.exit_code}"
+                    return _result(base.RunnerStatus.FAILED, f"Error Prone did not run: {detail}")
             root = context.target_path.resolve()
             report = to_findings(list(zip(jobs, folders)), analyzed, root, context.scope,
                                  self._config.note_categories(), declared_javadoc_tags(build.workdir))
@@ -743,6 +747,9 @@ def _summary(
             f" {modules - recorded} module(s) had no record of the build's javac call, so the pass compiled their"
             " source folders against their classes and classpath."
         )
+    newer = len({job.module.folder for job in jobs if job.jdk > min(java_build.JDK_HOMES)})
+    if newer:
+        message += f" {newer} module(s) compile for Java 22 to 25, so the pass compiled them on JDK 25."
     message += f" {nullaway.description}"
     if target.on:
         message += (

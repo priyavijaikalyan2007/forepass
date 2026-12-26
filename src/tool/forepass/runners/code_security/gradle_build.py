@@ -24,10 +24,20 @@ that the target's wrapper names. The wrapper script and its jar never run.
 ForePass reads the version from `gradle/wrapper/gradle-wrapper.properties` and
 downloads that release from services.gradle.org. Gradle signs each release, so
 ForePass checks the signature against Gradle's keys, which the Java build image
-holds, and Gradle's SHA-256. The user also chose that each Java toolchain that a
-project asks for compiles on the image's JDK 21, for the release that it asks
-for. A project that asks for a newer Java does not compile, and the build names
-it.
+holds, and Gradle's SHA-256.
+
+The image holds JDK 21 and JDK 25, as the user chose on 24 December 2026
+(#476). Each Java toolchain that a project asks for compiles on the oldest of
+them that covers it, for the release that it asks for. Gradle compiles for
+Java 25 and runs on it from 9.1.0 on, so an older Gradle uses JDK 21 only.
+Gradle itself runs on JDK 21, or on JDK 25 when the build's daemon JVM file
+asks for a JDK newer than 21. A project that asks for a newer Java than the
+build can use does not compile, and the build names it.
+
+The copy has no `.git` folder, since git history can hold anything. The user
+chose that a Gradle build gets a new repository of one commit, which holds the
+files of the copy, so a task that calls git runs (#475). Its revision is not
+the target's.
 
 Each Gradle build of the target runs in two steps, on a copy:
 
@@ -105,7 +115,11 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _HOME = "/opt/forepass-gradle"
 _WORK = "/work"
 _SRC = "/work/src"
+# The JDK that Gradle runs on, unless the build's daemon JVM file asks for a newer one.
 _JDK = 21
+# Gradle compiles for Java 25 and runs on it from 9.1.0 on, per Gradle's compatibility matrix.
+JDK25_VERSION = (9, 1)
+_TOOLCHAIN_VERSION = re.compile(r"^\s*toolchainVersion\s*[=:]\s*(\d+)\s*$", re.MULTILINE)
 _DOWNLOAD_TIMEOUT = 1800.0
 _VERIFY_TIMEOUT = 600.0
 _STEP_TIMEOUT = 3600.0
@@ -124,8 +138,30 @@ _DAY = 86400
 _FLAGS = (
     "--no-daemon --no-scan --no-build-cache --no-configuration-cache --no-watch-fs --console=plain"
     f" -g {_WORK}/gh -Dorg.gradle.java.installations.auto-download=false"
+    " -Dorg.gradle.java.installations.auto-detect=false"
     " -Dorg.gradle.isolated-projects=false -Dorg.gradle.unsafe.isolated-projects=false"
     f" -I {_HOME}/init/forepass-toolchain.gradle"
+)
+
+# The git settings of each Gradle step: no system or user file, and the copy counts as safe though the host user
+# owns it. The one commit has a fixed author and date, so its revision is the same for the same files.
+_GIT_ENV = {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "safe.directory",
+    "GIT_CONFIG_VALUE_0": "*",
+    "GIT_AUTHOR_NAME": "ForePass",
+    "GIT_AUTHOR_EMAIL": "forepass@invalid",
+    "GIT_AUTHOR_DATE": "2000-01-01T00:00:00+0000",
+    "GIT_COMMITTER_NAME": "ForePass",
+    "GIT_COMMITTER_EMAIL": "forepass@invalid",
+    "GIT_COMMITTER_DATE": "2000-01-01T00:00:00+0000",
+}
+# Makes the copy a new repository with one commit of its files, which git's ignore rules of the copy choose.
+_REPOSITORY_SCRIPT = (
+    f"set -eu; cd {_SRC}; git init -q -b main .; git add -A; "
+    "git commit -q --no-gpg-sign --no-verify -m \"ForePass's copy of the target\""
 )
 
 # Downloads a Gradle release and its checksum and signature into a staging folder of the cache, then moves it in.
@@ -148,7 +184,10 @@ _VERIFY_SCRIPT = (
 
 # Compiles each project on the image's JDK, for the Java release that its toolchain asks for.
 TOOLCHAIN_SCRIPT = """\
-// ForePass: the image holds one JDK, so each toolchain request compiles on it, for the requested release.
+// ForePass: each toolchain request compiles on the oldest JDK of the image that covers it, for the requested release.
+// FOREPASS_JDKS lists the JDKs that this Gradle release can use, oldest first.
+def forepassJdks = (System.getenv('FOREPASS_JDKS') ?: '21').tokenize(' ').collect { it as int }
+def forepassJdkFor = { int number -> forepassJdks.find { it >= number } }
 allprojects { p ->
   p.afterEvaluate {
     def java = p.extensions.findByName('java')
@@ -157,7 +196,7 @@ allprojects { p ->
     if (requested == null) return
     def number = requested.asInt()
     p.ext.forepassRequested = number
-    java.toolchain.languageVersion.set(JavaLanguageVersion.of(Runtime.version().feature()))
+    java.toolchain.languageVersion.set(JavaLanguageVersion.of(forepassJdkFor(number) ?: forepassJdks.max()))
     java.toolchain.vendor.set((JvmVendorSpec) null)
     java.toolchain.implementation.set((JvmImplementation) null)
     p.tasks.withType(JavaCompile).configureEach { t ->
@@ -166,30 +205,55 @@ allprojects { p ->
   }
 }
 
-// A compile task can name its own compiler, such as for a multi-release jar. A request up to the image's JDK
-// compiles on it, for the requested release. A newer one cannot compile, so the task is skipped and recorded.
-gradle.taskGraph.whenReady { graph ->
-  def jdk = Runtime.version().feature()
+// A compile task can name its own compiler, such as for a multi-release jar. A request up to the newest JDK compiles
+// on the oldest JDK that covers it, for the requested release. A newer request whose task sets a release that the
+// newest JDK covers compiles on the newest JDK, for that release, and is recorded. Any other newer request cannot
+// compile, so the task is skipped and recorded. A JavaExec task, such as a code generator, that asks for a newer JVM
+// runs on the newest JDK, and is recorded.
+def forepassAsked = { Exception e ->
+  def text = ''
+  for (def cause = e; cause != null; cause = cause.cause) text += ' ' + (cause.message ?: '')
+  def match = text =~ /languageVersion=(\\d+)/
+  return match.find() ? (match.group(1) as int) : -1
+}
+def forepassRecord = { String kind, String line ->
   def meta = System.getenv('FOREPASS_GRADLE_META')
+  if (!meta) return
+  def folder = new File(meta, kind); folder.mkdirs()
+  File.createTempFile('task', '.txt', folder).text = line + '\\n'
+}
+gradle.taskGraph.whenReady { graph ->
   graph.allTasks.findAll { it instanceof JavaCompile }.each { t ->
     try {
       t.javaCompiler.get()
     } catch (Exception e) {
-      def text = ''
-      for (def cause = e; cause != null; cause = cause.cause) text += ' ' + (cause.message ?: '')
-      def match = text =~ /languageVersion=(\\d+)/
-      def number = match.find() ? (match.group(1) as int) : -1
-      if (number > 0 && number <= jdk) {
+      def number = forepassAsked(e)
+      def jdk = number > 0 ? forepassJdkFor(number) : null
+      def release = t.options.release.getOrNull()
+      def newer = jdk == null && number > 0 && release != null && forepassJdkFor(release as int) != null
+      if (newer) jdk = forepassJdks.max()
+      if (jdk != null) {
         def service = t.project.extensions.getByType(JavaToolchainService)
-        t.javaCompiler.set(service.compilerFor { languageVersion.set(JavaLanguageVersion.of(jdk)) })
+        def chosen = jdk
+        t.javaCompiler.set(service.compilerFor { languageVersion.set(JavaLanguageVersion.of(chosen)) })
         if (!t.options.release.isPresent()) t.options.release.set(number)
+        if (newer) forepassRecord('newer', "${t.path}\\t${number}\\t${chosen}")
       } else {
         t.enabled = false
-        if (meta) {
-          def skipped = new File(meta, 'skipped'); skipped.mkdirs()
-          File.createTempFile('task', '.txt', skipped).text = "${t.path}\\t${number > 0 ? number : ''}\\n"
-        }
+        forepassRecord('skipped', "${t.path}\\t${number > 0 ? number : ''}")
       }
+    }
+  }
+  graph.allTasks.findAll { it instanceof JavaExec }.each { t ->
+    try {
+      t.javaLauncher.getOrNull()
+    } catch (Exception e) {
+      def number = forepassAsked(e)
+      if (number <= forepassJdks.max()) return
+      def service = t.project.extensions.getByType(JavaToolchainService)
+      def chosen = forepassJdks.max()
+      t.javaLauncher.set(service.launcherFor { languageVersion.set(JavaLanguageVersion.of(chosen)) })
+      forepassRecord('newer', "${t.path}\\t${number}\\t${chosen}")
     }
   }
 }
@@ -640,6 +704,9 @@ class GradleBuild:
         # Gradle and the init scripts sit beside the work folder, so the target's build cannot change them.
         self.home = workdir.parent / f"{workdir.name}-gradle"
         self._ready: dict[str, str] = {}
+        self._repository_done = False
+        self._jdks: tuple[int, ...] = (_JDK,)
+        self._runtime = _JDK
 
     def build(self, folders: Sequence[str]) -> Outcome:
         """Builds each Gradle build of the copy, and returns its modules."""
@@ -649,6 +716,15 @@ class GradleBuild:
         for name, text in INIT_SCRIPTS.items():
             (self.home / "init" / name).write_text(text, encoding="utf-8")
         setting = self._config.java_build_gradle_version()
+        # The daemon JVM files leave each copy before the repository's one commit, so its tree is clean.
+        daemons: dict[str, list[tuple[str, int | None]]] = {}
+        for folder in folders:
+            copy = self._workdir / "src" / folder if folder else self._workdir / "src"
+            for name in DAEMON_JVM_FILES:
+                daemon = copy / name
+                if daemon.is_file() or daemon.is_symlink():
+                    daemons.setdefault(folder, []).append((name, daemon_jdk(daemon)))
+                    daemon.unlink()
         for index, folder in enumerate(folders):
             copy = self._workdir / "src" / folder if folder else self._workdir / "src"
             shown = f"/{folder}"
@@ -663,18 +739,43 @@ class GradleBuild:
             if problem:
                 outcome.notes.append(f"The Gradle build in {shown} did not run. {problem}")
                 continue
-            for name in DAEMON_JVM_FILES:
-                daemon = copy / name
-                if daemon.is_file() or daemon.is_symlink():
-                    daemon.unlink()
-                    outcome.notes.append(
-                        f"The Gradle build in {shown} ran on JDK {_JDK}, and its {name}, which names the JDK for"
-                        " Gradle itself, was removed from the copy."
-                    )
-            self._build_one(index, folder, want.version, outcome)
+            if not self._repository(outcome):
+                return outcome
+            jdks = usable_jdks(want.version)
+            runtime = _JDK
+            for name, asked in daemons.get(folder, []):
+                runtime = gradle_jdk(asked, jdks)
+                outcome.notes.append(
+                    f"The Gradle build in {shown} ran on JDK {runtime}, and its {name}, which names"
+                    + (f" JDK {asked}" if asked else " the JDK")
+                    + " for Gradle itself, was removed from the copy."
+                )
+            self._build_one(index, folder, want.version, outcome, jdks=jdks, runtime=runtime)
             if outcome.stop is not None:
                 return outcome
         return outcome
+
+    def _repository(self, outcome: Outcome) -> bool:
+        """Makes the copy a repository of one commit, once. Returns False to stop, when the image is missing."""
+        if self._repository_done:
+            return True
+        self._repository_done = True
+        result = self._run(
+            [container.Mount(source=self._workdir, target=_WORK, read_only=False)],
+            ["-c", _REPOSITORY_SCRIPT],
+            network=container.NETWORK_NONE,
+            timeout=_VERIFY_TIMEOUT,
+            env={"HOME": f"{_WORK}/home", **_GIT_ENV},
+        )
+        if result.exit_code != 0:
+            if java_build.image_missing(result.stderr):
+                outcome.stop = self._missing()
+                return False
+            outcome.notes.append(
+                "ForePass could not make the copy a git repository, so a Gradle task that calls git can fail:"
+                f" {_last_line(result.stderr)}"
+            )
+        return True
 
     # The Gradle release.
 
@@ -734,12 +835,17 @@ class GradleBuild:
 
     # One Gradle build.
 
-    def _build_one(self, index: int, folder: str, version: str, outcome: Outcome) -> None:
+    def _build_one(
+        self, index: int, folder: str, version: str, outcome: Outcome, *, jdks: tuple[int, ...], runtime: int
+    ) -> None:
         shown = f"/{folder}"
+        self._jdks = jdks
+        self._runtime = runtime
         meta = self._workdir / "meta" / f"gradle-{index}"
         resolve_log = f"gradle-resolve-{index}.log"
         build_log = f"gradle-build-{index}.log"
-        gradle = f"sh {_HOME}/gradle-{version}/bin/gradle {_FLAGS}"
+        paths = ",".join(java_build.JDK_HOMES[jdk] for jdk in jdks)
+        gradle = f"sh {_HOME}/gradle-{version}/bin/gradle {_FLAGS} -Dorg.gradle.java.installations.paths={paths}"
         project = java_build.quote(f"{_SRC}/{folder}" if folder else _SRC)
         resolve = self._step(
             f"{gradle} -p {project} -I {_HOME}/init/forepass-resolve.gradle forepassResolve", resolve_log, index,
@@ -797,6 +903,20 @@ class GradleBuild:
                 f"ForePass skipped {len(skipped)} compile task(s) in {shown} that need a JDK that the image does not"
                 f" hold, so their classes are not checked: {named}."
             )
+        newer = sorted(
+            {
+                tuple(line.split("\t")[:3])
+                for path in _files(meta / "newer")
+                for line in java_build.read_inside(path).splitlines()
+                if line.count("\t") >= 2
+            }
+        )
+        if newer:
+            named = "; ".join(f"{task}, which asks for Java {asked}" for task, asked, _jdk in newer[:3])
+            outcome.notes.append(
+                f"{len(newer)} task(s) in {shown} ask for a JDK newer than the image's JDK {max(self._jdks)}, so"
+                f" they ran on JDK {max(self._jdks)}, and each compile kept its release: {named}."
+            )
         tasks = failed_tasks(log)
         if tasks:
             shown_tasks = "; ".join(f"{task}: {cause.rstrip('.')}" for task, cause in tasks[:3])
@@ -812,7 +932,7 @@ class GradleBuild:
             for jar_list in export.dependencies.values():
                 for coordinates, path in jar_list:
                     outcome.artifacts.setdefault(path, coordinates)
-            module = module_of(self._workdir, export, compiled, reasons)
+            module = module_of(self._workdir, export, compiled, reasons, newest=max(jdks), version=version)
             if module is not None:
                 outcome.modules.append(module)
                 if "main" in export.compile:
@@ -834,8 +954,11 @@ class GradleBuild:
         )
         env = {
             "HOME": f"{_WORK}/home",
+            "JAVA_HOME": java_build.JDK_HOMES[self._runtime],
+            "FOREPASS_JDKS": " ".join(str(jdk) for jdk in self._jdks),
             "FOREPASS_GRADLE_META": f"{_WORK}/meta/gradle-{index}",
             "FOREPASS_JAVAC_RECORDS": f"{_WORK}/meta/javac",
+            **_GIT_ENV,
         }
         return self._run(
             [
@@ -941,7 +1064,13 @@ def dependencies_of(export: _Export) -> tuple[tuple[str, str], ...]:
 
 
 def module_of(
-    workdir: Path, export: _Export, compiled: set[str], reasons: Mapping[str, str]
+    workdir: Path,
+    export: _Export,
+    compiled: set[str],
+    reasons: Mapping[str, str],
+    *,
+    newest: int = _JDK,
+    version: str = "",
 ) -> java_build.JavaModule | None:
     """Returns the module of a Java project, or None for a project with no Java source."""
     folder = _module_folder(export.directory)
@@ -973,7 +1102,7 @@ def module_of(
         test in compiled and test_classes is not None and test_classes.is_dir()
         and java_build.resolves_inside(test_classes, workdir)
     )
-    reason = "" if built else _reason(export, reasons)
+    reason = "" if built else _reason(export, reasons, newest, version)
     return java_build.JavaModule(
         folder=folder,
         classes=classes if built else None,
@@ -989,13 +1118,41 @@ def module_of(
     )
 
 
-def _reason(export: _Export, reasons: Mapping[str, str]) -> str:
-    # The release that javac gets decides, so a toolchain of Java 25 with release 17 compiles on JDK 21.
+def _reason(export: _Export, reasons: Mapping[str, str], newest: int, version: str) -> str:
+    # The release that javac gets decides, so a toolchain of Java 27 with release 17 compiles on a JDK of the image.
     asked = export.release or export.request
     number = asked.removeprefix("1.") if asked.startswith("1.") else asked
-    if number.isdigit() and int(number) > _JDK:
-        return f"It asks for Java {number}, and ForePass's build runs on JDK {_JDK}, so it did not compile."
+    if number.isdigit() and int(number) > newest:
+        if newest < max(java_build.JDK_HOMES) and int(number) <= max(java_build.JDK_HOMES):
+            return (
+                f"It asks for Java {number}. Gradle compiles for Java 25 from 9.1.0 on, and the build uses Gradle"
+                f" {version or 'older than 9.1.0'}, so it did not compile."
+            )
+        return f"It asks for Java {number}, and the newest JDK of ForePass's build is {newest}, so it did not compile."
     return reasons.get(export.path) or "Gradle did not compile it. A task that it needs may have failed first."
+
+
+def usable_jdks(version: str) -> tuple[int, ...]:
+    """Returns the JDKs of the image that a Gradle release can use, oldest first: JDK 25 from Gradle 9.1.0 on."""
+    return tuple(jdk for jdk in sorted(java_build.JDK_HOMES) if jdk <= _JDK or version_tuple(version) >= JDK25_VERSION)
+
+
+def daemon_jdk(path: Path) -> int | None:
+    """Returns the JDK that a daemon JVM file asks for, by its toolchainVersion, or None."""
+    if path.is_symlink():
+        return None
+    try:
+        match = _TOOLCHAIN_VERSION.search(path.read_text(encoding="utf-8", errors="replace")[:65536])
+    except OSError:
+        return None
+    return int(match[1]) if match else None
+
+
+def gradle_jdk(asked: int | None, jdks: Sequence[int]) -> int:
+    """Returns the JDK that Gradle runs on: JDK 21, or the newest usable JDK when the daemon JVM file asks for more."""
+    if asked is None or asked <= _JDK:
+        return _JDK
+    return next((jdk for jdk in jdks if jdk >= asked), max(jdks))
 
 
 def failed_tasks(log: str) -> list[tuple[str, str]]:

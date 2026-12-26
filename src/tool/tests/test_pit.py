@@ -9,6 +9,7 @@
 # PURPOSE: Tests the PIT runner, the mutate track's slices, and the build's test classpath, with no container.
 # RELATES: [[ForePassPitRunner]] [[ForePassMutateTrack]] [[ForePassJavaBuildStage]]
 
+import dataclasses
 import datetime as dt
 import json
 from pathlib import Path
@@ -234,7 +235,7 @@ def _run(tmp_path: Path, runner: _Runner, build: java_build.JavaBuild, mode: str
     context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope(),
                                  inline_suppressions=mode)
     lock = tool_lock.ToolLock(tools={"pit": tool_lock.LockedTool(
-        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0")})
+        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0-jdk25")})
     config = Configuration(raw={"pit_threads": 2})
     return pit.PitRunner(lock, config, runner, _Stage(build), run_slice).run(context)
 
@@ -367,3 +368,16 @@ def test_each_java_suppression_becomes_a_finding_with_its_tool_label() -> None:
     found = suppression_comments._findings_for("src/A.java", lines)
     labels = [item.message.split(" suppression comment")[0] for item in found]
     assert labels == ["A Infer", "A Infer", "A PIT", "A PIT", "A SpotBugs", "A PMD", "A Java"]
+
+
+@pytest.mark.parametrize(("release", "home"), [(None, "/opt/java/openjdk"), ("17", "/opt/java/openjdk"),
+                                               ("25", "/opt/java/jdk25")])
+def test_pit_runs_a_module_on_the_jdk_of_its_release(tmp_path: Path, release: str | None, home: str) -> None:
+    # PIT and its minions load the module's classes, so a module of Java 22 to 25 needs JDK 25 (#476).
+    build = _build(tmp_path)
+    build = dataclasses.replace(build, modules=tuple(dataclasses.replace(m, release=release) for m in build.modules))
+    runner = _Runner(_report(_mutation("KILLED", 5)))
+    _run(tmp_path, runner, build)
+    call = runner.calls[0]
+    assert f"JAVA_HOME={home}" in call
+    assert call[-1].startswith('"$JAVA_HOME/bin/java" -cp')

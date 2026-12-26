@@ -6,8 +6,8 @@
 # Created: 2026
 #
 # Each bug pattern of SpotBugs 4.10.5 and Find Security Bugs 1.14.0, with its SpotBugs category and its CWE when it
-# has one, from the findbugs.xml of each jar in the image forepass/spotbugs:4.10.5. The SpotBugs runner checks the
-# setting spotbugs_skip against it, and takes a pattern's CWE from it when SpotBugs' log names none. An image test
+# has one, from the findbugs.xml of each jar in the image forepass/spotbugs:4.10.5-jdk25. The SpotBugs runner checks
+# the setting spotbugs_skip against it, and takes a pattern's CWE from it when SpotBugs' log names none. An image test
 # checks that it matches the image.
 BAD_PRACTICE AA_ASSERTION_OF_ARGUMENTS 617
 BAD_PRACTICE AM_CREATES_EMPTY_JAR_FILE_ENTRY

@@ -392,6 +392,56 @@ Dependency-Check 9, each at the module's `build.gradle`. An earlier run gave
 Dependency-Check 8 and PMD 177, before the four lost test classpaths resolved.
 `forepass mutate` on a planted Gradle build killed its mutant.
 
+#### Java 25 and git, #476 and #475
+
+On 24 December 2026 the user chose to add Temurin 25 for #476, and a repository
+of one commit for #475. The user approved the official image
+`eclipse-temurin:25-jdk-noble` at index digest
+`sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1`. It
+is Temurin 25.0.5.1+2, built on 16 December 2026. The user also approved
+Ubuntu's `git` package 1:2.43.0-1ubuntu7.5, published on 1 December 2026.
+
+The user first asked why ForePass cannot switch containers by JDK. A tool that
+reads one module at a time could. A Gradle build cannot, because it compiles
+all its projects in one process. smithy-java has 89 projects in one build, and
+one of them asks for Java 25. So the user chose that each Java image holds both
+JDKs. These facts came out of the work:
+
+- Gradle's compatibility matrix, read on 24 December 2026, lists Java 25 for
+  toolchains and for running Gradle from 9.1.0 on. It lists Java 26 from 9.4.0
+  and Java 27 from 9.8.0. So ForePass uses JDK 25 only with Gradle 9.1.0 and
+  later. rskj's Gradle 8.6 stays on JDK 21.
+- The javac of JDK 25 still compiles for release 8, with a warning that the
+  value is obsolete. It refuses release 7.
+- caffeine's daemon JVM file asks for JDK 27. Its build logic compiles for
+  Java 25, so the classes load only in a Gradle that runs on JDK 25 or later.
+- caffeine compiles for release 21 with javac 27. Its build logic sets the
+  compiler to the larger of the Java version and 27. Two code generators, of
+  type `JavaExec`, also ask for a JVM of 27. ForePass runs each on JDK 25 for
+  the release that it sets, and names them.
+- junit-framework's `jar` tasks run `git` for the revision of each manifest.
+  With the repository of one commit, they ran.
+
+| Project | Gradle | Modules compiled before | Modules compiled now |
+|---|---|---|---|
+| caffeine | 9.9.4 | None | 4 of 4. One compiles for Java 25. Gradle ran on JDK 25 |
+| junit-framework | 9.9.4 | 2 of 20 | 20 of 20. Gradle ran on JDK 25 |
+| smithy-java | 9.5.1 | 88 of 89 | 89 of 89. Its `writeBuildInfo` task ran `git` with no failure |
+| Spring Web Services | 9.9.3 | 5 of 5 | 5 of 5 |
+| rskj | 8.6 | 1 of 1 | 1 of 1, on JDK 21 only |
+
+A planted Maven target had a module of Java 17 and one of Java 25, which
+uses `import module java.base;`. The build compiled both. Error Prone, Infer,
+and SpotBugs each reported a finding in the Java 25 file. PIT made 8 mutants
+in the Java 25 module and killed 3. A copy of the Jazzer sample with a Java 25
+toolchain ran its 5 fuzz tests on JDK 25. They found the same 5 failures as the
+Java 17 copy.
+
+The same Jazzer test showed a defect, #477. Its `forepass.toml` had
+`fuzz_minutes` below the `[network]` header. So TOML read it as a key of the
+network table, and ForePass ignored it with no word. A name in that table that
+is not a grant is now an error.
+
 #### The interface check, #452
 
 The services check reads class files once the build stage compiles a module.
@@ -2305,8 +2355,9 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
 | #473 | Category 3 checks for Java code |
 | #474 | Category 7 checks for Java code |
-| #475 | Gradle tasks that run `git` in ForePass's own build |
-| #476 | A newer JDK for ForePass's own Gradle build |
+| #475 | Gradle tasks that run `git` in ForePass's own build. Shipped, closed on 26 December 2026 |
+| #476 | A newer JDK for ForePass's own Gradle build. Shipped, closed on 26 December 2026 |
+| #477 | A name in the network table that is not a grant is an error. Shipped, closed on 26 December 2026 |
 
 Three cells of the section "Categories" stay open. Category 3 has no Java
 tool, and Task #473 holds its survey. Category 7 was not surveyed, and Task

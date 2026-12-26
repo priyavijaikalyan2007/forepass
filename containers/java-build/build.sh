@@ -7,14 +7,14 @@
 # Created: 2026
 
 # COMPONENT: java-build image build
-# PURPOSE: Build the self-built image of ForePass's own Java build: Temurin 21 with Apache Maven.
+# PURPOSE: Build the self-built image of ForePass's own Java build: Temurin 21 and 25, with Apache Maven and git.
 # SECURITY: The base is pinned by digest. Maven is checked by SHA-512 and by its PGP signature.
 
 set -Eeuo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
-tag="forepass/java-build:3.10.3"
+tag="forepass/java-build:3.10.3-jdk25"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
 "${runtime}" build --tag "${tag}" "${here}"

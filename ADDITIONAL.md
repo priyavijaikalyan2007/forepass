@@ -66,6 +66,14 @@ On 24 December 2026 the user chose that ForePass's Gradle build runs the exact G
 
 On each run, the release must match Gradle's published SHA-256 and carry a PGP signature from a key that gradle.org/keys lists. The image holds those keys. A signature of Gradle's previous key counts only before its revocation on 8 August 2026. The seven-day rule holds for the release, by its signature date.
 
+On 24 December 2026 the user approved Temurin 25 for #476, from the official image `eclipse-temurin:25-jdk-noble` at index digest `sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1`. It is Temurin 25.0.5.1+2, built on 16 December 2026. The user chose that each Java image holds both JDKs, not a separate image for each JDK. A Gradle build compiles all its projects in one process, so its container needs both.
+
+Each Java image copies the JDK 25 folder into `/opt/java/jdk25`, beside its Temurin 21 base. A module that compiles for Java 22 to 25 runs on JDK 25, and any other module on JDK 21. A tool that reads all modules in one run uses the newest JDK that one of them needs. The image tags end in `-jdk25`, so an older image without the second JDK is not used.
+
+A compile task can ask for a JDK newer than 25, such as javac 27, but set a release that JDK 25 covers. It then compiles on JDK 25 for that release, and the summary names it. A `JavaExec` task that asks for a newer JVM runs on JDK 25 the same way. ForePass added this rule on 26 December 2026, for caffeine, which compiles for release 21 with javac 27. The user can reverse it.
+
+The same day the user approved Ubuntu's `git` package 1:2.43.0-1ubuntu7.5 in the Java build image, for #475. Ubuntu published it on 1 December 2026. Its dependencies, such as `git-man`, come from Ubuntu's signed archive at the versions of the build day, without a pin. A Gradle build of the copy gets a new repository of one commit, which holds the copy's files. The copy never gets the target's `.git` folder, because its history can hold anything. The commit has a fixed author and date, so the same files give the same revision.
+
 Infer's release is an xz archive for Linux x86_64 only, so its image is built for linux/amd64 on the same Temurin index digest. A builder stage installs `xz-utils` 5.6.1+really5.4.5-1ubuntu0.4 from Ubuntu's signed archive to unpack it. The final image keeps only Infer's folder. The user approved this package on 22 December 2026, for the Infer work of #459. The precedent is the plpgsql_check image, with its PGDG package on Debian.
 
 Never give a container the Docker engine's socket. The engine can mount the user's files, so the socket gives a container the user's files and other containers. A test that needs Testcontainers is skipped, and the report names it. The user decided this on 20 December 2026. Issue #466, at P0, gives such tests a separate VM after the Java arc.

@@ -27,7 +27,7 @@ from forepass.runners.code_security import java_build as jb
 
 _LOCK = tool_lock.loads(
     '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
-    'license_class = "A"\nsource = "forepass/java-build:3.10.3"\n'
+    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk25"\n'
 )
 _GRANT = {"network": {"maven": "resolve"}}
 
@@ -564,3 +564,24 @@ def test_listed_dependencies_read_the_output_of_dependency_list() -> None:
         ("javax.servlet:javax.servlet-api:3.1.0", "provided"),
         ("io.netty:netty-transport-native-epoll:4.1.100.Final", "compile"),
     )
+
+
+@pytest.mark.parametrize(
+    ("release", "jdk"),
+    [(None, 21), ("", 21), ("${java.version}", 21), ("1.8", 21), ("8", 21), ("17", 21), ("21", 21), ("22", 25),
+     ("25", 25), ("26", None), ("27", None)],
+)
+def test_a_module_runs_on_the_oldest_jdk_that_covers_its_release(release: str | None, jdk: int | None) -> None:
+    assert jb.jdk_for(release) == jdk
+
+
+def test_a_run_over_all_modules_uses_the_newest_jdk_that_one_needs() -> None:
+    def module(release: str | None) -> jb.JavaModule:
+        return jb.JavaModule(folder="m", classes=None, release=release)
+
+    assert jb.newest_jdk([]) == 21
+    assert jb.newest_jdk([module("17"), module(None)]) == 21
+    assert jb.newest_jdk([module("17"), module("25")]) == 25
+    # A module newer than every JDK gives the newest one.
+    assert jb.newest_jdk([module("27")]) == 25
+    assert jb.jdk_env(25) == {"JAVA_HOME": "/opt/java/jdk25"} and jb.jdk_env(21) == {"JAVA_HOME": "/opt/java/openjdk"}

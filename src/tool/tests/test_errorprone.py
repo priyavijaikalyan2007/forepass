@@ -11,6 +11,7 @@
 # FLOW: pytest -> planted jobs and builds -> ErrorProneRunner with a fake container -> results
 # SECURITY: Writes only under pytest's temporary folder. The canned diagnostics have the shape of ForePassJavac's.
 
+import dataclasses
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -26,7 +27,7 @@ from forepass.runners.code_security import errorprone, java_build
 
 _LOCK = tool_lock.loads(
     '[tools.errorprone]\nversion = "2.54.0"\ndigest = "self-built"\nlicense_class = "A"\n'
-    'source = "forepass/errorprone:2.54.0"\n'
+    'source = "forepass/errorprone:2.54.0-jdk25"\n'
 )
 _PLUGIN = errorprone.plugin_argument((), errorprone.NullAwayPlan((), ""), True)
 
@@ -170,9 +171,10 @@ def test_each_check_has_a_row_and_its_twins_keep_one_category() -> None:
 
 @pytest.mark.parametrize(
     ("value", "release"),
-    [("1.8", "8"), ("8", "8"), ("17", "17"), ("1.7", "8"), ("6", "8"), ("25", None), ("${x}", None), (None, None)],
+    [("1.8", "8"), ("8", "8"), ("17", "17"), ("1.7", "8"), ("6", "8"), ("25", "25"), ("27", None), ("${x}", None),
+     (None, None)],
 )
-def test_a_pom_release_becomes_a_release_that_javac_21_takes(value: str | None, release: str | None) -> None:
+def test_a_pom_release_becomes_a_release_that_the_image_s_javac_takes(value: str | None, release: str | None) -> None:
     assert errorprone.javac_release(value) == release
 
 
@@ -200,8 +202,12 @@ def test_a_recorded_call_keeps_the_build_s_options_and_takes_the_pass_s_own() ->
     assert options[options.index("-Xmaxwarns") + 1] == "100000"
     assert options[options.index("--release") + 1] == "17"
     assert [item for item in options if item.startswith("-Xplugin:")] == [_PLUGIN]
-    newer = errorprone.recorded_job(module, ("-source", "1.7", "-target", "25", "/w/A.java"), 0, _PLUGIN, True)
+    newer = errorprone.recorded_job(module, ("-source", "1.7", "-target", "27", "/w/A.java"), 0, _PLUGIN, True)
     assert "-target" not in newer.options and newer.options[newer.options.index("-source") + 1] == "8"
+    # A target of 22 to 25 compiles on JDK 25, and an older one on JDK 21 (#476).
+    on25 = errorprone.recorded_job(module, ("-source", "8", "-target", "25", "/w/A.java"), 0, _PLUGIN, True)
+    assert on25.jdk == 25 and on25.options[on25.options.index("-target") + 1] == "25"
+    assert errorprone.recorded_job(module, ("--release", "21", "/w/A.java"), 0, _PLUGIN, True).jdk == 21
 
 
 def test_the_target_s_own_flags_add_checks_and_name_nullaway_s_packages_and_its_off_flags_are_named() -> None:
@@ -455,3 +461,24 @@ def test_the_finder_counts_the_pass_s_values_only_where_the_pass_compiles_by_def
     assert found({}, None)[0] == ["b/src/main/java/q/B.java"]
     with pytest.raises(ForePassError):
         Configuration(raw={"errorprone_suppressions": "sometimes"}).errorprone_suppressions()
+
+
+def test_jobs_of_java_22_to_25_run_in_a_container_of_their_own_on_jdk_25(tmp_path: Path) -> None:
+    # The driver runs the javac of its own JVM, so each JDK needs its own container (#476).
+    stage = _FakeStage(tmp_path / "work")
+    first, second, failed = stage.build.modules
+    stage.build = dataclasses.replace(stage.build, modules=(first, dataclasses.replace(second, release="25"), failed))
+    runner = _FakeCommandRunner()
+    result = _run(tmp_path, runner, stage=stage)
+    assert len(runner.calls) == 2, result.message
+    homes = [next(item for item in call if item.startswith("JAVA_HOME=")) for call in runner.calls]
+    assert homes == ["JAVA_HOME=/opt/java/openjdk", "JAVA_HOME=/opt/java/jdk25"]
+    assert runner.calls[0][-1] == "/jobs/0" and runner.calls[1][-1] == "/jobs/1"
+    assert "1 module(s) compile for Java 22 to 25, so the pass compiled them on JDK 25" in result.message
+
+
+def test_jobs_of_java_21_and_older_share_one_container_on_jdk_21(tmp_path: Path) -> None:
+    runner = _FakeCommandRunner()
+    result = _run(tmp_path, runner)
+    assert len(runner.calls) == 1 and "JAVA_HOME=/opt/java/openjdk" in runner.calls[0]
+    assert "on JDK 25" not in result.message

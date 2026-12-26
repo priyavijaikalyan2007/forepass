@@ -1389,12 +1389,31 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
     return scoped
 
 
+# The names that the network table grants, each read by one runner. A name outside them is an error, so that a typo
+# or a setting under the [network] header does not leave a tool offline with no word.
+NETWORK_GRANTS = frozenset({"dotnet", "gradle", "maven", "nvd", "osv", "trufflehog"})
+
+
+def _check_network(value: object) -> None:
+    """Checks that the network table names only grants that a runner reads."""
+    if not isinstance(value, Mapping):
+        raise ForePassError("The setting 'network' expects a table, such as [network] maven = \"resolve\".")
+    unknown = sorted(str(key) for key in value if key not in NETWORK_GRANTS)
+    if unknown:
+        raise ForePassError(
+            f"The network table names {', '.join(repr(key) for key in unknown)}, which is not a grant. The grants are:"
+            f" {', '.join(sorted(NETWORK_GRANTS))}. A setting such as fuzz_minutes belongs above the [network] header."
+        )
+
+
 def _read_layer(layer: Layer, path: Path) -> Mapping[str, object]:
     """Reads one file and checks its keys against the rules of its layer, naming the file on an error."""
     mapping = _read_toml(path)
     try:
         for key in mapping:
             _check_layer_rules(layer, key, _spec_for(key))
+        if "network" in mapping:
+            _check_network(mapping["network"])
     except ForePassError as error:
         raise ForePassError(f"{error} The file is '{path}'.") from error
     return mapping

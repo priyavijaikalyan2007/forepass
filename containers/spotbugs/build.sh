@@ -14,7 +14,7 @@ set -Eeuo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
-tag="forepass/spotbugs:4.10.5"
+tag="forepass/spotbugs:4.10.5-jdk25"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
 "${runtime}" build --tag "${tag}" "${here}"

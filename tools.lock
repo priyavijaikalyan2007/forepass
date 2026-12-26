@@ -78,13 +78,15 @@ source = "forepass/freemarker:2.3.35"
 
 # The Velocity parse runs Velocity 2.5, with commons-lang3 3.20.0 and slf4j-api 2.0.20, in a self-built image on
 # the approved Temurin 21 base. containers/velocity/build.sh builds it.
+# The images of PMD, SpotBugs, Error Prone, Infer, PIT, Jazzer, and ForePass's Java build hold the approved Temurin 25
+# JDK beside their Temurin 21 base (#476). The tag ends in -jdk25, so an older image without it is not used.
 # PMD reads Java source. Its self-built image holds the whole PMD 7.30.0 distribution, on the approved Temurin 21
 # base, checked by SHA-256 and by the PMD release key. containers/pmd/build.sh builds it.
 [tools.pmd]
 version = "7.30.0"
 digest = "self-built"
 license_class = "A"
-source = "forepass/pmd:7.30.0"
+source = "forepass/pmd:7.30.0-jdk25"
 
 # SpotBugs reads class files, with the Find Security Bugs plugin. Its self-built image holds SpotBugs 4.10.5 and
 # Find Security Bugs 1.14.0 on the approved Temurin 21 base, each checked by SHA-256 and by its signing key.
@@ -93,7 +95,7 @@ source = "forepass/pmd:7.30.0"
 version = "4.10.5"
 digest = "self-built"
 license_class = "A"
-source = "forepass/spotbugs:4.10.5"
+source = "forepass/spotbugs:4.10.5-jdk25"
 
 # Error Prone and NullAway run in a javac pass over the Java build (#449). Their self-built image holds Error Prone
 # 2.54.0 with EISOP's dataflow library, and NullAway 0.14.4 with the Checker Framework's dataflow library and
@@ -104,29 +106,29 @@ source = "forepass/spotbugs:4.10.5"
 version = "2.54.0"
 digest = "self-built"
 license_class = "A"
-source = "forepass/errorprone:2.54.0"
+source = "forepass/errorprone:2.54.0-jdk25"
 
 # Infer captures the javac calls of the Java build and analyzes them for races, deadlocks, null dereferences, and
-# leaks (#459). It runs only when the setting `infer` turns it on, because it is slow. Its self-built image holds the
+# leaks (#459). It runs by default, and the setting `infer = false` skips it. Its self-built image holds the
 # Linux x86_64 release of Infer 1.3.0, checked by SHA-256, on the approved Temurin 21 base, for linux/amd64. Infer is
 # MIT. containers/infer/build.sh builds it.
 [tools.infer]
 version = "1.3.0"
 digest = "self-built"
 license_class = "A"
-source = "forepass/infer:1.3.0"
+source = "forepass/infer:1.3.0-jdk25"
 
 [tools.pit]
 version = "1.31.0"
 digest = "self-built"
 license_class = "A"
-source = "forepass/pit:1.31.0"
+source = "forepass/pit:1.31.0-jdk25"
 
 [tools.jazzer]
 version = "0.30.0"
 digest = "self-built"
 license_class = "A"
-source = "forepass/jazzer:0.30.0"
+source = "forepass/jazzer:0.30.0-jdk25"
 
 # osv-scanner, Google's scanner for dependencies with known vulnerabilities, for row T02-01 (#472). ForePass builds
 # it from containers/osv-scanner, the release binary on the approved Temurin base, checked by SHA-256.
@@ -273,7 +275,7 @@ source = "forepass/eslint:10.16.0"
 version = "3.10.3"
 digest = "self-built"
 license_class = "A"
-source = "forepass/java-build:3.10.3"
+source = "forepass/java-build:3.10.3-jdk25"
 
 # The .NET code-security runner. ForePass builds it from
 # containers/dotnet/Dockerfile. The version is the .NET SDK line pinned by the

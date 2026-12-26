@@ -28,7 +28,7 @@ from forepass.runners.code_security import java_build as jb
 
 _LOCK = tool_lock.loads(
     '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
-    'license_class = "A"\nsource = "forepass/java-build:3.10.3"\n'
+    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk25"\n'
 )
 _GRANT = {"network": {"gradle": "resolve"}}
 _CURRENT = "EA96F38569C044AAEF7FCF732887F479B0B9771A"
@@ -69,7 +69,7 @@ class FakeGradle:
         argv = list(args)
         self.calls.append(argv)
         if not self.image_present:
-            return process.CommandResult(125, "", "Unable to find image 'forepass/java-build:3.10.3' locally")
+            return process.CommandResult(125, "", "Unable to find image 'forepass/java-build:3.10.3-jdk25' locally")
         script = argv[argv.index("-c") + 1]
         mounts = {item.split(":")[-2]: Path(item.split(":")[0]) for item in argv if item.count(":") >= 2
                   and item.endswith((":rw", ":ro"))}
@@ -152,7 +152,7 @@ class FakeGradle:
         )
         (meta / "export" / "newer.txt").write_text(
             "project\t:newer\t/work/src/newer\nsource\tmain\t/work/src/newer/src/main/java\n"
-            "compile\tmain\t/work/src/newer/build/classes/java/main\nrelease\t25\t25\nrequest\t25\n"
+            "compile\tmain\t/work/src/newer/build/classes/java/main\nrelease\t27\t27\nrequest\t27\n"
         )
         (meta / "export" / "outside.txt").write_text("project\t:outside\t/etc\nsource\tmain\t/etc\n")
         (meta / "compiled" / "a.txt").write_text("/work/src/app/build/classes/java/main\n")
@@ -383,7 +383,9 @@ def test_the_gradle_build_gives_modules_with_scopes_classpaths_and_reasons(tmp_p
     assert modules["broken"].reason == (
         "broken/src/main/java/demo/Broken.java:4: error: incompatible types: String cannot be converted to int"
     )
-    assert modules["newer"].reason == "It asks for Java 25, and ForePass's build runs on JDK 21, so it did not compile."
+    assert modules["newer"].reason == (
+        "It asks for Java 27, and the newest JDK of ForePass's build is 25, so it did not compile."
+    )
     assert build.status is base.RunnerStatus.RAN and build.gradle_read == ("",)
     assert "the download step of 1 Gradle build(s)" in build.message and "Gradle 9.9.4 ran" in build.message
     assert "Spotless" not in build.message and "compile.." not in build.message
@@ -401,9 +403,14 @@ def test_each_step_runs_in_its_own_container_with_the_right_network(tmp_path: Pa
     for call in runtime.calls:
         script = call[call.index("-c") + 1]
         step = next(name for name, marker in (("download", "services.gradle.org"), ("verify", "@@sha256"),
-                                              ("resolve", "forepassResolve"), ("build", "forepassExport"))
+                                              ("repository", "git init"), ("resolve", "forepassResolve"),
+                                              ("build", "forepassExport"))
                     if marker in script)
         by_step[step] = call
+    order = [next(iter(name for name, call in by_step.items() if call is item), None) for item in runtime.calls]
+    assert order.index("repository") < order.index("resolve")
+    assert by_step["repository"][by_step["repository"].index("--network") + 1] == "none"
+    assert "GIT_CONFIG_GLOBAL=/dev/null" in by_step["repository"] and "git add -A" in " ".join(by_step["repository"])
     assert "--network" not in by_step["download"]
     assert not any(item.endswith(":/work:rw") for item in by_step["download"] + by_step["verify"])
     assert by_step["verify"][by_step["verify"].index("--network") + 1] == "none"
@@ -415,6 +422,10 @@ def test_each_step_runs_in_its_own_container_with_the_right_network(tmp_path: Pa
         assert "gradlew" not in script and "/opt/forepass-gradle/gradle-9.9.4/bin/gradle" in script
         assert "--no-scan" in script and "auto-download=false" in script and "-g /work/gh" in script
         assert any(item.endswith(":/opt/forepass-gradle:ro") for item in by_step[step])
+        # The daemon JVM file asks for JDK 27, and Gradle 9.9.4 can use JDK 25, so Gradle runs on JDK 25.
+        assert "JAVA_HOME=/opt/java/jdk25" in by_step[step] and "FOREPASS_JDKS=21 25" in by_step[step]
+        assert "installations.paths=/opt/java/openjdk,/opt/java/jdk25" in script and "auto-detect=false" in script
+        assert "GIT_CONFIG_VALUE_0=*" in by_step[step]
     assert "--offline" in by_step["build"][by_step["build"].index("-c") + 1]
     assert "--offline" not in by_step["resolve"][by_step["resolve"].index("-c") + 1]
 
@@ -424,7 +435,7 @@ def test_the_copy_drops_the_daemon_jvm_file_and_the_target_keeps_it(tmp_path: Pa
     build = stage.result(context)
     assert not (build.workdir / "src" / gb.DAEMON_JVM_PROPERTIES).exists()
     assert (context.target_path / gb.DAEMON_JVM_PROPERTIES).is_file()
-    assert "ran on JDK 21" in build.message
+    assert "ran on JDK 25, and its gradle/gradle-daemon-jvm.properties, which names JDK 27" in build.message
 
 
 def test_a_release_in_the_cache_is_checked_again_and_not_downloaded(tmp_path: Path) -> None:
@@ -582,3 +593,83 @@ def test_the_reason_of_an_unresolved_classpath_is_the_first_line_that_gradle_gav
         ":jupiter-tests templates compile, Cannot find a Java installation matching: {languageVersion=25}"
     )
     assert gb.unresolved_reason("no such line\n") == ""
+
+
+@pytest.mark.parametrize(
+    ("version", "jdks"), [("8.6", (21,)), ("9.0.0", (21,)), ("9.1", (21, 25)), ("9.1.0", (21, 25)), ("9.9.4", (21, 25))]
+)
+def test_gradle_uses_jdk_25_from_9_1_0_on(version: str, jdks: tuple[int, ...]) -> None:
+    assert gb.usable_jdks(version) == jdks
+
+
+@pytest.mark.parametrize(
+    ("asked", "jdks", "runtime"),
+    [(None, (21, 25), 21), (17, (21, 25), 21), (21, (21, 25), 21), (22, (21, 25), 25), (27, (21, 25), 25),
+     (25, (21,), 21)],
+)
+def test_gradle_runs_on_jdk_25_only_when_the_daemon_file_asks_for_more_than_21(
+    asked: int | None, jdks: tuple[int, ...], runtime: int
+) -> None:
+    assert gb.gradle_jdk(asked, jdks) == runtime
+
+
+def test_the_daemon_file_s_toolchain_version_is_read_and_a_link_is_not(tmp_path: Path) -> None:
+    file = tmp_path / "gradle-daemon-jvm.properties"
+    file.write_text("#generated\ntoolchainUrl.LINUX.X86_64=https\\://example.org\ntoolchainVersion=27\n")
+    assert gb.daemon_jdk(file) == 27
+    link = tmp_path / "link.properties"
+    link.symlink_to(file)
+    assert gb.daemon_jdk(link) is None
+    (tmp_path / "none.properties").write_text("toolchainVendor=ADOPTIUM\n")
+    assert gb.daemon_jdk(tmp_path / "none.properties") is None
+
+
+def test_a_java_25_project_on_an_older_gradle_names_the_gradle_release(tmp_path: Path) -> None:
+    export = gb.parse_export(
+        "project\t:newer\t/work/src/newer\nsource\tmain\t/work/src/newer/src/main/java\n"
+        "compile\tmain\t/work/src/newer/build/classes/java/main\nrelease\t25\t25\nrequest\t25\n"
+    )
+    source = tmp_path / "src" / "newer" / "src" / "main" / "java"
+    source.mkdir(parents=True)
+    (source / "Newer.java").write_text("class Newer {}\n")
+    module = gb.module_of(tmp_path, export, set(), {}, newest=21, version="8.6")
+    assert module is not None and module.reason == (
+        "It asks for Java 25. Gradle compiles for Java 25 from 9.1.0 on, and the build uses Gradle 8.6, so it did not"
+        " compile."
+    )
+
+
+def test_a_task_that_asks_for_a_newer_jdk_and_keeps_its_release_is_named(tmp_path: Path) -> None:
+    class _Newer(FakeGradle):
+        def _build(self, work: Path) -> None:
+            super()._build(work)
+            newer = work / "meta" / "gradle-0" / "newer"
+            newer.mkdir(parents=True)
+            (newer / "task1.txt").write_text(":app:compileJava\t27\t25\n")
+            (newer / "task2.txt").write_text(":app:generateNodes\t27\t25\n")
+
+    stage, context = _stage(tmp_path, _GRANT, _Newer())
+    build = stage.result(context)
+    assert (
+        "2 task(s) in / ask for a JDK newer than the image's JDK 25, so they ran on JDK 25, and each compile kept its"
+        " release: :app:compileJava, which asks for Java 27; :app:generateNodes, which asks for Java 27."
+    ) in build.message
+
+
+def test_the_daemon_jvm_file_leaves_the_copy_before_the_one_commit(tmp_path: Path) -> None:
+    # A file that left the copy after the commit would show as a change, and a build that checks for a clean tree
+    # would see one.
+    class _Order(FakeGradle):
+        seen: list[bool] = []
+
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            argv = list(args)
+            if "-c" in argv and "git init" in argv[argv.index("-c") + 1]:
+                work = next(Path(item.split(":")[0]) for item in argv if item.endswith(":/work:rw"))
+                self.seen.append((work / "src" / gb.DAEMON_JVM_PROPERTIES).exists())
+            return super().run(args, timeout=timeout)
+
+    runtime = _Order()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    stage.result(context)
+    assert runtime.seen == [False]

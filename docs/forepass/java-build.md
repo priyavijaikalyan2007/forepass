@@ -110,7 +110,10 @@ maven = "resolve"
 ```
 
 ForePass runs Maven 3.10.3 on the Temurin 21 JDK in its own image,
-`forepass/java-build:3.10.3`. Build it with `containers/java-build/build.sh`.
+`forepass/java-build:3.10.3-jdk25`. The image also holds the Temurin 25 JDK
+and git. Build it with `containers/java-build/build.sh`. A module whose
+release, source, or target is 22 to 25 compiles with the javac of JDK 25. Any
+other module compiles with the javac of JDK 21.
 For each reactor root, that is each `pom.xml` that no other pom lists as a
 module, ForePass takes two steps.
 
@@ -337,16 +340,55 @@ Each Gradle call runs like this:
 
 ### Java toolchains
 
-The image has one JDK, Temurin 21. A ForePass init script makes each project's
-toolchain use it. javac gets `--release` set to the Java version that the
-toolchain asks for. So a project that asks for Java 17 compiles with
-`--release 17`. A project that sets its own `release` keeps it.
+The image has two JDKs, Temurin 21 and Temurin 25. A ForePass init script
+points each project's toolchain at one of them. javac gets `--release` set to
+the Java version that the toolchain asks for. A project that sets its own
+`release` keeps it.
 
-A project whose release is newer than 21, such as 25, does not compile, and
-the summary says so. Gradle 8.9 and later read the JDK for Gradle itself from
+| The toolchain asks for | The project compiles on | For example |
+|---|---|---|
+| Java 21 or older | JDK 21 | Java 17 compiles with `--release 17` |
+| Java 22 to 25 | JDK 25 | Java 25 compiles with `--release 25` |
+| Java 26 or newer | It does not compile | The summary names the project |
+
+Gradle compiles for Java 25 from release 9.1.0 on, per Gradle's compatibility
+matrix. So with an older Gradle, a project that asks for Java 22 to 25 does
+not compile, and the summary says why.
+
+A compile task can ask for its own compiler. If it asks for a JDK newer than
+25, but its release is 25 or older, it compiles on JDK 25 for that release.
+For example, a task can ask for javac 27 to compile for release 21. The same
+holds for a task that runs Java code, such as a code generator. The summary
+names each such task.
+
+Gradle 8.9 and later read the JDK for Gradle itself from
 `gradle/gradle-daemon-jvm.properties`, and Gradle 8.8 from
-`gradle/daemon-jvm.properties`. ForePass removes both files from the copy, so
-Gradle runs on JDK 21, and the summary says so.
+`gradle/daemon-jvm.properties`. ForePass removes both files from the copy,
+because Gradle would download the JDK that they name. Gradle then runs on
+JDK 21.
+
+If the file asks for a JDK newer than 21, Gradle 9.1.0 and later run on JDK 25
+instead. For example, a build whose file asks for JDK 27 runs on JDK 25. The
+summary names the JDK that Gradle ran on. A project that names no toolchain
+compiles on that JDK.
+
+### Git
+
+The copy has no `.git` folder, because git history can hold anything, such as
+a secret that a later commit removed. So before a Gradle build runs, ForePass
+makes the copy a new git repository with one commit. A task that calls `git`,
+such as one that writes the revision into a jar manifest, then runs.
+
+- The commit holds each file of the copy that the copy's `.gitignore` files do
+  not ignore.
+- Its author is `ForePass`, and its date is 1 January 2000. So the same files
+  give the same revision.
+- The revision is not the one of your repository.
+- The repository has one branch, `main`, and no tag. So a task that runs
+  `git describe --tags` still fails.
+
+A Maven build gets no such repository. The two properties of the Maven section
+stand in for the revision there.
 
 ### What the build writes
 
@@ -389,11 +431,9 @@ A finding of a dependency names the project's `build.gradle` or
 build file or settings file above it.
 
 The tools skip a project that does not compile. The summary gives its first
-compiler error, and the failed tasks that Gradle reports. A task that runs
-`git`, such as one that writes a jar manifest, fails. The image has no `git`
-program, and the copy has no `.git` folder. If Gradle cannot configure the
-build, such as for a plugin that does not resolve, no project is read. The
-summary then gives Gradle's reason.
+compiler error, and the failed tasks that Gradle reports. If Gradle cannot
+configure the build, such as for a plugin that does not resolve, no project is
+read. The summary then gives Gradle's reason.
 
 ## Links in the build
 
@@ -429,7 +469,9 @@ from the compiler plugin's `release` or `source`, or from the properties
 
 - ForePass's own Gradle build needs Gradle 8.5 or later, which runs on Java
   21.
-- A project whose release is newer than Java 21 does not compile.
+- A project whose release is newer than Java 25 does not compile. With a
+  Gradle older than 9.1.0, a project whose release is newer than Java 21 does
+  not compile.
 - A test that starts its own containers, such as with Testcontainers, cannot
   run. No container gets the Docker engine's socket. Issue #466 tracks a
   separate engine for such tests.

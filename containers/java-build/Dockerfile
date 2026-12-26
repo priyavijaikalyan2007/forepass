@@ -12,6 +12,12 @@
 # release keys, and ForePass runs the Gradle release that the target's wrapper
 # names, after it checks that release's signature.
 #
+# The image holds two JDKs (#476): Temurin 21 from the base, and Temurin 25 in
+# /opt/java/jdk25, copied from the official Temurin 25 image. The user approved
+# that image's digest on 24 December 2026, eight days after its build. A build
+# that asks for Java 22 to 25 compiles on JDK 25. The image also holds git, so a
+# Gradle task that calls git reads a repository of one commit (#475).
+#
 # The base image is pinned by digest. The user approved this digest on
 # 20 December 2026, four days after its build, as an exception to the
 # seven-day rule. Maven is pinned by version and SHA-512, and its PGP signature
@@ -19,6 +25,20 @@
 # one that signed Maven 3.10.3, and it is in the Apache Maven KEYS file.
 
 FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+
+# Ubuntu's git package, pinned by version, from Ubuntu's signed archive. The user approved this version on
+# 24 December 2026. Ubuntu published it on 1 December 2026. Its dependencies, such as git-man, come from the same
+# signed archive at the versions of the build day.
+ARG GIT_VERSION=1:2.43.0-1ubuntu7.5
+
+RUN set -eu; \
+    apt-get update; \
+    apt-get install --yes --no-install-recommends "git=${GIT_VERSION}"; \
+    rm -rf /var/lib/apt/lists/*; \
+    git --version
+
+COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \
+    /opt/java/openjdk /opt/java/jdk25
 
 ARG MAVEN_VERSION=3.10.3
 ARG MAVEN_SHA512=7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff
@@ -88,4 +108,4 @@ RUN set -eu; \
     chmod -R a+rX /opt/forepass/gradle; \
     rm -rf /tmp/*
 
-RUN mvn --version
+RUN mvn --version; /opt/java/jdk25/bin/java -version

@@ -10,6 +10,7 @@
 #   steps of each fuzz test, the fuzz settings, and the fuzz track's folders.
 # RELATES: [[ForePassJazzerRunner]] [[ForePassFuzzTrack]] [[ForePassJavaClasses]]
 
+import dataclasses
 import datetime as dt
 import json
 import re
@@ -326,7 +327,8 @@ def _run(tmp_path: Path, runner: _Runner, build: java_build.JavaBuild,
     context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope(),
                                  inline_suppressions="always")
     lock = tool_lock.ToolLock(tools={"jazzer": tool_lock.LockedTool(
-        tool_id="jazzer", version="0.30.0", digest="self-built", license_class="A", source="forepass/jazzer:0.30.0")})
+        tool_id="jazzer", version="0.30.0", digest="self-built", license_class="A",
+        source="forepass/jazzer:0.30.0-jdk25")})
     config = Configuration(raw={"fuzz_minutes": 1, "fuzz_input_seconds": 5})
     return jazzer.JazzerRunner(lock, config, runner, _Stage(build), tmp_path / "out" / "fuzz" / "state",
                                run_slice).run(context)
@@ -398,7 +400,7 @@ def test_a_fuzz_test_that_does_not_start_is_a_problem_with_its_cause(tmp_path: P
 
 
 def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
-    result = _run(tmp_path, _Runner(stderr="Unable to find image 'forepass/jazzer:0.30.0'", exit_code=125,
+    result = _run(tmp_path, _Runner(stderr="Unable to find image 'forepass/jazzer:0.30.0-jdk25'", exit_code=125,
                                     fuzz_log="", fuzz_exit=""), _build(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED and "containers/jazzer/build.sh" in result.message
 
@@ -607,3 +609,15 @@ def test_a_target_with_no_fuzz_test_left_fixes_the_earlier_failures(tmp_path: Pa
             clock=lambda m=minute: dt.datetime(2026, 12, 23, 13, m, tzinfo=dt.timezone.utc))
         summaries.append((outcome.layout.run_dir / "summary.md").read_text(encoding="utf-8"))
     assert "- fixed: 1" in summaries[1] and "not checked" not in summaries[1]
+
+
+@pytest.mark.parametrize(("release", "home"), [(None, "/opt/java/openjdk"), ("21", "/opt/java/openjdk"),
+                                               ("25", "/opt/java/jdk25")])
+def test_a_fuzz_test_runs_on_the_jdk_of_its_module_s_release(tmp_path: Path, release: str | None, home: str) -> None:
+    # Jazzer loads the module's classes, so a module of Java 22 to 25 needs JDK 25 (#476).
+    build = _build(tmp_path)
+    build = dataclasses.replace(build, modules=tuple(dataclasses.replace(m, release=release) for m in build.modules))
+    runner = _Runner()
+    _run(tmp_path, runner, build)
+    assert runner.calls and all(f"JAVA_HOME={home}" in call for call in runner.calls)
+    assert all('"$JAVA_HOME/bin/java" @' in call[-1] for call in runner.calls)

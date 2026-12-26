@@ -68,15 +68,15 @@ a registry under the same name.
 | template-js | `template-js/` | `forepass/template-js:1.0.0` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
-| java-build | `java-build/` | `forepass/java-build:3.10.3` |
+| java-build | `java-build/` | `forepass/java-build:3.10.3-jdk25` |
 | freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
 | velocity | `velocity/` | `forepass/velocity:2.5` |
-| pmd | `pmd/` | `forepass/pmd:7.30.0` |
-| spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5` |
-| errorprone | `errorprone/` | `forepass/errorprone:2.54.0` |
-| infer | `infer/` | `forepass/infer:1.3.0`, built for linux/amd64 |
-| pit | `pit/` | `forepass/pit:1.31.0` |
-| jazzer | `jazzer/` | `forepass/jazzer:0.30.0` |
+| pmd | `pmd/` | `forepass/pmd:7.30.0-jdk25` |
+| spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5-jdk25` |
+| errorprone | `errorprone/` | `forepass/errorprone:2.54.0-jdk25` |
+| infer | `infer/` | `forepass/infer:1.3.0-jdk25`, built for linux/amd64 |
+| pit | `pit/` | `forepass/pit:1.31.0-jdk25` |
+| jazzer | `jazzer/` | `forepass/jazzer:0.30.0-jdk25` |
 | osv-scanner | `osv-scanner/` | `forepass/osv-scanner:2.7.1` |
 | dependency-check | `dependency-check/` | `forepass/dependency-check:13.1.0` |
 | test (BATS) | `test/` | `forepass/test:bats-1.14.0` |

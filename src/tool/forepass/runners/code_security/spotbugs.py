@@ -396,7 +396,8 @@ class SpotBugsRunner:
             mounts=[container.Mount(source=build.workdir, target=_WORK, read_only=True), inputs],
             network=container.NETWORK_NONE,
             workdir=container.CONTAINER_TMP,
-            env=container.TMP_HOME_ENV,
+            # SpotBugs reads the platform's classes from its own JDK, so a module of Java 22 to 25 needs JDK 25.
+            env={**container.TMP_HOME_ENV, **java_build.jdk_env(java_build.newest_jdk(modules))},
             hostname="localhost",
         )
         try:

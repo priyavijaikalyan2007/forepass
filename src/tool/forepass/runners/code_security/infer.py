@@ -412,6 +412,8 @@ class InferRunner:
                 (folder / "classes").mkdir(parents=True)
                 (folder / "generated").mkdir()
                 (folder / "javac.args").write_text(argument_file(job_arguments(job, index)), encoding="utf-8")
+                # The driver captures a job of release 22 to 25 with the javac of JDK 25 (#476).
+                (folder / "jdk").write_text(f"{javac_calls.jdk_of(job.options)}\n", encoding="utf-8")
             argv = container.build_run_command(
                 runtime=self._config.container_runtime(),
                 image=locked.source or locked.digest,

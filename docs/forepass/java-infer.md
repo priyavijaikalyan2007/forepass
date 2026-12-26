@@ -97,8 +97,9 @@ In a full run of the code track on jsoup, 4 of the 8 leaks merged with PMD's
 
 The run has two steps, both in one container.
 
-1. **Capture.** For each built module, Infer runs JDK 21's javac with the
-   module's javac call, and records the code. When the Java build recorded the
+1. **Capture.** For each built module, Infer runs javac with the module's
+   javac call, and records the code. A call whose release, source, or target
+   is 22 to 25 runs JDK 25's javac, and any other call JDK 21's. When the Java build recorded the
    module's call, the runner reuses it, with its annotation processors. Otherwise
    it builds a call from the module's classpath and sources, as the Error Prone
    pass does. See [Error Prone for Java](java-errorprone.md#how-the-pass-compiles).
@@ -217,8 +218,10 @@ the issue once, but a suppression of one does not cover the others.
 
 ## The image
 
-ForePass builds the image `forepass/infer:1.3.0` from `containers/infer/`, on
-the same Temurin JDK 21 image as its other Java tools. The build downloads
+ForePass builds the image `forepass/infer:1.3.0-jdk25` from `containers/infer/`,
+on the same Temurin JDK 21 image as its other Java tools. The image also holds
+the Temurin 25 JDK, copied from the official Temurin 25 image and pinned by its
+digest. The build downloads
 Infer's release archive for Linux x86_64 from Infer's GitHub releases, and
 checks it by SHA-256. A first build stage unpacks the archive with Ubuntu's
 `xz-utils`, and the image keeps only Infer's folder.

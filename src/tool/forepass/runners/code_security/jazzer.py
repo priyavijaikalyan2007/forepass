@@ -603,7 +603,8 @@ class JazzerRunner:
             common.append(f"--target_method={test.method}")
         common += ["--reproducer_path=/tmp", f"-timeout={input_seconds}", f"-rss_limit_mb={memory}"]
         common += [f"--{name}={value}" for name, value in overrides.items()]
-        step = _Step(build=build, locked=locked, out=out, corpus=corpus_root, workdir=work)
+        step = _Step(build=build, locked=locked, out=out, corpus=corpus_root, workdir=work,
+                     jdk=java_build.jdk_for(module.release) or max(java_build.JDK_HOMES))
 
         # Step 1: replay every stored input.
         names = sorted(path.name for path in stored.iterdir()
@@ -644,7 +645,7 @@ class JazzerRunner:
         if test.method is None:
             fuzz.append(f"{work}/.cifuzz-corpus/{test.folder}")
         script = (
-            f"java @{_OUT}/java.args {' '.join(shlex.quote(item) for item in fuzz)}"
+            f"\"$JAVA_HOME/bin/java\" @{_OUT}/java.args {' '.join(shlex.quote(item) for item in fuzz)}"
             f" > {_OUT}/fuzz.log 2>&1; echo $? > {_OUT}/fuzz.exit"
         )
         try:
@@ -707,8 +708,8 @@ class JazzerRunner:
         (out / "java.args").write_text(_read(step.out / "java.args"), encoding="utf-8")
         args = " ".join(shlex.quote(item) for item in common)
         lines = [
-            f"java @{_OUT}/java.args {args} {shlex.quote(f'{_INPUTS}/{name}')} > {shlex.quote(f'{_OUT}/{name}.log')}"
-            " 2>&1"
+            f"\"$JAVA_HOME/bin/java\" @{_OUT}/java.args {args} {shlex.quote(f'{_INPUTS}/{name}')}"
+            f" > {shlex.quote(f'{_OUT}/{name}.log')} 2>&1"
             for name in names
         ]
         script = " ; ".join(lines) + " ; true"
@@ -749,7 +750,7 @@ class JazzerRunner:
             mounts=mounts,
             network=container.NETWORK_NONE,
             workdir=step.workdir,
-            env=container.TMP_HOME_ENV,
+            env={**container.TMP_HOME_ENV, **java_build.jdk_env(step.jdk)},
             entrypoint="bash",
             hostname="localhost",
             exec_tmp=True,
@@ -784,6 +785,8 @@ class _Step:
     out: Path
     corpus: Path
     workdir: str
+    # The JDK that runs the fuzz test: JDK 25 for a module of Java 22 to 25, else JDK 21 (#476).
+    jdk: int = 21
 
 
 def _mountpoint(build: java_build.JavaBuild, module: java_build.JavaModule) -> Path:

@@ -85,11 +85,17 @@ RUN set -eu; \
     rm -rf /tmp/* "${GNUPGHOME}"; \
     chmod -R a+rX /opt/errorprone /opt/forepass
 
+# Temurin 25 beside the base's Temurin 21 (#476), copied from the official Temurin 25 image that the user approved on
+# 24 December 2026, pinned by the digest of its index. ForePass points JAVA_HOME at /opt/java/jdk25 for a module that
+# compiles for Java 22 to 25. Every other module runs on JDK 21.
+COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \
+    /opt/java/openjdk /opt/java/jdk25
+
 USER 1000:1000
 # Error Prone reaches into javac's internals, so the JVM opens them, as Error Prone's install page lists. The
 # driver runs javac in process, so these are JVM options, not javac's -J options. ForePass passes the jars of
-# /opt/errorprone/lib on the processor path of each job.
-ENTRYPOINT ["java", \
+# /opt/errorprone/lib on the processor path of each job. The JVM is the one of JAVA_HOME, whose javac compiles.
+ENTRYPOINT ["/bin/sh", "-c", "exec \"${JAVA_HOME}/bin/java\" \"$@\"", "java", \
             "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED", \
             "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED", \
             "--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED", \

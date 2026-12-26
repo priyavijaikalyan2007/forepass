@@ -7,9 +7,9 @@
 #
 # Each built-in check of Error Prone 2.54.0: its name, its default severity, "on" when Error Prone runs it by default
 # or "off", then "tags=" with its tags, "names=" with its other names, and "unsuppressible" when no @SuppressWarnings
-# turns it off. ForePassChecks in the image forepass/errorprone:2.54.0 prints these lines. The Error Prone runner
-# checks the setting errorprone_skip against them, the suppression finder reads the names, and an image test checks
-# that they match the image. NullAway is a plugin, not a built-in check, so it is not listed.
+# turns it off. ForePassChecks in the image forepass/errorprone:2.54.0-jdk25 prints these lines. The Error Prone
+# runner checks the setting errorprone_skip against them, the suppression finder reads the names, and an image test
+# checks that they match the image. NullAway is a plugin, not a built-in check, so it is not listed.
 ASTHelpersSuggestions WARNING on
 AddNullMarkedToClass SUGGESTION off
 AddNullMarkedToPackageInfo SUGGESTION off

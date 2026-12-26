@@ -11,6 +11,19 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-26
+
+### Added
+
+- Each Java image holds the Temurin 25 JDK beside Temurin 21 (#476). The images are the Java build, PMD, SpotBugs, Error Prone, Infer, PIT, and Jazzer, and each tag ends in `-jdk25`. A module that compiles for Java 22 to 25 runs on JDK 25, and any other module on JDK 21.
+- The Gradle build compiles a project that asks for Java 22 to 25 on JDK 25, from Gradle 9.1.0 on (#476). Gradle runs on JDK 25 when the build's daemon JVM file asks for a JDK newer than 21. A task can ask for a JDK newer than 25 but set a release that JDK 25 covers. It runs on JDK 25, and the summary names it.
+- The Maven build compiles a module whose release, source, or target is 22 to 25 with the javac of JDK 25 (#476).
+- A Gradle build of the copy gets a new git repository of one commit, so a task that calls `git` runs (#475). The repository holds the copy's files, with a fixed author and date. The copy never gets the target's history.
+
+### Fixed
+
+- A name in the `[network]` table that is not a grant stops the run with an error, which names the six grants (#477). A typo, or a setting placed under the `[network]` header, no longer leaves a tool offline with no word.
+
 ## 2026-12-24
 
 ### Added
@@ -28,15 +41,16 @@ Created: 2026
 - When osv-scanner and Dependency-Check report the same CVE of the same package version, the merged view shows one row that names both (#458). An accepted risk of one covers the other's finding of that CVE, and no other.
 - ForePass's own Java build builds a Gradle build, with the grant `[network] gradle = "resolve"` in the target's `forepass.toml` (#467). The grant has its own name, because Gradle runs the target's settings and build scripts with the network.
 - The Gradle build runs the exact release that the target's wrapper names, and never the wrapper itself (#467). ForePass downloads the release from services.gradle.org into `gradle-dists/` in the output folder. On each run it checks Gradle's SHA-256 and the PGP signature against Gradle's keys, and the seven-day rule. The setting `java_build_gradle_version` names another final release.
-- The Gradle build resolves each configuration with the network, then compiles a copy with Gradle's `--offline` flag and no network (#467). Each project's toolchain compiles on the image's JDK 21, for the release that it asks for. A compile task that needs a newer JDK is skipped, and the summary names it.
+- The Gradle build resolves each configuration with the network, then compiles a copy with Gradle's `--offline` flag and no network (#467). Each project's toolchain compiles on a JDK of the image, for the release that it asks for. A compile task that needs a JDK newer than the image's is skipped, and the summary names it.
 - For each Gradle project, the build gives the tools its classes, classpaths, and javac options, and its dependencies with a Maven scope (#467). It reads the classpaths of each source set, such as `integrationTest`. A classpath that Gradle cannot resolve is named, and osv-scanner and Dependency-Check count that project as not fully checked. osv-scanner, Dependency-Check, SpotBugs, PMD, Error Prone, Infer, PIT, and Jazzer read Gradle projects through it. A dependency finding names the project's `build.gradle` or `build.gradle.kts`.
+
 
 ### Changed
 
 - ForePass's own Java build lists the dependencies of each module, with the scope of each, through `dependency:list` (#472).
 - A finding can carry the issue that it reports, such as one advisory of one dependency (#458). The merged view and the shared accepted risks then join two tools only on the same issue.
 - A container can take an environment variable by name only, so its value never shows in the command line (#458).
-- The Java build image `forepass/java-build:3.10.3` holds Gradle's release keys from gradle.org/keys (#467).
+- The Java build image `forepass/java-build:3.10.3-jdk25` holds Gradle's release keys from gradle.org/keys (#467).
 - PIT's note about the settings that it did not use says "PIT setting(s)", since they can come from the Gradle plugin too (#467).
 - osv-scanner and Dependency-Check name the Gradle files of a Gradle build that the Java build did not read (#467). Their earlier findings count as not checked, not as fixed.
 

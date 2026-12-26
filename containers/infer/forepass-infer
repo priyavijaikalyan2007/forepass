@@ -24,8 +24,11 @@ results="${jobs}/infer-out"
 
 for job in "$@"; do
     set +e
+    # A job of a module that compiles for Java 22 to 25 names JDK 25 in its jdk file (#476). The others use JDK 21.
+    jdk=/opt/java/openjdk
+    [ "$(cat "${job}/jdk" 2>/dev/null)" = "25" ] && jdk=/opt/java/jdk25
     infer capture --inferconfig-path "${config}" --results-dir "${results}" --continue --no-progress-bar \
-        --project-root /work/src -- javac "@${job}/javac.args" > "${job}/log" 2>&1
+        --project-root /work/src -- "${jdk}/bin/javac" "@${job}/javac.args" > "${job}/log" 2>&1
     echo "$?" > "${job}/status"
     set -e
 done

@@ -54,8 +54,9 @@ _FILE_LIST = "pmd-files.txt"
 _CLASSPATH = "pmd-classpath.txt"
 _INFO_URI = "https://docs.pmd-code.org/pmd-doc-7.30.0/pmd_rules_java.html"
 _TIMEOUT_SECONDS = 3600.0
-# The JDK of the image. PMD resolves the platform's own types from it, and warns when the classpath does not name it.
-_JRT = "/opt/java/openjdk/lib/jrt-fs.jar"
+# PMD resolves the platform's own types from a JDK of the image, and warns when the classpath does not name it. A run
+# over a module of Java 22 to 25 uses JDK 25 (#476).
+_JRT = "lib/jrt-fs.jar"
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 # PMD's exit codes: 0 with no violation, 4 with violations, and 5 when a file did not parse. Other codes mean PMD
 # did not run, such as 1 for an error and 2 for a bad command line.
@@ -361,6 +362,7 @@ class PmdRunner:
             "--encoding", "UTF-8",
         ]
         built, build_note = self._built_modules(context)
+        jdk = java_build.newest_jdk(built[1]) if built else min(java_build.JDK_HOMES)
         if built:
             build, modules = built
             entries = [
@@ -369,7 +371,7 @@ class PmdRunner:
                 for path in (module.classes, *module.classpath)
                 if path is not None
             ]
-            entries = list(dict.fromkeys(entries)) + [_JRT]
+            entries = list(dict.fromkeys(entries)) + [f"{java_build.JDK_HOMES[jdk]}/{_JRT}"]
             scan_inputs.write(context.layout, _CLASSPATH, "".join(f"{entry}\n" for entry in entries))
             command += ["--aux-classpath", f"file:{scan_inputs.container_path(_CLASSPATH)}"]
             mounts.append(container.Mount(source=build.workdir, target=_WORK, read_only=True))
@@ -383,7 +385,11 @@ class PmdRunner:
             mounts=[*mounts, inputs, *base.scope_masks(context, _MOUNT)],
             network=container.NETWORK_NONE,
             workdir=container.CONTAINER_TMP,
-            env={**container.TMP_HOME_ENV, "PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS": "true"},
+            env={
+                **container.TMP_HOME_ENV,
+                **java_build.jdk_env(jdk),
+                "PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS": "true",
+            },
         )
         try:
             result = self._command_runner.run(argv, timeout=_TIMEOUT_SECONDS)

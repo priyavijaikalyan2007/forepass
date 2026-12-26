@@ -215,6 +215,9 @@ a build, or when no module compiled, the typed rules know only the JDK's types.
 Some rules then miss defects. For example, `CloseResource` cannot tell that
 a type of a library is a resource.
 
+PMD reads the JDK's own types from JDK 21. When a module compiles for Java 22
+to 25, the run reads them from JDK 25 instead, for each module.
+
 ## Comments
 
 PMD honors two forms:
@@ -244,15 +247,16 @@ try { stream.close(); } catch (IOException e) { }
 
 ## Build the image
 
-PMD has no official image. ForePass builds `forepass/pmd:7.30.0` from its own
+PMD has no official image. ForePass builds `forepass/pmd:7.30.0-jdk25` from its own
 Dockerfile:
 
 ```bash
 containers/pmd/build.sh
 ```
 
-The image is the Eclipse Temurin 21 image, pinned by digest. The build
-downloads PMD's distribution from its GitHub release, and checks two things:
+The image is the Eclipse Temurin 21 image, pinned by digest. It also holds
+the Temurin 25 JDK, copied from the official Temurin 25 image and pinned by its
+digest. The build downloads PMD's distribution from its GitHub release, and checks two things:
 
 - its SHA-256
 - its PGP signature, against the signing key of the PMD Release Signing Key,

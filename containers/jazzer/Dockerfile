@@ -49,5 +49,12 @@ RUN set -eu; \
     rm -rf /tmp/* "${GNUPGHOME}"; \
     chmod -R a+rX /opt/jazzer
 
+# Temurin 25 beside the base's Temurin 21 (#476), copied from the official Temurin 25 image that the user approved on
+# 24 December 2026, pinned by the digest of its index. ForePass points JAVA_HOME at /opt/java/jdk25 for a module that
+# compiles for Java 22 to 25. Every other module runs on JDK 21.
+COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \
+    /opt/java/openjdk /opt/java/jdk25
+
 USER 1000:1000
-ENTRYPOINT ["java", "-cp", "/opt/jazzer/*", "com.code_intelligence.jazzer.Jazzer"]
+ENTRYPOINT ["/bin/sh", "-c", "exec \"${JAVA_HOME}/bin/java\" \"$@\"", "java", \
+            "-cp", "/opt/jazzer/*", "com.code_intelligence.jazzer.Jazzer"]

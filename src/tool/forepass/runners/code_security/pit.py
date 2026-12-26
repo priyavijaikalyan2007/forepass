@@ -488,8 +488,11 @@ class PitRunner:
         # lines that the runner reads.
         # The JUnit 5 plugin breaks a module whose tests use JUnit 4 alone, so it joins only for the JUnit Platform.
         tool_classpath = "/opt/pit/lib/*" + (":/opt/pit/junit5/*" if uses_platform(module.classpath) else "")
+        # The JVM of JAVA_HOME runs PIT and its minions: JDK 25 for a module of Java 22 to 25, else JDK 21 (#476).
+        jdk = java_build.jdk_for(module.release) or max(java_build.JDK_HOMES)
         script = (
-            f"java -cp '{tool_classpath}' {_MAIN} {' '.join(shlex.quote(item) for item in arguments)} 2>&1"
+            f"\"$JAVA_HOME/bin/java\" -cp '{tool_classpath}' {_MAIN}"
+            f" {' '.join(shlex.quote(item) for item in arguments)} 2>&1"
             f" | {{ grep --line-buffered -E '^>>|SEVERE : Description|{_NO_TESTS_MARKER}|Exception|PitError|Caused by'"
             f" > {_OUT}/log.txt || true; }};"
             " exit ${PIPESTATUS[0]}"
@@ -505,7 +508,7 @@ class PitRunner:
             network=container.NETWORK_NONE,
             # Surefire runs the tests in the module folder, so a test that opens a file by a relative path finds it.
             workdir=f"{_WORK}/src/{module.folder}".rstrip("/"),
-            env=container.TMP_HOME_ENV,
+            env={**container.TMP_HOME_ENV, **java_build.jdk_env(jdk)},
             entrypoint="bash",
             hostname="localhost",
         )

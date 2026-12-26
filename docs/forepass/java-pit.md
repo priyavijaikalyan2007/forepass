@@ -88,8 +88,11 @@ then adds `junit-jupiter-engine` of the same version while the tests run, as
 its documentation of the JUnit Platform says. The build copies that engine and
 `junit-platform-engine` too, so PIT finds the tests.
 
-PIT then runs once per module, in the self-built image `forepass/pit:1.31.0`,
-with no network, as a non-root user. It reads a read-only copy of the build.
+PIT then runs once per module, in the self-built image
+`forepass/pit:1.31.0-jdk25`, with no network, as a non-root user. It reads a
+read-only copy of the build. A module that compiles for Java 22 to 25 runs on
+JDK 25, and any other module on JDK 21.
+
 The setting `pit_threads` sets its test threads, and its default is half the
 host's processors. PIT counts a mutant whose tests run out of time as caught.
 An overloaded host makes more tests run out of time, which hides weak tests.
@@ -121,7 +124,9 @@ page [Run outputs](run-outputs.md) describes that count.
 containers/pit/build.sh
 ```
 
-The image builds on the approved Temurin 21 base. It holds PIT 1.31.0, its
+The image builds on the approved Temurin 21 base. It also holds the Temurin 25
+JDK, copied from the official Temurin 25 image and pinned by its digest.
+It holds PIT 1.31.0, its
 JUnit 5 plugin 1.2.3, and their dependencies from Maven Central. Each jar is
 pinned by its SHA-256 and checked against its project's PGP key.
 

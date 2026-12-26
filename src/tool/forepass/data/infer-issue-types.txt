@@ -5,13 +5,13 @@
 # File GUID: 3b280cc1-3b71-4498-9105-0d4fe6f70b8a
 # Created: 2026
 #
-# Each issue type of Infer 1.3.0 whose checker reads Java. `infer help --list-issue-types` and
-# `infer help --list-checkers` in the image give the lists. Each line holds the issue type, its checker, "on" when the
-# authors enable the type by default, its ForePass taxonomy row, and Infer's readable name for it. A type reports only when its checker runs. By
-# default, Pulse, RacerD, Starvation, inefficient-keyset-iterator, and fragment-retains-view run. The row gives the category, and the category gives the
-# level. A checker reports some types for other languages only, such as C++ or Erlang. They keep a row, so that each
-# type that a Java run can report has one. A checker that is off by default runs only when a target's .inferconfig
-# turns it on.
+# Each issue type of Infer 1.3.0 whose checker reads Java. `infer help --list-issue-types` and `infer help --list-
+# checkers` in the image give the lists. Each line holds the issue type, its checker, "on" when the authors enable the
+# type by default, its ForePass taxonomy row, and Infer's readable name for it. A type reports only when its checker
+# runs. By default, Pulse, RacerD, Starvation, inefficient-keyset-iterator, and fragment-retains-view run. The row
+# gives the category, and the category gives the level. A checker reports some types for other languages only, such as
+# C++ or Erlang. They keep a row, so that each type that a Java run can report has one. A checker that is off by
+# default runs only when a target's .inferconfig turns it on.
 #
 # Rows: a race or an inconsistent lock is T04-01, as Error Prone's GuardedBy. A deadlock, a starvation, and code that
 # runs under a lock are T04-11. Blocking work on the UI thread is T04-06. A leak is T08-12, as SpotBugs' stream

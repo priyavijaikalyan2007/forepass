@@ -10,6 +10,7 @@
 #   the conversion of report.json, the suppression modes, and the setting that turns it on.
 # RELATES: [[ForePassInferRunner]] [[ForePassJavacCalls]] [[ForePassCategories]]
 
+import dataclasses
 import json
 import shlex
 from collections.abc import Sequence
@@ -26,7 +27,8 @@ from forepass.runners import base, scan_scope, suppression_comments
 from forepass.runners.code_security import infer
 
 _LOCK = tool_lock.loads(
-    '[tools.infer]\nversion = "1.3.0"\ndigest = "self-built"\nlicense_class = "A"\nsource = "forepass/infer:1.3.0"\n'
+    '[tools.infer]\nversion = "1.3.0"\ndigest = "self-built"\nlicense_class = "A"\n'
+    'source = "forepass/infer:1.3.0-jdk25"\n'
 )
 _ON = {"infer": True}
 
@@ -239,7 +241,8 @@ def test_an_analysis_that_did_not_finish_fails_the_run(tmp_path: Path) -> None:
 
 
 def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
-    result = _run(tmp_path, _FakeCommandRunner(exit_code=125, stderr="Unable to find image 'forepass/infer:1.3.0'"))
+    missing = _FakeCommandRunner(exit_code=125, stderr="Unable to find image 'forepass/infer:1.3.0-jdk25'")
+    result = _run(tmp_path, missing)
     assert result.status is base.RunnerStatus.SKIPPED
     assert "containers/infer/build.sh" in result.message
 
@@ -290,3 +293,26 @@ def test_the_suppression_finder_counts_infer_comments_and_lint_annotations() -> 
         ("infer", "@SuppressLint", 3, True),
         ("infer", "@SuppressLint", 5, False),
     ]
+
+
+def test_each_job_names_the_jdk_whose_javac_captures_it(tmp_path: Path) -> None:
+    # The driver captures a job of Java 22 to 25 with the javac of JDK 25 (#476).
+    class _Jdks(_FakeCommandRunner):
+        jdks: list[str] = []
+
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            jobs_dir = Path(next(item.split(":")[0] for item in args if item.endswith(":/jobs:rw")))
+            folders = sorted((path for path in jobs_dir.iterdir() if path.name.isdigit()), key=lambda p: int(p.name))
+            self.jdks = [(folder / "jdk").read_text(encoding="utf-8").strip() for folder in folders]
+            return super().run(args, timeout=timeout)
+
+    stage = _FakeStage(tmp_path / "work")
+    first, second, failed = stage.build.modules
+    stage.build = dataclasses.replace(stage.build, modules=(first, dataclasses.replace(second, release="25"), failed))
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    (tmp_path / "target").mkdir()
+    context = base.RunnerContext(target_path=tmp_path / "target", layout=layout, scope=scan_scope.ScanScope(),
+                                 inline_suppressions="always")
+    runner = _Jdks()
+    infer.InferRunner(_LOCK, Configuration(raw=_ON), runner, build=stage).run(context)
+    assert runner.jdks == ["21", "25"]

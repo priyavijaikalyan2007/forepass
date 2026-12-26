@@ -12,9 +12,9 @@
 # SECURITY: Runs only when FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1, under pytest's temporary folder.
 #           The resolve step downloads from services.gradle.org and Maven Central.
 
-"""Image tests of ForePass's own Gradle build (#467).
+"""Image tests of ForePass's own Gradle build (#467), with JDK 25 (#476) and a repository of one commit (#475).
 
-They need the image forepass/java-build:3.10.3 and the network. The Gradle release
+They need the image forepass/java-build:3.10.3-jdk25 and the network. The Gradle release
 is 9.9.4, which Gradle signed on 10 December 2026 with its current key.
 """
 
@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(
 
 _LOCK = tool_lock.load(Path(__file__).resolve().parents[3] / "tools.lock")
 _FILES = {
-    "settings.gradle": "rootProject.name = 'planted'\ninclude 'app', 'lib', 'newer', 'broken'\n",
+    "settings.gradle": "rootProject.name = 'planted'\ninclude 'app', 'lib', 'newer', 'newest', 'broken'\n",
     "gradle/wrapper/gradle-wrapper.properties": (
         "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n"
     ),
@@ -71,10 +71,20 @@ _FILES = {
     "lib/src/main/java/demo/lib/Lib.java": (
         "package demo.lib;\n\npublic class Lib {\n  public static final String NAME = \"lib\";\n}\n"
     ),
+    # A project of Java 25, whose build calls git when Gradle configures it and writes the revision when it compiles.
     "newer/build.gradle": (
         "plugins { id 'java' }\njava { toolchain { languageVersion = JavaLanguageVersion.of(25) } }\n"
+        "def revision = providers.exec { commandLine 'git', 'rev-parse', 'HEAD' }.standardOutput.asText.get().trim()\n"
+        "tasks.named('compileJava') { doLast { file(\"${buildDir}/revision.txt\").text = revision } }\n"
     ),
-    "newer/src/main/java/demo/Newer.java": "package demo;\n\npublic class Newer {\n}\n",
+    "newer/src/main/java/demo/Newer.java": (
+        "package demo;\n\nimport module java.base;\n\npublic class Newer {\n"
+        "  public List<String> names() {\n    return List.of(\"a\");\n  }\n}\n"
+    ),
+    "newest/build.gradle": (
+        "plugins { id 'java' }\njava { toolchain { languageVersion = JavaLanguageVersion.of(27) } }\n"
+    ),
+    "newest/src/main/java/demo/Newest.java": "package demo;\n\npublic class Newest {\n}\n",
     "broken/build.gradle": "plugins { id 'java' }\n",
     "broken/src/main/java/demo/Broken.java": "package demo;\n\npublic class Broken {\n  int x = \"not an int\";\n}\n",
 }
@@ -99,14 +109,20 @@ def test_the_gradle_build_compiles_the_planted_target_and_error_prone_reads_it(t
         build = stage.result(context)
         modules = {module.folder: module for module in build.modules}
         assert build.status is base.RunnerStatus.RAN, build.message
-        assert "Gradle 9.9.4 ran" in build.message and "ran on JDK 21" in build.message
+        # The daemon JVM file asks for JDK 27, so Gradle 9.9.4 runs on the image's newest JDK, 25.
+        assert "Gradle 9.9.4 ran" in build.message and "ran on JDK 25" in build.message
         assert modules["app"].built and modules["lib"].built, build.message
         assert modules["app"].release == "17" and modules["lib"].release == "11"
         assert dict(modules["app"].dependencies) == {
             "org.yaml:snakeyaml:1.28": "compile", "com.google.code.findbugs:jsr305:3.0.2": "provided",
             "org.postgresql:postgresql:42.2.5": "runtime", "junit:junit:4.12": "test", "org.hamcrest:hamcrest-core:1.3":
             "test"}
-        assert modules["newer"].reason.startswith("It asks for Java 25")
+        assert modules["newer"].built and modules["newer"].release == "25", modules["newer"].reason
+        assert modules["newest"].reason == (
+            "It asks for Java 27, and the newest JDK of ForePass's build is 25, so it did not compile."
+        )
+        revision = (build.workdir / "src" / "newer" / "build" / "revision.txt").read_text()
+        assert len(revision) == 40 and all(char in "0123456789abcdef" for char in revision), revision
         assert "Broken.java:4: error: incompatible types" in modules["broken"].reason
         jar = build.jar_of("org.yaml:snakeyaml:1.28")
         assert jar is not None and build.coordinates_of(jar) == "org.yaml:snakeyaml:1.28"
@@ -116,6 +132,7 @@ def test_the_gradle_build_compiles_the_planted_target_and_error_prone_reads_it(t
         assert result.status is base.RunnerStatus.RAN, result.message
         texts = [item["message"]["text"] for item in result.sarif["runs"][0]["results"]]
         assert any("ReferenceEquality" in text or "==" in text for text in texts), (result.message, texts)
+        assert "1 module(s) compile for Java 22 to 25, so the pass compiled them on JDK 25" in result.message
     finally:
         stage.cleanup()
     assert (target / "gradle" / "gradle-daemon-jvm.properties").is_file()

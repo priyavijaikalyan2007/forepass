@@ -13,7 +13,7 @@ set -Eeuo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
-tag="forepass/infer:1.3.0"
+tag="forepass/infer:1.3.0-jdk25"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
 "${runtime}" build --platform linux/amd64 --tag "${tag}" "${here}"

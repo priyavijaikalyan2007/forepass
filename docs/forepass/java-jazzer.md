@@ -180,10 +180,11 @@ Surefire adds while the tests run. These are the platform launcher, and the
 Jupiter engine for a project that names only `junit-jupiter-api`. See
 [Mutation testing with PIT](java-pit.md).
 
-Jazzer runs in the self-built image `forepass/jazzer:0.30.0`, with no network,
-as a non-root user, with a read-only root and no Linux capabilities. It reads a
-read-only copy of the build. It writes only to its scratch folder and to the
-fuzz state.
+Jazzer runs in the self-built image `forepass/jazzer:0.30.0-jdk25`, with no
+network, as a non-root user, with a read-only root and no Linux capabilities.
+It reads a read-only copy of the build. It writes only to its scratch folder and to the
+fuzz state. A fuzz test of a module that compiles for Java 22 to 25 runs on
+JDK 25, and any other on JDK 21.
 
 Jazzer runs in the module's folder, as Surefire runs tests, so a fuzz test can
 open its files by a relative path. The corpus folder mounts at
@@ -205,7 +206,9 @@ fuzz tests times `fuzz_minutes`, plus the replays.
 containers/jazzer/build.sh
 ```
 
-The image builds on the approved Temurin 21 base. It holds Jazzer 0.30.0,
+The image builds on the approved Temurin 21 base. It also holds the Temurin 25
+JDK, copied from the official Temurin 25 image and pinned by its digest.
+It holds Jazzer 0.30.0,
 `jazzer-api`, and `jazzer-junit` from Maven Central. Each jar is pinned by its
 SHA-256 and checked against the PGP key that Jazzer's README names, of
 fingerprint `D233B6C6E7EDC0866D486C166054D87C226DFDC2`.

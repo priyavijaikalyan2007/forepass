@@ -284,9 +284,15 @@ warning reports any API marked for removal, such as `finalize`.
 
 ## The image
 
-ForePass builds the image `forepass/errorprone:2.54.0` from
+ForePass builds the image `forepass/errorprone:2.54.0-jdk25` from
 `containers/errorprone/`, on the same Temurin JDK 21 image as its other Java
-tools. The build checks each jar from Maven Central by SHA-256 and by its PGP
+tools. The image also holds the Temurin 25 JDK, copied from the official
+Temurin 25 image and pinned by its digest. A javac call whose release, source,
+or target is 22 to 25 compiles on JDK 25, in a container of its own. Any other
+call compiles on JDK 21. The summary counts the modules that compiled on
+JDK 25.
+
+The build checks each jar from Maven Central by SHA-256 and by its PGP
 signature:
 
 | Jar | Version | Signer |

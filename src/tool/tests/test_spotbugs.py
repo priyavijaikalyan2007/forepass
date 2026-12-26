@@ -11,6 +11,7 @@
 # FLOW: pytest -> planted targets -> SpotBugsRunner with a fake container -> results
 # SECURITY: Writes only under pytest's temporary folder. The canned logs have the shape of SpotBugs 4.10.5's SARIF.
 
+import dataclasses
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -26,7 +27,7 @@ from forepass.runners.code_security import java_build, spotbugs
 
 _LOCK = tool_lock.loads(
     '[tools.spotbugs]\nversion = "4.10.5"\ndigest = "self-built"\nlicense_class = "A"\n'
-    'source = "forepass/spotbugs:4.10.5"\n'
+    'source = "forepass/spotbugs:4.10.5-jdk25"\n'
 )
 
 
@@ -426,3 +427,21 @@ def test_pmd_and_spotbugs_findings_of_one_issue_merge_at_one_line() -> None:
         }
         assert len(peers) == 1, f"{group} spans categories {peers}"
         assert category_map.category_of(tool, rule_id) is not None
+
+
+@pytest.mark.parametrize(("release", "home"), [(None, "/opt/java/openjdk"), ("17", "/opt/java/openjdk"),
+                                               ("21", "/opt/java/openjdk"), ("25", "/opt/java/jdk25")])
+def test_spotbugs_runs_on_jdk_25_when_a_module_compiles_for_java_22_to_25(
+    tmp_path: Path, release: str | None, home: str
+) -> None:
+    # SpotBugs reads the platform's classes from its own JDK, and one run reads every module (#476).
+    root = _target(tmp_path)
+    stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
+    first, second, failed = stage.build.modules
+    stage.build = dataclasses.replace(
+        stage.build, modules=(dataclasses.replace(first, release="17"), dataclasses.replace(second, release=release),
+                              failed)
+    )
+    runner = _FakeCommandRunner(_log([], []))
+    _run(tmp_path, root, runner, stage=stage)
+    assert f"JAVA_HOME={home}" in runner.calls[0]

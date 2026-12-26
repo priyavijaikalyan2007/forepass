@@ -44,7 +44,14 @@ RUN set -eu; \
     rm -rf /opt/pmd-extract /tmp/* "${GNUPGHOME}"; \
     chmod -R a+rX /opt/pmd
 
+# Temurin 25 beside the base's Temurin 21 (#476), copied from the official Temurin 25 image that the user approved on
+# 24 December 2026, pinned by the digest of its index. ForePass points JAVA_HOME at /opt/java/jdk25 for a module that
+# compiles for Java 22 to 25. Every other module runs on JDK 21.
+COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \
+    /opt/java/openjdk /opt/java/jdk25
+
 USER 1000:1000
 # The launcher script only builds this command line, so the image runs Java directly. The configuration folder
-# holds PMD's logging settings, which send the log to standard error.
-ENTRYPOINT ["java", "-Xss8m", "-cp", "/opt/pmd/conf:/opt/pmd/lib/*", "net.sourceforge.pmd.cli.PmdCli"]
+# holds PMD's logging settings, which send the log to standard error. The JVM is the one of JAVA_HOME.
+ENTRYPOINT ["/bin/sh", "-c", "exec \"${JAVA_HOME}/bin/java\" \"$@\"", "java", \
+            "-Xss8m", "-cp", "/opt/pmd/conf:/opt/pmd/lib/*", "net.sourceforge.pmd.cli.PmdCli"]

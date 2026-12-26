@@ -7,7 +7,8 @@
 # Created: 2026
 
 # COMPONENT: javac-record
-# PURPOSE: Records the arguments of each javac call of ForePass's own build, then runs the JDK's javac.
+# PURPOSE: Records the arguments of each javac call of ForePass's own build, then runs the javac of the JDK that its
+#          release needs.
 # SECURITY: It copies the argument file into the work mount and changes nothing else. The Error Prone pass reads
 #           the copy, so it compiles each module with the options, processors, and sources of the build.
 #
@@ -16,15 +17,35 @@
 # compile with one argument, "@file", which names a file of quoted arguments, one on each line.
 
 set -u
+# The release of the call: the value after --release, -target, or -source, in the arguments or in an argument file.
+release_of() {
+  awk 'found { gsub(/"/, ""); print; exit }
+       { gsub(/"/, "") }
+       /^(--release|-target|--target|-source|--source)$/ { found = 1 }'
+}
+release=""
+previous=""
 for arg in "$@"; do
   case "$arg" in
     @*)
       mkdir -p /work/meta/javac
       copy=$(mktemp /work/meta/javac/XXXXXXXX)
       cp "${arg#@}" "$copy" && mv "$copy" "$copy.args"
+      [ -n "$release" ] || release=$(release_of < "${arg#@}")
+      ;;
+    *)
+      case "$previous" in
+        --release|-target|--target|-source|--source) [ -n "$release" ] || release="$arg" ;;
+      esac
       ;;
   esac
+  previous="$arg"
 done
+# javac 21 compiles for releases up to 21 (#476). A release of 22 to 25 compiles on the image's JDK 25.
+jdk=/opt/java/openjdk
+case "${release#1.}" in
+  22|23|24|25) jdk=/opt/java/jdk25 ;;
+esac
 # Without the fork, javac runs inside Maven's JVM, which takes the options of MAVEN_OPTS. Maven's launcher puts the
 # options of the project's .mvn/jvm.config in front of them, and exports MAVEN_OPTS, so this script sees both. Each
 # option goes to the forked javac's JVM through -J, split on white space as the launcher splits it. A build that
@@ -33,4 +54,4 @@ set -f
 for option in ${MAVEN_OPTS:-}; do
   set -- "$@" "-J$option"
 done
-exec /opt/java/openjdk/bin/javac "$@"
+exec "$jdk/bin/javac" "$@"

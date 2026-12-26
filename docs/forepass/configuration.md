@@ -776,6 +776,12 @@ The `network` setting is a table that maps a tool identifier to a mode. A tool
 with a truthy mode may open the network. Every other tool runs offline, which is
 the default. Only the per-target file may set it.
 
+The table takes six names: `dotnet`, `gradle`, `maven`, `nvd`, `osv`, and
+`trufflehog`. Any other name stops the run with an error, so a typo cannot
+leave a tool offline with no word. In TOML, each line under the `[network]`
+header belongs to the table. So put every other setting, such as
+`fuzz_minutes`, above that header.
+
 Most runners never need the network, because they read files. The .NET runner is
 the exception. It restores the target's packages, which needs the network, so it
 is off by default. Grant it like this.

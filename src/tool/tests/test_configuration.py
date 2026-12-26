@@ -395,3 +395,19 @@ def test_a_folder_that_a_wider_folder_file_excludes_is_not_read(tmp_path: Path) 
     _write(tmp_path / "apps" / "gen" / "forepass.toml", 'profiles = ["web"]\n')
     loaded = configuration.load(tmp_path)
     assert [item.path.as_posix() for item in loaded.files] == ["apps/forepass.toml"]
+
+
+def test_a_network_name_that_is_not_a_grant_is_an_error(tmp_path: Path) -> None:
+    # A setting under the [network] header becomes a key of the table, so it would leave its tool offline with no word.
+    _write(tmp_path / "forepass.toml", '[network]\ngradle = "resolve"\nfuzz_minutes = 0.5\n')
+    with pytest.raises(ForePassError, match="'fuzz_minutes', which is not a grant") as raised:
+        configuration.load(tmp_path)
+    assert "dotnet, gradle, maven, nvd, osv, trufflehog" in str(raised.value)
+    assert "forepass.toml" in str(raised.value)
+
+
+def test_each_network_grant_loads(tmp_path: Path) -> None:
+    lines = "".join(f'{name} = "download"\n' for name in sorted(configuration.NETWORK_GRANTS))
+    _write(tmp_path / "forepass.toml", f"[network]\n{lines}")
+    loaded = configuration.load(tmp_path)
+    assert all(loaded.config.network_granted(name) for name in configuration.NETWORK_GRANTS)
