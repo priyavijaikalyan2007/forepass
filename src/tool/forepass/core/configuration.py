@@ -236,8 +236,10 @@ _SETTINGS: dict[str, SettingSpec] = {
     "fuzz_classes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "velocity_substituted_templates": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # Whether PIT runs the target's tests in ForePass's test VM, where a test may start its own containers (#466).
-    # It is off by default. The grant `[network] testcontainers = "pull"` lets the VM download their images.
-    "test_vm": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # It is off by default. It gives the target's tests a container engine, so only the per-target file may set it,
+    # as the user chose on 26 December 2026. The grant `[network] testcontainers = "pull"` lets the VM download
+    # their images.
+    "test_vm": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.

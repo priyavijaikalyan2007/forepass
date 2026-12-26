@@ -414,3 +414,13 @@ def test_each_network_grant_loads(tmp_path: Path) -> None:
     _write(tmp_path / "forepass.toml", f"[network]\n{lines}")
     loaded = configuration.load(tmp_path)
     assert all(loaded.config.network_granted(name) for name in configuration.NETWORK_GRANTS)
+
+
+def test_only_the_target_file_may_set_test_vm(tmp_path: Path) -> None:
+    # The setting gives the target's tests a container engine, so it is a permission, as the grant is (#466).
+    global_file = tmp_path / "global.toml"
+    _write(global_file, "test_vm = true\n")
+    with pytest.raises(ForePassError, match="may not grant the permission 'test_vm'"):
+        configuration.load(tmp_path / "t", global_path=global_file)
+    _write(tmp_path / "t" / "forepass.toml", "test_vm = true\n")
+    assert configuration.load(tmp_path / "t").config.test_vm() is True

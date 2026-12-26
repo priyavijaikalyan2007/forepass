@@ -61,7 +61,9 @@ it, and stops it again at the end.
 | `[network] testcontainers` | `"pull"` | Not set |
 
 `test_vm = true` runs PIT's tests in the VM. Without it, PIT runs them in its
-normal container, and the note names each test that failed there.
+normal container, and the note names each test that failed there. The setting
+gives your tests a container engine, so only the per-target file
+`forepass.toml` may set it, as for the grant.
 
 The grant `testcontainers = "pull"` lets the VM download the images that your
 tests name. Only the per-target file `forepass.toml` may set it. Without the

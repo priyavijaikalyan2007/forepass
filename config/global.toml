@@ -123,10 +123,10 @@
 # Whether a run scans the files that git ignores. The default is false.
 # scan_ignored_files = false
 
-# Whether PIT runs a target's tests in ForePass's test VM, where a test may start
-# its own containers. The default is false. forepass init creates the VM, and the
-# grant [network] testcontainers = "pull" belongs in the target's own file.
-# test_vm = true
+# The setting test_vm, which runs PIT's tests in ForePass's test VM, gives a
+# target's tests a container engine. So it belongs in the target's own
+# forepass.toml, with the grant [network] testcontainers = "pull". This file may
+# not set it.
 
 # The SQL dialect that SQLFluff parses, for a folder whose own SQLFluff
 # settings name none. The default is "postgres".

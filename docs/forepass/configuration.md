@@ -139,7 +139,6 @@ This rule stops one global file from widening access to every target.
 | `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_classes` | Neutral | Global or per-target | The per-target value replaces the global value |
-| `test_vm` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_input_seconds` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `fuzz_memory_mb` | Neutral | Global or per-target | The per-target value replaces the global value |
@@ -158,6 +157,7 @@ This rule stops one global file from widening access to every target.
 | `providers` | Permission | Per-target only | A later layer replaces the value |
 | `install_consent` | Permission | Per-target only | A later layer replaces the value |
 | `test_tenants` | Permission | Per-target only | A later layer replaces the value |
+| `test_vm` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_order` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_command` | Permission | Per-target only | A later layer replaces the value |
 | `java_build_command` | Permission | Per-target only | A later layer replaces the value |
