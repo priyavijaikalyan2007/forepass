@@ -1563,8 +1563,9 @@ On keycloak-services 26.8.4, with the source jar of the same release:
   4 rows. `GroupUtils` uses three permission evaluators of the admin resources.
   ArchUnit's lines 160, 228, 237, and 267 match the source.
 
-The sample identity provider has 7 packages and no package cycle. A design of
-its packages gave no finding from either tool.
+The checks also ran on the sample identity provider, with a design of its
+packages. A second run added a rule that forbids each use between its
+packages. Its results went to its team, per the rule on results about a sample.
 
 ## Keycloak disclosures of December 2026
 

@@ -379,7 +379,7 @@ def normalize(
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, match))
                 continue
             line = comparison.start_line_of(sarif_result)
-            if rule_id not in _UNHIDEABLE_RULES and (rule_id, uri, line) in covered:
+            if rule_id not in _UNHIDEABLE_RULES and (category_map.twin_key(rule_id), uri, line) in covered:
                 comment = Suppression(rule=rule_id, tool=tool_name, paths=(uri,))
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, comment, "comment"))
                 continue
@@ -499,10 +499,12 @@ def _accepted_suppression(entry: RiskEntry) -> dict:
 
 
 def _forepass_comment_cover(results: Sequence[base.RunnerResult]) -> frozenset[tuple[str, str, int]]:
-    """Returns the (rule, file, line) places that a ForePass comment with a reason covers.
+    """Returns the (twin key, file, line) places that a ForePass comment with a reason covers.
 
     A comment covers its own line and the line below it, so it can sit at the
-    end of the line or on the line above.
+    end of the line or on the line above. It covers the twins of its rule too,
+    the rules of other tools that report exactly its issue, as a suppression of
+    the configuration does, per decision D40.
     """
     covered: set[tuple[str, str, int]] = set()
     for result in results:
@@ -516,7 +518,8 @@ def _forepass_comment_cover(results: Sequence[base.RunnerResult]) -> frozenset[t
             line = comparison.start_line_of(sarif_result)
             if isinstance(rule, str) and line is not None:
                 uri = _uri_of(sarif_result)
-                covered.update({(rule, uri, line), (rule, uri, line + 1)})
+                key = category_map.twin_key(rule)
+                covered.update({(key, uri, line), (key, uri, line + 1)})
     return frozenset(covered)
 
 

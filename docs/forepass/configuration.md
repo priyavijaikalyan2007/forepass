@@ -617,7 +617,8 @@ return eval(text)
 
 Write it in the comment syntax of the language, at the end of the line or on
 the line above. It drops the finding of that rule on its own line and on the
-line below. A comment without a reason drops nothing.
+line below. It also drops the findings of the rule's twins there, as a
+suppression does. A comment without a reason drops nothing.
 
 XML does not allow `--` inside a comment. So in an XML file, such as a
 `pom.xml`, a `.csproj`, or a `.config` file, the words after the rule are the

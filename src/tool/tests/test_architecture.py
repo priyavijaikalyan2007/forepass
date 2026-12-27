@@ -259,3 +259,42 @@ def test_jdeps_output_is_split_by_module_and_a_failed_module_is_named() -> None:
     assert uses == [architecture.Use("a.web.W", "a.data.D"), architecture.Use("a.web.W$1", "java.lang.Object")]
     assert failed[2].startswith('Exception in thread "main" java.lang.module.FindException')
     assert failed[3] == "jdeps did not finish"
+
+
+def _results(tmp_path: Path, uses: dict[str, list[architecture.Use]], declared: architecture.Architecture):
+    folders = _plant(tmp_path)
+    results = []
+    for tool, tool_uses in uses.items():
+        found = architecture.report(tool, tool, tool_uses, declared, tmp_path, folders).findings
+        log = sarif.build_log(tool, found)
+        results.append(base.RunnerResult(tool_id=tool, status=base.RunnerStatus.RAN, sarif=log, message=""))
+    return results
+
+
+def test_a_forepass_comment_at_a_class_hides_each_pair_of_its_rule_and_the_twin_tool(tmp_path: Path) -> None:
+    uses = [
+        architecture.Use("com.example.data.Repo", "com.example.web.Controller"),
+        architecture.Use("com.example.data.Repo", "com.example.web.Page"),
+    ]
+    results = _results(tmp_path, {"archunit": uses, "jdeps": uses}, _architecture())
+    comment = sarif.Finding(
+        rule_id="forepass.suppression-comment", message="m", uri="src/main/java/com/example/data/Repo.java",
+        start_line=3, properties={"forepass/has_reason": True, "forepass/suppresses": "archunit.layer-violation"},
+    )
+    log = sarif.build_log("forepass", [comment])
+    results.append(base.RunnerResult(tool_id="forepass", status=base.RunnerStatus.RAN, sarif=log, message=""))
+    report = normalizer.normalize(results, honor_forepass_comments=True)
+    left = sorted(item.result["ruleId"] for item in report.findings if item.tool_name != "forepass")
+    assert left == []
+
+
+def test_a_cycle_that_the_tools_count_differently_stays_two_rows(tmp_path: Path) -> None:
+    declared = _architecture(layers=[], forbidden=[])
+    pair = [_use("data.Repo", "web.Controller"), _use("web.Controller", "data.Repo")]
+    # jdeps reads one more use, a constant, so its fewest class pairs are the other way, at another class.
+    extra = [*pair, _use("data.Repo", "web.Page")]
+    results = _results(tmp_path, {"archunit": pair, "jdeps": extra}, declared)
+    merged = normalizer.normalize(results).merged()
+    assert sorted((item.tools, item.uri.rsplit("/", 1)[1]) for item in merged) == [
+        (("archunit",), "Repo.java"), (("jdeps",), "Controller.java")
+    ]

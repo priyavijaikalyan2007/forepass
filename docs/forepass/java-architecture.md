@@ -117,8 +117,27 @@ used. It sits at the declaration of the using class, such as
 the uses. A class with no source file in the target, such as generated code,
 gives no finding, and the run's message counts it.
 
+A cycle finding's key is the list of its components, and it sits at the edge
+with the fewest class pairs. Each tool reads some uses that the other does
+not. So the two can count a different number of class pairs, or put another
+component in a group. Then each tool's cycle finding stands alone in the
+merged view.
+
 A component that holds no class that a tool read makes no rule fail. The run's
 message names it, so a mistyped pattern does not pass unseen.
+
+## Hide or accept a finding
+
+Each finding of one class sits on that class's declaration. So a ForePass
+comment there, such as
+`// forepass:ignore archunit.layer-violation -- the cache reads the page on purpose`,
+hides each finding of that rule for the class. That covers every class pair,
+and any pair that the class gains later. It covers the twin rule of the other
+tool too, such as `jdeps.layer-violation`.
+
+To accept one class pair alone, add an entry for that finding to the accepted
+risks file instead. See [Accepted risks](accepted-risks.md). The entry names
+the finding's fingerprint, which holds the class pair.
 
 ## What the checks read
 
