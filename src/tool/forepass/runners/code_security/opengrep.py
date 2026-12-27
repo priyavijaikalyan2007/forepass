@@ -124,6 +124,10 @@ class OpengrepRunner:
             # build output, and a target's .semgrepignore can hide any file.
             # ForePass turns both off and passes its own default exclusions.
             "--x-ignore-semgrepignore-files",
+            # A taint rule that sets interfile follows a value across files, such as from a controller to the
+            # service that builds a prompt (#473). Only such rules pay for it. On LangChain4j's 4461 Java files,
+            # the scan took 28 seconds with it and 10 without it.
+            "--enable-interfile",
             *exclusions.opengrep_exclude_args(),
         ]
         if not base.honors_tool_comments(context):

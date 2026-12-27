@@ -99,6 +99,49 @@ The realm resource rule reports only a provider whose `getResource()` returns
 class can hold the check. An endpoint that is public on purpose, such as a key
 set, can carry a ForePass comment that says so.
 
+## Rules for Java code that calls a model
+
+`forepass-ai-java.yaml` holds the rules of category 3, AI-specific security,
+for Java. They read four libraries: LangChain4j, Spring AI, the OpenAI Java SDK,
+and the Anthropic Java SDK. Each rule has a planted case and a safe case in
+`forepass-ai-java.java`.
+
+| Rule | Row | What it finds | The safe form |
+|---|---|---|---|
+| `forepass.ai.java.request-data-in-system-prompt` | T03-01 | Request data, such as a `@RequestParam` value, that reaches a system message, a prompt template's text, or the OpenAI SDK's instructions | Keep the system prompt fixed, and pass the request data in a separate user message |
+| `forepass.ai.java.request-data-joined-with-instructions` | T03-01 | A prompt that joins fixed instructions and request data in one string | Put the instructions in a system message, and the request data alone in a user message |
+| `forepass.ai.java.model-output-in-dangerous-sink` | T03-03 | A model's reply that reaches SQL, a shell command, a script engine, or an HTML response | Pass the reply as a bound parameter, check it against a list of allowed values, or encode it for HTML |
+| `forepass.ai.java.secret-in-prompt` | T03-05 | A password, a key, a token, or a card number that reaches a prompt | Give the model an identifier or a masked value |
+| `forepass.ai.java.secret-in-system-prompt` | T03-06 | A system prompt whose text looks like a secret, such as `password is ...` or an API key | Keep secrets out of the prompt, and enforce each rule in code |
+| `forepass.ai.java.model-call-without-token-limit` | T03-08 | A model client or request with no limit on the reply's tokens | Set `maxTokens`, `maxCompletionTokens`, or `maxOutputTokens`, and a limit for each user |
+
+The joined-instructions rule and the token rule report a `note`. The others
+report a `warning`.
+
+The first five rules follow a value from where it enters to where it is used.
+They follow it across methods, and across files. For example, a controller can
+pass a `@RequestBody` value to a service in another file, which puts it in a
+system message. A chain of more than three calls stays out of their view.
+
+Some things stay out of the rules' view:
+
+- An AI service of LangChain4j is an interface that your code declares, so its
+  methods have your own names. The reply rule reads a service that
+  `AiServices.create()` or `AiServices.builder()` creates in the same file. A
+  service that Spring injects is out of its view.
+- Text in an `@SystemMessage` annotation of an AI service is out of the view of
+  the system prompt rules.
+- LangChain4j's Anthropic model has a default limit of 1024 tokens, and the
+  Anthropic SDK requires `maxTokens`. So the token rule reads neither.
+- Spring AI usually takes its token limit from application properties, such as
+  `spring.ai.openai.chat.options.max-tokens`. The token rule does not read
+  Spring AI.
+- A limit for each user, such as a rate limit, is out of the token rule's view.
+
+The reply rule and Find Security Bugs can both report one SQL or command line.
+Both findings stay, since each names a different row: the reply rule in
+category 3, and the injection rule in category 1.
+
 ## Run it
 
 ```bash

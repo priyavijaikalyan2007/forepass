@@ -111,6 +111,14 @@ The method has five limits:
 
 The code rows of category 3, such as T03-01 and T03-05, use Opengrep rules.
 
+For Java, on 27 December 2026, the survey found no open-source tool with rules
+for model calls. CodeQL's query `js/system-prompt-injection` covers JavaScript
+only. Semgrep's AI pack covers Python only, as a third-party comparison reports.
+Moderne's recipe `FindPromptInjection` covers Java and needs a Moderne
+subscription. Sonar's rule S7518 covers prompt injection in Java, and the survey
+did not find it in an open-source analyzer. So ForePass writes its own Opengrep
+rules for Java, in `forepass-ai-java.yaml` (#473).
+
 ## Concurrency and verification (category 4)
 
 | Tool | Rows | License, class | Latest release | Maintenance | SARIF | Offline | Decision |

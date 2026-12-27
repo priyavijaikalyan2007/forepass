@@ -143,7 +143,7 @@ step covers it. "Other track" names the track that covers it.
 |---|---|---|---|---|---|
 | 1, code security | Find Security Bugs, Opengrep with new Java and Keycloak rules, PMD "security" | Not applicable | Custom pattern checks. Row T01-27 for the Java side | The secret scanners, today | Custom, and the secret scanners today |
 | 2, supply chain | Not applicable | osv-scanner (#98), Dependency-Check, custom Maven checks, the Keycloak version check | Not applicable | Not applicable | Custom: image digest. The Dockerfile has hadolint today |
-| 3, AI-specific security | Gap. No Java rules. The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
+| 3, AI-specific security | ForePass's Opengrep pack `forepass-ai-java` for T03-01, T03-03, T03-05, T03-06, and T03-08 (#473). The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
 | 4, concurrency | SpotBugs, PMD "multithreading", Error Prone, Infer (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |

@@ -34,7 +34,7 @@ pytestmark = pytest.mark.skipif(
 _ROOT = Path(__file__).resolve().parents[3]
 _LOCK = tool_lock.load(_ROOT / "tools.lock")
 _RULES = _ROOT / "rules" / "opengrep"
-_PACKS = ("forepass-java", "forepass-keycloak")
+_PACKS = ("forepass-java", "forepass-keycloak", "forepass-ai-java")
 _RULE_ID_MARK = re.compile(r"//\s*ruleid:\s*(\S+)")
 
 

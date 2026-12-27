@@ -96,6 +96,8 @@ On 26 December 2026 the user chose that only the per-target file may set `test_v
 
 On 26 December 2026 the user also chose two more rules for the test VM. `forepass fuzz` honors `test_vm = true`, as PIT does (#481). And `forepass tools check` (#316) reports each package pin of the test VM that Ubuntu has replaced, while `forepass init` names a pin that does not install (#482).
 
+On 27 December 2026 the user chose ForePass-written Opengrep rules for Java code that calls a model (#473). They cover rows T03-01, T03-03, T03-05, T03-06, and T03-08. The survey found no open-source tool with such rules. The rule for a model's reply in SQL or a shell does not merge with Find Security Bugs' injection rules. The two name different rows, and the merged view keeps one category for each finding.
+
 A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
 Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.

@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- ForePass's Opengrep pack `forepass-ai-java` checks Java code that calls a model, with LangChain4j, Spring AI, or the OpenAI or Anthropic SDK (#473). Six rules cover rows T03-01, T03-03, T03-05, T03-06, and T03-08. Opengrep now runs with `--enable-interfile`, so these rules follow a value across files.
 - Each Java image holds the Temurin 25 JDK beside Temurin 21 (#476). The images are the Java build, PMD, SpotBugs, Error Prone, Infer, PIT, and Jazzer, and each tag ends in `-jdk25`. A module that compiles for Java 22 to 25 runs on JDK 25, and any other module on JDK 21.
 - The Gradle build compiles a project that asks for Java 22 to 25 on JDK 25, from Gradle 9.1.0 on (#476). Gradle runs on JDK 25 when the build's daemon JVM file asks for a JDK newer than 21. A task can ask for a JDK newer than 25 but set a release that JDK 25 covers. It runs on JDK 25, and the summary names it.
 - The Maven build compiles a module whose release, source, or target is 22 to 25 with the javac of JDK 25 (#476).

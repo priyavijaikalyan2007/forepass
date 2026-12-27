@@ -1,0 +1,479 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: c1eaece5-e62f-41b7-88bc-d62d181683e5
+# Created: 2026
+
+# COMPONENT: ForePassOpengrepAiJavaRules
+# PURPOSE: ForePass-authored Opengrep rules for Java code that calls a language model (category 3, #473).
+# RELATES: [[ForePassOpengrepRunner]] [[ForePassCategories]] [[ForePassOpengrepJavaRules]]
+# SECURITY: Each rule reads Java source only. forepass-ai-java.java holds a planted case and a safe case for each.
+
+# The rules read four libraries. The names come from each library's source on 27 December 2026:
+# - LangChain4j 1.25 (dev.langchain4j). ChatModel.chat() and ChatResponse.aiMessage().text(). The 0.x releases
+#   named the model ChatLanguageModel, with generate() and Response.content().text(), so the rules read both.
+# - Spring AI 1.x and 2.x (org.springframework.ai). ChatClient's prompt().system().user().call().content(), and
+#   ChatModel.call(). Before 1.0, a reply's text came from getContent(), and from getText() after it.
+# - The OpenAI Java SDK 5.12 (com.openai). ChatCompletionCreateParams and ResponseCreateParams.
+# - The Anthropic Java SDK 3.27 (com.anthropic). MessageCreateParams.
+#
+# Taint rules follow a value within one file, across methods, with taint_intrafile. With Opengrep's
+# --enable-interfile, which ForePass passes, they also follow it across files.
+#
+# Each rule names its taxonomy row in `metadata.forepass-row`, and the row gives its ForePass category.
+
+rules:
+  # T03-01. The system prompt holds the instructions that the model must follow. Request data there reads as
+  # instructions. Data in a separate user message stays apart from them, which is the safe case.
+  - id: forepass.ai.java.request-data-in-system-prompt
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Request data reaches the system prompt, where the model reads it as instructions. A user can then send
+      text such as "Ignore the rules above" and change what the model does. Keep the system prompt fixed, and pass
+      the request data in a separate user message.
+    metadata:
+      forepass-row: T03-01
+      cwe: "CWE-1427: Improper Neutralization of Input Used for LLM Prompting"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $R $M(..., @$A $T $P, ...) { ... }
+              - pattern-inside: $R $M(..., @$A(...) $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(RequestParam|RequestBody|PathVariable|RequestHeader|RequestPart|ModelAttribute|CookieValue|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam)$
+          - pattern: $P
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+      - pattern: (HttpServletRequest $REQ).getParameterValues(...)
+      - pattern: (HttpServletRequest $REQ).getHeader(...)
+      - pattern: (HttpServletRequest $REQ).getQueryString()
+      - pattern: (HttpServletRequest $REQ).getReader()
+      - pattern: (HttpServletRequest $REQ).getInputStream()
+    pattern-sinks:
+      # LangChain4j's and Spring AI's SystemMessage, and the text of a prompt template.
+      - patterns:
+          - pattern: SystemMessage.from($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.systemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.builder(). ... .text($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemPromptTemplate($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: PromptTemplate.from($X)
+          - focus-metavariable: $X
+      # Spring AI's ChatClient, and the Anthropic SDK's MessageCreateParams.
+      - patterns:
+          - pattern: $SPEC.system($X)
+          - pattern-not: $SPEC.system((Resource $RES))
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $BUILDER.defaultSystem($X)
+          - focus-metavariable: $X
+      # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
+      # Responses API.
+      - patterns:
+          - pattern: $PARAMS.addSystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.addDeveloperMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.instructions($X)
+          - focus-metavariable: $X
+
+  # T03-01. One string that joins fixed instructions with request data mixes the two, as a system prompt would.
+  # A prompt of request data alone, with the instructions in a system message, is the safe case.
+  - id: forepass.ai.java.request-data-joined-with-instructions
+    languages: [java]
+    severity: INFO
+    message: >-
+      This prompt joins fixed instructions and request data in one string, so the model cannot tell them apart.
+      A user can send text that reads as an instruction. Put the instructions in a system message, and pass the
+      request data alone in a user message.
+    metadata:
+      forepass-row: T03-01
+      cwe: "CWE-1427: Improper Neutralization of Input Used for LLM Prompting"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $R $M(..., @$A $T $P, ...) { ... }
+              - pattern-inside: $R $M(..., @$A(...) $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(RequestParam|RequestBody|PathVariable|RequestHeader|RequestPart|ModelAttribute|CookieValue|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam)$
+          - pattern: $P
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+      - pattern: (HttpServletRequest $REQ).getParameterValues(...)
+      - pattern: (HttpServletRequest $REQ).getHeader(...)
+      - pattern: (HttpServletRequest $REQ).getQueryString()
+      - pattern: (HttpServletRequest $REQ).getReader()
+      - pattern: (HttpServletRequest $REQ).getInputStream()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $MODEL.chat($PROMPT)
+              - pattern: $MODEL.generate($PROMPT)
+              - pattern: $MODEL.call($PROMPT)
+              - pattern: $CLIENT.prompt($PROMPT)
+              - pattern: $SPEC.user($PROMPT)
+              - pattern: UserMessage.from($PROMPT)
+              - pattern: UserMessage.userMessage($PROMPT)
+              - pattern: new UserMessage($PROMPT)
+              - pattern: $PARAMS.addUserMessage($PROMPT)
+              - pattern: $PARAMS.input($PROMPT)
+          - metavariable-pattern:
+              metavariable: $PROMPT
+              pattern-either:
+                - pattern: '"..." + $DATA'
+                - pattern: '$DATA + "..."'
+                - pattern: String.format("...", ...)
+                - pattern: '"...".formatted(...)'
+          - focus-metavariable: $PROMPT
+
+  # T03-03. A model's reply is text that a user can steer with a prompt. In SQL, a shell, a script engine, or an
+  # HTML page it runs as code.
+  - id: forepass.ai.java.model-output-in-dangerous-sink
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A model's reply reaches SQL, a shell command, a script engine, or an HTML response. A user can steer the reply
+      with a prompt, so the reply can run as code there. Treat the reply as untrusted input: pass it as a bound
+      parameter, check it against a list of allowed values, or encode it for HTML.
+    metadata:
+      forepass-row: T03-03
+      cwe: "CWE-1426: Improper Validation of Generative AI Output"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      # LangChain4j. A ChatModel's chat(String) returns the reply's text, and chat(...) returns a ChatResponse.
+      - patterns:
+          - pattern-either:
+              - pattern: ($TYPE $MODEL).chat(...)
+              - pattern: ($TYPE $MODEL).generate(...)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(\w+\.)*\w*(ChatModel|ChatLanguageModel)$
+      - pattern: $RESPONSE.aiMessage().text()
+      # An AI service is an interface that the target declares, so its methods have the target's own names. The
+      # rule reads the object that AiServices creates in the same file.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $SERVICE = AiServices.create(...);
+                  ...
+              - pattern-inside: |
+                  $I $SERVICE = AiServices.create(...);
+                  ...
+              - pattern-inside: |
+                  $SERVICE = AiServices.builder(...). ... .build();
+                  ...
+              - pattern-inside: |
+                  $I $SERVICE = AiServices.builder(...). ... .build();
+                  ...
+          - pattern: $SERVICE.$METHOD(...)
+      # Spring AI.
+      - pattern: $SPEC.call().content()
+      - patterns:
+          - pattern: ($TYPE $MODEL).call((String $PROMPT))
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(\w+\.)*\w*ChatModel$
+      - pattern: $RESPONSE.getResult().getOutput().getText()
+      - pattern: $RESPONSE.getResult().getOutput().getContent()
+      # The OpenAI and Anthropic SDKs. Each reply object carries the model's text.
+      - pattern: $CLIENT.chat().completions().create(...)
+      - pattern: $CLIENT.responses().create(...)
+      - pattern: $CLIENT.messages().create(...)
+    pattern-sinks:
+      # SQL.
+      - patterns:
+          - pattern: (java.sql.Statement $STMT).$EXEC($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Statement $STMT).$EXEC($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Connection $CONN).prepareStatement($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Connection $CONN).prepareCall($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (EntityManager $EM).createQuery($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (EntityManager $EM).createNativeQuery($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: ($TYPE $JDBC).$METHOD($X, ...)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(JdbcTemplate|NamedParameterJdbcTemplate|JdbcClient)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(query|queryForList|queryForObject|queryForMap|queryForRowSet|update|batchUpdate|execute|sql)$
+      # A shell or another process.
+      - patterns:
+          - pattern: Runtime.getRuntime().exec($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Runtime $RT).exec($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new ProcessBuilder($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (ProcessBuilder $PB).command($X, ...)
+          - focus-metavariable: $X
+      # A script engine or an expression language.
+      - patterns:
+          - pattern: (ScriptEngine $ENGINE).eval($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (ExpressionParser $PARSER).parseExpression($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (SpelExpressionParser $PARSER).parseExpression($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (GroovyShell $SHELL).evaluate($X, ...)
+          - focus-metavariable: $X
+      # An HTML response.
+      - patterns:
+          - pattern: (HttpServletResponse $RESP).getWriter().$WRITE($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (PrintWriter $WRITER).$WRITE($X)
+          - focus-metavariable: $X
+
+  # T03-05. A prompt goes to the model's provider, and the model can repeat it to the user. A secret or a sensitive
+  # personal value in it reaches both.
+  - id: forepass.ai.java.secret-in-prompt
+    languages: [java]
+    severity: WARNING
+    message: >-
+      A secret or a sensitive personal value reaches a prompt. The prompt goes to the model's provider, and a user
+      can ask the model to repeat it. Keep secrets out of prompts. Give the model an identifier, or a masked value,
+      instead of the value itself.
+    metadata:
+      forepass-row: T03-05
+      cwe: "CWE-359: Exposure of Private Personal Information to an Unauthorized Actor"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+      # A call on a secret, such as its length, is not the secret.
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern: $X.$GETTER()
+          - metavariable-regex:
+              metavariable: $GETTER
+              regex: ^get(Password|ClientSecret|Secret|ApiKey|AccessToken|RefreshToken|PrivateKey|Ssn|SocialSecurityNumber|CardNumber|CreditCardNumber|Cvv|Iban)$
+      - patterns:
+          - pattern-either:
+              - pattern: System.getenv("$NAME")
+              - pattern: System.getProperty("$NAME")
+              - pattern: ($TYPE $ENV).getProperty("$NAME", ...)
+          - metavariable-regex:
+              metavariable: $NAME
+              # Opengrep anchors a metavariable regex at the start of the value.
+              regex: (?i).*(password|passwd|secret|api[._-]?key|token|credential|private[._-]?key)
+    pattern-sinks:
+      # LangChain4j's and Spring AI's SystemMessage, and the text of a prompt template.
+      - patterns:
+          - pattern: SystemMessage.from($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.systemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.builder(). ... .text($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemPromptTemplate($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: PromptTemplate.from($X)
+          - focus-metavariable: $X
+      # Spring AI's ChatClient, and the Anthropic SDK's MessageCreateParams.
+      - patterns:
+          - pattern: $SPEC.system($X)
+          - pattern-not: $SPEC.system((Resource $RES))
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $BUILDER.defaultSystem($X)
+          - focus-metavariable: $X
+      # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
+      # Responses API.
+      - patterns:
+          - pattern: $PARAMS.addSystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.addDeveloperMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.instructions($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $MODEL.chat($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $MODEL.generate($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $MODEL.call($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $CLIENT.prompt($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $SPEC.user($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: UserMessage.from($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: UserMessage.userMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new UserMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.addUserMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.input($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (PromptTemplate $TEMPLATE).apply($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: PromptTemplate.from(...).apply($X)
+          - focus-metavariable: $X
+
+  # T03-06. A user can ask a model to repeat its system prompt, so the system prompt is not a place for a secret.
+  - id: forepass.ai.java.secret-in-system-prompt
+    languages: [java]
+    severity: WARNING
+    message: >-
+      The system prompt holds text that looks like a secret, such as a password or an API key. A user can ask the
+      model to repeat its system prompt. Keep secrets out of the prompt, and enforce each rule in code, not in the
+      prompt's text.
+    metadata:
+      forepass-row: T03-06
+      cwe: "CWE-1427: Improper Neutralization of Input Used for LLM Prompting"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      # A string literal that holds a password, a key, or a token. A constant field that holds it carries it too.
+      - pattern-regex: '"[^"\n]*(?i:(?:password|passwd|secret|api[ _-]?key|access[ _-]?token)\s*(?:is|[:=])\s*[^\s"]{6,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,})[^"\n]*"'
+    pattern-sinks:
+      # LangChain4j's and Spring AI's SystemMessage, and the text of a prompt template.
+      - patterns:
+          - pattern: SystemMessage.from($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.systemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: SystemMessage.builder(). ... .text($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new SystemPromptTemplate($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: PromptTemplate.from($X)
+          - focus-metavariable: $X
+      # Spring AI's ChatClient, and the Anthropic SDK's MessageCreateParams.
+      - patterns:
+          - pattern: $SPEC.system($X)
+          - pattern-not: $SPEC.system((Resource $RES))
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $BUILDER.defaultSystem($X)
+          - focus-metavariable: $X
+      # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
+      # Responses API.
+      - patterns:
+          - pattern: $PARAMS.addSystemMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.addDeveloperMessage($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $PARAMS.instructions($X)
+          - focus-metavariable: $X
+
+  # T03-08. A model call costs money and time for each token. A client with no limit lets one request run up the
+  # cost, or hold a thread for a long reply. The limit for each user, such as a rate limit, is out of a rule's view.
+  # LangChain4j's Anthropic model has a default of 1024 tokens, and the Anthropic SDK requires maxTokens, so the
+  # rule reads neither. Spring AI usually takes its limit from application properties, which the rule cannot read.
+  - id: forepass.ai.java.model-call-without-token-limit
+    languages: [java]
+    severity: INFO
+    message: >-
+      This model client or request sets no limit on the reply's tokens. One request can then run up the cost, or
+      hold a thread for a long reply. Set the limit, such as maxTokens or maxCompletionTokens, and a limit for each
+      user, such as a rate limit.
+    metadata:
+      forepass-row: T03-08
+      cwe: "CWE-770: Allocation of Resources Without Limits or Throttling"
+    pattern-either:
+      - patterns:
+          - pattern: $MODEL.builder(). ... .build()
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(OpenAiChatModel|OpenAiStreamingChatModel|AzureOpenAiChatModel|AzureOpenAiStreamingChatModel|MistralAiChatModel|MistralAiStreamingChatModel)$
+          - pattern-not: $MODEL.builder(). ... .maxTokens(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .maxCompletionTokens(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+      - patterns:
+          - pattern: $MODEL.builder(). ... .build()
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(GoogleAiGeminiChatModel|GoogleAiGeminiStreamingChatModel)$
+          - pattern-not: $MODEL.builder(). ... .maxOutputTokens(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+      - patterns:
+          - pattern: $MODEL.builder(). ... .build()
+          - metavariable-regex:
+              metavariable: $MODEL
+              regex: ^(OllamaChatModel|OllamaStreamingChatModel)$
+          - pattern-not: $MODEL.builder(). ... .numPredict(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+      - patterns:
+          - pattern: ChatCompletionCreateParams.builder(). ... .build()
+          - pattern-not: ChatCompletionCreateParams.builder(). ... .maxCompletionTokens(...). ... .build()
+          - pattern-not: ChatCompletionCreateParams.builder(). ... .maxTokens(...). ... .build()
+      - patterns:
+          - pattern: ResponseCreateParams.builder(). ... .build()
+          - pattern-not: ResponseCreateParams.builder(). ... .maxOutputTokens(...). ... .build()

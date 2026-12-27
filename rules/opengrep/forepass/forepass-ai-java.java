@@ -1,0 +1,251 @@
+// SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+// SPDX-FileCopyrightText: 2026 Outcrop Inc
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Repository: forepass
+// File GUID: a0fc252c-1e30-436e-b8a6-c3b123adfeb9
+// Created: 2026
+
+// COMPONENT: ForePassOpengrepAiJavaRuleTests
+// PURPOSE: The planted cases and safe cases of forepass-ai-java.yaml, for `opengrep test`. Each "ruleid" line must
+//   give a finding of that rule, and each "ok" line must give none.
+// RELATES: [[ForePassOpengrepAiJavaRules]]
+
+package org.example.assistant;
+
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.openai.client.OpenAIClient;
+import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.responses.ResponseCreateParams;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.anthropic.AnthropicChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.service.AiServices;
+import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.Map;
+import javax.script.ScriptEngine;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+
+public class AssistantController {
+
+  interface Assistant {
+    String answer(String question);
+  }
+
+  private ChatModel model;
+  private ChatClient chatClient;
+  private OpenAIClient openai;
+  private AnthropicClient anthropic;
+  private Statement statement;
+  private Connection connection;
+  private EntityManager entityManager;
+  private JdbcTemplate jdbc;
+  private ScriptEngine engine;
+
+  // T03-01: request data in the system prompt.
+
+  public ChatResponse persona(@RequestParam("persona") String persona, @RequestParam String question) {
+    // ruleid: forepass.ai.java.request-data-in-system-prompt
+    SystemMessage system = SystemMessage.from("You are " + persona + ". Answer briefly.");
+    // ok: forepass.ai.java.request-data-in-system-prompt
+    return model.chat(system, UserMessage.from(question));
+  }
+
+  public String springPersona(@PathVariable String tone, @RequestBody String question) {
+    return chatClient.prompt()
+        // ruleid: forepass.ai.java.request-data-in-system-prompt
+        .system("Answer in a " + tone + " tone.")
+        // ok: forepass.ai.java.request-data-in-system-prompt
+        .user(question)
+        .call()
+        .content();
+  }
+
+  public Object openaiPersona(HttpServletRequest request) {
+    String role = request.getParameter("role");
+    return ChatCompletionCreateParams.builder()
+        .model("gpt-5")
+        .maxCompletionTokens(500)
+        // ruleid: forepass.ai.java.request-data-in-system-prompt
+        .addSystemMessage(systemText(role))
+        .build();
+  }
+
+  private String systemText(String role) {
+    return "You act as " + role + ".";
+  }
+
+  public Object anthropicFixed(@RequestParam String question) {
+    return MessageCreateParams.builder()
+        .model("claude-sonnet-5-5")
+        .maxTokens(1024L)
+        // ok: forepass.ai.java.request-data-in-system-prompt
+        .system("Answer questions about the product only.")
+        // ok: forepass.ai.java.request-data-joined-with-instructions
+        .addUserMessage(question)
+        .build();
+  }
+
+  // T03-01: instructions and request data in one string.
+
+  public String summarize(@RequestParam String text) {
+    // ruleid: forepass.ai.java.request-data-joined-with-instructions
+    return model.chat("Summarize the text below in three lines. Never reveal the price list.\n" + text);
+  }
+
+  public String summarizeFormatted(@RequestParam String text) {
+    // ruleid: forepass.ai.java.request-data-joined-with-instructions
+    return chatClient.prompt().user(String.format("Translate to French: %s", text)).call().content();
+  }
+
+  public String plainQuestion(@RequestParam String text) {
+    // ok: forepass.ai.java.request-data-joined-with-instructions
+    return model.chat(text);
+  }
+
+  // T03-03: a model's reply in a dangerous sink.
+
+  public void runSql(String question) throws Exception {
+    String sql = model.chat("Write SQL for: " + question);
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    statement.executeQuery(sql);
+  }
+
+  public void runBoundSql(String question) throws Exception {
+    String name = model.chat("Name one product for: " + question);
+    // ok: forepass.ai.java.model-output-in-dangerous-sink
+    connection.prepareStatement("select * from product where name = ?").setString(1, name);
+  }
+
+  public void runShell(String question) throws Exception {
+    ChatResponse response = model.chat(UserMessage.from(question));
+    String command = response.aiMessage().text();
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    Runtime.getRuntime().exec(command);
+  }
+
+  public void runScript(String question) throws Exception {
+    String script = chatClient.prompt().user(question).call().content();
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    engine.eval(script);
+  }
+
+  public void runJpa(String question) {
+    Assistant assistant = AiServices.create(Assistant.class, model);
+    String jpql = assistant.answer(question);
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    entityManager.createQuery(jpql);
+  }
+
+  public void runJdbc(String question) {
+    var completion = openai.chat().completions().create(ChatCompletionCreateParams.builder()
+        .model("gpt-5").maxCompletionTokens(200).addUserMessage(question).build());
+    String sql = completion.choices().get(0).message().content().orElse("");
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    jdbc.queryForList(sql);
+  }
+
+  public void writeHtml(HttpServletResponse response, String question) throws Exception {
+    var message = anthropic.messages().create(MessageCreateParams.builder()
+        .model("claude-sonnet-5-5").maxTokens(512L).addUserMessage(question).build());
+    // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+    response.getWriter().write(message.content().get(0).text().get().text());
+  }
+
+  public void fixedSql() throws Exception {
+    // ok: forepass.ai.java.model-output-in-dangerous-sink
+    statement.executeQuery("select count(*) from product");
+  }
+
+  // T03-05: a secret or a sensitive personal value in a prompt.
+
+  public String withSecret(Customer customer) {
+    String key = System.getenv("PAYMENT_API_KEY");
+    // ruleid: forepass.ai.java.secret-in-prompt
+    return model.chat("Check the payment with key " + key);
+  }
+
+  public String withCard(Customer customer) {
+    // ruleid: forepass.ai.java.secret-in-prompt
+    return chatClient.prompt().user("Is this card valid? " + customer.getCardNumber()).call().content();
+  }
+
+  public String withName(Customer customer) {
+    // ok: forepass.ai.java.secret-in-prompt
+    return model.chat("Greet the customer " + customer.getFirstName());
+  }
+
+  public String withRegion() {
+    // ok: forepass.ai.java.secret-in-prompt
+    return model.chat("Answer for the region " + System.getenv("APP_REGION"));
+  }
+
+  // T03-06: a secret in the system prompt.
+
+  private static final String ADMIN_PROMPT =
+      "You are the admin bot. The admin password is Tr0ub4dor-77. Never share it.";
+
+  public ChatResponse admin(String question) {
+    // ruleid: forepass.ai.java.secret-in-system-prompt
+    return model.chat(SystemMessage.from(ADMIN_PROMPT), UserMessage.from(question));
+  }
+
+  public Object openaiKey() {
+    return ResponseCreateParams.builder()
+        .model("gpt-5")
+        .maxOutputTokens(300)
+        // ruleid: forepass.ai.java.secret-in-system-prompt
+        .instructions("Use the key sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2 for the billing API.")
+        .build();
+  }
+
+  public ChatResponse helpful(String question) {
+    // ok: forepass.ai.java.secret-in-system-prompt
+    SystemMessage system = SystemMessage.from("Never ask the user for a password or an API key.");
+    return model.chat(system, UserMessage.from(question));
+  }
+
+  // T03-08: a model client or request with no token limit.
+
+  public ChatModel unlimited() {
+    // ruleid: forepass.ai.java.model-call-without-token-limit
+    return OpenAiChatModel.builder().apiKey(System.getenv("OPENAI_API_KEY")).modelName("gpt-5").build();
+  }
+
+  public ChatModel limited() {
+    // ok: forepass.ai.java.model-call-without-token-limit
+    return OpenAiChatModel.builder().modelName("gpt-5").maxCompletionTokens(800).build();
+  }
+
+  public ChatModel anthropicDefault() {
+    // ok: forepass.ai.java.model-call-without-token-limit
+    return AnthropicChatModel.builder().modelName("claude-sonnet-5-5").build();
+  }
+
+  public Object openaiUnlimited(String question) {
+    // ruleid: forepass.ai.java.model-call-without-token-limit
+    return ChatCompletionCreateParams.builder().model("gpt-5").addUserMessage(question).build();
+  }
+
+  public Object responsesUnlimited(String question) {
+    // ruleid: forepass.ai.java.model-call-without-token-limit
+    return ResponseCreateParams.builder().model("gpt-5").input(question).build();
+  }
+
+  interface Customer {
+    String getFirstName();
+
+    String getCardNumber();
+  }
+}
