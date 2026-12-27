@@ -17,13 +17,20 @@ import com.anthropic.models.messages.MessageCreateParams;
 import com.openai.client.OpenAIClient;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.responses.ResponseCreateParams;
+import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
+import dev.langchain4j.model.input.PromptTemplate;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.rag.query.Query;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.TokenStream;
+import dev.langchain4j.service.UserMessage;
+import dev.langchain4j.service.V;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,7 +48,27 @@ public class AssistantController {
 
   interface Assistant {
     String answer(String question);
+
+    TokenStream stream(String question);
   }
+
+  // T03-01: a parameter that fills an AI service's system prompt template.
+  interface Advisor {
+    // ruleid: forepass.ai.java.parameter-in-system-prompt-template
+    @dev.langchain4j.service.SystemMessage("You are a {{role}}. Answer briefly.")
+    String advise(@V("role") String role, @UserMessage String question);
+
+    // ok: forepass.ai.java.parameter-in-system-prompt-template
+    @dev.langchain4j.service.SystemMessage("Today is {{current_date}}. Answer briefly.")
+    String dated(@UserMessage String question);
+
+    // ok: forepass.ai.java.parameter-in-system-prompt-template
+    @dev.langchain4j.service.SystemMessage("Answer questions about the product only.")
+    String fixed(@UserMessage String question);
+  }
+
+  private static final PromptTemplate ROUTER =
+      PromptTemplate.from("Is this query about vets? Answer yes or no. {{it}}");
 
   private ChatModel model;
   private ChatClient chatClient;
@@ -67,6 +94,16 @@ public class AssistantController {
         // ruleid: forepass.ai.java.request-data-in-system-prompt
         .system("Answer in a " + tone + " tone.")
         // ok: forepass.ai.java.request-data-in-system-prompt
+        .user(question)
+        .call()
+        .content();
+  }
+
+  public String springSystemParam(@RequestParam String role, @RequestParam String question) {
+    return chatClient.prompt()
+        // ruleid: forepass.ai.java.request-data-in-system-prompt
+        .system(s -> s.text("You act as {role}.").param("role", role))
+        // ok: forepass.ai.java.request-data-joined-with-instructions
         .user(question)
         .call()
         .content();
@@ -107,6 +144,19 @@ public class AssistantController {
   public String summarizeFormatted(@RequestParam String text) {
     // ruleid: forepass.ai.java.request-data-joined-with-instructions
     return chatClient.prompt().user(String.format("Translate to French: %s", text)).call().content();
+  }
+
+  public Object route(Query query) {
+    // ruleid: forepass.ai.java.request-data-joined-with-instructions
+    return ROUTER.apply(query.text());
+  }
+
+  public String springUserParam(@RequestParam String text) {
+    return chatClient.prompt()
+        // ruleid: forepass.ai.java.request-data-joined-with-instructions
+        .user(u -> u.text("Translate to French: {text}").param("text", text))
+        .call()
+        .content();
   }
 
   public String plainQuestion(@RequestParam String text) {
@@ -161,6 +211,33 @@ public class AssistantController {
         .model("claude-sonnet-5-5").maxTokens(512L).addUserMessage(question).build());
     // ruleid: forepass.ai.java.model-output-in-dangerous-sink
     response.getWriter().write(message.content().get(0).text().get().text());
+  }
+
+  public void streamToShell(String question) {
+    Assistant assistant = AiServices.create(Assistant.class, model);
+    assistant.stream(question)
+        .onPartialResponse(part -> run(part))
+        .start();
+  }
+
+  private void run(String command) {
+    try {
+      // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+      Runtime.getRuntime().exec(command);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  class ShellHandler implements StreamingChatResponseHandler {
+    public void onPartialResponse(String partialResponse) {
+      try {
+        // ruleid: forepass.ai.java.model-output-in-dangerous-sink
+        Runtime.getRuntime().exec(partialResponse);
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    }
   }
 
   public void fixedSql() throws Exception {

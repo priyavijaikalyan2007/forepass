@@ -296,3 +296,19 @@ def test_the_note_names_each_rule_that_did_not_load_and_each_file_that_did_not_p
     assert "1 other error(s)" in note
     assert opengrep.problems_note(opengrep_sarif.run_problems(_notified(), mount_prefix="/scan",
                                                               rules_prefix="/rules")) == ""
+
+
+def test_the_ai_rules_share_their_request_sources_and_system_prompt_sinks() -> None:
+    # Opengrep's YAML has no anchors, so each rule spells out the shared lists. A change to one list must reach
+    # each rule that uses it (#473).
+    import yaml
+
+    path = Path(__file__).resolve().parents[3] / "rules" / "opengrep" / "forepass" / "forepass-ai-java.yaml"
+    rules = {rule["id"].rsplit(".", 1)[-1]: rule for rule in yaml.safe_load(path.read_text(encoding="utf-8"))["rules"]}
+    assert rules["request-data-in-system-prompt"]["pattern-sources"] == (
+        rules["request-data-joined-with-instructions"]["pattern-sources"]
+    )
+    system = rules["request-data-in-system-prompt"]["pattern-sinks"]
+    assert rules["secret-in-system-prompt"]["pattern-sinks"] == system
+    secret_sinks = rules["secret-in-prompt"]["pattern-sinks"]
+    assert all(sink in secret_sinks for sink in system)

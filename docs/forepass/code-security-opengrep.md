@@ -109,16 +109,24 @@ and the Anthropic Java SDK. Each rule has a planted case and a safe case in
 | Rule | Row | What it finds | The safe form |
 |---|---|---|---|
 | `forepass.ai.java.request-data-in-system-prompt` | T03-01 | Request data, such as a `@RequestParam` value, that reaches a system message, a prompt template's text, or the OpenAI SDK's instructions | Keep the system prompt fixed, and pass the request data in a separate user message |
-| `forepass.ai.java.request-data-joined-with-instructions` | T03-01 | A prompt that joins fixed instructions and request data in one string | Put the instructions in a system message, and the request data alone in a user message |
+| `forepass.ai.java.request-data-joined-with-instructions` | T03-01 | A prompt that joins fixed instructions and request data in one string or one template | Put the instructions in a system message, and the request data alone in a user message |
+| `forepass.ai.java.parameter-in-system-prompt-template` | T03-01 | An AI service method whose parameter fills a variable of its `@SystemMessage` template | Pass user text through `@UserMessage`, and keep the template's variables to values that the code controls |
 | `forepass.ai.java.model-output-in-dangerous-sink` | T03-03 | A model's reply that reaches SQL, a shell command, a script engine, or an HTML response | Pass the reply as a bound parameter, check it against a list of allowed values, or encode it for HTML |
 | `forepass.ai.java.secret-in-prompt` | T03-05 | A password, a key, a token, or a card number that reaches a prompt | Give the model an identifier or a masked value |
 | `forepass.ai.java.secret-in-system-prompt` | T03-06 | A system prompt whose text looks like a secret, such as `password is ...` or an API key | Keep secrets out of the prompt, and enforce each rule in code |
 | `forepass.ai.java.model-call-without-token-limit` | T03-08 | A model client or request with no limit on the reply's tokens | Set `maxTokens`, `maxCompletionTokens`, or `maxOutputTokens`, and a limit for each user |
 
-The joined-instructions rule and the token rule report a `note`. The others
-report a `warning`.
+The joined-instructions rule, the template rule, and the token rule report a
+`note`. The others report a `warning`.
 
-The first five rules follow a value from where it enters to where it is used.
+Request data is a parameter with an annotation such as `@RequestParam`,
+`@RequestBody`, or `@QueryParam`, or a value that `HttpServletRequest` returns.
+The text of a LangChain4j retrieval `Query` counts too.
+The rules also read the lambda forms of Spring AI, such as
+`.system(s -> s.text(...).param("role", role))`, and a streamed reply, such as
+LangChain4j's `onPartialResponse(text -> ...)`.
+
+The taint rules follow a value from where it enters to where it is used.
 They follow it across methods, and across files. For example, a controller can
 pass a `@RequestBody` value to a service in another file, which puts it in a
 system message. A chain of more than three calls stays out of their view.
@@ -129,8 +137,8 @@ Some things stay out of the rules' view:
   methods have your own names. The reply rule reads a service that
   `AiServices.create()` or `AiServices.builder()` creates in the same file. A
   service that Spring injects is out of its view.
-- Text in an `@SystemMessage` annotation of an AI service is out of the view of
-  the system prompt rules.
+- The template rule names each AI service method whose parameter fills its
+  system prompt. Which value a caller passes is out of its view.
 - LangChain4j's Anthropic model has a default limit of 1024 tokens, and the
   Anthropic SDK requires `maxTokens`. So the token rule reads neither.
 - Spring AI usually takes its token limit from application properties, such as

@@ -55,6 +55,8 @@ rules:
       - pattern: (HttpServletRequest $REQ).getQueryString()
       - pattern: (HttpServletRequest $REQ).getReader()
       - pattern: (HttpServletRequest $REQ).getInputStream()
+      # The user's query in a LangChain4j retrieval pipeline, such as in a QueryRouter or a QueryTransformer.
+      - pattern: (Query $QUERY).text()
     pattern-sinks:
       # LangChain4j's and Spring AI's SystemMessage, and the text of a prompt template.
       - patterns:
@@ -83,6 +85,15 @@ rules:
       - patterns:
           - pattern: $BUILDER.defaultSystem($X)
           - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $SPEC.system(($SYS) -> $BODY)
+              - pattern-inside: $BUILDER.defaultSystem(($SYS) -> $BODY)
+          - pattern-either:
+              - pattern: $SYS.text($X)
+              - pattern: $REC.param($KEY, $X)
+              - pattern: $REC.params($X)
+          - focus-metavariable: $X
       # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
       # Responses API.
       - patterns:
@@ -94,6 +105,30 @@ rules:
       - patterns:
           - pattern: $PARAMS.instructions($X)
           - focus-metavariable: $X
+
+  # T03-01. An AI service's @SystemMessage template takes its variables from the method's parameters. The caller in
+  # another file decides what each one holds, so the rule names the method and leaves the check to a reader.
+  # LangChain4j fills {{current_date}}, {{current_time}}, and {{current_date_time}} itself.
+  - id: forepass.ai.java.parameter-in-system-prompt-template
+    languages: [java]
+    severity: INFO
+    message: >-
+      A parameter of this AI service method fills a variable of its @SystemMessage template, so the caller's value
+      becomes part of the instructions. If a caller passes text from a user, the user can change what the model
+      does. Pass user text through @UserMessage, and keep the system prompt's variables to values that the code
+      controls.
+    metadata:
+      forepass-row: T03-01
+      cwe: "CWE-1427: Improper Neutralization of Input Used for LLM Prompting"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @SystemMessage(...)
+              $R $M(...);
+          - pattern: |
+              @dev.langchain4j.service.SystemMessage(...)
+              $R $M(...);
+      - pattern-regex: '@(?:dev\.langchain4j\.service\.)?SystemMessage\((?:[^()]|\([^()]*\))*?\{\{\s*(?!current_date\b|current_time\b|current_date_time\b)[A-Za-z_]'
 
   # T03-01. One string that joins fixed instructions with request data mixes the two, as a system prompt would.
   # A prompt of request data alone, with the instructions in a system message, is the safe case.
@@ -126,6 +161,8 @@ rules:
       - pattern: (HttpServletRequest $REQ).getQueryString()
       - pattern: (HttpServletRequest $REQ).getReader()
       - pattern: (HttpServletRequest $REQ).getInputStream()
+      # The user's query in a LangChain4j retrieval pipeline, such as in a QueryRouter or a QueryTransformer.
+      - pattern: (Query $QUERY).text()
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -147,6 +184,21 @@ rules:
                 - pattern: String.format("...", ...)
                 - pattern: '"...".formatted(...)'
           - focus-metavariable: $PROMPT
+      # A template's fixed text holds the instructions, and each variable takes data. LangChain4j's apply() and
+      # Spring AI's create() and render(), and Spring AI's user spec with template parameters.
+      - patterns:
+          - pattern-either:
+              - pattern: (PromptTemplate $TEMPLATE).apply($X)
+              - pattern: PromptTemplate.from(...).apply($X)
+              - pattern: (PromptTemplate $TEMPLATE).create($X, ...)
+              - pattern: (PromptTemplate $TEMPLATE).render($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: $SPEC.user(($USR) -> $BODY)
+          - pattern-either:
+              - pattern: $REC.param($KEY, $X)
+              - pattern: $REC.params($X)
+          - focus-metavariable: $X
 
   # T03-03. A model's reply is text that a user can steer with a prompt. In SQL, a shell, a script engine, or an
   # HTML page it runs as code.
@@ -174,6 +226,17 @@ rules:
               metavariable: $TYPE
               regex: ^(\w+\.)*\w*(ChatModel|ChatLanguageModel)$
       - pattern: $RESPONSE.aiMessage().text()
+      # A streamed reply: LangChain4j's TokenStream callbacks, a StreamingChatResponseHandler, and Spring AI's Flux.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $STREAM.onPartialResponse(($PART) -> $BODY)
+              - pattern-inside: $STREAM.onCompleteResponse(($PART) -> $BODY)
+              - pattern-inside: $SPEC.stream().content(). ... .$OP(($PART) -> $BODY)
+              - pattern-inside: |
+                  public void onPartialResponse(String $PART) { ... }
+              - pattern-inside: |
+                  public void onCompleteResponse(ChatResponse $PART) { ... }
+          - pattern: $PART
       # An AI service is an interface that the target declares, so its methods have the target's own names. The
       # rule reads the object that AiServices creates in the same file.
       - patterns:
@@ -327,6 +390,15 @@ rules:
       - patterns:
           - pattern: $BUILDER.defaultSystem($X)
           - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $SPEC.system(($SYS) -> $BODY)
+              - pattern-inside: $BUILDER.defaultSystem(($SYS) -> $BODY)
+          - pattern-either:
+              - pattern: $SYS.text($X)
+              - pattern: $REC.param($KEY, $X)
+              - pattern: $REC.params($X)
+          - focus-metavariable: $X
       # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
       # Responses API.
       - patterns:
@@ -374,6 +446,18 @@ rules:
       - patterns:
           - pattern: PromptTemplate.from(...).apply($X)
           - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: (PromptTemplate $TEMPLATE).create($X, ...)
+              - pattern: (PromptTemplate $TEMPLATE).render($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: $SPEC.user(($USR) -> $BODY)
+          - pattern-either:
+              - pattern: $USR.text($X)
+              - pattern: $REC.param($KEY, $X)
+              - pattern: $REC.params($X)
+          - focus-metavariable: $X
 
   # T03-06. A user can ask a model to repeat its system prompt, so the system prompt is not a place for a secret.
   - id: forepass.ai.java.secret-in-system-prompt
@@ -420,6 +504,15 @@ rules:
           - focus-metavariable: $X
       - patterns:
           - pattern: $BUILDER.defaultSystem($X)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $SPEC.system(($SYS) -> $BODY)
+              - pattern-inside: $BUILDER.defaultSystem(($SYS) -> $BODY)
+          - pattern-either:
+              - pattern: $SYS.text($X)
+              - pattern: $REC.param($KEY, $X)
+              - pattern: $REC.params($X)
           - focus-metavariable: $X
       # The OpenAI SDK. A developer message has the role of a system message, and so do the instructions of the
       # Responses API.

@@ -131,3 +131,31 @@ def test_the_note_names_a_rule_that_does_not_load_and_a_file_that_does_not_parse
     runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=rules)
     result = runner.run(context)
     assert "1 rule file(s) did not load, so their rules did not run: forepass/broken-rule.yaml" in result.message
+
+
+def test_a_taint_rule_follows_request_data_into_another_file(tmp_path: Path) -> None:
+    # `opengrep test` reads one file at a time. The runner passes --enable-interfile, so a value of a controller
+    # reaches a system message that a service in another file builds (#473).
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "AskController.java").write_text(
+        "package demo;\n\nimport org.springframework.web.bind.annotation.RequestParam;\n\n"
+        "public class AskController {\n  private final PromptService prompts = new PromptService();\n\n"
+        "  public Object ask(@RequestParam String persona) {\n    return prompts.system(persona);\n  }\n}\n",
+        encoding="utf-8",
+    )
+    (target / "PromptService.java").write_text(
+        "package demo;\n\nimport dev.langchain4j.data.message.SystemMessage;\n\n"
+        "public class PromptService {\n  public SystemMessage system(String persona) {\n"
+        "    return SystemMessage.from(\"You are \" + persona + \".\");\n  }\n}\n",
+        encoding="utf-8",
+    )
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=_RULES)
+    result = runner.run(base.RunnerContext(target_path=target, layout=layout))
+    found = {
+        (item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+         item["locations"][0]["physicalLocation"]["region"]["startLine"])
+        for item in result.sarif["runs"][0]["results"]
+    }
+    assert ("forepass.ai.java.request-data-in-system-prompt", "PromptService.java", 7) in found, found
