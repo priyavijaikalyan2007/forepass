@@ -170,10 +170,13 @@ Jazzer needs the compiled tests and their classpath. `forepass fuzz` runs
 ForePass's own Maven or Gradle build with tests, as
 [`forepass mutate`](java-pit.md) does. It needs the grant `maven = "resolve"`
 or `gradle = "resolve"` in the target's `forepass.toml`, as the
-[Java build](java-build.md) does. A target that sets `java_build_command`
-builds with its own command instead. For `forepass fuzz`, ForePass sets the
-variable `FOREPASS_TESTS` to `true`, and the command compiles the tests and
-writes each module's test-scope classpath.
+[Java build](java-build.md) does.
+
+A target that sets `java_build_command` builds with its own command instead.
+For `forepass fuzz`, ForePass sets the variable `FOREPASS_TESTS` to `true`. The
+command then compiles the tests, and writes each module's test-scope classpath
+to its classpath file, `forepass-classpath.txt` by default. ForePass reads the
+test classes from `target/test-classes` or `build/classes/java/test`.
 [Your own build for the tests](java-build.md#your-own-build-for-the-tests)
 gives the files and an example.
 

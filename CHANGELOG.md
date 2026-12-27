@@ -19,7 +19,7 @@ Created: 2026
 - ArchUnit 1.5.1 and jdeps check Java code against the design that the new section `[architecture]` describes (#474). Each reads which class uses which from the Java build. ForePass checks both with the same rules, and the merged view counts each issue once. Build the image with `containers/archunit/build.sh`.
 - The architecture rules cover three rows (#474). A layer that uses a layer above it, or that skips a layer, is row T07-01. A use that a forbidden dependency names is row T07-02. Components that depend on each other in a cycle are row T07-03. Without components, the run's message counts the package cycles.
 - The section `[tenancy]` names the target's tenancy model and tenant column (#473). With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
-- `forepass mutate` and `forepass fuzz` run PIT and Jazzer on a target that names its own build command (#468). ForePass sets the variable `FOREPASS_TESTS` to `true` for them, and the command compiles the tests and writes the test-scope classpath. With the grant `maven = "resolve"` or `gradle = "resolve"`, ForePass adds the JUnit Platform launcher that the tests lack.
+- `forepass mutate` and `forepass fuzz` run PIT and Jazzer on a target that names its own build command (#468). ForePass sets the variable `FOREPASS_TESTS` to `true` for them, and the command compiles the tests and writes the test-scope classpath. With the grant `maven = "resolve"` or `gradle = "resolve"`, ForePass adds the JUnit Platform launcher that the tests lack. PIT reads the `pitest-maven` settings from the module's pom and its parents.
 
 ### Fixed
 

@@ -75,9 +75,11 @@ needs the grant `maven = "resolve"` or `gradle = "resolve"` in the target's
 `forepass.toml`, as the [Java build](java-build.md) does.
 
 A target that sets `java_build_command` builds with its own command instead.
-For `forepass mutate`, ForePass sets the variable `FOREPASS_TESTS` to `true`,
-and the command compiles the tests and writes each module's test-scope
-classpath. [Your own build for the tests](java-build.md#your-own-build-for-the-tests)
+For `forepass mutate`, ForePass sets the variable `FOREPASS_TESTS` to `true`.
+The command then compiles the tests, and writes each module's test-scope
+classpath to its classpath file, `forepass-classpath.txt` by default. ForePass
+reads the test classes from `target/test-classes` or `build/classes/java/test`.
+[Your own build for the tests](java-build.md#your-own-build-for-the-tests)
 gives the files and an example.
 
 JUnit 5 and later run on the JUnit Platform. A tool that runs the tests itself
@@ -152,6 +154,12 @@ It adds the module's `mutators` to PIT's default set. It drops the parts that
 leave code out, and the note names them: `targetClasses`, `excludedClasses`,
 `excludedMethods`, `avoidCallsTo`, `features`, `maxMutationsPerClass`, and
 `maxSurviving`.
+
+With your own build command, ForePass runs no Maven of its own. It reads the
+`pitest-maven` configuration from the module's `pom.xml` and its parent poms
+instead. The nearest pom wins for each parameter, and the plugin's
+`pluginManagement` counts too. ForePass reads no profile there, and no setting
+of a Gradle build.
 
 The Gradle plugin, at version 1.19.0, has no `excludedRunners`, `argLine`, or
 `maxMutationsPerClass`. ForePass checked the plugin's settings on a planted

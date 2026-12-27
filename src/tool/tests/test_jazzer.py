@@ -432,6 +432,21 @@ def test_the_runner_skips_when_it_has_nothing_to_fuzz(tmp_path: Path, build_path
     assert expected in result.message
 
 
+def test_a_properties_file_in_a_classpath_folder_still_turns_the_detectors_back_on(tmp_path: Path) -> None:
+    # Gradle keeps the file in build/resources/test, which is on the classpath, not in the test classes (#468).
+    build = _build(tmp_path)
+    resources = tmp_path / "work" / "src" / "build" / "resources" / "test"
+    resources.mkdir(parents=True)
+    (resources / "junit-platform.properties").write_text("jazzer.disabled_hooks=a.B\n", encoding="utf-8")
+    module = dataclasses.replace(build.modules[0], classpath=(resources, *build.modules[0].classpath))
+    name = "crash-" + "a" * 40
+    runner = _Runner(replays={name: _CRASH_LOG}, new={name: b"FUZZ"})
+    result = _run(tmp_path, runner, dataclasses.replace(build, modules=(module,)))
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert "--disabled_hooks=" in runner.calls[0][-1]
+    assert "parameter(s) disabled_hooks of the junit-platform.properties of the root module" in result.message
+
+
 def test_a_target_with_its_own_build_command_gets_a_jazzer_run(tmp_path: Path) -> None:
     # The target's own command wrote the tests and the test-scope classpath (#468).
     name = "crash-" + "a" * 40

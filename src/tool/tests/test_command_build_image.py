@@ -19,9 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import tool_lock
+from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
-from forepass.runners.code_security import jazzer
+from forepass.runners import base
+from forepass.runners.code_security import java_build, jazzer
 from forepass.tracks import fuzz, mutate
 
 pytestmark = pytest.mark.skipif(
@@ -47,12 +48,14 @@ _POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
   <dependencies>
     {dependencies}
   </dependencies>
+  {build}
 </project>
 """
 
 
-def _pom(*dependencies: tuple[str, str]) -> str:
+def _pom(*dependencies: tuple[str, str], build: str = "") -> str:
     return _POM.format(
+        build=build,
         bom=_DEPENDENCY.format(group="org.junit", artifact="junit-bom", version="5.11.4"),
         dependencies="\n    ".join(
             _DEPENDENCY.format(group=group, artifact=artifact, version=version) + "<scope>test</scope></dependency>"
@@ -72,7 +75,12 @@ _COMMAND = (
 )
 _CALC = {
     # Plain JUnit 5 names no launcher, so ForePass copies it for PIT, with the grant.
-    "pom.xml": _pom(_JUPITER),
+    # The project's PIT settings leave twice out. Per D36, ForePass reads them from the pom and drops that one.
+    "pom.xml": _pom(_JUPITER, build=(
+        "<build><plugins><plugin><groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>"
+        "<version>1.31.0</version><configuration><excludedMethods>twice</excludedMethods></configuration>"
+        "</plugin></plugins></build>"
+    )),
     "src/main/java/demo/Calc.java": (
         "package demo;\n\npublic class Calc {\n    public static boolean isAdult(int age) {\n"
         "        return age >= 18;\n    }\n\n    public static int twice(int value) {\n"
@@ -155,6 +163,7 @@ def test_pit_runs_on_a_target_with_its_own_build_command(tmp_path: Path) -> None
     ], result.message
     build = _result(outcome, "java-build")
     assert "target's build command" in build.message, build.message
+    assert "PIT did not use the PIT setting(s) excludedMethods" in result.message
 
 
 def test_jazzer_runs_on_a_target_with_its_own_build_command(tmp_path: Path) -> None:
@@ -169,3 +178,20 @@ def test_jazzer_runs_on_a_target_with_its_own_build_command(tmp_path: Path) -> N
         for item in result.sarif["runs"][0]["results"]
     }
     assert (jazzer.RULE_CRASH, "src/main/java/demo/Parser.java", 6) in found, result.message
+
+
+def test_the_code_track_s_build_gets_the_main_code_only(tmp_path: Path) -> None:
+    # forepass code builds with FOREPASS_TESTS=false, so the same command compiles no test.
+    target = _plant(tmp_path / "calc", _CALC)
+    stage = java_build.JavaBuildStage(lock=_LOCK, config=_config(), command_runner=process.SubprocessRunner())
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    try:
+        build = stage.result(base.RunnerContext(target_path=target, layout=layout))
+        assert build.path == "command" and build.status is base.RunnerStatus.RAN, build.message
+        (module,) = build.built_modules
+        assert (module.classes / "demo" / "Calc.class").is_file()
+        assert module.test_classes is None
+        assert not (build.workdir / "src" / "target" / "test-classes").exists()
+        assert not any(path.name.startswith("junit-") for path in module.classpath)
+    finally:
+        stage.cleanup()

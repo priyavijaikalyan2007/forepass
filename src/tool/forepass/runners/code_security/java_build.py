@@ -999,17 +999,49 @@ def _pitest_config(plugins: Sequence[maven_pom.Element]) -> tuple[tuple[str, tup
         if plugin.text_of("artifactId") != "pitest-maven":
             continue
         configuration = plugin.child("configuration")
-        if configuration is None:
-            return ()
-        pairs = []
-        for parameter in configuration.children:
-            if parameter.children:
-                values = tuple(item.text for item in parameter.children if item.text)
-            else:
-                values = tuple(part.strip() for part in parameter.text.split(",") if part.strip())
-            pairs.append((parameter.tag, values))
-        return tuple(pairs)
+        return _pitest_parameters(configuration) if configuration is not None else ()
     return ()
+
+
+def _pitest_parameters(configuration: maven_pom.Element) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Returns each parameter of a pitest-maven configuration element, with its values."""
+    pairs = []
+    for parameter in configuration.children:
+        if parameter.children:
+            values = tuple(item.text for item in parameter.children if item.text)
+        else:
+            values = tuple(part.strip() for part in parameter.text.split(",") if part.strip())
+        pairs.append((parameter.tag, values))
+    return tuple(pairs)
+
+
+def _pom_pitest(pom: Path, root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Returns the pitest-maven configuration of a module's pom and its parents, for the target's own build.
+
+    ForePass runs no Maven of its own then, so it has no effective pom. It reads the pom files instead. The
+    nearest pom wins for each parameter, and in a pom the plugins come before the pluginManagement. A direct call
+    such as `mvn pitest:mutationCoverage` takes the configuration of the pluginManagement too. Profiles are not
+    read, and a value with a property that the chain does not define is left out.
+    """
+    if not pom.is_file():
+        return ()
+    try:
+        chain, _complete = maven_pom.parent_chain(root, pom, maven_pom.read(pom))
+    except maven_pom.PomError:
+        return ()
+    defined = maven_pom.properties(chain)
+    found: dict[str, tuple[str, ...]] = {}
+    for _path, project in chain:
+        for section in (("build", "plugins"), ("build", "pluginManagement", "plugins")):
+            plugins = project.path(*section)
+            for plugin in plugins.children_named("plugin") if plugins is not None else ():
+                configuration = plugin.child("configuration")
+                if plugin.text_of("artifactId") != "pitest-maven" or configuration is None:
+                    continue
+                for name, values in _pitest_parameters(configuration):
+                    resolved = [maven_pom.resolve(value, defined) for value in values]
+                    found.setdefault(name, tuple(item[0] for item in resolved if item is not None))
+    return tuple(found.items())
 
 
 def _javac_records(workdir: Path) -> dict[str, list[tuple[str, ...]]]:
@@ -1253,7 +1285,11 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str, *, tests:
         release = _pom_release(target / relative / "pom.xml" if relative else target / "pom.xml", target)
         if found:
             module = JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file())
-            modules.append(_with_tests(module, folder, src, workdir, relative) if tests else module)
+            if tests:
+                module = _with_tests(module, folder, src, workdir, relative)
+                pom = target / relative / "pom.xml" if relative else target / "pom.xml"
+                module = dataclasses.replace(module, pitest=_pom_pitest(pom, target))
+            modules.append(module)
         else:
             reason = "The build left no target/classes or build/classes/java/main folder."
             modules.append(JavaModule(relative, None, (), sources, release, reason))

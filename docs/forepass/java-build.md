@@ -112,7 +112,8 @@ the command which build it needs, with the variable `FOREPASS_TESTS`:
   the tests too, and writes the test-scope classpath to the same file.
 
 With Maven, one command can serve both. The image test of ForePass runs this
-one:
+one. Its project keeps its offline Maven repository in the folder
+`offline-repo`, so the copy at `/work/src` holds it:
 
 ```toml
 java_build_command = 'if [ "$FOREPASS_TESTS" = true ]; then goal=test-compile; scope=test; else goal=compile; scope=compile; fi; mvn -o -B -ntp -Dmaven.repo.local=/work/src/offline-repo $goal org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile=forepass-classpath.txt -DincludeScope=$scope'
@@ -124,7 +125,8 @@ the test sources from `src/test/java`. A Gradle build keeps the test resources
 in `build/resources/test`, so its test classpath file should name that folder.
 
 The test-scope classpath of a JUnit 5 project often lacks the JUnit Platform
-launcher. Surefire and Gradle add it only while the tests run. ForePass copies
+launcher. Surefire adds it only while the tests run. Gradle before 9.0 adds it
+from its own distribution, and from 9.0 on the project must declare it. ForePass copies
 it from Maven Central, with its own build image, as its own build does. It
 needs the grant `maven = "resolve"` or `gradle = "resolve"` for that. Without
 the grant, the summary of the Java build names the jars that the tests lack.

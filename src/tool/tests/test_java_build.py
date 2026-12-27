@@ -311,6 +311,36 @@ def test_a_target_build_for_the_tests_without_the_grant_names_the_missing_launch
     assert not any(":copy " in " ".join(call) for call in runtime.calls)
 
 
+def test_a_target_build_for_the_tests_reads_pitest_maven_from_the_pom_chain(tmp_path: Path) -> None:
+    raw = {"java_build_command": "mvn -o test-compile", "java_build_image": "my-build:21", **_GRANT}
+    stage, context = _stage(tmp_path, raw, FakeRuntime())
+    pitest = "<groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>"
+    # The parent's pluginManagement gives a timeout and groups. The module's plugin replaces the groups, with a
+    # property of the parent, and a value whose property no pom defines is left out.
+    (context.target_path / "pom.xml").write_text(_PARENT.replace(
+        "<profiles>",
+        "<properties><slow>org.example.Slow</slow></properties><build><pluginManagement><plugins><plugin>"
+        f"{pitest}<configuration><timeoutConstant>9000</timeoutConstant><excludedGroups>a.B</excludedGroups>"
+        "</configuration></plugin></plugins></pluginManagement></build><profiles>",
+    ))
+    (context.target_path / "impl" / "pom.xml").write_text(
+        _CHILD + "<artifactId>impl</artifactId><build><plugins><plugin>"
+        f"{pitest}<configuration><excludedGroups><param>${{slow}}</param><param>${{missing}}</param></excludedGroups>"
+        "<excludedMethods>clamp</excludedMethods></configuration></plugin></plugins></build></project>"
+    )
+    build = dataclasses.replace(stage, tests=True).result(context)
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert dict(impl.pitest) == {
+        "excludedGroups": ("org.example.Slow",),
+        "excludedMethods": ("clamp",),
+        "timeoutConstant": ("9000",),
+    }
+    code = jb.JavaBuildStage(lock=_LOCK, config=Configuration(raw=raw), command_runner=FakeRuntime())
+    assert all(module.pitest == () for module in code.result(base.RunnerContext(
+        target_path=context.target_path, layout=output_layout.OutputLayout(output_root=tmp_path / "o2", run_id="r"),
+    )).modules)
+
+
 def test_a_gradle_command_gives_the_test_classes_of_gradle_s_layout(tmp_path: Path) -> None:
     raw = {"java_build_command": "gradle testClasses", "java_build_image": "my-build:21", **_GRANT}
     stage, context = _stage(tmp_path, raw, FakeRuntime(gradle=True))
