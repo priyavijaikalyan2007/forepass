@@ -11,6 +11,13 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-27
+
+### Added
+
+- The pack `forepass-ai-java` covers the rest of category 3 for Java (#473). A tool's argument in a shell, SQL, a script, a file path, or an outbound address is row T03-04. A model from a source that can change, or in Java serialization, is row T03-09. A model loader that reads what a request names, with no size check, is row T03-10.
+- The section `[tenancy]` names the target's tenancy model and tenant column (#473). With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
+
 ## 2026-12-26
 
 ### Added

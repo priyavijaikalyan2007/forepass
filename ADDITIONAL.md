@@ -98,6 +98,8 @@ On 26 December 2026 the user also chose two more rules for the test VM. `forepas
 
 On 27 December 2026 the user chose ForePass-written Opengrep rules for Java code that calls a model (#473). They cover rows T03-01, T03-03, T03-05, T03-06, and T03-08. The survey found no open-source tool with such rules. The rule for a model's reply in SQL or a shell does not merge with Find Security Bugs' injection rules. The two name different rows, and the merged view keeps one category for each finding.
 
+On 27 December 2026 the user chose to finish the whole T03 track for Java, with rows T03-04, T03-07, T03-09, and T03-10 too (#473). The tenant check of row T03-07 reads the section `[tenancy]` of the taxonomy's tenancy model. Without it, the check does not run. The check names a search without the tenant filter only when the filtered searches are more than half of the searches in view. The key `outlier_share` changes that share. A search whose filter is out of view is never a finding.
+
 A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
 Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.

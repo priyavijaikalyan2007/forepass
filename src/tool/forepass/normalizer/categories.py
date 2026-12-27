@@ -1593,6 +1593,10 @@ def load_opengrep_packs(rules_dir: Path) -> dict[str, str]:
     return packs
 
 
+# The rows of the Opengrep rules that ForePass derives in code from collector rules, which have no YAML of their own.
+_DERIVED_OPENGREP_ROWS = {"forepass.ai.java.vector-search-without-tenant-filter": "T03-07"}
+
+
 def load_opengrep_rows(rules_dir: Path) -> dict[str, str]:
     """Reads the taxonomy row of each ForePass Opengrep rule from its `forepass-row` metadata.
 
@@ -1624,6 +1628,8 @@ def load_opengrep_rows(rules_dir: Path) -> dict[str, str]:
             rule_id = rule.get("id")
             if isinstance(rule_id, str) and isinstance(row, str) and _TAXONOMY_ROW.match(row):
                 rows.setdefault(rule_id, row)
+    # The rules that ForePass derives from the results of collector rules, such as the T03-07 tenant check.
+    rows.update(_DERIVED_OPENGREP_ROWS)
     return rows
 
 

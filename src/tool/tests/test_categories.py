@@ -116,7 +116,10 @@ def test_the_rows_of_the_forepass_rules_are_read_from_their_metadata(tmp_path: P
     vendor = tmp_path / "vendor" / "elttam"
     vendor.mkdir(parents=True)
     (vendor / "x.yaml").write_text("rules:\n  - id: v\n    metadata:\n      forepass-row: T01-01\n", encoding="utf-8")
-    assert categories.load_opengrep_rows(tmp_path) == {"forepass.java.a": "T08-03"}
+    # The T03-07 rule has no YAML, since ForePass derives it from collector rules in code (#473).
+    assert categories.load_opengrep_rows(tmp_path) == {
+        "forepass.java.a": "T08-03", "forepass.ai.java.vector-search-without-tenant-filter": "T03-07"
+    }
     assert categories.load_opengrep_rows(tmp_path / "absent") == {}
 
 

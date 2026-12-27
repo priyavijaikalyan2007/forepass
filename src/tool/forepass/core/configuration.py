@@ -240,6 +240,10 @@ _SETTINGS: dict[str, SettingSpec] = {
     # as the user chose on 26 December 2026. The grant `[network] testcontainers = "pull"` lets the VM download
     # their images.
     "test_vm": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
+    # The target's tenancy model, per the taxonomy's section "Tenancy model": model = "column" with the column that
+    # holds the tenant, or "schema", "database", or "none". The tenant checks, such as T03-07, run only for the
+    # model "column" (#473).
+    "tenancy": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
@@ -304,6 +308,27 @@ _NOT_READ_YET: frozenset[str] = frozenset(
 # A per-folder file may narrow only these neutral settings. Each names paths,
 # which the loader makes relative to the target root.
 _FOLDER_ALLOWED: frozenset[str] = frozenset({"suppressions", "exclude_paths"})
+
+
+# The tenancy models of the taxonomy's section "Tenancy model" (#473).
+_TENANCY_MODELS = ("column", "schema", "database", "none")
+_TENANT_COLUMN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class Tenancy:
+    """The target's tenancy model.
+
+    Attributes:
+        model: "column", "schema", "database", or "none".
+        column: The column or metadata key that holds the tenant, for the model "column", or None.
+        outlier_share: The share of the searches in view that must filter on the column before the tenant check
+            calls each other search an outlier. The default 0.5 needs more than half.
+    """
+
+    model: str
+    column: str | None = None
+    outlier_share: float = 0.5
 
 
 @dataclass(frozen=True)
@@ -945,6 +970,44 @@ class Configuration:
         if not isinstance(value, bool):
             raise ForePassError("The setting 'test_vm' expects true or false.")
         return value
+
+    def tenancy(self) -> "Tenancy | None":
+        """Returns the target's tenancy model from the section `[tenancy]`, or None when the section is absent.
+
+        The model "column" names the column, or the metadata key, that holds the tenant, such as "tenant_id".
+        The key outlier_share sets how many searches must filter on it before the others are outliers.
+
+        Raises:
+            ForePassError: If the section, its model, or its column is not valid.
+        """
+        value = self.raw.get("tenancy")
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ForePassError('The setting \'tenancy\' expects a table, such as [tenancy] model = "column".')
+        unknown = sorted(set(value) - {"model", "column", "outlier_share"})
+        if unknown:
+            raise ForePassError(
+                f"The section [tenancy] has no key {unknown[0]!r}. Its keys are model, column, and outlier_share."
+            )
+        model = value.get("model")
+        if model not in _TENANCY_MODELS:
+            raise ForePassError(
+                "The setting [tenancy] model expects one of " + ", ".join(f'"{name}"' for name in _TENANCY_MODELS) + "."
+            )
+        column = value.get("column")
+        if model == "column":
+            if not isinstance(column, str) or not _TENANT_COLUMN.match(column):
+                raise ForePassError(
+                    'The model "column" of [tenancy] needs a column, such as column = "tenant_id": a name of letters,'
+                    " digits, and underscores."
+                )
+        elif column is not None:
+            raise ForePassError(f'The model "{model}" of [tenancy] takes no column.')
+        share = value.get("outlier_share", 0.5)
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share < 1:
+            raise ForePassError("The setting [tenancy] outlier_share expects a number from 0 up to, but not to, 1.")
+        return Tenancy(model=model, column=column if model == "column" else None, outlier_share=float(share))
 
     def fuzz_minutes(self) -> float:
         """Returns the fuzzing time of each fuzz test of `forepass fuzz`, in minutes, 5 by default.

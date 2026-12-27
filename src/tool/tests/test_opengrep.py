@@ -312,3 +312,7 @@ def test_the_ai_rules_share_their_request_sources_and_system_prompt_sinks() -> N
     assert rules["secret-in-system-prompt"]["pattern-sinks"] == system
     secret_sinks = rules["secret-in-prompt"]["pattern-sinks"]
     assert all(sink in secret_sinks for sink in system)
+    # The loader rule of T03-10 reads the same request data, and uploads besides.
+    request = rules["request-data-in-system-prompt"]["pattern-sources"]
+    loader = rules["model-loaded-from-request-without-size-limit"]["pattern-sources"]
+    assert loader[: len(request)] == request and len(loader) > len(request)

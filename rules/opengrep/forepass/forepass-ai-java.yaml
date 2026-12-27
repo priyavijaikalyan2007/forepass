@@ -453,6 +453,155 @@ rules:
               - pattern: $CLIENT.$VERB().uri($X, ...)
           - focus-metavariable: $X
 
+  # T03-09. A model file runs on the target's own machine. A source that can change, such as a branch of a model
+  # hub or an address with no checksum, lets whoever controls it change the model. DJL checks the SHA-1 of a file
+  # only when the artifact's metadata lists one (AbstractRepository.validateChecksum). The metadata of a plain
+  # http or https address lists none (SimpleUrlRepository), so the rule reads those. A djl:// address names an
+  # artifact of DJL's own model zoo, which the rule does not read. DJL's HuggingFaceTokenizer.newInstance(name)
+  # and LangChain4j's Jlama models download from the Hugging Face Hub with no revision, so neither can pin one.
+  # Names from DJL 0.41.0 and LangChain4j's main branch, 1.26-SNAPSHOT, on 27 December 2026. G-SEC-34's remote model code has no Java form in these libraries:
+  # only DJL's Python converter passes trust_remote_code.
+  - id: forepass.ai.java.model-from-unpinned-source
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This code loads a model or a tokenizer from a source that can change: a web address with no checksum, a
+      branch of the Hugging Face Hub, or a Hub name with no revision. Whoever controls the source can change the
+      model that runs here. Download a fixed revision, check its SHA-256, and load the file by its path.
+    metadata:
+      forepass-row: T03-09
+      cwe: "CWE-494: Download of Code Without Integrity Check"
+    pattern-either:
+      - patterns:
+          - pattern: (Criteria.Builder $B).optModelUrls("$URL")
+          - metavariable-regex:
+              metavariable: $URL
+              regex: (?i)^https?://
+      - patterns:
+          - pattern: Criteria.builder(). ... .optModelUrls("$URL")
+          - metavariable-regex:
+              metavariable: $URL
+              regex: (?i)^https?://
+      - patterns:
+          - pattern-either:
+              - pattern: HuggingFaceTokenizer.newInstance("$NAME")
+              - pattern: HuggingFaceTokenizer.newInstance("$NAME", $OPTIONS)
+          - metavariable-regex:
+              metavariable: $NAME
+              # A Hub name, such as "sentence-transformers/all-MiniLM-L6-v2", and not a path of a file.
+              regex: ^[A-Za-z0-9][\w.-]*(/[\w.-]+)?$
+      - patterns:
+          - pattern: $JLAMA.builder(). ... .modelName($NAME). ... .build()
+          - metavariable-regex:
+              metavariable: $JLAMA
+              regex: ^Jlama\w*Model$
+      # A model or tokenizer file on a branch of GitHub, which can move. Spring AI 2.1.2-SNAPSHOT's TransformersEmbeddingModel
+      # loads its default model and tokenizer from such addresses when the code sets neither resource.
+      - pattern-regex: '(?m)^(?![ \t]*(?://|/\*|\*)).*?\K"https?://(?:raw|media)\.githubusercontent\.com/[^"\s]*/(?:refs/heads/)?(?:main|master)/[^"\s]*(?:\.(?:onnx|bin|pt|pth|safetensors|gguf|h5|pb|tflite|ckpt)|tokenizer[^"\s/]*\.json)"'
+      - patterns:
+          - pattern: new TransformersEmbeddingModel(...)
+          - pattern-not-inside: |
+              $M = new TransformersEmbeddingModel(...);
+              ...
+              $M.setModelResource(...);
+      # A file address of the Hugging Face Hub on a branch, which can move, and not on a commit. A line of a comment,
+      # which starts with //, /*, or *, does not count.
+      - pattern-regex: '(?m)^(?![ \t]*(?://|/\*|\*)).*?\K"https?://huggingface\.co/[^"\s]+/resolve/(main|master)/[^"\s]*"'
+
+  # T03-09. Java serialization runs code of any class on the classpath while it reads. A model file in that format
+  # can run code when it loads. Weka's SerializationHelper reads with an ObjectInputStream whose resolveClass loads
+  # any class by its name, with no filter (Weka 3.8). Tribuo 5.0's Model.deserializeFromFile reads protobuf, and
+  # Smile's SmileObjectInputStream allows only Smile's classes, so the rule reads neither. A cast of readObject() to a
+  # model type, such as Tribuo's older (Model) ois.readObject(), is in view. Find Security Bugs reports each ObjectInputStream too, in category 1.
+  - id: forepass.ai.java.model-in-unsafe-format
+    languages: [java]
+    severity: WARNING
+    message: >-
+      This code loads a model with Java serialization, which can run code of any class on the classpath while it
+      reads. A changed model file can then run code on this machine. Load models in a format that holds data
+      only, such as ONNX or protobuf, or read with an ObjectInputFilter that allows only the model's classes.
+    metadata:
+      forepass-row: T03-09
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+    pattern-either:
+      - pattern: SerializationHelper.read(...)
+      - pattern: SerializationHelper.readAll(...)
+      - pattern: weka.core.SerializationHelper.read(...)
+      - pattern: weka.core.SerializationHelper.readAll(...)
+      - patterns:
+          - pattern: ($TYPE) $STREAM.readObject()
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(\w+\.)*\w*(Model|Classifier|Clusterer|Network|Predictor|Regressor|Estimator|Pipeline)(<.*>)?$
+          - pattern-not-inside: |
+              $S.setObjectInputFilter(...);
+              ...
+
+  # T03-10. None of these loaders has an option that limits the size of what it loads: DJL's Criteria.Builder,
+  # ONNX Runtime's SessionOptions, LangChain4j's InMemoryEmbeddingStore, which parses the whole file into memory,
+  # and OnnxEmbeddingModel. A file, an address, or bytes that a request names can then use the memory of the
+  # server. The size limit of an
+  # upload, such as spring.servlet.multipart.max-file-size, is out of the rule's view, so a finding is a note.
+  - id: forepass.ai.java.model-loaded-from-request-without-size-limit
+    languages: [java]
+    severity: INFO
+    message: >-
+      A file, an address, or bytes from a request reach a model or embedding loader, and the method checks no size.
+      The loader has no size limit of its own, so a large file can use the memory of the server. Check the size
+      before the load, and allow only the models that the code names.
+    metadata:
+      forepass-row: T03-10
+      cwe: "CWE-789: Memory Allocation with Excessive Size Value"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $R $M(..., @$A $T $P, ...) { ... }
+              - pattern-inside: $R $M(..., @$A(...) $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(RequestParam|RequestBody|PathVariable|RequestHeader|RequestPart|ModelAttribute|CookieValue|QueryParam|PathParam|FormParam|HeaderParam|CookieParam|MatrixParam|BeanParam)$
+          - pattern: $P
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+      - pattern: (HttpServletRequest $REQ).getParameterValues(...)
+      - pattern: (HttpServletRequest $REQ).getHeader(...)
+      - pattern: (HttpServletRequest $REQ).getQueryString()
+      - pattern: (HttpServletRequest $REQ).getReader()
+      - pattern: (HttpServletRequest $REQ).getInputStream()
+      # The user's query in a LangChain4j retrieval pipeline, such as in a QueryRouter or a QueryTransformer.
+      - pattern: (Query $QUERY).text()
+      # An upload of Spring or of the servlet API.
+      - pattern: (MultipartFile $UPLOAD).getBytes()
+      - pattern: (MultipartFile $UPLOAD).getInputStream()
+      - pattern: (MultipartFile $UPLOAD).getResource()
+      - pattern: (Part $PART).getInputStream()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: (Criteria.Builder $B).optModelUrls($X)
+              - pattern: (Criteria.Builder $B).optModelPath($X)
+              - pattern: Criteria.builder(). ... .optModelUrls($X)
+              - pattern: Criteria.builder(). ... .optModelPath($X)
+              - pattern: HuggingFaceTokenizer.newInstance($X, ...)
+              - pattern: (OrtEnvironment $ENV).createSession($X, ...)
+              - pattern: InMemoryEmbeddingStore.fromFile($X)
+              - pattern: InMemoryEmbeddingStore.fromJson($X)
+              - pattern: new OnnxEmbeddingModel($X, ...)
+              - pattern: Model.deserializeFromFile($X)
+              - pattern: Model.deserializeFromStream($X)
+              - pattern: SerializationHelper.read($X)
+          # A check of the size before the load, such as of an upload's getSize() or of Files.size().
+          - pattern-not-inside: |
+              if (<... $A.getSize() ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              if (<... Files.size(...) ...>) { ... }
+              ...
+          - focus-metavariable: $X
+
   # T03-05. A prompt goes to the model's provider, and the model can repeat it to the user. A secret or a sensitive
   # personal value in it reaches both.
   - id: forepass.ai.java.secret-in-prompt
@@ -706,3 +855,38 @@ rules:
       - patterns:
           - pattern: ResponseCreateParams.builder(). ... .build()
           - pattern-not: ResponseCreateParams.builder(). ... .maxOutputTokens(...). ... .build()
+
+  # Collectors for T03-07. A tenant filter is right or wrong only beside the other searches of the target, so these
+  # rules find each vector search and each filter set at run time, and ForePass compares them in tenant_filter.py.
+  # The runner keeps their results out of the report. Names from the main branches of LangChain4j, 1.26-SNAPSHOT,
+  # and Spring AI, 2.1.2-SNAPSHOT, on 27 December 2026.
+  - id: forepass.collect.ai.java.vector-search
+    languages: [java]
+    severity: INFO
+    message: A vector search, which the T03-07 check compares with the other searches of the target.
+    pattern-either:
+      # LangChain4j: a search request, a content retriever, and the old findRelevant() with no filter.
+      - pattern: EmbeddingSearchRequest.builder(). ... .build()
+      - pattern: EmbeddingStoreContentRetriever.builder(). ... .build()
+      # The constructors and from() of a content retriever, and the constructor of a search request, whose
+      # fourth argument is the filter.
+      - pattern: new EmbeddingStoreContentRetriever(...)
+      - pattern: EmbeddingStoreContentRetriever.from(...)
+      - pattern: new EmbeddingSearchRequest($EMBEDDING, $MAX, $MIN, $FILTER)
+      - pattern: (EmbeddingStore $STORE).findRelevant(...)
+      # Spring AI: a search request, a search by text alone, a document retriever, and a question answer advisor.
+      - pattern: SearchRequest.builder(). ... .build()
+      - pattern: (VectorStore $STORE).similaritySearch((String $QUERY))
+      - pattern: $STORE.similaritySearch("...")
+      - pattern: VectorStoreDocumentRetriever.builder(). ... .build()
+      - pattern: QuestionAnswerAdvisor.builder(...). ... .build()
+      - pattern: new QuestionAnswerAdvisor(...)
+
+  # Spring AI's advisor and retriever also take a filter at run time, through an advisor parameter.
+  - id: forepass.collect.ai.java.vector-search-runtime-filter
+    languages: [java]
+    severity: INFO
+    message: A filter that a call gives a vector search at run time.
+    pattern-either:
+      - pattern: $SPEC.param(QuestionAnswerAdvisor.FILTER_EXPRESSION, $FILTER)
+      - pattern: $SPEC.param(VectorStoreDocumentRetriever.FILTER_EXPRESSION, $FILTER)

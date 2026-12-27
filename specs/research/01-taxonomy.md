@@ -261,16 +261,16 @@ The references in this category are the identifiers of the OWASP Top 10 for Larg
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T03-01 | Untrusted content placed in a prompt without separation from instructions | LLM01 | Data-flow analysis | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.request-data-in-system-prompt` and `forepass.ai.java.request-data-joined-with-instructions` (#473) |
+| T03-01 | Untrusted content placed in a prompt without separation from instructions | LLM01 | Data-flow analysis | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.request-data-in-system-prompt`, `forepass.ai.java.request-data-joined-with-instructions`, and `forepass.ai.java.parameter-in-system-prompt-template` (#473) |
 | T03-02 | Running model that follows injected instructions | LLM01 | Runtime probe | L1 | Live, read-write | garak |
 | T03-03 | Model output used in a dangerous sink, such as SQL, a shell, HTML, or `eval` | LLM05 | Data-flow analysis | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.model-output-in-dangerous-sink` (#473) |
-| T03-04 | Agent tool with more permission than its task needs | LLM06 | Configuration query | L1 | Code | assay |
+| T03-04 | Agent tool with more permission than its task needs | LLM06 | Configuration query | L1 | Code | assay. For Java: `forepass.ai.java.tool-argument-in-dangerous-call`, a tool argument in a shell, SQL, a script, a file path, or an outbound address (#473) |
 | T03-05 | Secret or personal data placed in a prompt | LLM02 | Data-flow analysis | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.secret-in-prompt` (#473) |
 | T03-06 | Secret or internal rule stored in a system prompt | LLM07 | Pattern match | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.secret-in-system-prompt` (#473) |
-| T03-07 | Retrieval query on a vector store without the tenant filter that sibling queries have | LLM08 | Outlier check | L3 | Code | Custom |
+| T03-07 | Retrieval query on a vector store without the tenant filter that sibling queries have | LLM08 | Outlier check | L3 | Code | Custom. For Java: `forepass.ai.java.vector-search-without-tenant-filter`, which compares the vector searches that Opengrep collects. It runs with the tenancy model `column` (#473) |
 | T03-08 | Model call without a limit on tokens, cost, or calls for each user | LLM10 | Outlier check, pattern match | L2 | Code | Opengrep rule. Partly checkable. For Java: `forepass.ai.java.model-call-without-token-limit` (#473) |
-| T03-09 | Model file or dataset loaded from an unpinned source, or in an unsafe format such as `pickle` | LLM03 | Pattern match | L2 | Code | Opengrep rule, Bandit |
-| T03-10 | Model, dataset, or embedding file loaded without a limit on its size or memory use | LLM10 | Pattern match | L2 | Code | Opengrep rule |
+| T03-09 | Model file or dataset loaded from an unpinned source, or in an unsafe format such as `pickle` | LLM03 | Pattern match | L2 | Code | Opengrep rule, Bandit. For Java: `forepass.ai.java.model-from-unpinned-source` and `forepass.ai.java.model-in-unsafe-format` (#473) |
+| T03-10 | Model, dataset, or embedding file loaded without a limit on its size or memory use | LLM10 | Pattern match | L2 | Code | Opengrep rule. For Java: `forepass.ai.java.model-loaded-from-request-without-size-limit`, a loader that reads what a request names (#473) |
 
 ### Category 4: concurrency correctness
 

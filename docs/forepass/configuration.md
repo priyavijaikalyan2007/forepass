@@ -152,6 +152,7 @@ This rule stops one global file from widening access to every target.
 | `java_build_maven_config` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_skip_plugins` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_gradle_version` | Neutral | Global or per-target | A later layer replaces the value |
+| `tenancy` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -172,6 +173,25 @@ This rule stops one global file from widening access to every target.
 No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
 `min_tool_age_days`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
+
+## The tenancy model
+
+The section `[tenancy]` says how the target keeps the data of its tenants
+apart. The tenant checks read it, such as the
+[tenant check of vector searches](code-security-opengrep.md#the-tenant-check-of-vector-searches),
+row T03-07. Without the section, these checks do not run.
+
+| Key | Value |
+|---|---|
+| `model` | `column`, when each row or document names its tenant. `schema`, `database`, or `none` otherwise |
+| `column` | For the model `column` only: the column or metadata key that names the tenant, such as `tenant_id` |
+| `outlier_share` | The share of the searches in view that must filter on the column before the others count as outliers. A number from 0 up to 1. The default 0.5 needs more than half |
+
+```toml
+[tenancy]
+model = "column"
+column = "tenant_id"
+```
 
 ## The output folder
 

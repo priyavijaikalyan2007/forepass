@@ -143,7 +143,7 @@ step covers it. "Other track" names the track that covers it.
 |---|---|---|---|---|---|
 | 1, code security | Find Security Bugs, Opengrep with new Java and Keycloak rules, PMD "security" | Not applicable | Custom pattern checks. Row T01-27 for the Java side | The secret scanners, today | Custom, and the secret scanners today |
 | 2, supply chain | Not applicable | osv-scanner (#98), Dependency-Check, custom Maven checks, the Keycloak version check | Not applicable | Not applicable | Custom: image digest. The Dockerfile has hadolint today |
-| 3, AI-specific security | ForePass's Opengrep pack `forepass-ai-java` for T03-01, T03-03, T03-05, T03-06, and T03-08 (#473). The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
+| 3, AI-specific security | ForePass's Opengrep pack `forepass-ai-java` for T03-01 and T03-03 to T03-10 (#473). The sample calls no model | Not applicable | Not applicable | Not applicable | Not applicable |
 | 4, concurrency | SpotBugs, PMD "multithreading", Error Prone, Infer (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
@@ -1385,6 +1385,59 @@ The test of the whole command downloads JUnit and an older Jazzer from Maven
 Central. It runs only with `FOREPASS_IMAGE_TESTS=1` and
 `FOREPASS_NETWORK_TESTS=1`.
 
+### AI rules, with Task #473
+
+The survey found no open-source tool with Java rules for category 3. So
+ForePass wrote the pack `forepass-ai-java`, with eleven rules and two
+collectors. Each rule runs by default.
+
+The API names come from the source of each library. LangChain4j and Spring AI
+were read on their main branches, 1.26-SNAPSHOT and 2.1.2-SNAPSHOT, on 27
+December 2026. The others were DJL 0.41.0, Weka 3.8, and ONNX Runtime's main
+branch. The SDKs were OpenAI's 5.12.1 and Anthropic's 3.27.0.
+
+The pack ran on public code that calls a model, and on public code that calls
+none. The counts are findings of each rule on 27 December 2026.
+
+| Repository | Findings |
+|---|---|
+| langchain4j-examples | 83 token, 11 template, 5 unpinned model, 1 joined prompt |
+| spring-ai-examples | 8 tool argument, 2 joined prompt |
+| spring-petclinic-ai | None |
+| spring-petclinic-langchain4j | 1 joined prompt |
+| azure-search-openai-demo-java | 1 system prompt, 1 joined prompt, 1 token |
+| quarkus-langchain4j | 6 token, 4 template, 1 unpinned model |
+| openai-java | 21 token |
+| anthropic-sdk-java | None |
+| LangChain4j | 346 token, 17 unpinned model, 10 template, 4 joined prompt, 2 tool argument, 1 reply in SQL |
+| Spring AI | 70 unpinned model, 18 token, 5 joined prompt |
+| DJL | 38 unpinned model |
+| Smile | 1 unsafe format |
+| Tribuo, langchain4j-embeddings | None |
+| Keycloak, Scoold, rskj, caffeine | None |
+
+Most token findings are in tests and examples, which build a model with no
+limit. Each finding that was read was true for its rule. The two tool findings
+in Spring AI's examples are a file path and a shell command that the model
+chooses. Spring AI's 70 unpinned models are mostly tests that build
+`TransformersEmbeddingModel` with its default model, which Spring AI loads from
+a branch of GitHub. Smile's finding is its Spark module, which reads a model
+with a plain `ObjectInputStream`. No public code that was read loads a model
+from what a request names, so the size rule found nothing.
+
+Three changes came from these runs. The token rule skips Spring AI's builders
+with options, which gave 113 false findings in Spring AI. The address rule
+skips a line of a comment, which gave one false finding in Tribuo. And the
+tenant check reads a search only in a file that imports LangChain4j or Spring
+AI. Keycloak's SCIM client has a `SearchRequest` of its own.
+
+The tenant check ran with a tenant column on two repositories:
+langchain4j-examples with `userId`, and quarkus-langchain4j with `tenant_id`.
+In each, the filtered searches were less than half, 10 of 59 and 3 of 49. So
+the check named no outlier, and its note gave the counts. An earlier version
+compared each search with any filtered search. It named 49 searches in
+langchain4j-examples, most of them separate examples.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
@@ -2492,9 +2545,8 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #476 | A newer JDK for ForePass's own Gradle build. Shipped, closed on 26 December 2026 |
 | #477 | A name in the network table that is not a grant is an error. Shipped, closed on 26 December 2026 |
 
-Three cells of the section "Categories" stay open. Category 3 has no Java
-tool, and Task #473 holds its survey. Category 7 was not surveyed, and Task
-#474 holds that survey. Checkstyle and google-java-format belong to Epic #55.
+Two cells of the section "Categories" stay open. Category 7 was not surveyed,
+and Task #474 holds that survey. Checkstyle and google-java-format belong to Epic #55.
 
 ## Sources
 

@@ -102,8 +102,9 @@ set, can carry a ForePass comment that says so.
 ## Rules for Java code that calls a model
 
 `forepass-ai-java.yaml` holds the rules of category 3, AI-specific security,
-for Java. They read four libraries: LangChain4j, Spring AI, the OpenAI Java SDK,
-and the Anthropic Java SDK. Each rule has a planted case and a safe case in
+for Java. They read four model libraries: LangChain4j, Spring AI, the OpenAI
+Java SDK, and the Anthropic Java SDK. The model file rules also read DJL, ONNX
+Runtime, and Weka. Each rule has a planted case and a safe case in
 `forepass-ai-java.java`.
 
 | Rule | Row | What it finds | The safe form |
@@ -115,10 +116,14 @@ and the Anthropic Java SDK. Each rule has a planted case and a safe case in
 | `forepass.ai.java.tool-argument-in-dangerous-call` | T03-04 | A tool whose argument, which the model chooses, reaches a shell, SQL text, a script engine, a file path, or an outbound address | Give the tool a fixed command or a query with bound parameters, check a path against one folder, or allow a list of hosts |
 | `forepass.ai.java.secret-in-prompt` | T03-05 | A password, a key, a token, or a card number that reaches a prompt | Give the model an identifier or a masked value |
 | `forepass.ai.java.secret-in-system-prompt` | T03-06 | A system prompt whose text looks like a secret, such as `password is ...` or an API key | Keep secrets out of the prompt, and enforce each rule in code |
+| `forepass.ai.java.vector-search-without-tenant-filter` | T03-07 | A vector search with no filter on the tenant column, when most searches of the target filter on it. See [the tenant check](#the-tenant-check-of-vector-searches) | Add the filter on the tenant column, as the other searches do |
 | `forepass.ai.java.model-call-without-token-limit` | T03-08 | A model client or request with no limit on the reply's tokens | Set `maxTokens`, `maxCompletionTokens`, or `maxOutputTokens`, and a limit for each user |
+| `forepass.ai.java.model-from-unpinned-source` | T03-09 | A model or a tokenizer from a source that can change. Examples are an `http` address in DJL's `optModelUrls`, a Hugging Face Hub name with no revision, and a file on a branch. Spring AI's `TransformersEmbeddingModel` with its default model counts too | Download a fixed revision, check its SHA-256, and load the file by its path |
+| `forepass.ai.java.model-in-unsafe-format` | T03-09 | A model that Java serialization reads: Weka's `SerializationHelper.read`, or an `ObjectInputStream` whose result the code casts to a model type | Load a format that holds data only, such as ONNX or protobuf, or set an `ObjectInputFilter` that allows only the model's classes |
+| `forepass.ai.java.model-loaded-from-request-without-size-limit` | T03-10 | A file, an address, or bytes from a request that reach a model or embedding loader. The method checks no size | Check the size first, and allow only the models that the code names |
 
-The joined-instructions rule, the template rule, and the token rule report a
-`note`. The others report a `warning`.
+The joined-instructions rule, the template rule, the token rule, and the size
+rule report a `note`. The others report a `warning`.
 
 Request data is a parameter with an annotation such as `@RequestParam`,
 `@RequestBody`, or `@QueryParam`, or a value that `HttpServletRequest` returns.
@@ -150,6 +155,22 @@ Some things stay out of the rules' view:
   AI's `@McpTool` methods, LangChain4j's `ToolExecutor`, and Spring AI's
   `FunctionToolCallback` with a lambda. Whether a task needs the call is out of
   its view, so it names each such call.
+- The model file rules read the code. A model address in application
+  properties, such as Spring AI's
+  `spring.ai.embedding.transformer.onnx.modelUri`, is out of their view.
+- DJL checks the SHA-1 of a file when the artifact's metadata lists one. A
+  `djl://` address names an artifact of DJL's own model zoo, so the rule does
+  not report it. A plain `http` or `https` address has no such hash.
+- The size rule cannot read a limit that a server sets for each upload, such as
+  `spring.servlet.multipart.max-file-size`. So it reports a `note`. None of the
+  loaders that it reads has an option that limits the size of what it loads.
+  No public code that ForePass ran it on loads a model from a request, so it
+  has been checked only on its planted cases.
+- Tribuo 5.0 reads its models with protobuf, and Smile's own reader allows
+  only its own classes. So the format rule reads neither. A Smile model that your code
+  reads with a plain `ObjectInputStream` is in view.
+- Find Security Bugs reports each `ObjectInputStream` read too, in category 1.
+  Both findings stay, as with the reply rule.
 - In the cross-file mode, Opengrep 2.1.0 does not read a lambda in a field's
   initializer. A tool or a callback that a field holds is out of the rules'
   view. One that a method builds is in view.
@@ -157,6 +178,47 @@ Some things stay out of the rules' view:
 The reply rule and Find Security Bugs can both report one SQL or command line.
 Both findings stay, since each names a different row: the reply rule in
 category 3, and the injection rule in category 1.
+
+### The tenant check of vector searches
+
+A tenant filter is right or wrong only beside the other searches of the
+target. For example, nine searches filter on `tenant_id`, and one does not. That
+one search can return the documents of every tenant. So this check compares
+the searches, and it runs only when you name the tenant column:
+
+```toml
+[tenancy]
+model = "column"
+column = "tenant_id"
+```
+
+Without the section, the check does not run, and the run's note says how many
+vector searches ForePass found. The models `schema`, `database`, and `none`
+need no filter in each search, so the check does not run for them either.
+
+Two rules of the pack collect the searches. They read LangChain4j's
+`EmbeddingSearchRequest` and `EmbeddingStoreContentRetriever`. They read Spring
+AI's `SearchRequest`, `similaritySearch`, `VectorStoreDocumentRetriever`, and
+`QuestionAnswerAdvisor`, and each filter that a call passes at run time. Their
+results stay out of the report. ForePass then sorts each search by its filter:
+
+| The search | How the check counts it |
+|---|---|
+| Its filter names the tenant column | Filtered |
+| Its filter is a literal expression, or a variable that the file defines once, and does not name the column | Without the filter |
+| It sets no filter | Without the filter |
+| Its filter is out of view, such as a helper call, a parameter, a field, or a variable that the file defines more than once | Out of view. Never a finding |
+
+When the filtered searches are more than half of the searches in view, each
+search without the filter is a finding, at the level `warning`. Otherwise the
+note gives the counts, and the check names no search. To change the share, set
+`outlier_share`, a number from 0 up to 1, in `[tenancy]`. For example, with
+`outlier_share = 0`, one filtered search is enough.
+
+A search counts only in a file that imports LangChain4j or Spring AI, so a
+`SearchRequest` of another library is out of view. To hide one finding, put
+`// nosemgrep: forepass.ai.java.vector-search-without-tenant-filter` on the
+line of the search or the line before it.
 
 ## Run it
 

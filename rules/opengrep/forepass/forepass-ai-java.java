@@ -12,6 +12,9 @@
 
 package org.example.assistant;
 
+import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
+import ai.djl.repository.zoo.Criteria;
+import ai.onnxruntime.OrtEnvironment;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.openai.client.OpenAIClient;
@@ -30,7 +33,14 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.rag.query.Query;
+import dev.langchain4j.model.jlama.JlamaChatModel;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
+import java.io.ObjectInputStream;
+import weka.classifiers.Classifier;
+import weka.core.SerializationHelper;
+import org.springframework.ai.transformers.TransformersEmbeddingModel;
+import org.springframework.web.multipart.MultipartFile;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.V;
@@ -317,6 +327,73 @@ public class AssistantController {
         throw new IllegalStateException(e);
       }
     }).build();
+  }
+
+  // T03-09: a model from a source that can change, or in an unsafe format.
+
+  public Object models() throws Exception {
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    Criteria.builder().optModelUrls("https://models.example.com/resnet18.zip").build();
+    // ok: forepass.ai.java.model-from-unpinned-source
+    Criteria.builder().optModelUrls("djl://ai.djl.pytorch/resnet").build();
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    HuggingFaceTokenizer.newInstance("sentence-transformers/all-MiniLM-L6-v2");
+    // ok: forepass.ai.java.model-from-unpinned-source
+    HuggingFaceTokenizer.newInstance(Paths.get("/srv/models/tokenizer.json"));
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    JlamaChatModel.builder().modelName("tjake/Llama-3.2-1B-Instruct-JQ4").build();
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    String latest = "https://huggingface.co/org/model/resolve/main/model.onnx";
+    // ok: forepass.ai.java.model-from-unpinned-source
+    // See "https://huggingface.co/org/model/resolve/main/README.md" for the model card.
+    // ok: forepass.ai.java.model-from-unpinned-source
+    String pinned = "https://huggingface.co/org/model/resolve/4f2c1e9a7b3d5c8e0f1a2b3c4d5e6f7a8b9c0d1e/model.onnx";
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    String branch = "https://raw.githubusercontent.com/org/repo/main/models/minilm/tokenizer.json";
+    // ok: forepass.ai.java.model-from-unpinned-source
+    String readme = "https://raw.githubusercontent.com/org/repo/main/README.md";
+    // ruleid: forepass.ai.java.model-from-unpinned-source
+    TransformersEmbeddingModel defaults = new TransformersEmbeddingModel();
+    // ok: forepass.ai.java.model-from-unpinned-source
+    TransformersEmbeddingModel own = new TransformersEmbeddingModel();
+    own.setModelResource("file:/srv/models/minilm.onnx");
+    return latest + pinned + branch + readme + defaults + own;
+  }
+
+  public Object unsafeModel(ObjectInputStream stream) throws Exception {
+    // ruleid: forepass.ai.java.model-in-unsafe-format
+    Classifier classifier = (Classifier) SerializationHelper.read("/srv/models/spam.model");
+    // ruleid: forepass.ai.java.model-in-unsafe-format
+    Classifier other = (Classifier) stream.readObject();
+    // ok: forepass.ai.java.model-in-unsafe-format
+    String name = (String) stream.readObject();
+    return classifier.toString() + other + name;
+  }
+
+  // T03-10: a model or embedding file that a request names, with no size check.
+
+  public Object uploadEmbeddings(MultipartFile file) throws Exception {
+    String json = new String(file.getBytes());
+    // ruleid: forepass.ai.java.model-loaded-from-request-without-size-limit
+    return InMemoryEmbeddingStore.fromJson(json);
+  }
+
+  public Object uploadModel(MultipartFile file, OrtEnvironment env) throws Exception {
+    // ruleid: forepass.ai.java.model-loaded-from-request-without-size-limit
+    return env.createSession(file.getBytes());
+  }
+
+  public Object checkedUpload(MultipartFile file, OrtEnvironment env) throws Exception {
+    if (file.getSize() > 50_000_000L) {
+      throw new IllegalArgumentException("The model is too large.");
+    }
+    // ok: forepass.ai.java.model-loaded-from-request-without-size-limit
+    return env.createSession(file.getBytes());
+  }
+
+  public Object namedModel(@RequestParam String url) throws Exception {
+    // ruleid: forepass.ai.java.model-loaded-from-request-without-size-limit
+    return Criteria.builder().optModelUrls(url).build();
   }
 
   // T03-05: a secret or a sensitive personal value in a prompt.

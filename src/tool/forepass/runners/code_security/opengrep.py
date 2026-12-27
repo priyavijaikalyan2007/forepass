@@ -19,14 +19,15 @@ read-only, offline. It converts Opengrep's SARIF to ForePass findings. When the
 image is not built, it skips with a hint to run the build script.
 """
 
+import dataclasses
 from pathlib import Path
 
-from forepass.core import container, process, sarif, tool_lock
+from forepass.core import container, line_keys, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
 from forepass.runners import base, exclusions
-from forepass.runners.code_security import opengrep_sarif
+from forepass.runners.code_security import opengrep_sarif, tenant_filter
 
 _IMAGE_MISSING_MARKERS = (
     "unable to find image",
@@ -103,6 +104,18 @@ class OpengrepRunner:
             detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
             return self._failed(f"Opengrep did not run: {detail}")
 
+        # The collector rules of row T03-07 find each vector search. Their results stay out of the report, and the
+        # tenant check compares them (#473).
+        findings = [finding for finding in findings if not finding.rule_id.startswith(tenant_filter.COLLECTOR_PREFIX)]
+        tenants = tenant_filter.check(
+            tenant_filter.collected(result.stdout, mount_prefix=self._MOUNT_TARGET),
+            source_root=context.target_path.resolve(),
+            tenancy=self._config.tenancy(),
+            honor_in_source=base.honors_tool_comments(context),
+        )
+        level = "note" if categories.row_category(tenant_filter.ROW) in self._config.note_categories() else None
+        derived = [dataclasses.replace(finding, level=level or finding.level) for finding in tenants.findings]
+        findings += line_keys.with_line_keys(derived, context.target_path.resolve())
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         problems = opengrep_sarif.run_problems(
             result.stdout, mount_prefix=self._MOUNT_TARGET, rules_prefix=self._MOUNT_RULES
@@ -111,7 +124,7 @@ class OpengrepRunner:
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
             sarif=log,
-            message=f"Opengrep reported {len(findings)} finding(s)." + problems_note(problems),
+            message=f"Opengrep reported {len(findings)} finding(s)." + tenants.note + problems_note(problems),
         )
 
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
