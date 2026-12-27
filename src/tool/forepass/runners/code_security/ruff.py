@@ -182,6 +182,9 @@ class RuffRunner:
             container.Mount(source=source, target=f"{self._MOUNT_TARGET}/{relative}", read_only=True)
             for source, relative in overlays
         ]
+        # On a slice, a config file above the slice is both masked and copied, and the copy wins.
+        copied = {mount.target for mount in config_mounts}
+        masks = [mask for mask in base.scope_masks(context, self._MOUNT_TARGET) if mask.target not in copied]
         command = [
             "check",
             "--no-cache",
@@ -202,7 +205,7 @@ class RuffRunner:
             runtime=self._config.container_runtime(),
             image=locked.source or locked.digest,
             command=command,
-            mounts=[mount, *base.scope_masks(context, self._MOUNT_TARGET), *config_mounts],
+            mounts=[mount, *masks, *config_mounts],
             network=container.NETWORK_NONE,
         )
 
@@ -271,13 +274,13 @@ def _config_files(target: Path, scope: ScanScope) -> list[tuple[str, str]]:
         for name in sorted(files):
             relative = (relative_dir / name).as_posix()
             path = Path(directory) / name
-            if name not in tool_settings.RUFF_NAMES or scope.excludes(relative):
+            if name not in tool_settings.RUFF_NAMES or scope.hides_setting(relative):
                 continue
             resolved_path = path.resolve()
             if not resolved_path.is_relative_to(target) or not resolved_path.is_file():
                 continue
             resolved = resolved_path.relative_to(target).as_posix()
-            if scope.excludes(resolved) or resolved in seen:
+            if scope.hides_setting(resolved) or resolved in seen:
                 continue
             seen.add(resolved)
             found.append((relative, resolved))

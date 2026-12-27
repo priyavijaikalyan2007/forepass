@@ -31,7 +31,7 @@ from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.reports import diff_command
 from forepass.runners import base, suppression_comments
-from forepass.runners.code_security import bandit, dependabot_coverage, eslint, opengrep
+from forepass.runners.code_security import bandit, dependabot_coverage, eslint, opengrep, ruff
 from forepass.runners.scan_scope import ScanScope
 from forepass.runners.secrets import detect_secrets, gitleaks, trufflehog
 from forepass.tracks import code
@@ -317,3 +317,26 @@ def test_paths_past_the_cap_of_masks_are_counted_and_their_findings_still_droppe
     assert record["scope"]["unmasked_paths"] == 43
     assert "43 path(s) out of the scope were past the most" in outcome.layout.report_path("summary").read_text(
         encoding="utf-8")
+
+
+def test_a_settings_file_above_the_slice_stays_in(tmp_path: Path) -> None:
+    assert not _SLICE.hides_setting("pyproject.toml") and not _SLICE.hides_setting("services/ruff.toml")
+    assert _SLICE.hides_setting("services/users/ruff.toml") and _SLICE.hides_setting("web/pyproject.toml")
+    assert not _SLICE.hides_setting("services/billing/sub/ruff.toml")
+    assert ScanScope(exclude_paths=("pyproject.toml",), slice_paths=("a",)).hides_setting("pyproject.toml")
+
+
+def test_ruff_reads_the_root_config_on_a_slice_once(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    (target / "pyproject.toml").write_text('[tool.ruff]\ntarget-version = "py39"\n', encoding="utf-8")
+    (target / "services" / "users" / "ruff.toml").write_text('target-version = "py38"\n', encoding="utf-8")
+    recorder = _Recorder()
+    ruff.RuffRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder).run(
+        _context(target, tmp_path))
+    (argv,) = recorder.calls
+    targets = [part.split(":")[1] for part in argv if ":/scan/" in part]
+    # The root config reaches Ruff as ForePass's copy, with no mask at the same place. The sibling's config does not.
+    assert targets.count("/scan/pyproject.toml") == 1
+    (root,) = [part for part in argv if ":/scan/pyproject.toml" in part]
+    assert "/scratch/ruff/" in root and "empty" not in root
+    assert "/scan/services/users/ruff.toml" not in targets and "/scan/services/users" in targets

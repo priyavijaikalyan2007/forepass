@@ -869,6 +869,8 @@ A slice runs every tool, and each reads only the slice:
 - Each check that walks the files reads only the files of the slice.
 - A check that reads a file about the whole repository still reads it, such
   as `.github/dependabot.yml`. It checks only the slice against it.
+- Each tool still reads its settings files in the folders above the slice, as
+  in a run of the whole target. Ruff reads a root `pyproject.toml`, for example.
 - The Java build compiles the whole target, because a module of the slice can
   need a module outside it. The Java tools then read each module that holds
   part of the slice, and they read that module whole. The .NET runner also

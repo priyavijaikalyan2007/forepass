@@ -172,6 +172,19 @@ class ScanScope:
             return False
         return not any(_under(path, item) or _under(item, path) for item in self.slice_paths)
 
+    def hides_setting(self, uri: str) -> bool:
+        """Returns whether a tool's settings file is out of the scope.
+
+        A settings file in a folder that holds part of the slice stays in, such as a root `pyproject.toml` for a
+        slice of `services/api`. A tool reads it for the files of the slice, as in a run of the whole target.
+        """
+        if any(_under(uri, prefix) for prefix in self._all_prefixes()):
+            return True
+        if not self.outside_slice(uri):
+            return False
+        parent = uri.strip("/").rsplit("/", 1)[0] if "/" in uri.strip("/") else ""
+        return bool(parent) and self.outside_slice(parent)
+
     def without_slice(self) -> "ScanScope":
         """Returns the scope of the whole target, with the same exclusions, for a step that needs it all."""
         return replace(self, slice_paths=())
