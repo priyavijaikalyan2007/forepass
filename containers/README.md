@@ -68,7 +68,7 @@ a registry under the same name.
 | template-js | `template-js/` | `forepass/template-js:1.0.0` |
 | eslint | `eslint/` | `forepass/eslint:10.16.0` |
 | dotnet | `dotnet/` | `forepass/dotnet:10.0` |
-| java-build | `java-build/` | `forepass/java-build:3.10.3-jdk25` |
+| java-build | `java-build/` | `forepass/java-build:3.10.3-jdk17-jdk25` |
 | freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
 | velocity | `velocity/` | `forepass/velocity:2.5` |
 | pmd | `pmd/` | `forepass/pmd:7.30.0-jdk25` |

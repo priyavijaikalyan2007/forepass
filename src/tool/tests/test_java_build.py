@@ -27,7 +27,7 @@ from forepass.runners.code_security import java_build as jb
 
 _LOCK = tool_lock.loads(
     '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
-    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk25"\n'
+    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk17-jdk25"\n'
 )
 _GRANT = {"network": {"maven": "resolve"}}
 

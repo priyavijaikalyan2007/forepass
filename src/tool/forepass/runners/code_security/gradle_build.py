@@ -119,6 +119,10 @@ _SRC = "/work/src"
 _JDK = 21
 # Gradle compiles for Java 25 and runs on it from 9.1.0 on, per Gradle's compatibility matrix.
 JDK25_VERSION = (9, 1)
+# The JDKs of ForePass's build image. Beside the JDKs of each Java image, it holds JDK 17 (#484), so that a Gradle
+# toolchain that asks for Java 17 or older gets JDK 17. javac compiles for an older release on a newer JDK, and a
+# Groovy compiler reads the classes of the JDK that it runs on, so old Groovy cannot compile on JDK 21.
+BUILD_JDK_HOMES: Mapping[int, str] = {17: "/opt/java/jdk17", **java_build.JDK_HOMES}
 _TOOLCHAIN_VERSION = re.compile(r"^\s*toolchainVersion\s*[=:]\s*(\d+)\s*$", re.MULTILINE)
 _DOWNLOAD_TIMEOUT = 1800.0
 _VERIFY_TIMEOUT = 600.0
@@ -855,7 +859,7 @@ class GradleBuild:
         meta = self._workdir / "meta" / f"gradle-{index}"
         resolve_log = f"gradle-resolve-{index}.log"
         build_log = f"gradle-build-{index}.log"
-        paths = ",".join(java_build.JDK_HOMES[jdk] for jdk in jdks)
+        paths = ",".join(BUILD_JDK_HOMES[jdk] for jdk in jdks)
         gradle = f"sh {_HOME}/gradle-{version}/bin/gradle {_FLAGS} -Dorg.gradle.java.installations.paths={paths}"
         project = java_build.quote(f"{_SRC}/{folder}" if folder else _SRC)
         resolve = self._step(
@@ -972,7 +976,7 @@ class GradleBuild:
         )
         env = {
             "HOME": f"{_WORK}/home",
-            "JAVA_HOME": java_build.JDK_HOMES[self._runtime],
+            "JAVA_HOME": BUILD_JDK_HOMES[self._runtime],
             "FOREPASS_JDKS": " ".join(str(jdk) for jdk in self._jdks),
             "FOREPASS_GRADLE_META": f"{_WORK}/meta/gradle-{index}",
             "FOREPASS_JAVAC_RECORDS": f"{_WORK}/meta/javac",
@@ -1160,8 +1164,8 @@ def _reason(export: _Export, reasons: Mapping[str, str], newest: int, version: s
 
 
 def usable_jdks(version: str) -> tuple[int, ...]:
-    """Returns the JDKs of the image that a Gradle release can use, oldest first: JDK 25 from Gradle 9.1.0 on."""
-    return tuple(jdk for jdk in sorted(java_build.JDK_HOMES) if jdk <= _JDK or version_tuple(version) >= JDK25_VERSION)
+    """Returns the JDKs of the build image that a Gradle release can use, oldest first: JDK 25 from Gradle 9.1.0 on."""
+    return tuple(jdk for jdk in sorted(BUILD_JDK_HOMES) if jdk <= _JDK or version_tuple(version) >= JDK25_VERSION)
 
 
 def daemon_jdk(path: Path) -> int | None:

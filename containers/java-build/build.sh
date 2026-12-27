@@ -14,7 +14,7 @@ set -Eeuo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
-tag="forepass/java-build:3.10.3-jdk25"
+tag="forepass/java-build:3.10.3-jdk17-jdk25"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
 "${runtime}" build --tag "${tag}" "${here}"

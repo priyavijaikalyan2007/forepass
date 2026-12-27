@@ -68,6 +68,8 @@ On each run, the release must match Gradle's published SHA-256 and carry a PGP s
 
 On 24 December 2026 the user approved Temurin 25 for #476, from the official image `eclipse-temurin:25-jdk-noble` at index digest `sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1`. It is Temurin 25.0.5.1+2, built on 16 December 2026. The user chose that each Java image holds both JDKs, not a separate image for each JDK. A Gradle build compiles all its projects in one process, so its container needs both.
 
+On 27 December 2026 the user approved Temurin 17 for #484, from the official image `eclipse-temurin:17-jdk-noble` at index digest `sha256:e1023fefc4dc08fe5d48911edd23a43534c131cd06565857761a6485c59066c4`. It is Temurin 17.0.21.1+2, built on 16 December 2026. Only the image of ForePass's Java build holds it, in `/opt/java/jdk17`. A Gradle toolchain that asks for Java 17 or older compiles on it. A Groovy compiler reads the classes of the JDK that it runs on.
+
 Each Java image copies the JDK 25 folder into `/opt/java/jdk25`, beside its Temurin 21 base. A module that compiles for Java 22 to 25 runs on JDK 25, and any other module on JDK 21. A tool that reads all modules in one run uses the newest JDK that one of them needs. The image tags end in `-jdk25`, so an older image without the second JDK is not used.
 
 A compile task can ask for a JDK newer than 25, such as javac 27, but set a release that JDK 25 covers. It then compiles on JDK 25 for that release, and the summary names it. A `JavaExec` task that asks for a newer JVM runs on JDK 25 the same way. ForePass added this rule on 26 December 2026, for caffeine, which compiles for release 21 with javac 27. The user can reverse it.

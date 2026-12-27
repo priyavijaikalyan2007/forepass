@@ -26,6 +26,7 @@ Created: 2026
 
 ### Fixed
 
+- ForePass's Java build image also holds Temurin 17, and a Gradle toolchain that asks for Java 17 or older compiles on it (#484). Before, such a project compiled on JDK 21, where an older Groovy release, such as Groovy 4.0.4, could not compile. The image tag is now `forepass/java-build:3.10.3-jdk17-jdk25`, so build it again with `containers/java-build/build.sh`.
 - The Gradle build's download step also resolves the compiler classpath of each Groovy and Scala task (#480). Before, a module with Groovy or Scala code could not compile in the step with no network. A note now says when a Groovy, Scala, or Kotlin compile fails in a module whose Java code compiled.
 - A module of the Gradle build puts its own resource folders on its classpath, test resources first (#466). Before, a PIT test that loaded a file of its resources, such as an SQL script, failed. Gradle keeps resources apart from classes, and its classpath configurations name neither.
 - A name in the `[network]` table that is not a grant stops the run with an error, which names each grant (#477). A typo, or a setting placed under the `[network]` header, no longer leaves a tool offline with no word.

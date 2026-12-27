@@ -266,7 +266,7 @@ source = "forepass/eslint:10.16.0"
 
 # ForePass's own Java build (#447). ForePass builds it from
 # containers/java-build/Dockerfile: the Temurin 21 JDK, pinned by digest, with
-# Apache Maven 3.10.3, checked by SHA-512 and its PGP signature. Temurin is
+# the Temurin 25 and Temurin 17 JDKs (#476, #484) and Apache Maven 3.10.3, checked by SHA-512 and its PGP signature. Temurin is
 # GPL-2.0 with the Classpath Exception, and Maven is Apache-2.0. The image also
 # holds Gradle's release keys. A Gradle build runs the Gradle release that the
 # target's wrapper names, which ForePass downloads and checks on each run, so
@@ -275,7 +275,7 @@ source = "forepass/eslint:10.16.0"
 version = "3.10.3"
 digest = "self-built"
 license_class = "A"
-source = "forepass/java-build:3.10.3-jdk25"
+source = "forepass/java-build:3.10.3-jdk17-jdk25"
 
 # The .NET code-security runner. ForePass builds it from
 # containers/dotnet/Dockerfile. The version is the .NET SDK line pinned by the

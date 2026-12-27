@@ -28,7 +28,7 @@ from forepass.runners.code_security import java_build as jb
 
 _LOCK = tool_lock.loads(
     '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
-    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk25"\n'
+    'license_class = "A"\nsource = "forepass/java-build:3.10.3-jdk17-jdk25"\n'
 )
 _GRANT = {"network": {"gradle": "resolve"}}
 _CURRENT = "EA96F38569C044AAEF7FCF732887F479B0B9771A"
@@ -69,7 +69,7 @@ class FakeGradle:
         argv = list(args)
         self.calls.append(argv)
         if not self.image_present:
-            return process.CommandResult(125, "", "Unable to find image 'forepass/java-build:3.10.3-jdk25' locally")
+            return process.CommandResult(125, "", "Unable to find image 'forepass/java-build:3.10.3-jdk17-jdk25' locally")
         script = argv[argv.index("-c") + 1]
         mounts = {item.split(":")[-2]: Path(item.split(":")[0]) for item in argv if item.count(":") >= 2
                   and item.endswith((":rw", ":ro"))}
@@ -425,8 +425,8 @@ def test_each_step_runs_in_its_own_container_with_the_right_network(tmp_path: Pa
         assert "--no-scan" in script and "auto-download=false" in script and "-g /work/gh" in script
         assert any(item.endswith(":/opt/forepass-gradle:ro") for item in by_step[step])
         # The daemon JVM file asks for JDK 27, and Gradle 9.9.4 can use JDK 25, so Gradle runs on JDK 25.
-        assert "JAVA_HOME=/opt/java/jdk25" in by_step[step] and "FOREPASS_JDKS=21 25" in by_step[step]
-        assert "installations.paths=/opt/java/openjdk,/opt/java/jdk25" in script and "auto-detect=false" in script
+        assert "JAVA_HOME=/opt/java/jdk25" in by_step[step] and "FOREPASS_JDKS=17 21 25" in by_step[step]
+        assert "installations.paths=/opt/java/jdk17,/opt/java/openjdk,/opt/java/jdk25" in script and "auto-detect=false" in script
         assert "GIT_CONFIG_VALUE_0=*" in by_step[step]
     assert "--offline" in by_step["build"][by_step["build"].index("-c") + 1]
     assert "--offline" not in by_step["resolve"][by_step["resolve"].index("-c") + 1]
@@ -598,7 +598,8 @@ def test_the_reason_of_an_unresolved_classpath_is_the_first_line_that_gradle_gav
 
 
 @pytest.mark.parametrize(
-    ("version", "jdks"), [("8.6", (21,)), ("9.0.0", (21,)), ("9.1", (21, 25)), ("9.1.0", (21, 25)), ("9.9.4", (21, 25))]
+    ("version", "jdks"),
+    [("8.6", (17, 21)), ("9.0.0", (17, 21)), ("9.1", (17, 21, 25)), ("9.1.0", (17, 21, 25)), ("9.9.4", (17, 21, 25))],
 )
 def test_gradle_uses_jdk_25_from_9_1_0_on(version: str, jdks: tuple[int, ...]) -> None:
     assert gb.usable_jdks(version) == jdks

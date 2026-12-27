@@ -14,7 +14,7 @@
 
 """Image tests of ForePass's own Gradle build (#467), with JDK 25 (#476) and a repository of one commit (#475).
 
-They need the image forepass/java-build:3.10.3-jdk25 and the network. The Gradle release
+They need the image forepass/java-build:3.10.3-jdk17-jdk25 and the network. The Gradle release
 is 9.9.4, which Gradle signed on 10 December 2026 with its current key.
 """
 
@@ -160,7 +160,7 @@ def test_a_sibling_s_test_fixtures_reach_the_test_classpath(tmp_path: Path) -> N
 # A Gradle 8 build with Groovy, Scala, and Kotlin source next to Java (#480). The Groovy and Scala plugins work out
 # each compiler's classpath from the Groovy or Scala jar of the classpath, outside each project configuration.
 _LANGUAGES = {
-    "settings.gradle": "rootProject.name = 'languages'\ninclude 'grv', 'sca', 'kot', 'badgrv'\n",
+    "settings.gradle": "rootProject.name = 'languages'\ninclude 'grv', 'sca', 'kot', 'badgrv', 'oldgrv'\n",
     "gradle/wrapper/gradle-wrapper.properties": (
         "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-bin.zip\n"
     ),
@@ -189,6 +189,19 @@ _LANGUAGES = {
     ),
     "badgrv/src/main/java/demo/B.java": "package demo;\n\npublic class B {\n}\n",
     "badgrv/src/main/groovy/demo/Bad.groovy": "package demo\n\nclass Bad {\n  int x( {\n}\n",
+    # As in Testcontainers' Spock module: a Java 17 toolchain, Groovy 4.0.4, and a JDK annotation (#484). Groovy
+    # 4.0.4 reads the classes of the JDK that it runs on, so it needs JDK 17, not JDK 21.
+    "oldgrv/build.gradle": (
+        "plugins { id 'groovy' }\nrepositories { mavenCentral() }\n"
+        "java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }\n"
+        "dependencies { implementation 'org.spockframework:spock-core:2.3-groovy-4.0' }\n"
+    ),
+    "oldgrv/src/main/java/demo/O.java": "package demo;\n\npublic class O {\n}\n",
+    "oldgrv/src/main/groovy/demo/Marker.groovy": (
+        "package demo\n\nimport java.lang.annotation.ElementType\nimport java.lang.annotation.Retention\n"
+        "import java.lang.annotation.RetentionPolicy\nimport java.lang.annotation.Target\n\n"
+        "@Retention(RetentionPolicy.RUNTIME)\n@Target([ElementType.TYPE])\n@interface Marker {\n}\n"
+    ),
 }
 
 
@@ -205,12 +218,13 @@ def test_groovy_scala_and_kotlin_code_compiles_with_no_network(tmp_path: Path) -
         build = stage.result(context)
         assert build.status is base.RunnerStatus.RAN, build.message
         assert "Gradle 8.14.3 ran" in build.message, build.message
-        for task in (":grv:compileGroovy", ":sca:compileScala", ":kot:compileKotlin"):
+        for task in (":grv:compileGroovy", ":sca:compileScala", ":kot:compileKotlin", ":oldgrv:compileGroovy"):
             assert task not in build.message, build.message
         src = build.workdir / "src"
         assert (src / "grv/build/classes/groovy/main/demo/Greeter.class").is_file(), build.message
         assert (src / "sca/build/classes/scala/main/demo/Hello.class").is_file(), build.message
         assert (src / "kot/build/classes/kotlin/main/demo/KtKt.class").is_file(), build.message
+        assert (src / "oldgrv/build/classes/groovy/main/demo/Marker.class").is_file(), build.message
         # The module's Java classes compiled, so the Java tools read them, and the note says that its Groovy
         # classes are missing.
         modules = {module.folder: module for module in build.modules}

@@ -110,10 +110,12 @@ maven = "resolve"
 ```
 
 ForePass runs Maven 3.10.3 on the Temurin 21 JDK in its own image,
-`forepass/java-build:3.10.3-jdk25`. The image also holds the Temurin 25 JDK
-and git. Build it with `containers/java-build/build.sh`. A module whose
-release, source, or target is 22 to 25 compiles with the javac of JDK 25. Any
-other module compiles with the javac of JDK 21.
+`forepass/java-build:3.10.3-jdk17-jdk25`. The image also holds the Temurin 25
+and Temurin 17 JDKs, and git. Build the image with
+`containers/java-build/build.sh`. In a Maven build, a module whose release,
+source, or target is 22 to 25 compiles with the javac of JDK 25. Any other
+module compiles with the javac of JDK 21. Only a Gradle build uses JDK 17.
+
 For each reactor root, that is each `pom.xml` that no other pom lists as a
 module, ForePass takes two steps.
 
@@ -351,16 +353,22 @@ Each Gradle call runs like this:
 
 ### Java toolchains
 
-The image has two JDKs, Temurin 21 and Temurin 25. A ForePass init script
+The image has three JDKs, Temurin 17, 21, and 25. A ForePass init script
 points each project's toolchain at one of them. javac gets `--release` set to
 the Java version that the toolchain asks for. A project that sets its own
 `release` keeps it.
 
 | The toolchain asks for | The project compiles on | For example |
 |---|---|---|
-| Java 21 or older | JDK 21 | Java 17 compiles with `--release 17` |
+| Java 17 or older | JDK 17 | Java 11 compiles with `--release 11` |
+| Java 18 to 21 | JDK 21 | Java 21 compiles with `--release 21` |
 | Java 22 to 25 | JDK 25 | Java 25 compiles with `--release 25` |
 | Java 26 or newer | It does not compile | The summary names the project |
+
+javac compiles for an older release on a newer JDK. A Groovy compiler reads
+the classes of the JDK that it runs on. So an older Groovy release, such as
+Groovy 4.0.4, needs the JDK that its toolchain asks for. That is why the image
+holds JDK 17.
 
 Gradle compiles for Java 25 from release 9.1.0 on, per Gradle's compatibility
 matrix. So with an older Gradle, a project that asks for Java 22 to 25 does

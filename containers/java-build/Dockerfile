@@ -12,11 +12,15 @@
 # release keys, and ForePass runs the Gradle release that the target's wrapper
 # names, after it checks that release's signature.
 #
-# The image holds two JDKs (#476): Temurin 21 from the base, and Temurin 25 in
-# /opt/java/jdk25, copied from the official Temurin 25 image. The user approved
-# that image's digest on 24 December 2026, eight days after its build. A build
-# that asks for Java 22 to 25 compiles on JDK 25. The image also holds git, so a
-# Gradle task that calls git reads a repository of one commit (#475).
+# The image holds three JDKs: Temurin 21 from the base, Temurin 25 in
+# /opt/java/jdk25 (#476), and Temurin 17 in /opt/java/jdk17 (#484). Each is
+# copied from its official Temurin image. The user approved the Temurin 25 image
+# on 24 December 2026, eight days after its build, and the Temurin 17 image on
+# 27 December 2026, eleven days after its build. A build that asks for Java 22
+# to 25 compiles on JDK 25. Only Gradle uses JDK 17: a Gradle toolchain that
+# asks for Java 17 or older gets it, since a Groovy compiler reads the classes of
+# the JDK that it runs on. The image also holds git, so a Gradle task that calls
+# git reads a repository of one commit (#475).
 #
 # The base image is pinned by digest. The user approved this digest on
 # 20 December 2026, four days after its build, as an exception to the
@@ -39,6 +43,9 @@ RUN set -eu; \
 
 COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \
     /opt/java/openjdk /opt/java/jdk25
+
+COPY --from=eclipse-temurin:17-jdk-noble@sha256:e1023fefc4dc08fe5d48911edd23a43534c131cd06565857761a6485c59066c4 \
+    /opt/java/openjdk /opt/java/jdk17
 
 ARG MAVEN_VERSION=3.10.3
 ARG MAVEN_SHA512=7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff
@@ -108,4 +115,4 @@ RUN set -eu; \
     chmod -R a+rX /opt/forepass/gradle; \
     rm -rf /tmp/*
 
-RUN mvn --version; /opt/java/jdk25/bin/java -version
+RUN mvn --version; /opt/java/jdk25/bin/java -version; /opt/java/jdk17/bin/java -version
