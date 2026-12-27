@@ -71,6 +71,13 @@ DEFAULT_DISK_GIB = 40
 # The files that a step's result may hold, each with its size limit in bytes. The helper keeps the same list.
 RESULT_FILES = {"log.txt": 64 << 20, "report/mutations.xml": 256 << 20}
 _IMAGES_FILE = "images.json"
+# The limits of a step that names its result entries, as the helper applies them (#481). The host checks again.
+_RESULT_PART = re.compile(r"[A-Za-z0-9_+=@-][A-Za-z0-9._+=@-]{0,254}")
+_RESULT_DEPTH = 8
+_RESULT_FILE_LIMIT = 64 << 20
+_RESULT_TOTAL_LIMIT = 512 << 20
+_RESULT_COUNT_LIMIT = 20000
+_RESULT_MANIFEST = "results.json"
 _HOME = re.compile(r"/[A-Za-z0-9._/-]{1,200}")
 _IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 # The form of an image reference in a mirror's cache, as the helper checks it: a registry, a repository, and a tag.
@@ -119,6 +126,7 @@ class StepResult:
         images: Each image that a mirror served the step, as (name, digest).
         other_images: How many more images the test user held that no mirror's cache confirms, such as one that a
             test built, or that the summary does not list.
+        truncated: Whether the step's named results passed a limit, so some of its files did not come back.
     """
 
     exit_code: int
@@ -128,6 +136,7 @@ class StepResult:
     files: Mapping[str, bytes]
     images: tuple[tuple[str, str], ...]
     other_images: int = 0
+    truncated: bool = False
 
 
 def files_dir() -> Path:
@@ -307,18 +316,38 @@ def build_tar(source: Path, target: Path) -> int:
     return left_out
 
 
-def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...], int]:
-    """Reads a step's result tar: each known result file within its limit, and the test user's images.
+def read_result(
+    data: bytes, named: Sequence[str] | None = None
+) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...], int]:
+    """Reads a step's result tar: each result file within its limit, and the test user's images.
 
-    A member with another name, a link, or a size past its limit is left out. Nothing is unpacked to disk.
+    Without named entries, the result files are PIT's fixed ones. With them, a file is a result when its path
+    lies under one of the entries, with plain parts and within the limits. A member with another name, a link,
+    or a size past its limit is left out. Nothing is unpacked to disk.
     """
+    files, images, others, _truncated = read_named_result(data, named)
+    return files, images, others
+
+
+def read_named_result(
+    data: bytes, named: Sequence[str] | None = None
+) -> tuple[dict[str, bytes], tuple[tuple[str, str], ...], int, bool]:
+    """Reads a step's result tar as read_result does, and also whether the helper or the host hit a limit."""
     files: dict[str, bytes] = {}
     images: tuple[tuple[str, str], ...] = ()
     others = 0
-    limits = {**RESULT_FILES, _IMAGES_FILE: 16 << 20}
+    truncated = False
+    total = 0
+    limits: dict[str, int] = {_IMAGES_FILE: 16 << 20}
+    limits.update(RESULT_FILES if named is None else {_RESULT_MANIFEST: 4096})
     with contextlib.suppress(tarfile.TarError, OSError), tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
         for member in tar:
             limit = limits.get(member.name)
+            if limit is None and named is not None and _named_result(member.name, named):
+                limit = _RESULT_FILE_LIMIT
+                if total + member.size > _RESULT_TOTAL_LIMIT or len(files) >= _RESULT_COUNT_LIMIT:
+                    truncated = True
+                    continue
             if limit is None or not member.isreg() or member.size > limit:
                 continue
             handle = tar.extractfile(member)
@@ -327,9 +356,21 @@ def read_result(data: bytes) -> tuple[dict[str, bytes], tuple[tuple[str, str], .
             content = handle.read(limit + 1)[:limit]
             if member.name == _IMAGES_FILE:
                 images, others = _images(content)
+            elif member.name == _RESULT_MANIFEST and named is not None:
+                with contextlib.suppress(ValueError):
+                    truncated = truncated or json.loads(content.decode("utf-8")).get("truncated") is True
             else:
                 files[member.name] = content
-    return files, images, others
+                total += len(content)
+    return files, images, others, truncated
+
+
+def _named_result(name: str, named: Sequence[str]) -> bool:
+    """Returns whether a result path is plain and lies under one of the step's named entries."""
+    parts = name.split("/")
+    if not 0 < len(parts) <= _RESULT_DEPTH or not all(_RESULT_PART.fullmatch(part) for part in parts):
+        return False
+    return parts[0] in named
 
 
 def _images(content: bytes) -> tuple[tuple[tuple[str, str], ...], int]:
@@ -487,7 +528,16 @@ class Session:
             detail = "; ".join(problems) or _last_line(result.stderr) or f"exit code {result.exit_code}"
             raise TestVmError(f"The test VM's probe found it not safe, so no test ran there: {detail}.")
 
-    def run_step(self, index: int, argv: Sequence[str], files: Mapping[str, bytes], timeout: float) -> StepResult:
+    def run_step(
+        self,
+        index: int,
+        argv: Sequence[str],
+        files: Mapping[str, bytes],
+        timeout: float,
+        *,
+        results: Sequence[str] | None = None,
+        folders: Sequence[str] = (),
+    ) -> StepResult:
         """Runs one step's container in the VM and returns its result.
 
         Args:
@@ -495,6 +545,8 @@ class Session:
             argv: The step's `podman run` command, which the helper runs as the test user.
             files: The files that the step's output folder starts with, by name.
             timeout: The step's time limit in seconds, which the helper enforces.
+            results: The entries of the output folder to bring back, or None for PIT's fixed result files.
+            folders: The folders that the output folder starts with, even when they hold no file.
 
         Raises:
             TestVmError: If a step of Lima or of the helper fails.
@@ -503,8 +555,16 @@ class Session:
             raise TestVmError("The test VM's session is not open.")
         step = self._local / str(index)
         step.mkdir()
-        (step / "step.json").write_text(json.dumps({"argv": list(argv), "timeout": timeout}), encoding="utf-8")
+        spec: dict[str, object] = {"argv": list(argv), "timeout": timeout}
+        if results is not None:
+            spec["results"] = list(results)
+        (step / "step.json").write_text(json.dumps(spec), encoding="utf-8")
         with tarfile.open(step / "pit.tar", "w") as archive:
+            for name in folders:
+                info = tarfile.TarInfo(name)
+                info.type = tarfile.DIRTYPE
+                info.mode = 0o755
+                archive.addfile(info)
             for name, data in files.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
@@ -525,7 +585,9 @@ class Session:
             outcome = json.loads(exit_info.decode("utf-8"))
         except ValueError as error:
             raise TestVmError("The test VM gave no exit code for the step.") from error
-        found, images, others = read_result(self._fetch(f"jobs/{self._job}/steps/{index}/result.tar"))
+        found, images, others, truncated = read_named_result(
+            self._fetch(f"jobs/{self._job}/steps/{index}/result.tar"), results
+        )
         return StepResult(
             exit_code=int(outcome.get("code", 1)),
             timed_out=bool(outcome.get("timed_out", False)),
@@ -534,6 +596,7 @@ class Session:
             files=found,
             images=images,
             other_images=others,
+            truncated=truncated,
         )
 
     def close(self) -> None:

@@ -191,6 +191,28 @@ It reads a read-only copy of the build. It writes only to its scratch folder and
 fuzz state. A fuzz test of a module that compiles for Java 22 to 25 runs on
 JDK 25, and any other on JDK 21.
 
+A fuzz test that starts its own containers, such as with Testcontainers, fails
+in that container, since no container gets your engine's socket. The setting
+`test_vm = true` runs each fuzz test in ForePass's test VM instead, as it does
+for PIT. ForePass sends each step the fuzz test's corpus and stored inputs, and
+brings back the corpus and the new failing inputs. See
+[The test VM](test-vm.md).
+
+Once a fuzz test runs, Jazzer reports each network connection that it makes as
+Server Side Request Forgery, unless the test allows that connection. So a fuzz
+test that talks to its own container allows that address, with Jazzer's
+`BugDetectors` API:
+
+```java
+try (SilentCloseable allowed = BugDetectors.allowNetworkConnections(
+        (host, port) -> host.equals(postgres.getHost()) && port == postgres.getMappedPort(5432))) {
+    Store.count(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+}
+```
+
+The allowance is part of your test, and it describes what the test expects, so
+ForePass keeps it. A connection that no allowance covers stays a finding.
+
 Jazzer runs in the module's folder, as Surefire runs tests, so a fuzz test can
 open its files by a relative path. The corpus folder mounts at
 `.cifuzz-corpus` in the module folder, where JUnit's Jazzer keeps it.

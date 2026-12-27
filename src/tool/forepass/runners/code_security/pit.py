@@ -433,7 +433,8 @@ class PitRunner:
         modules = {module.folder: module for module in chosen}
         found, unplaced = findings(runs, modules, root, no_coverage)
         message = _summary(runs, found, unplaced, unknown, no_coverage, self._slice)
-        message += _vm_note(session, self._config.test_vm(), self._config.network_granted("testcontainers"), runs)
+        message += vm_note("PIT", session, self._config.test_vm(), self._config.network_granted("testcontainers"),
+                           [image for run in runs for image in run.images], sum(run.other_images for run in runs))
         problems = [run for run in runs if run.problem]
         status = base.RunnerStatus.FAILED if len(problems) == len(runs) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, found, information_uri=_INFO_URI)
@@ -682,28 +683,35 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
     return message
 
 
-def _vm_note(session: test_vm.Session | None, wanted: bool, granted: bool, runs: Sequence[ModuleRun]) -> str:
-    """Returns the summary's note on the test VM: where the tests ran, and each image that they pulled."""
+def vm_note(
+    tool: str,
+    session: test_vm.Session | None,
+    wanted: bool,
+    granted: bool,
+    images: Iterable[tuple[str, str]],
+    other_images: int,
+) -> str:
+    """Returns the summary's note on the test VM: where a tool ran the tests, and each image that they pulled."""
     if session is None:
         if granted and not wanted:
             return (' The grant [network] testcontainers = "pull" does nothing without the setting test_vm = true, so'
-                    " the tests ran in PIT's container with no network and no container engine.")
+                    f" the tests ran in {tool}'s container with no network and no container engine.")
         return ""
     note = (
-        f" PIT ran the tests in ForePass's test VM, {test_vm.VM_NAME}, where a test may start its own containers."
+        f" {tool} ran the tests in ForePass's test VM, {test_vm.VM_NAME}, where a test may start its own containers."
         f" Before the tests, the probe tried {session.probe.checks} routes out of the VM's containers, and each was"
         " closed."
     )
     if session.left_out:
         note += f" The copy of the build left out {session.left_out} link(s) and special file(s)."
-    pulled = [f"{name} ({digest})" for name, digest in sorted({image for run in runs for image in run.images})]
+    pulled = [f"{name} ({digest})" for name, digest in sorted(set(images))]
     if pulled:
         shown = ", ".join(pulled[:_MAX_NAMED])
         more = f", and {len(pulled) - _MAX_NAMED} more" if len(pulled) > _MAX_NAMED else ""
         note += f" The VM's read-only mirrors served the tests {len(pulled)} image(s): {shown}{more}."
     elif not session.pull:
         note += ' Without the grant [network] testcontainers = "pull", the VM could download no image.'
-    others = sum(run.other_images for run in runs)
+    others = other_images
     if others:
         note += (f" The tests also held {others} image(s) that no mirror's cache confirms, such as one that a test"
                  " built, so the note does not name them.")

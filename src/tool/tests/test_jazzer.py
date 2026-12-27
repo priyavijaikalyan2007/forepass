@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import output_layout, process, sarif, tool_lock
+from forepass.core import output_layout, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -659,3 +659,88 @@ def test_a_fuzz_test_runs_on_the_jdk_of_its_module_s_release(tmp_path: Path, rel
     _run(tmp_path, runner, build)
     assert runner.calls and all(f"JAVA_HOME={home}" in call for call in runner.calls)
     assert all('"$JAVA_HOME/bin/java" @' in call[-1] for call in runner.calls)
+
+
+class _VmSession:
+    """Stands in for the test VM's session: records each step, and answers as the VM's container would."""
+
+    def __init__(self, **kwargs: object) -> None:
+        self.steps: list[tuple[int, list[str], dict[str, bytes], list[str] | None, list[str]]] = []
+        self.opened = self.closed = False
+        self.cpus = 4
+        self.probe = test_vm.Probe(checks=5)
+        self.left_out = 0
+        self.pull = False
+
+    def open(self, image: str, workdir: Path) -> None:
+        # The corpus mountpoint must exist in the copy before the VM gets it.
+        assert (workdir / "src" / ".cifuzz-corpus").is_dir()
+        self.opened = True
+
+    def close(self) -> None:
+        self.closed = True
+
+    def run_step(self, index, argv, files, timeout, *, results=None, folders=()) -> test_vm.StepResult:
+        self.steps.append((index, list(argv), dict(files), results, list(folders)))
+        script = argv[-1]
+        found: dict[str, bytes] = {}
+        if "fuzz.log" in script:
+            found = {"fuzz.log": b"Done 100 runs in 1 second(s)\n", "fuzz.exit": b"1",
+                     "new/crash-" + "a" * 40: b"FUZZ", "corpus/demo.ParserFuzzTest/parse/seed-1": b"s",
+                     "corpus/../../escape": b"x"}
+        else:
+            for name in re.findall(r"/inputs/([\w\-]+)", script):
+                found[f"{name}.log"] = _CRASH_LOG.encode("utf-8")
+        return test_vm.StepResult(exit_code=0, timed_out=False, stdout="", stderr="", files=found,
+                                  images=(("docker.io/library/postgres:16-alpine", "sha256:" + "b" * 64),))
+
+
+def test_with_test_vm_each_step_runs_in_the_vm_and_the_state_comes_back(tmp_path: Path, monkeypatch) -> None:
+    sessions: list[_VmSession] = []
+    monkeypatch.setattr(test_vm, "Session", lambda **kwargs: sessions.append(_VmSession(**kwargs)) or sessions[-1])
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out" / "fuzz" / "all", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
+    lock = tool_lock.ToolLock(tools={"jazzer": tool_lock.LockedTool(
+        tool_id="jazzer", version="0.30.0", digest="self-built", license_class="A",
+        source="forepass/jazzer:0.30.0-jdk25")})
+    config = Configuration(raw={"fuzz_minutes": 1, "fuzz_input_seconds": 5, "test_vm": True})
+    host = _Runner()
+    result = jazzer.JazzerRunner(lock, config, host, _Stage(_build(tmp_path)), tmp_path / _STATE).run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    (session,) = sessions
+    assert session.opened and session.closed and host.calls == []
+    fuzz, confirm = session.steps
+    assert [fuzz[0], confirm[0]] == [0, 1]
+    argv = fuzz[1]
+    assert argv[:2] == ["podman", "run"] and "2000:2000" in argv and "--network" in argv
+    assert f"{test_vm.SOCKET}:{test_vm.CONTAINER_SOCKET}:rw" in argv
+    assert "/pit/corpus:/work/src/.cifuzz-corpus:rw" in argv
+    assert fuzz[3] == ["fuzz.log", "fuzz.exit", "new", "corpus"]
+    assert "corpus/demo.ParserFuzzTest/parse" in fuzz[4] and "new" in fuzz[4]
+    assert "/pit/inputs:/inputs:ro" in confirm[1] and "inputs/crash-" + "a" * 40 in confirm[2]
+    # The crash comes back, is confirmed, and is stored. The corpus grows on the host, and nothing escapes it.
+    assert len(result.sarif["runs"][0]["results"]) == 1
+    state = tmp_path / _STATE
+    assert (state / "inputs" / "demo.ParserFuzzTest" / "parse" / ("crash-" + "a" * 40)).is_file()
+    assert (state / "corpus" / ".cifuzz-corpus" / "demo.ParserFuzzTest" / "parse" / "seed-1").read_bytes() == b"s"
+    assert not (state / "escape").exists() and not (state.parent / "escape").exists()
+    assert "Jazzer ran the tests in ForePass's test VM" in result.message
+    assert "postgres:16-alpine" in result.message
+
+
+def test_a_test_vm_that_does_not_exist_skips_jazzer(tmp_path: Path, monkeypatch) -> None:
+    class _Missing(_VmSession):
+        def open(self, image: str, workdir: Path) -> None:
+            raise test_vm.TestVmError("The test VM forepass-tests does not exist. forepass init creates it.")
+
+    monkeypatch.setattr(test_vm, "Session", lambda **kwargs: _Missing(**kwargs))
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out" / "fuzz" / "all", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
+    lock = tool_lock.ToolLock(tools={"jazzer": tool_lock.LockedTool(
+        tool_id="jazzer", version="0.30.0", digest="self-built", license_class="A",
+        source="forepass/jazzer:0.30.0-jdk25")})
+    config = Configuration(raw={"test_vm": True})
+    host = _Runner()
+    result = jazzer.JazzerRunner(lock, config, host, _Stage(_build(tmp_path)), tmp_path / _STATE).run(context)
+    assert result.status is base.RunnerStatus.SKIPPED and "forepass init creates it" in result.message
+    assert host.calls == []

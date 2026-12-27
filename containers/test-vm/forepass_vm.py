@@ -98,6 +98,17 @@ MIRROR_USER = "docker-registry"
 # The files that a step's result may hold, each with its size limit in bytes.
 RESULT_FILES = {"log.txt": 64 << 20, "report/mutations.xml": 256 << 20}
 
+# A step may name its own result entries instead, at the top of its output folder, such as Jazzer's "new" and
+# "corpus" folders and its logs (#481). The helper then returns each regular file under them within these limits.
+RESULT_PART = re.compile(r"[A-Za-z0-9_+=@-][A-Za-z0-9._+=@-]{0,254}")
+RESULT_DEPTH = 8
+RESULT_FILE_LIMIT = 64 << 20
+RESULT_TOTAL_LIMIT = 512 << 20
+RESULT_COUNT_LIMIT = 20000
+RESULT_MANIFEST = "results.json"
+# The most bytes of tar that the helper reads: the files, and room for the headers of each.
+RESULT_READ_LIMIT = RESULT_TOTAL_LIMIT + (RESULT_COUNT_LIMIT + 16) * 1024
+
 _JOB = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _STEP = re.compile(r"[0-9]{1,4}")
 _IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
@@ -586,7 +597,14 @@ def run(job: Path, step: str) -> int:
     # Testcontainers' own cleanup, Ryuk, is off in rootless Podman, so a test that PIT stopped may leave a
     # container. Each step starts with none.
     as_tester(["podman", "rm", "--force", "--all", "--time", "0"], capture_output=True)
-    collect(folder, images)
+    wanted = spec.get("results")
+    if wanted is None:
+        collect(folder, images)
+    else:
+        if not isinstance(wanted, list) or not all(isinstance(name, str) and RESULT_PART.fullmatch(name)
+                                                   for name in wanted):
+            raise SystemExit("The step's result names are not valid.")
+        collect_named(folder, images, wanted)
     (folder / "exit.json").write_text(json.dumps({"code": code, "timed_out": timed_out}))
     _give_back(folder / "exit.json")
     sys.stdout.buffer.write(out[-(1 << 20):])
@@ -605,6 +623,63 @@ def collect(folder: Path, images: str) -> None:
             _add(archive, name, read.stdout)
         _add(archive, "images.json", json.dumps(served_images(images)).encode("utf-8"))
     _give_back(result)
+
+
+def valid_result_name(name: str) -> bool:
+    """Returns whether a result path is relative, with at most RESULT_DEPTH plain parts and no "." or ".."."""
+    parts = name.split("/")
+    return 0 < len(parts) <= RESULT_DEPTH and all(RESULT_PART.fullmatch(part) for part in parts)
+
+
+def collect_named(folder: Path, images: str, wanted: list[str]) -> None:
+    """Writes result.tar with each regular file under the step's named entries, read as tester, within the limits.
+
+    tester writes the tar of the entries, so a link that a test planted reaches only what tester can read. The
+    helper then keeps only regular files with valid names, and records in results.json whether it hit a limit.
+    """
+    present = [name for name in wanted if as_tester(["test", "-e", str(PIT / name)]).returncode == 0]
+    data = b""
+    cut = False
+    if present:
+        with subprocess.Popen(["runuser", "-u", TESTER, "--", "tar", "-c", "-f", "-", "-C", str(PIT), "--",
+                               *present], env=_tester_env(), cwd="/", stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL) as packer:
+            data = packer.stdout.read(RESULT_READ_LIMIT + 1)
+            cut = len(data) > RESULT_READ_LIMIT
+            packer.kill()
+    kept, truncated = select_results(data[:RESULT_READ_LIMIT])
+    truncated = truncated or cut
+    result = folder / "result.tar"
+    with tarfile.open(result, "w") as archive:
+        for name, content in kept:
+            _add(archive, name, content)
+        _add(archive, RESULT_MANIFEST, json.dumps({"truncated": truncated}).encode("utf-8"))
+        _add(archive, "images.json", json.dumps(served_images(images)).encode("utf-8"))
+    _give_back(result)
+
+
+def select_results(data: bytes) -> tuple[list[tuple[str, bytes]], bool]:
+    """Returns the regular files of a tar with valid names within the limits, and whether it hit a limit."""
+    kept: list[tuple[str, bytes]] = []
+    total = 0
+    truncated = False
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as archive:
+            for member in archive:
+                if not member.isreg() or not valid_result_name(member.name):
+                    continue
+                if member.size > RESULT_FILE_LIMIT or total + member.size > RESULT_TOTAL_LIMIT \
+                        or len(kept) >= RESULT_COUNT_LIMIT:
+                    truncated = True
+                    continue
+                handle = archive.extractfile(member)
+                if handle is None:
+                    continue
+                kept.append((member.name, handle.read(member.size)))
+                total += member.size
+    except (tarfile.TarError, OSError):
+        truncated = True
+    return kept, truncated
 
 
 _IMAGE_NAME = re.compile(r"(?P<registry>[a-z0-9.-]+)/(?P<repository>[a-z0-9]+(?:[._/-][a-z0-9]+)*)"

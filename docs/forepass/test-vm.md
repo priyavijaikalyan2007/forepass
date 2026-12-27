@@ -13,14 +13,15 @@ testcontainers. -->
 # The test VM
 
 Some tests start their own containers. A test that uses Testcontainers, for
-example, starts a Postgres container before it runs. In PIT's normal container
-such a test fails, because ForePass never gives a container the socket of your
+example, starts a Postgres container before it runs. In the normal container of
+PIT or Jazzer such a test fails, because ForePass never gives a container the socket of your
 container engine. That socket would let a container start another one with your
 home folder mounted.
 
 ForePass's test VM gives these tests a container engine of their own, in a
 separate Linux VM. The VM shares no folder with your machine, and the tests in
-it cannot reach your network. PIT uses the VM when a setting asks for it.
+it cannot reach your network. PIT and Jazzer use the VM when a setting asks
+for it.
 
 ```toml
 test_vm = true
@@ -40,8 +41,9 @@ forepass init
 The command creates a Lima VM named `forepass-tests`, from the settings file
 `containers/test-vm/forepass-tests.yaml`. Its first start downloads Ubuntu
 24.04 and installs Podman, which takes a few minutes. Then it probes the VM,
-as each scan does, and stops it. The probe runs in the PIT image, so build that
-first with `containers/pit/build.sh`.
+as each scan does, and stops it. That probe runs in the PIT image, so build that
+first with `containers/pit/build.sh`. A run of `forepass fuzz` probes with the
+Jazzer image.
 
 | Option | What it does | Default |
 |---|---|---|
@@ -60,8 +62,9 @@ it, and stops it again at the end.
 | `test_vm` | `true` or `false` | `false` |
 | `[network] testcontainers` | `"pull"` | Not set |
 
-`test_vm = true` runs PIT's tests in the VM. Without it, PIT runs them in its
-normal container, and the note names each test that failed there. The setting
+`test_vm = true` runs the tests of `forepass mutate` and the fuzz tests of
+`forepass fuzz` in the VM. Without it, PIT and Jazzer run them in their normal
+containers, and the note names each test that failed there. The setting
 gives your tests a container engine, so only the per-target file
 `forepass.toml` may set it, as for the grant.
 
@@ -73,27 +76,31 @@ says so.
 
 ## What a run does
 
-For each run of `forepass mutate`, ForePass does these steps:
+For each run of `forepass mutate` or `forepass fuzz`, ForePass does these
+steps:
 
 1. It starts the VM if it is stopped.
-2. It sends the VM a helper script, the PIT image, and a copy of the build. It
+2. It sends the VM a helper script, the image of PIT or Jazzer, and a copy of
+   the build. It
    uses `limactl copy`, never a shared folder. The copy holds no link, so it
    holds nothing of your machine past the build.
 3. The helper sets the firewall and creates the test user `tester` again. It
    also starts the image mirrors when the grant is set.
 4. A probe tries each route out of the VM's containers. If one is open, no test
    runs, and PIT's row says why.
-5. PIT runs each module's tests in a container of the VM, as `tester`. That
-   container holds the socket of the VM's rootless Podman, so a test can start
-   its own containers.
-6. The helper removes each container after a module. It returns only PIT's
-   report and log, and the list of images, with their digests.
+5. PIT runs each module's tests in a container of the VM, as `tester`. Jazzer
+   runs each step of each fuzz test there too. That container holds the socket
+   of the VM's rootless Podman, so a test can start its own containers.
+6. The helper removes each container after a step. It returns only PIT's
+   report and log, and the list of images, with their digests. For Jazzer, it
+   returns the step's logs, the new failing inputs, and the corpus.
 7. At the end, the helper removes `tester`, with each of its processes and
    images. It sweeps each file system of the VM for the files of `tester`'s
    users, and removes their System V IPC objects. It stops if anything stays.
    Only the mirrors' downloads stay for the next run.
 
-The PIT row's note names each image that the tests pulled, with its digest:
+The row of PIT or Jazzer names each image that the tests pulled, with its
+digest:
 
 ```text
 The VM's read-only mirrors served the tests 1 image(s):
@@ -180,7 +187,10 @@ VM's state:
   Apple silicon, an image with no arm64 build does not start, such as
   `postgis/postgis:16-3.4-alpine`. The test that needs it fails, and PIT's note
   names it.
-- Only `forepass mutate` uses the VM. Jazzer's fuzz tests run in their normal
-  container.
+- ForePass sends each Jazzer step the fuzz test's corpus and stored inputs, and
+  gets the corpus back after the step. The helper returns 20,000 files and
+  512 MiB at most for each step, and 64 MiB at most for each file. When a step
+  passes a limit, Jazzer's note says so, and some corpus entries or inputs do
+  not come back.
 - The mirrors keep each image on the VM's disk. `forepass init --replace`
   starts again with an empty disk.

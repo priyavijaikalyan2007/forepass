@@ -146,6 +146,29 @@ def _tar(*members: tuple[str, bytes, bytes]) -> bytes:
     return buffer.getvalue()
 
 
+def test_named_results_keep_plain_regular_files_under_the_named_entries() -> None:
+    data = _tar(("fuzz.log", b"log", b""), ("new/crash-" + "a" * 40, b"FUZZ", b""), ("corpus/t/x", b"1", b""),
+                ("corpus/t/link", b"", b"link"), ("other/file", b"x", b""), ("new/../escape", b"x", b""),
+                ("new/.hidden", b"x", b""), ("results.json", b'{"truncated": true}', b""))
+    files, _images, _others, truncated = test_vm.read_named_result(data, ["fuzz.log", "new", "corpus"])
+    assert files == {"fuzz.log": b"log", "new/crash-" + "a" * 40: b"FUZZ", "corpus/t/x": b"1"}
+    assert truncated
+    # Without named entries, a step gets PIT's fixed files only.
+    assert test_vm.read_result(data) == ({}, (), 0)
+
+
+def test_the_helper_selects_named_results_within_its_limits() -> None:
+    helper = _helper()
+    assert helper.valid_result_name("corpus/demo.T/parse/abc") and not helper.valid_result_name("a/../b")
+    assert not helper.valid_result_name("/etc/passwd") and not helper.valid_result_name("a/" * 9 + "b")
+    data = _tar(("new/crash-1", b"x" * 10, b""), ("new/link", b"", b"link"), ("new/big", b"y" * 30, b""))
+    helper.RESULT_FILE_LIMIT = 20
+    kept, truncated = helper.select_results(data)
+    assert kept == [("new/crash-1", b"x" * 10)] and truncated
+    assert helper.select_results(data[:300]) == ([], True)
+    assert helper.select_results(data[:1100])[0] == [("new/crash-1", b"x" * 10)]
+
+
 def test_a_result_keeps_only_its_known_regular_files() -> None:
     images = json.dumps({"served": [{"name": "docker.io/library/postgres:16-alpine", "digest": "sha256:" + "b" * 64},
                                     {"name": "evil name\n# heading", "digest": "sha256:" + "c" * 64},

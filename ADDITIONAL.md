@@ -100,6 +100,8 @@ On 26 December 2026 the user chose that only the per-target file may set `test_v
 
 On 26 December 2026 the user also chose two more rules for the test VM. `forepass fuzz` honors `test_vm = true`, as PIT does (#481). And `forepass tools check` (#316) reports each package pin of the test VM that Ubuntu has replaced, while `forepass init` names a pin that does not install (#482).
 
+A step in the test VM brings back only its named results (#481). The helper tars them as `tester` and keeps regular files with plain names. It stops at 64 MiB a file, 512 MiB a step, and 20,000 files a step. The host checks each name and limit again, and writes each file inside the step's folder or the fuzz state. A step that names no results gets PIT's fixed files.
+
 On 27 December 2026 the user chose ForePass-written Opengrep rules for Java code that calls a model (#473). They cover rows T03-01, T03-03, T03-05, T03-06, and T03-08. The survey found no open-source tool with such rules. The rule for a model's reply in SQL or a shell does not merge with Find Security Bugs' injection rules. The two name different rows, and the merged view keeps one category for each finding.
 
 On 27 December 2026 the user chose to finish the whole T03 track for Java, with rows T03-04, T03-07, T03-09, and T03-10 too (#473). The tenant check of row T03-07 reads the section `[tenancy]` of the taxonomy's tenancy model. Without it, the check does not run. The check names a search without the tenant filter only when the filtered searches are more than half of the searches in view. The key `outlier_share` changes that share. A search whose filter is out of view is never a finding.

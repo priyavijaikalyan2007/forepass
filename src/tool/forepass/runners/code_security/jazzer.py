@@ -49,6 +49,8 @@ findings, and the note names them.
 import contextlib
 import dataclasses
 import fnmatch
+import itertools
+import os
 import re
 import shlex
 import shutil
@@ -58,12 +60,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core import container, masking, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
 from forepass.runners.code_security import java_build, java_classes
-from forepass.runners.code_security.pit import Slice
+from forepass.runners.code_security.pit import Slice, vm_note
 
 TOOL_ID = "jazzer"
 JAZZER_VERSION = "0.30.0"
@@ -491,6 +493,12 @@ class JazzerRunner:
         self._build = build
         self._state = state_dir
         self._slice = run_slice
+        # The test VM's session of a run with test_vm = true, and what its steps brought back (#481).
+        self._session: test_vm.Session | None = None
+        self._steps = itertools.count()
+        self._images: set[tuple[str, str]] = set()
+        self._other_images = 0
+        self._truncated = 0
 
     @property
     def name(self) -> str:
@@ -541,6 +549,10 @@ class JazzerRunner:
         versions: dict[str, str] = {}
         dropped: dict[str, list[str]] = {}
         try:
+            if self._config.test_vm():
+                opened = self._open_vm(build, locked, modules, tests, work)
+                if opened is not None:
+                    return opened
             for index, test in enumerate(tests):
                 module = modules[test.module]
                 classpath, version = target_jazzer(module.classpath)
@@ -561,6 +573,8 @@ class JazzerRunner:
                     return outcome
                 runs.append(outcome)
         finally:
+            if self._session is not None:
+                self._session.close()
             shutil.rmtree(work, ignore_errors=True)
             with contextlib.suppress(OSError):
                 scratch.rmdir()
@@ -568,6 +582,13 @@ class JazzerRunner:
         sources = [folder for module in build.modules for folder in (*module.sources, *module.test_sources)]
         found, unplaced = findings(runs, sources, root, saved)
         message = _summary(runs, found, unplaced, unknown, versions, dropped, self._slice, seconds)
+        message += vm_note("Jazzer", self._session, self._config.test_vm(),
+                           self._config.network_granted("testcontainers"), self._images, self._other_images)
+        if self._truncated:
+            message += (
+                f" {self._truncated} step(s) in the test VM gave back more files than the limit, so some corpus"
+                " entries or failing inputs did not come back."
+            )
         problems = [run for run in runs if run.problem]
         status = base.RunnerStatus.FAILED if len(problems) == len(runs) else base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, found, information_uri=_INFO_URI)
@@ -575,6 +596,34 @@ class JazzerRunner:
         unchecked = frozenset(run.test.name for run in problems)
         return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
                                  unchecked_units=unchecked, unchecked_paths=build.unbuilt_paths)
+
+    def _open_vm(
+        self,
+        build: java_build.JavaBuild,
+        locked: tool_lock.LockedTool,
+        modules: dict[str, java_build.JavaModule],
+        tests: Sequence[FuzzTest],
+        work: Path,
+    ) -> base.RunnerResult | None:
+        """Opens the test VM's session, after each corpus mountpoint exists in the copy. Returns a result to stop.
+
+        The VM holds a copy of the build, made when the session opens, so a mountpoint made later would not be there.
+        """
+        try:
+            for folder in sorted({test.module for test in tests}):
+                _mountpoint(build, modules[folder])
+        except ForePassError as error:
+            return _result(base.RunnerStatus.FAILED, f"Jazzer did not run: {error}")
+        session = test_vm.Session(runner=self._command_runner, runtime=self._config.container_runtime(),
+                                  pull=self._config.network_granted("testcontainers"), scratch=work)
+        try:
+            session.open(locked.source or locked.digest, build.workdir)
+        except test_vm.TestVmError as error:
+            status = base.RunnerStatus.SKIPPED if "does not exist" in str(error) else base.RunnerStatus.FAILED
+            return _result(status, "Jazzer did not run, because the setting test_vm = true asks for ForePass's"
+                                   f" test VM. {error}")
+        self._session = session
+        return None
 
     def _chosen(self, build: java_build.JavaBuild) -> tuple[list[java_build.JavaModule], list[str]]:
         """Returns the compiled modules of the slice, and the slice's names that match no module."""
@@ -627,14 +676,18 @@ class JazzerRunner:
         common += ["--reproducer_path=/tmp", f"-timeout={input_seconds}", f"-rss_limit_mb={memory}"]
         common += [f"--{name}={value}" for name, value in overrides.items()]
         step = _Step(build=build, locked=locked, out=out, corpus=corpus_root, workdir=work,
-                     jdk=java_build.jdk_for(module.release) or max(java_build.JDK_HOMES))
+                     jdk=java_build.jdk_for(module.release) or max(java_build.JDK_HOMES), test_folder=test.folder)
 
         # Step 1: replay every stored input.
         names = sorted(path.name for path in stored.iterdir()
                        if _INPUT_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink())
         ignore: list[str] = []
         if names:
-            replayed = self._replay(step, out / "stored", stored, names, common, input_seconds)
+            try:
+                replayed = self._replay(step, out / "stored", stored, names, common, input_seconds)
+            except test_vm.TestVmError as error:
+                run.problem = f"the test VM could not replay the stored failing inputs: {str(error).rstrip('.')}"
+                return run
             if isinstance(replayed, base.RunnerResult):
                 return replayed
             missing = [name for name in names if not replayed[name][1]]
@@ -672,12 +725,15 @@ class JazzerRunner:
             f" > {_OUT}/fuzz.log 2>&1; echo $? > {_OUT}/fuzz.exit"
         )
         try:
-            result = self._command_runner.run(self._argv(step, script, None), timeout=seconds + _MARGIN_SECONDS)
+            result = self._execute(step, script, None, seconds + _MARGIN_SECONDS, ["fuzz.log", "fuzz.exit", "new"])
         except process.CommandNotFoundError as error:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
         except process.CommandTimeoutError:
             run.timed_out = True
             result = None
+        except test_vm.TestVmError as error:
+            run.problem = f"the test VM could not run the fuzz test: {str(error).rstrip('.')}"
+            return run
         if result is not None and result.exit_code != 0 and _image_missing(result.stderr):
             return _result(base.RunnerStatus.SKIPPED, "The Jazzer image is not built. Build it with"
                                                       " containers/jazzer/build.sh.")
@@ -693,7 +749,11 @@ class JazzerRunner:
         # Step 3: replay each new input on its own, and store each one that fails again.
         fresh = [name for name in found if name not in names]
         if fresh:
-            replayed = self._replay(step, out / "confirm", new, fresh, common, input_seconds)
+            try:
+                replayed = self._replay(step, out / "confirm", new, fresh, common, input_seconds)
+            except test_vm.TestVmError as error:
+                run.problem = f"the test VM could not replay the new failing inputs: {str(error).rstrip('.')}"
+                return run
             if isinstance(replayed, base.RunnerResult):
                 return replayed
             for name in fresh:
@@ -738,8 +798,8 @@ class JazzerRunner:
         script = " ; ".join(lines) + " ; true"
         timeout = len(names) * (input_seconds + _REPLAY_SECONDS) + _MARGIN_SECONDS
         try:
-            result = self._command_runner.run(self._argv(dataclasses.replace(step, out=out), script, inputs),
-                                              timeout=timeout)
+            result = self._execute(dataclasses.replace(step, out=out), script, inputs, timeout,
+                                   [f"{name}.log" for name in names])
         except process.CommandNotFoundError as error:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
         except process.CommandTimeoutError:
@@ -754,6 +814,75 @@ class JazzerRunner:
             ran = failure is not None or _EXECUTED.search(log) is not None
             outcome[name] = (failure, ran, "" if ran else _error_line(log))
         return outcome
+
+    def _execute(
+        self, step: "_Step", script: str, inputs: Path | None, timeout: float, results: Sequence[str]
+    ) -> process.CommandResult:
+        """Runs one step's container, in the test VM with a session, else on the host.
+
+        In the VM, the step's output folder starts with the step's files, this test's corpus, and the inputs. The
+        step brings back the named results, and the runner writes each one inside the step's folder or the corpus.
+
+        Raises:
+            process.CommandTimeoutError: If the step ran out of time.
+            test_vm.TestVmError: If the VM could not run the step.
+        """
+        if self._session is None:
+            return self._command_runner.run(self._argv(step, script, inputs), timeout=timeout)
+        files: dict[str, bytes] = {"java.args": (step.out / "java.args").read_bytes()}
+        for path in _regular_files(step.corpus / step.test_folder):
+            files[f"corpus/{path.relative_to(step.corpus).as_posix()}"] = path.read_bytes()
+        for path in _regular_files(inputs) if inputs is not None else ():
+            files[f"inputs/{path.relative_to(inputs).as_posix()}"] = path.read_bytes()
+        done = self._session.run_step(next(self._steps), self._vm_argv(step, script, inputs is not None), files,
+                                      timeout, results=[*results, "corpus"],
+                                      folders=["new", "inputs", "corpus", *_parents(f"corpus/{step.test_folder}")])
+        for name, data in done.files.items():
+            if name.startswith("corpus/"):
+                base_folder, relative = step.corpus, name.removeprefix("corpus/")
+            else:
+                base_folder, relative = step.out, name
+            destination = (base_folder / relative).resolve()
+            if not destination.is_relative_to(base_folder.resolve()):
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+        self._images.update(done.images)
+        self._other_images = max(self._other_images, done.other_images)
+        self._truncated += done.truncated
+        if done.timed_out:
+            raise process.CommandTimeoutError(f"the step ran out of its {int(timeout)} seconds in the test VM")
+        return process.CommandResult(done.exit_code, done.stdout, done.stderr)
+
+    def _vm_argv(self, step: "_Step", script: str, with_inputs: bool) -> list[str]:
+        """Returns the step's podman command in the test VM, as tester, with the VM's network and Podman socket.
+
+        The VM holds the build at /work and the step's folder at /pit, which mounts at /out, as on the host. The
+        corpus and the inputs are folders of /pit.
+        """
+        out = Path(test_vm.OUT)
+        mounts = [
+            container.Mount(source=Path(test_vm.WORK), target=_WORK, read_only=True),
+            container.Mount(source=out, target=_OUT, read_only=False),
+            container.Mount(source=out / "corpus", target=f"{step.workdir}/.cifuzz-corpus", read_only=False),
+            container.Mount(source=Path(test_vm.SOCKET), target=test_vm.CONTAINER_SOCKET, read_only=False),
+        ]
+        if with_inputs:
+            mounts.append(container.Mount(source=out / "inputs", target=_INPUTS, read_only=True))
+        return container.build_run_command(
+            runtime="podman",
+            image=step.locked.source or step.locked.digest,
+            command=["-c", script],
+            mounts=mounts,
+            network="host",
+            user=test_vm.TESTER_USER,
+            userns="keep-id",
+            workdir=step.workdir,
+            env={**container.TMP_HOME_ENV, **java_build.jdk_env(step.jdk), **test_vm.TESTCONTAINERS_ENV},
+            entrypoint="bash",
+            hostname="localhost",
+            exec_tmp=True,
+        )
 
     def _argv(self, step: "_Step", script: str, inputs: Path | None) -> list[str]:
         """Returns the hardened container command of one step, in the module's folder, as Surefire runs tests."""
@@ -810,6 +939,25 @@ class _Step:
     workdir: str
     # The JDK that runs the fuzz test: JDK 25 for a module of Java 22 to 25, else JDK 21 (#476).
     jdk: int = 21
+    # The fuzz test's folder in the corpus, such as "demo.ParserFuzzTest/parse", which a step in the VM sends.
+    test_folder: str = ""
+
+
+def _regular_files(folder: Path) -> list[Path]:
+    """Returns each regular file under a folder, without following a link, sorted."""
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    found = []
+    for directory, subdirectories, files in os.walk(folder, followlinks=False):
+        subdirectories[:] = sorted(name for name in subdirectories if not (Path(directory) / name).is_symlink())
+        found += [path for name in files if (path := Path(directory) / name).is_file() and not path.is_symlink()]
+    return sorted(found)
+
+
+def _parents(path: str) -> list[str]:
+    """Returns a relative folder and each of its parents, outermost first, such as ["corpus/a", "corpus/a/b"]."""
+    parts = path.split("/")
+    return ["/".join(parts[:index]) for index in range(2, len(parts) + 1)]
 
 
 def _mountpoint(build: java_build.JavaBuild, module: java_build.JavaModule) -> Path:
