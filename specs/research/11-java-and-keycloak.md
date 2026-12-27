@@ -2664,7 +2664,7 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #466 | Run the container tests on a separate engine with no file sharing. Shipped for macOS on 26 December 2026, under Feature #478. Task #479 carries a Linux host |
 | #467 | A Gradle path for ForePass's own Java build. Shipped, closed on 24 December 2026 |
 | #468 | PIT and Jazzer for a target with its own build command. Shipped, closed on 27 December 2026 |
-| #469 | Run the code track on a slice of a target |
+| #469 | Run the code track on a slice of a target. Shipped, closed on 27 December 2026 |
 | #470 | An earlier finding that a run did not check is not fixed. Closed on 23 December 2026 |
 | #472 | osv-scanner for each ecosystem, under Feature #98, with the database download that the grant allows |
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |

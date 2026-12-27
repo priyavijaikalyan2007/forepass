@@ -56,8 +56,10 @@ class RunInputs:
         note_categories: The categories whose findings were notes, per decision D33.
         scope: The paths the run left out, beyond the default exclusions.
         out_of_scope: How many findings the tools reported in those paths.
-        track: The command that made the run, "code" or "mutate".
-        run_slice: The modules and classes that a mutate run covered, or None for a code run.
+        outside_slice: How many findings the tools reported outside the slice of a code run.
+        track: The command that made the run, "code", "mutate", or "fuzz".
+        run_slice: The slice that the run covered, or None for a code run of the whole target. A code run's slice
+            holds paths, and a mutate or fuzz run's slice holds modules and classes.
     """
 
     started_at: dt.datetime
@@ -69,6 +71,7 @@ class RunInputs:
     note_categories: tuple[str, ...] = ("6", "8")
     scope: ScanScope = field(default_factory=ScanScope)
     out_of_scope: int = 0
+    outside_slice: int = 0
     track: str = "code"
     run_slice: Mapping[str, Sequence[str]] | None = None
 
@@ -120,6 +123,7 @@ def scope_record(inputs: RunInputs) -> dict:
         "ignored_files": inputs.scope.ignored_state,
         "ignored_paths": len(inputs.scope.ignored_paths),
         "findings_out_of_scope": inputs.out_of_scope,
+        "findings_outside_slice": inputs.outside_slice,
     }
 
 

@@ -171,7 +171,7 @@ This rule stops one global file from widening access to every target.
 | `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
 | `compose_hardening` | Limit | Global or per-target | The per-target value replaces the global value |
 
-No command reads these settings yet: `baseline_store`, `paths`, `profiles`,
+No command reads these settings yet: `baseline_store`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
 `min_tool_age_days`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
 
@@ -836,6 +836,46 @@ the scope and how many findings it omitted.
 git decides which files are ignored. ForePass runs git in the pinned gitleaks image, offline, with the target mounted read-only. So a command that the target's git config names never runs on your machine. In a linked worktree,
 ForePass also mounts the worktree's git folder read-only. When git cannot run,
 the run scans the ignored files and `summary.md` says why.
+
+### A slice of the target
+
+A large target can be checked one slice at a time. A slice is a set of folders
+and files, relative to the target root. Name them with the option `--path`, once
+for each:
+
+```bash
+forepass code ./my-app --path services/billing --path libs/money
+```
+
+Or set them in the setting `paths`, which the option replaces for one run:
+
+```toml
+paths = ["services/billing", "libs/money"]
+```
+
+Each path must exist in the target and be in the scan scope. ForePass refuses
+a path that starts with `/`, holds `..`, or is a glob. Only `forepass code`
+reads the setting. `forepass mutate` and `forepass fuzz` take a slice of
+modules and classes instead.
+
+A slice runs every tool, and each reads only the slice:
+
+- Each tool that scans in a container sees an empty folder or file in place
+  of each path beside the slice.
+- Each check that walks the files reads only the files of the slice.
+- A check that reads a file about the whole repository still reads it, such
+  as `.github/dependabot.yml`. It checks only the slice against it.
+- The Java build compiles the whole target, because a module of the slice can
+  need a module outside it. The Java tools then read each module that holds
+  part of the slice, and they read that module whole.
+- The code track drops each finding outside the slice. `summary.md` and
+  `run.json` name the slice and count those findings.
+
+Each slice keeps its own runs, in `code/<SLICE>/` under the output folder. The
+folder's name holds a short hash of the slice's paths. A run of a slice
+compares only with the last run of the same slice. So it never reports a
+finding of another slice as fixed. A run of the whole target keeps the output
+folder itself, as before.
 
 ## The network permission
 

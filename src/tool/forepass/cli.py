@@ -115,6 +115,17 @@ def build_parser() -> argparse.ArgumentParser:
                     "forepass, or never. The option can make the configured mode stricter, never looser"
                 ),
             )
+            if name == "code":
+                subparser.add_argument(
+                    "--path",
+                    action="append",
+                    default=[],
+                    metavar="PATH",
+                    help=(
+                        "Check only this folder or file, relative to the target. Repeat it. It replaces the setting"
+                        " paths for this run"
+                    ),
+                )
             if name in ("mutate", "fuzz"):
                 subparser.add_argument(
                     "--module",
@@ -174,6 +185,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             inline_suppressions=args.allow_inline_suppressions,
             global_config=args.global_config,
             progress=_print_progress,
+            paths=args.path,
         )
     except ForePassError as error:
         print(str(error), file=sys.stderr)

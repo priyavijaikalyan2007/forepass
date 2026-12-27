@@ -37,6 +37,8 @@ The rule applies inside each command. A tool that runs the target's tests many t
 
 A target's own build command serves each command that needs a build. ForePass sets the variable `FOREPASS_TESTS` to `true` for `forepass mutate` and `forepass fuzz`, and to `false` for `forepass code`. With `true`, the command compiles the tests too, and writes the test-scope classpath to the same classpath file (#468). The command itself runs with no network. So ForePass copies the JUnit jars that the tests lack with its own build image. The grant `maven = "resolve"` or `gradle = "resolve"` allows it.
 
+A slice of `forepass code` is a set of path prefixes, so one unit covers a folder, a file, and a Maven or Gradle module (#469). A run of a slice runs every tool and reads only the slice. The Java build is the exception: it compiles the whole target, since a module of the slice can need one outside it. The Java tools then read each module that holds part of the slice. Each slice keeps its own runs, and a run of the whole target keeps the output folder itself.
+
 A test that needs the network runs only when both FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1 are set, so the default suites stay offline. The PIT and Jazzer tests need it, since no image holds JUnit.
 
 ForePass is generic. Each check comes from the primary sources of the language, framework, or tool it reads, and works on any target.

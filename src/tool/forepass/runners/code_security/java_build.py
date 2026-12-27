@@ -387,7 +387,7 @@ class JavaBuildStage:
         """Returns the build of the target, building it on the first call."""
         if self._result is None:
             try:
-                self._result = self._build(context)
+                self._result = self._sliced(context)
             except process.CommandNotFoundError as error:
                 self._result = _none(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
             except process.CommandTimeoutError as error:
@@ -401,6 +401,36 @@ class JavaBuildStage:
             # The Gradle build keeps Gradle and its init scripts beside the work folder.
             shutil.rmtree(self._workdir.parent / f"{self._workdir.name}-gradle", ignore_errors=True)
             _remove_if_empty(self._workdir.parent)
+
+    def _sliced(self, context: base.RunnerContext) -> JavaBuild:
+        """Builds the whole target, and keeps the modules that overlap the slice of a run on a slice (#469).
+
+        A module of the slice can need a sibling outside it, so the build reads the whole reactor. The tools then
+        read each kept module whole, and the track drops their findings outside the slice.
+        """
+        scope = context.scope
+        if not scope.slice_paths:
+            return self._build(context)
+        target = context.target_path.resolve()
+        # gradle_build imports this module, so the stage imports it when it runs.
+        from forepass.runners.code_security import gradle_build  # noqa: PLC0415
+
+        # With the slice's scope, each walk reads only the slice.
+        in_slice = _has_java(target, context) or _reactor_roots(target, context)
+        if not in_slice and not gradle_build.roots(target, scope):
+            message = "The slice has no Java code, so ForePass did not build it."
+            return JavaBuild("none", base.RunnerStatus.SKIPPED, message, no_input=True)
+        built = self._build(dataclasses.replace(context, scope=scope.without_slice()))
+        if not built.modules:
+            return built
+        kept = tuple(module for module in built.modules if _overlaps(module.folder, scope.slice_paths))
+        note = (
+            f" The slice holds {len(kept)} of the {len(built.modules)} module(s), and the Java tools read only"
+            " those. Each module is read whole, and the run drops the findings outside the slice."
+        )
+        if not kept:
+            return dataclasses.replace(built, modules=(), message=built.message + note, no_input=True)
+        return dataclasses.replace(built, modules=kept, message=built.message + note)
 
     def _build(self, context: base.RunnerContext) -> JavaBuild:
         target = context.target_path.resolve()
@@ -1385,6 +1415,16 @@ def _module_profiles(target: Path, context: base.RunnerContext) -> list[str]:
             if activation is not None and activation.text_of("activeByDefault").lower() == "true":
                 defaults.add(profile_id)
     return sorted(ids | defaults) if ids else []
+
+
+def _overlaps(folder: str, slice_paths: Sequence[str]) -> bool:
+    """Returns whether a module folder holds part of a slice, or lies in it. The root module holds each path."""
+    folder = folder.strip("/")
+    if not folder:
+        return True
+    return any(
+        item == folder or item.startswith(folder + "/") or folder.startswith(item + "/") for item in slice_paths
+    )
 
 
 def _has_java(target: Path, context: base.RunnerContext) -> bool:

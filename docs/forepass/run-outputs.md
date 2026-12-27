@@ -15,6 +15,10 @@ Each run writes one folder, `run-<TIME>`, inside the output folder. The default
 output folder is `.forepass/history` inside the target. The option `--out`
 names another folder.
 
+A run of `forepass code` on a slice writes its folder in `code/<SLICE>/` under
+the output folder. A run of the whole target writes in the output folder itself.
+See [A slice of the target](configuration.md#a-slice-of-the-target).
+
 A run of `forepass mutate` writes its folder in `mutate/<SLICE>/` under the
 output folder, so it is never the baseline of a code run. See
 [Mutation testing with PIT](java-pit.md). A run of `forepass fuzz` writes its
@@ -98,7 +102,7 @@ runner reported can reach it.
 | `schema` | The record format, `forepass-run/1` |
 | `run_id` | The name of the run folder |
 | `track` | The command that made the run: `code`, `mutate`, or `fuzz` |
-| `slice` | For a mutate or fuzz run, the `modules` and `classes` of its slice. An empty list covers all |
+| `slice` | For a code run on a slice, the `paths` of the slice. A code run of the whole target has no `slice`. For a mutate or fuzz run, the `modules` and `classes` of its slice. An empty list covers all |
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
@@ -112,6 +116,7 @@ runner reported can reach it.
 | `scope.ignored_files` | `skipped` when the run omitted the files that git ignores. `scanned` when the setting `scan_ignored_files` is true. `unknown` when git could not run, so the run scanned them |
 | `scope.ignored_paths` | How many ignored files and folders the run omitted |
 | `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run omitted |
+| `scope.findings_outside_slice` | How many findings the tools reported outside the slice of a code run, which the run omitted |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |

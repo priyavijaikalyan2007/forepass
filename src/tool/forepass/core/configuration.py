@@ -298,7 +298,6 @@ _SETTINGS: dict[str, SettingSpec] = {
 _NOT_READ_YET: frozenset[str] = frozenset(
     {
         "baseline_store",
-        "paths",
         "profiles",
         "providers",
         "install_consent",
@@ -452,6 +451,20 @@ class Configuration:
         if value is None:
             return ()
         return tuple(_relative_prefix("exclude_paths", item) for item in _as_list("exclude_paths", value))
+
+    def paths(self) -> tuple[str, ...]:
+        """Returns the folders and files of the slice that `forepass code` checks, or none for the whole target.
+
+        Each entry is relative to the target root, such as "services/billing/". A leading "./" and a trailing "/"
+        are dropped. The option `--path` replaces the setting for one run (#469).
+
+        Raises:
+            ForePassError: If an entry is not a path inside the target, or is a glob.
+        """
+        value = self.raw.get("paths")
+        if value is None:
+            return ()
+        return tuple(sorted({_relative_prefix("paths", item) for item in _as_list("paths", value)}))
 
     def exclude_patterns(self) -> tuple[str, ...]:
         """Returns the excluded path patterns, in the syntax of a `.gitignore` file.

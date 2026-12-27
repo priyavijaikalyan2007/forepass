@@ -19,12 +19,18 @@ reports, and returns an exit code. The first runner is the secrets runner,
 TruffleHog. By default the baseline is the previous run under the output folder,
 so a second run shows only what is new. The track fails on a new high finding by
 default, unless the caller forces success.
+
+A run can cover a slice of the target: some folders and files, from the option
+`--path` or the setting `paths` (#469). Each slice keeps its own runs, in
+`code/<slice>/` under the output folder, and a run compares only with the last
+run of the same slice. A run of the whole target keeps the output folder itself.
 """
 
 import dataclasses
 import datetime as dt
+import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,6 +116,7 @@ def run_code_track(
     global_config: str | None = None,
     clock: Callable[[], dt.datetime] | None = None,
     progress: Callable[[str], None] | None = None,
+    paths: Sequence[str] = (),
 ) -> CodeRunOutcome:
     """Runs the code track against a folder.
 
@@ -127,6 +134,7 @@ def run_code_track(
         global_config: The global configuration file, or None for the file
             `config/global.toml` beside tools.lock, when it exists.
         clock: A clock for the run identifier, injected for tests.
+        paths: The folders and files of the slice, which replace the setting paths when given.
 
     Returns:
         The outcome, with the layout, the results, the report, and the exit code.
@@ -149,10 +157,12 @@ def run_code_track(
             target_path, _global_config_path(global_config), resolved_lock, runner
         )
 
+    slice_paths = _slice_paths(target_path, paths, resolved_config, scope)
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = _output_root(target_path, output_root, resolved_config)
+    track_root = root / SLICE_FOLDER / slice_key(slice_paths) if slice_paths else root
     now = (clock or _utc_now)()
-    layout = output_layout.new_run(root, now)
+    layout = output_layout.new_run(track_root, now)
 
     registry = base.RunnerRegistry()
     registry.register(TruffleHogRunner(lock=resolved_lock, config=resolved_config, command_runner=runner))
@@ -221,19 +231,23 @@ def run_code_track(
     registry.register(SuppressionCommentRunner(config=resolved_config, build=java_build))
 
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
-    scope = _without_output(scope, target_path, root)
+    scope = dataclasses.replace(_without_output(scope, target_path, root), slice_paths=slice_paths)
+    in_slice = scan_scope.ScanScope(slice_paths=slice_paths)
     context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
-    out_of_scope = 0
+    out_of_scope = outside_slice = 0
     try:
         for name in registry.names():
             emit(name)
             # A tool can still report a path in the scope's exclusions, such as an
             # ignored file, so the track drops each such finding for every runner.
+            # It counts the findings outside a slice apart from them.
             result = registry.get(name).run(context)
-            filtered, dropped = scope.filter_sarif(result.sarif)
+            filtered, dropped = scope.without_slice().filter_sarif(result.sarif)
+            filtered, outside = in_slice.filter_sarif(filtered)
             out_of_scope += dropped
+            outside_slice += outside
             results.append(dataclasses.replace(result, sarif=filtered))
     finally:
         # The copy of the build holds the target's source, so it never outlives the track.
@@ -244,7 +258,7 @@ def run_code_track(
     # so the comparison leaves it out.
     baseline_entries = {
         fingerprint: entry
-        for fingerprint, entry in _resolve_baseline(root, layout.run_id, baseline).items()
+        for fingerprint, entry in _resolve_baseline(track_root, layout.run_id, baseline).items()
         if not scope.excludes(scan_scope.uri_of(entry[1]))
     }
     categories = category_map.opengrep_category_map(_default_rules_dir())
@@ -268,6 +282,8 @@ def run_code_track(
         note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),
         scope=scope,
         out_of_scope=out_of_scope,
+        outside_slice=outside_slice,
+        run_slice={"paths": list(slice_paths)} if slice_paths else None,
     )
     run_writer.write_run(layout, report, results, inputs=inputs)
     return CodeRunOutcome(
@@ -371,6 +387,38 @@ def _output_root(target_path: Path, option: str | None, config: Configuration) -
     if configured is not None:
         return (target_path / configured).resolve()
     return output_layout.default_output_root(target_path)
+
+
+# The folder under the output folder that holds the runs of each slice of the code track.
+SLICE_FOLDER = "code"
+
+
+def slice_key(slice_paths: Sequence[str]) -> str:
+    """Returns the folder name of a slice's runs: "slice-" with a short hash of its paths."""
+    text = json.dumps({"paths": sorted(slice_paths)}, sort_keys=True)
+    return "slice-" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def _slice_paths(
+    target_path: Path, option: Sequence[str], config: Configuration, scope: scan_scope.ScanScope
+) -> tuple[str, ...]:
+    """Returns the slice of the run: the option `--path` when given, else the setting `paths`.
+
+    Raises:
+        ForePassError: If a path is not in the target, or the scope leaves it out.
+    """
+    chosen = Configuration(raw={"paths": list(option)}).paths() if option else config.paths()
+    root = target_path.resolve()
+    for item in chosen:
+        path = target_path / item
+        if not path.exists() or path.is_symlink() or not path.resolve().is_relative_to(root):
+            raise ForePassError(f"The slice path '{item}' is not a folder or a file in the target.")
+        if item.split("/")[0] in exclusions.DEFAULT_EXCLUDE_DIRS or scope.excludes(item):
+            raise ForePassError(
+                f"The slice path '{item}' is out of the scan scope, so the run would check nothing there. The"
+                " setting exclude_paths, a .forepassignore file, or git's ignore files leave it out."
+            )
+    return chosen
 
 
 def _without_output(scope: scan_scope.ScanScope, target_path: Path, root: Path) -> scan_scope.ScanScope:

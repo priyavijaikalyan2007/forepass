@@ -25,6 +25,7 @@ from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import dotnet
 from forepass.runners.code_security import java_build as jb
+from forepass.runners.scan_scope import ScanScope
 
 _LOCK = tool_lock.loads(
     '[tools.java-build]\nversion = "3.10.3"\ndigest = "self-built"\n'
@@ -384,6 +385,27 @@ def test_the_code_track_tells_the_target_build_that_it_needs_no_tests(tmp_path: 
     run = next(call for call in runtime.calls if "@@command" in " ".join(call))
     assert f"{jb.TESTS_VARIABLE}=false" in run
     assert all(module.test_classes is None for module in build.modules)
+
+
+def test_a_slice_builds_the_whole_reactor_and_keeps_its_modules(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    sliced = dataclasses.replace(context, scope=ScanScope(slice_paths=("impl/src",)))
+    build = stage.result(sliced)
+    # impl needs api, so the build reads the whole reactor from the root pom (#469).
+    assert all("-f 'pom.xml'" in script for script in _scripts(runtime) if "-f " in script)
+    assert [module.folder for module in build.modules] == ["impl"]
+    assert "The slice holds 1 of the 2 module(s)" in build.message
+
+
+def test_a_slice_without_java_builds_nothing(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, _GRANT, runtime)
+    (context.target_path / "docs").mkdir()
+    (context.target_path / "docs" / "a.md").write_text("text\n")
+    build = stage.result(dataclasses.replace(context, scope=ScanScope(slice_paths=("docs",))))
+    assert build.status is base.RunnerStatus.SKIPPED and build.no_input and "slice has no Java" in build.message
+    assert runtime.calls == []
 
 
 def test_the_target_build_never_pulls_its_image(tmp_path: Path) -> None:

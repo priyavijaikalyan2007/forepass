@@ -526,5 +526,8 @@ from the compiler plugin's `release` or `source`, or from the properties
   run in PIT's normal container. No container gets your engine's socket. The
   setting `test_vm = true` runs such tests in ForePass's test VM. See
   [The test VM](test-vm.md).
+- On a slice of the target, the build still compiles the whole target, since a
+  module of the slice can need a module outside it. See
+  [A slice of the target](configuration.md#a-slice-of-the-target).
 - `forepass code` compiles the main code, not the tests. Only
   `forepass mutate` and `forepass fuzz` compile the tests too.

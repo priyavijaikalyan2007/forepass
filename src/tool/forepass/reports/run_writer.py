@@ -151,6 +151,24 @@ def _pattern_lines(scope: ScanScope) -> list[str]:
     return [f"- ForePass patterns from {', '.join(sources)}. {scope.pattern_message}"]
 
 
+def _slice_lines(inputs: run_record.RunInputs) -> list[str]:
+    """Builds the scan scope lines of a slice: what the run covered, and the findings outside it."""
+    if not inputs.run_slice or not any(inputs.run_slice.values()):
+        return [f"- The run covered the whole target, with the command forepass {inputs.track}."]
+    parts = []
+    for key, label in (("paths", "path(s)"), ("modules", "module(s)"), ("classes", "class glob(s)")):
+        values = inputs.run_slice.get(key, ())
+        if values:
+            parts.append(f"the {label} " + ", ".join(f"`{_cell(value)}`" for value in values))
+    lines = [f"- The run covered a slice, with the command forepass {inputs.track}: {' and '.join(parts)}."]
+    if "paths" in inputs.run_slice:
+        lines.append(
+            f"- The tools reported {inputs.outside_slice} finding(s) outside the slice, and the run left them out."
+            " A run of the slice compares only with the last run of the same slice."
+        )
+    return lines
+
+
 def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     """Builds the scan scope section: the configured exclusions and the ignored files."""
     scope = inputs.scope
@@ -163,6 +181,7 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     lines += _pattern_lines(scope)
     lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
     lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
+    lines += _slice_lines(inputs)
     lines.append("")
     if inputs.unread_settings:
         names = ", ".join(f"`{_cell(name)}`" for name in inputs.unread_settings)

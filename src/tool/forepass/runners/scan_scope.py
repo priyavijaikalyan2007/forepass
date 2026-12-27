@@ -145,6 +145,8 @@ class ScanScope:
         ignore_files: The `.forepassignore` files of the target, relative to its root.
         pattern_paths: The files and folders that those patterns match.
         pattern_message: A short explanation of the pattern check for the reports.
+        slice_paths: The folders and files of a slice, or none for the whole target. Each other path is out of
+            the scope, except a folder that holds part of the slice (#469).
     """
 
     exclude_paths: tuple[str, ...] = ()
@@ -155,14 +157,28 @@ class ScanScope:
     ignore_files: tuple[str, ...] = ()
     pattern_paths: tuple[str, ...] = ()
     pattern_message: str = ""
+    slice_paths: tuple[str, ...] = ()
 
     def excludes(self, uri: str) -> bool:
         """Returns whether a target-relative path is out of the scope."""
-        return any(_under(uri, prefix) for prefix in self._all_prefixes())
+        return any(_under(uri, prefix) for prefix in self._all_prefixes()) or self.outside_slice(uri)
+
+    def outside_slice(self, uri: str) -> bool:
+        """Returns whether a path is out of the slice. A folder that holds part of the slice is not."""
+        if not self.slice_paths:
+            return False
+        path = uri.strip("/")
+        if not path or path == ".":
+            return False
+        return not any(_under(path, item) or _under(item, path) for item in self.slice_paths)
+
+    def without_slice(self) -> "ScanScope":
+        """Returns the scope of the whole target, with the same exclusions, for a step that needs it all."""
+        return replace(self, slice_paths=())
 
     def has_exclusions(self) -> bool:
         """Returns whether the scope leaves out any path beyond the default exclusions."""
-        return bool(self.exclude_paths or self.ignored_paths or self.pattern_paths)
+        return bool(self.exclude_paths or self.ignored_paths or self.pattern_paths or self.slice_paths)
 
     def _all_prefixes(self) -> tuple[str, ...]:
         """Returns every excluded path prefix, from each source."""
@@ -186,7 +202,7 @@ class ScanScope:
         """
         root = target_root.resolve()
         masked: list[tuple[str, Path]] = []
-        for prefix in sorted(set(self._all_prefixes())):
+        for prefix in sorted(set(self._all_prefixes()) | set(self._outside_slice_prefixes(root))):
             if len(masked) >= _MAX_MASKS:
                 break
             if any(_under(prefix, outer) for outer, _ in masked) or any(mark in prefix for mark in _UNMOUNTABLE):
@@ -199,6 +215,27 @@ class ScanScope:
             elif path.is_file():
                 masked.append((prefix, empty_file))
         return [container.Mount(source=source, target=f"{mount_target}/{prefix}") for prefix, source in masked]
+
+    def _outside_slice_prefixes(self, root: Path) -> list[str]:
+        """Returns each folder and file beside a step of a slice path, which the slice leaves out."""
+        found: list[str] = []
+        steps = {""}
+        for item in self.slice_paths:
+            parts = item.split("/")
+            steps.update("/".join(parts[:index]) for index in range(1, len(parts)))
+        for step in sorted(steps):
+            folder = root / step if step else root
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            try:
+                names = sorted(entry.name for entry in folder.iterdir())
+            except OSError:
+                continue
+            for name in names:
+                relative = f"{step}/{name}" if step else name
+                if self.outside_slice(relative):
+                    found.append(relative)
+        return found
 
     def filter_sarif(self, log: dict | None) -> tuple[dict | None, int]:
         """Returns the SARIF log without the results out of the scope, and how many it dropped."""

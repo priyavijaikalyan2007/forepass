@@ -192,7 +192,7 @@ The command is `forepass`. Each command names a track or an operation.
 
 ```bash
 forepass --version
-forepass code <FOLDER>        # run the code track against a folder
+forepass code <FOLDER>        # run the code track against a folder, or --path for a slice
 forepass mutate <FOLDER>      # run PIT's mutation tests, or --module and --classes for a slice
 forepass fuzz <FOLDER>        # run Jazzer's fuzz tests, or --module and --classes for a slice
 forepass live <URL> --profile read-only
