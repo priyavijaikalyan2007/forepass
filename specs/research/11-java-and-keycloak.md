@@ -2669,7 +2669,7 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #472 | osv-scanner for each ecosystem, under Feature #98, with the database download that the grant allows |
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
 | #473 | Category 3 checks for Java code. Shipped, closed on 27 December 2026 |
-| #474 | Category 7 checks for Java code. Shipped on 27 December 2026 |
+| #474 | Category 7 checks for Java code. Shipped, closed on 27 December 2026 |
 | #475 | Gradle tasks that run `git` in ForePass's own build. Shipped, closed on 26 December 2026 |
 | #476 | A newer JDK for ForePass's own Gradle build. Shipped, closed on 26 December 2026 |
 | #477 | A name in the network table that is not a grant is an error. Shipped, closed on 26 December 2026 |
