@@ -112,6 +112,7 @@ and the Anthropic Java SDK. Each rule has a planted case and a safe case in
 | `forepass.ai.java.request-data-joined-with-instructions` | T03-01 | A prompt that joins fixed instructions and request data in one string or one template | Put the instructions in a system message, and the request data alone in a user message |
 | `forepass.ai.java.parameter-in-system-prompt-template` | T03-01 | An AI service method whose parameter fills a variable of its `@SystemMessage` template | Pass user text through `@UserMessage`, and keep the template's variables to values that the code controls |
 | `forepass.ai.java.model-output-in-dangerous-sink` | T03-03 | A model's reply that reaches SQL, a shell command, a script engine, or an HTML response | Pass the reply as a bound parameter, check it against a list of allowed values, or encode it for HTML |
+| `forepass.ai.java.tool-argument-in-dangerous-call` | T03-04 | A tool whose argument, which the model chooses, reaches a shell, SQL text, a script engine, a file path, or an outbound address | Give the tool a fixed command or a query with bound parameters, check a path against one folder, or allow a list of hosts |
 | `forepass.ai.java.secret-in-prompt` | T03-05 | A password, a key, a token, or a card number that reaches a prompt | Give the model an identifier or a masked value |
 | `forepass.ai.java.secret-in-system-prompt` | T03-06 | A system prompt whose text looks like a secret, such as `password is ...` or an API key | Keep secrets out of the prompt, and enforce each rule in code |
 | `forepass.ai.java.model-call-without-token-limit` | T03-08 | A model client or request with no limit on the reply's tokens | Set `maxTokens`, `maxCompletionTokens`, or `maxOutputTokens`, and a limit for each user |
@@ -145,6 +146,13 @@ Some things stay out of the rules' view:
   `spring.ai.openai.chat.options.max-tokens`. The token rule does not read
   Spring AI.
 - A limit for each user, such as a rate limit, is out of the token rule's view.
+- The tool rule reads LangChain4j's and Spring AI's `@Tool` methods, Spring
+  AI's `@McpTool` methods, LangChain4j's `ToolExecutor`, and Spring AI's
+  `FunctionToolCallback` with a lambda. Whether a task needs the call is out of
+  its view, so it names each such call.
+- In the cross-file mode, Opengrep 2.1.0 does not read a lambda in a field's
+  initializer. A tool or a callback that a field holds is out of the rules'
+  view. One that a method builds is in view.
 
 The reply rule and Find Security Bugs can both report one SQL or command line.
 Both findings stay, since each names a different row: the reply rule in

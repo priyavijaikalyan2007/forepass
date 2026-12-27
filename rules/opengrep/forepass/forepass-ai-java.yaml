@@ -329,6 +329,130 @@ rules:
           - pattern: (PrintWriter $WRITER).$WRITE($X)
           - focus-metavariable: $X
 
+  # T03-04. A model chooses the arguments of each tool that it calls, and a prompt can steer that choice. A tool
+  # that passes an argument to a shell, SQL text, a script engine, a file path, or an outbound address lets the
+  # model do anything that the call can do. Whether the task needs that power is out of a rule's view, so the
+  # rule names the call. The tools are LangChain4j's and Spring AI's @Tool methods, Spring AI's @McpTool methods,
+  # LangChain4j's ToolExecutor, and Spring AI's FunctionToolCallback.
+  - id: forepass.ai.java.tool-argument-in-dangerous-call
+    languages: [java]
+    severity: WARNING
+    message: >-
+      An argument that the model chooses for this tool reaches a shell, SQL text, a script engine, a file path, or
+      an outbound address. A prompt can steer the model's choice, so the tool can run any command, query, file, or
+      request that the call allows. Give the tool only what its task needs: a fixed command or query with bound
+      parameters, a check of the path against one folder, or a list of allowed hosts.
+    metadata:
+      forepass-row: T03-04
+      cwe: "CWE-250: Execution with Unnecessary Privileges"
+    mode: taint
+    options:
+      taint_intrafile: true
+      interfile: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$TOOL(...)
+                  $R $M(..., $T $P, ...) { ... }
+              - pattern-inside: |
+                  @$TOOL
+                  $R $M(..., $T $P, ...) { ... }
+          - metavariable-regex:
+              metavariable: $TOOL
+              regex: ^((dev\.langchain4j\.agent\.tool\.|org\.springframework\.ai\.tool\.annotation\.)?Tool|(org\.springframework\.ai\.mcp\.annotation\.)?McpTool)$
+          - pattern: $P
+      - pattern: (ToolExecutionRequest $REQ).arguments()
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  ToolExecutor $EXECUTOR = ($REQ, $MEMORY) -> $BODY;
+              - pattern-inside: $BUILDER.tools(..., ($REQ, $MEMORY) -> $BODY, ...)
+              - pattern-inside: $BUILDER.tools(Map.of(..., ($REQ, $MEMORY) -> $BODY, ...))
+          - pattern: $REQ.arguments()
+      - patterns:
+          - pattern-inside: FunctionToolCallback.builder($NAME, ($IN) -> $BODY)
+          - pattern: $IN
+    pattern-sinks:
+      # SQL.
+      - patterns:
+          - pattern: (java.sql.Statement $STMT).$EXEC($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Statement $STMT).$EXEC($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Connection $CONN).prepareStatement($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Connection $CONN).prepareCall($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (EntityManager $EM).createQuery($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (EntityManager $EM).createNativeQuery($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: ($TYPE $JDBC).$METHOD($X, ...)
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(JdbcTemplate|NamedParameterJdbcTemplate|JdbcClient)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(query|queryForList|queryForObject|queryForMap|queryForRowSet|update|batchUpdate|execute|sql)$
+      # A shell or another process.
+      - patterns:
+          - pattern: Runtime.getRuntime().exec($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (Runtime $RT).exec($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: new ProcessBuilder($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (ProcessBuilder $PB).command($X, ...)
+          - focus-metavariable: $X
+      # A script engine or an expression language.
+      - patterns:
+          - pattern: (ScriptEngine $ENGINE).eval($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (ExpressionParser $PARSER).parseExpression($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (SpelExpressionParser $PARSER).parseExpression($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: (GroovyShell $SHELL).evaluate($X, ...)
+          - focus-metavariable: $X
+      # A file path.
+      - patterns:
+          - pattern-either:
+              - pattern: new File($X, ...)
+              - pattern: new File($PARENT, $X)
+              - pattern: Paths.get($X, ...)
+              - pattern: Paths.get($FIRST, ..., $X, ...)
+              - pattern: Path.of($X, ...)
+              - pattern: Path.of($FIRST, ..., $X, ...)
+              - pattern: (Path $BASE).resolve($X)
+              - pattern: new FileInputStream($X)
+              - pattern: new FileOutputStream($X, ...)
+              - pattern: new FileReader($X, ...)
+              - pattern: new FileWriter($X, ...)
+          - focus-metavariable: $X
+      # An outbound address.
+      - patterns:
+          - pattern-either:
+              - pattern: new URL($X)
+              - pattern: URI.create($X)
+              - pattern: new URI($X)
+              - pattern: HttpRequest.newBuilder($X)
+              - pattern: (RestTemplate $REST).$CALL($X, ...)
+              - pattern: $CLIENT.$VERB().uri($X, ...)
+          - focus-metavariable: $X
+
   # T03-05. A prompt goes to the model's provider, and the model can repeat it to the user. A secret or a sensitive
   # personal value in it reaches both.
   - id: forepass.ai.java.secret-in-prompt
@@ -549,6 +673,10 @@ rules:
           - pattern-not: $MODEL.builder(). ... .maxTokens(...). ... .build()
           - pattern-not: $MODEL.builder(). ... .maxCompletionTokens(...). ... .build()
           - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+          # Spring AI has models of the same names, whose builders take options or default options, which can hold
+          # the limit. The limit then often comes from application properties, out of the rule's view.
+          - pattern-not: $MODEL.builder(). ... .options(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultOptions(...). ... .build()
       - patterns:
           - pattern: $MODEL.builder(). ... .build()
           - metavariable-regex:
@@ -556,6 +684,10 @@ rules:
               regex: ^(GoogleAiGeminiChatModel|GoogleAiGeminiStreamingChatModel)$
           - pattern-not: $MODEL.builder(). ... .maxOutputTokens(...). ... .build()
           - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+          # Spring AI has models of the same names, whose builders take options or default options, which can hold
+          # the limit. The limit then often comes from application properties, out of the rule's view.
+          - pattern-not: $MODEL.builder(). ... .options(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultOptions(...). ... .build()
       - patterns:
           - pattern: $MODEL.builder(). ... .build()
           - metavariable-regex:
@@ -563,6 +695,10 @@ rules:
               regex: ^(OllamaChatModel|OllamaStreamingChatModel)$
           - pattern-not: $MODEL.builder(). ... .numPredict(...). ... .build()
           - pattern-not: $MODEL.builder(). ... .defaultRequestParameters(...). ... .build()
+          # Spring AI has models of the same names, whose builders take options or default options, which can hold
+          # the limit. The limit then often comes from application properties, out of the rule's view.
+          - pattern-not: $MODEL.builder(). ... .options(...). ... .build()
+          - pattern-not: $MODEL.builder(). ... .defaultOptions(...). ... .build()
       - patterns:
           - pattern: ChatCompletionCreateParams.builder(). ... .build()
           - pattern-not: ChatCompletionCreateParams.builder(). ... .maxCompletionTokens(...). ... .build()

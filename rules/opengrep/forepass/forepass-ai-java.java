@@ -26,11 +26,21 @@ import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.input.PromptTemplate;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.agent.tool.P;
+import dev.langchain4j.agent.tool.Tool;
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.rag.query.Query;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.V;
+import dev.langchain4j.service.tool.ToolExecutor;
+import java.io.File;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +49,8 @@ import java.sql.Statement;
 import java.util.Map;
 import javax.script.ScriptEngine;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -245,6 +257,68 @@ public class AssistantController {
     statement.executeQuery("select count(*) from product");
   }
 
+  // T03-04: a tool argument that the model chooses, in a dangerous call.
+
+  class ShellTools {
+    @Tool("Runs a shell command on the server")
+    String run(@P("the command") String command) throws Exception {
+      // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
+      Runtime.getRuntime().exec(command);
+      return "done";
+    }
+
+    @Tool("Counts the orders of a customer")
+    int count(String customerId) throws Exception {
+      var query = connection.prepareStatement("select count(*) from orders where customer = ?");
+      // ok: forepass.ai.java.tool-argument-in-dangerous-call
+      query.setString(1, customerId);
+      return 0;
+    }
+  }
+
+  class FileTools {
+    @org.springframework.ai.tool.annotation.Tool(description = "Reads a report")
+    String read(String name) throws Exception {
+      // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
+      return Files.readString(Paths.get("/srv/reports", name));
+    }
+
+    @McpTool(name = "fetch", description = "Fetches a page")
+    String fetch(String address) {
+      // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
+      return HttpRequest.newBuilder(URI.create(address)).build().toString();
+    }
+
+    String notATool(String name) {
+      // ok: forepass.ai.java.tool-argument-in-dangerous-call
+      return new File(name).getName();
+    }
+  }
+
+  public ToolExecutor sqlExecutor() {
+    ToolExecutor executor = (request, memoryId) -> {
+      try {
+        // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
+        statement.execute(request.arguments());
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+      return "done";
+    };
+    return executor;
+  }
+
+  public Object deleteCallback() {
+    return FunctionToolCallback.builder("delete", (String path) -> {
+      try {
+        // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
+        return Files.deleteIfExists(Path.of(path));
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    }).build();
+  }
+
   // T03-05: a secret or a sensitive personal value in a prompt.
 
   public String withSecret(Customer customer) {
@@ -303,6 +377,15 @@ public class AssistantController {
   public ChatModel limited() {
     // ok: forepass.ai.java.model-call-without-token-limit
     return OpenAiChatModel.builder().modelName("gpt-5").maxCompletionTokens(800).build();
+  }
+
+  public Object springAiModel(org.springframework.ai.openai.api.OpenAiApi api) {
+    // ok: forepass.ai.java.model-call-without-token-limit
+    return org.springframework.ai.openai.OpenAiChatModel.builder().openAiApi(api).options(springOptions()).build();
+  }
+
+  private Object springOptions() {
+    return null;
   }
 
   public ChatModel anthropicDefault() {
