@@ -131,7 +131,7 @@ def _summary_markdown(
         lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}, by {source}")
     if report.suppressed:
         lines.append("")
-    lines += _accepted_risk_lines(report)
+    lines += _accepted_risk_lines(report, inputs)
     lines += _scope_lines(inputs)
     lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
@@ -182,6 +182,11 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
     lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
     lines += _slice_lines(inputs)
+    if inputs.unmasked:
+        lines.append(
+            f"- {inputs.unmasked} path(s) out of the scope were past the most that a container can hide, so the tools"
+            " that scan in a container read them. The run still left out their findings."
+        )
     lines.append("")
     if inputs.unread_settings:
         names = ", ".join(f"`{_cell(name)}`" for name in inputs.unread_settings)
@@ -195,8 +200,12 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     return lines
 
 
-def _accepted_risk_lines(report: NormalizationReport) -> list[str]:
-    """Builds the accepted-risk section: accepted findings, expired entries, and unmatched entries."""
+def _accepted_risk_lines(report: NormalizationReport, inputs: run_record.RunInputs) -> list[str]:
+    """Builds the accepted-risk section: accepted findings, expired entries, and unmatched entries.
+
+    An entry names a fingerprint, not a path. So a run of a slice, or of the tools of one command, cannot tell
+    an entry for a finding outside it from an entry that matches nothing anywhere, and the section says so.
+    """
     lines = ["## Accepted risks", ""]
     accepted = report.accepted_risks
     if not accepted and not report.expired_risks and not report.unmatched_risks:
@@ -222,6 +231,12 @@ def _accepted_risk_lines(report: NormalizationReport) -> list[str]:
         lines.append("")
     if report.unmatched_risks:
         lines.append(f"Entries that match no finding in this run: {len(report.unmatched_risks)}.")
+        if inputs.track != "code" or (inputs.run_slice and any(inputs.run_slice.values())):
+            lines.append(
+                f"This run of forepass {inputs.track} covered only part of the checks or of the target. An entry for"
+                " a finding outside that part matches nothing here, and a run of the whole target shows which"
+                " entries match nothing at all."
+            )
         lines.append("")
         for entry in report.unmatched_risks:
             lines.append(f"- {entry.fingerprint[:16]}, review date {entry.review_date.isoformat()}")

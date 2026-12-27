@@ -216,6 +216,19 @@ class ScanScope:
                 masked.append((prefix, empty_file))
         return [container.Mount(source=source, target=f"{mount_target}/{prefix}") for prefix, source in masked]
 
+    def unmasked(self, target_root: Path) -> int:
+        """Returns how many paths out of the scope a container cannot hide, past the cap of masks.
+
+        A tool in a container reads those paths. The finding filter still drops what it reports there.
+        """
+        root = target_root.resolve()
+        prefixes = sorted(set(self._all_prefixes()) | set(self._outside_slice_prefixes(root)))
+        outermost: list[str] = []
+        for prefix in prefixes:
+            if not any(_under(prefix, outer) for outer in outermost):
+                outermost.append(prefix)
+        return max(0, len(outermost) - _MAX_MASKS)
+
     def _outside_slice_prefixes(self, root: Path) -> list[str]:
         """Returns each folder and file beside a step of a slice path, which the slice leaves out."""
         found: list[str] = []

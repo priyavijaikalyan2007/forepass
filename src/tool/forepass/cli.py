@@ -123,7 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
                     metavar="PATH",
                     help=(
                         "Check only this folder or file, relative to the target. Repeat it. It replaces the setting"
-                        " paths for this run"
+                        " paths for this run, and '.' checks the whole target"
                     ),
                 )
             if name in ("mutate", "fuzz"):

@@ -117,6 +117,7 @@ runner reported can reach it.
 | `scope.ignored_paths` | How many ignored files and folders the run omitted |
 | `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run omitted |
 | `scope.findings_outside_slice` | How many findings the tools reported outside the slice of a code run, which the run omitted |
+| `scope.unmasked_paths` | How many paths out of the scope were past the most that a container can hide, 256. The tools that scan in a container read them, and the run still omitted their findings |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
@@ -178,6 +179,11 @@ A finding of the earlier run is not fixed when the current run did not look
 for it. This happens when its tool was skipped or failed. It also happens when
 the tool could not check one part. A fuzz test that did not start is one
 example. A PIT module that ran out of time is another.
+
+A code run on a slice looked only at its slice. So `forepass diff` compares
+only the paths that both runs covered, from the `slice` of each `run.json`. A
+finding in a path that only one run covered is neither new nor fixed. `diff.md`
+counts such findings under "Outside a slice".
 
 `summary.md`, `diff.md`, and `report.html` count such findings as "not
 checked", apart from the fixed ones. The run keeps them in `unchecked.sarif`,

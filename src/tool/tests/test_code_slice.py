@@ -29,6 +29,7 @@ import pytest
 from forepass import cli
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.core.errors import ForePassError
+from forepass.reports import diff_command
 from forepass.runners import base, suppression_comments
 from forepass.runners.code_security import bandit, dependabot_coverage, eslint, opengrep
 from forepass.runners.scan_scope import ScanScope
@@ -247,3 +248,72 @@ def test_a_slice_path_that_is_missing_or_out_of_the_scope_is_refused(tmp_path: P
     with pytest.raises(ForePassError, match="out of the scan scope"):
         _run(target, "", 0, option=["web"], exclude_paths=["web"])
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").rglob("run.json"))
+
+
+def test_a_slice_run_against_a_whole_run_reports_nothing_outside_it_as_fixed(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    whole = _run(target, _secrets("services/billing/app.py", "web/app.js"), 0)
+    sliced = code.run_code_track(
+        target=str(target),
+        output_root=str(tmp_path / "out"),
+        baseline=str(whole.layout.run_dir),
+        command_runner=_Recorder(stdout=_secrets("services/billing/app.py", "web/app.js")),
+        lock=_TRUFFLEHOG_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 27, 10, 1, 0, tzinfo=dt.timezone.utc),
+        paths=["services/billing"],
+    )
+    assert sliced.report.fixed == [] and sliced.report.unchecked == []
+    assert [finding.state.name for finding in sliced.report.findings] == ["EXISTING"]
+
+
+def test_an_accepted_risk_outside_the_slice_is_explained(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    whole = _run(target, _secrets("web/app.js"), 0)
+    (fingerprint,) = [finding.fingerprint for finding in whole.report.findings]
+    (target / "forepass-risks.toml").write_text(
+        f'[[risk]]\nfingerprint = "{fingerprint}"\nreason = "A test key."\nreview_date = 2099-01-01\n',
+        encoding="utf-8",
+    )
+    sliced = _run(target, _secrets("web/app.js"), 1, option=["services/billing"])
+    assert [entry.fingerprint for entry in sliced.report.unmatched_risks] == [fingerprint]
+    summary = sliced.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "An entry for a finding outside that part matches nothing here" in summary
+    again = _run(target, _secrets("web/app.js"), 2)
+    assert again.report.unmatched_risks == []
+
+
+def test_a_diff_of_a_whole_run_and_a_slice_compares_only_the_slice(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    whole = _run(target, _secrets("services/billing/app.py", "web/app.js"), 0)
+    sliced = _run(target, _secrets("services/billing/app.py", "web/app.js"), 1, option=["services/billing"])
+    for previous, current in ((whole, sliced), (sliced, whole)):
+        outcome = diff_command.run_diff(previous=str(previous.layout.run_dir), current=str(current.layout.run_dir),
+                                        out=str(tmp_path / f"diff-{previous.layout.run_id}"))
+        assert outcome.counts() == {"new": 0, "unchanged": 1, "updated": 0, "fixed": 0}
+        assert "Outside a slice: 1 finding(s)" in (outcome.out_dir / "diff.md").read_text(encoding="utf-8")
+
+
+def test_the_path_dot_gives_a_whole_run_when_the_setting_names_a_slice(tmp_path: Path) -> None:
+    target = _target(tmp_path)
+    outcome = _run(target, _secrets("web/app.js", "services/users/app.py"), 0, option=["."],
+                   paths=["services/users"])
+    assert outcome.layout.run_dir.parent == tmp_path / "out"
+    assert sorted(finding.uri for finding in outcome.report.findings) == ["services/users/app.py", "web/app.js"]
+
+
+def test_paths_past_the_cap_of_masks_are_counted_and_their_findings_still_dropped(tmp_path: Path) -> None:
+    target = tmp_path / "wide"
+    for index in range(300):
+        (target / "packages" / f"p{index:03d}").mkdir(parents=True)
+        (target / "packages" / f"p{index:03d}" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    scope = ScanScope(slice_paths=("packages/p000",))
+    assert len(scope.mask_mounts(target, "/scan", tmp_path / "e", tmp_path / "f")) == 256
+    assert scope.unmasked(target) == 299 - 256
+    assert ScanScope(slice_paths=("packages",)).unmasked(target) == 0
+    outcome = _run(target, _secrets("packages/p000/a.py", "packages/p299/a.py"), 0, option=["packages/p000"])
+    assert [finding.uri for finding in outcome.report.findings] == ["packages/p000/a.py"]
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["scope"]["unmasked_paths"] == 43
+    assert "43 path(s) out of the scope were past the most" in outcome.layout.report_path("summary").read_text(
+        encoding="utf-8")

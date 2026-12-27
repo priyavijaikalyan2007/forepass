@@ -853,6 +853,8 @@ Or set them in the setting `paths`, which the option replaces for one run:
 paths = ["services/billing", "libs/money"]
 ```
 
+When the setting names a slice, `--path .` checks the whole target.
+
 Each path must exist in the target and be in the scan scope. ForePass refuses
 a path that starts with `/`, holds `..`, or is a glob. Only `forepass code`
 reads the setting. `forepass mutate` and `forepass fuzz` take a slice of
@@ -861,15 +863,27 @@ modules and classes instead.
 A slice runs every tool, and each reads only the slice:
 
 - Each tool that scans in a container sees an empty folder or file in place
-  of each path beside the slice.
+  of each path beside the slice. A container can hide 256 paths at most. Past
+  that, such as a folder with 300 packages beside the slice, the tools read the
+  rest, and `summary.md` counts them. The run still drops their findings.
 - Each check that walks the files reads only the files of the slice.
 - A check that reads a file about the whole repository still reads it, such
   as `.github/dependabot.yml`. It checks only the slice against it.
 - The Java build compiles the whole target, because a module of the slice can
   need a module outside it. The Java tools then read each module that holds
-  part of the slice, and they read that module whole.
+  part of the slice, and they read that module whole. The .NET runner also
+  builds a copy of the whole target.
 - The code track drops each finding outside the slice. `summary.md` and
   `run.json` name the slice and count those findings.
+
+ForePass checked this on a small target with Python, JavaScript, shell, a
+Dockerfile, a workflow, and secrets. A run of one folder gave the same 18
+findings in that folder as a run of the whole target.
+
+An entry of the accepted-risk register names a fingerprint, not a path. So a
+run of a slice lists an entry for a finding outside the slice as matching
+nothing, and `summary.md` says why. A run of the whole target shows which
+entries match nothing at all.
 
 Each slice keeps its own runs, in `code/<SLICE>/` under the output folder. The
 folder's name holds a short hash of the slice's paths. A run of a slice

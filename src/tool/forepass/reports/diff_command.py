@@ -32,9 +32,11 @@ from forepass.core.errors import ForePassError
 from forepass.normalizer import comparison
 from forepass.normalizer.comparison import ComparedFinding, DiffState
 from forepass.reports import diff_report
+from forepass.runners import scan_scope
 
 _FINDINGS_FILE = "findings.sarif"
 _UNCHECKED_FILE = "unchecked.sarif"
+_RECORD_FILE = "run.json"
 
 
 @dataclass(frozen=True)
@@ -90,13 +92,25 @@ def run_diff(*, previous: str, current: str, out: str | None = None) -> DiffOutc
     previous_entries = comparison.entries_from_sarif(previous_log) + _carried(previous_file)
     unchecked = {comparison.fingerprint_of(result) for _tool, result in _carried(current_file)} - {None}
     kept = [entry for entry in previous_entries if comparison.fingerprint_of(entry[1]) not in unchecked]
-    compared = comparison.compare(kept, comparison.entries_from_sarif(current_log))
+    current_entries = comparison.entries_from_sarif(current_log)
+    # A code run on a slice looked only at its slice. So the diff compares only the paths that both runs covered,
+    # and a finding outside one run's slice is neither fixed nor new (#469).
+    previous_slice, current_slice = _slice_of(previous_file), _slice_of(current_file)
+    in_both = [entry for entry in kept if not current_slice.excludes(scan_scope.uri_of(entry[1]))]
+    current_kept = [entry for entry in current_entries if not previous_slice.excludes(scan_scope.uri_of(entry[1]))]
+    outside = len(kept) - len(in_both) + len(current_entries) - len(current_kept)
+    compared = comparison.compare(in_both, current_kept)
     out_dir.mkdir(parents=True, exist_ok=False)
     header = [f"Previous run: {previous_label}", f"Current run: {current_label}"]
     if unchecked:
         header.append(
             f"Not checked: {len(unchecked)} earlier finding(s), since their runner, or the part of it that found them,"
             " did not run in the current run. The diff omits them."
+        )
+    if outside:
+        header.append(
+            f"Outside a slice: {outside} finding(s) lie in a path that only one of the runs covered. The diff omits"
+            " them."
         )
     (out_dir / "diff.md").write_text(diff_report.render_markdown(compared, header=header), encoding="utf-8")
     (out_dir / "diff.sarif").write_text(diff_report.render_sarif(compared), encoding="utf-8")
@@ -112,6 +126,22 @@ def _findings_file(argument: str) -> tuple[Path, str]:
             f"'{argument}' has no {_FINDINGS_FILE}. Name a ForePass run folder or a {_FINDINGS_FILE} file."
         )
     return findings, findings.parent.name
+
+
+def _slice_of(findings: Path) -> scan_scope.ScanScope:
+    """Returns the slice of a code run, from `run.json` beside its findings file, or the whole target."""
+    record = findings.with_name(_RECORD_FILE)
+    if findings.name != _FINDINGS_FILE or not record.is_file() or record.is_symlink():
+        return scan_scope.ScanScope()
+    try:
+        data = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return scan_scope.ScanScope()
+    found = data.get("slice") if isinstance(data, dict) else None
+    paths = found.get("paths") if isinstance(found, dict) else None
+    if not isinstance(paths, list):
+        return scan_scope.ScanScope()
+    return scan_scope.ScanScope(slice_paths=tuple(str(item).strip("/") for item in paths if str(item).strip("/")))
 
 
 def _carried(findings: Path) -> list[comparison.Entry]:

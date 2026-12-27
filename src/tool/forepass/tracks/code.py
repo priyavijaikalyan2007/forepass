@@ -283,6 +283,7 @@ def run_code_track(
         scope=scope,
         out_of_scope=out_of_scope,
         outside_slice=outside_slice,
+        unmasked=scope.unmasked(target_path),
         run_slice={"paths": list(slice_paths)} if slice_paths else None,
     )
     run_writer.write_run(layout, report, results, inputs=inputs)
@@ -404,9 +405,14 @@ def _slice_paths(
 ) -> tuple[str, ...]:
     """Returns the slice of the run: the option `--path` when given, else the setting `paths`.
 
+    The path "." covers the whole target, so `--path .` gives a run of the whole target.
+
     Raises:
         ForePassError: If a path is not in the target, or the scope leaves it out.
     """
+    # The path "." is the whole target, so it gives a whole run when the setting names a slice.
+    if any(item.strip().rstrip("/") in (".", "") for item in option):
+        return ()
     chosen = Configuration(raw={"paths": list(option)}).paths() if option else config.paths()
     root = target_path.resolve()
     for item in chosen:

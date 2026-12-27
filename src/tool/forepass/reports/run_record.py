@@ -57,6 +57,7 @@ class RunInputs:
         scope: The paths the run left out, beyond the default exclusions.
         out_of_scope: How many findings the tools reported in those paths.
         outside_slice: How many findings the tools reported outside the slice of a code run.
+        unmasked: How many paths out of the scope a container could not hide, past the cap of masks.
         track: The command that made the run, "code", "mutate", or "fuzz".
         run_slice: The slice that the run covered, or None for a code run of the whole target. A code run's slice
             holds paths, and a mutate or fuzz run's slice holds modules and classes.
@@ -72,6 +73,7 @@ class RunInputs:
     scope: ScanScope = field(default_factory=ScanScope)
     out_of_scope: int = 0
     outside_slice: int = 0
+    unmasked: int = 0
     track: str = "code"
     run_slice: Mapping[str, Sequence[str]] | None = None
 
@@ -124,6 +126,7 @@ def scope_record(inputs: RunInputs) -> dict:
         "ignored_paths": len(inputs.scope.ignored_paths),
         "findings_out_of_scope": inputs.out_of_scope,
         "findings_outside_slice": inputs.outside_slice,
+        "unmasked_paths": inputs.unmasked,
     }
 
 
