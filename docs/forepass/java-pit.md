@@ -74,14 +74,18 @@ them with `testClasses`, and writes each project's test classpaths. The build
 needs the grant `maven = "resolve"` or `gradle = "resolve"` in the target's
 `forepass.toml`, as the [Java build](java-build.md) does.
 
-The target's own build command does not
-write the test classpath, so PIT skips a target that sets
-`java_build_command`. Task #468 covers that case.
+A target that sets `java_build_command` builds with its own command instead.
+For `forepass mutate`, ForePass sets the variable `FOREPASS_TESTS` to `true`,
+and the command compiles the tests and writes each module's test-scope
+classpath. [Your own build for the tests](java-build.md#your-own-build-for-the-tests)
+gives the files and an example.
 
 JUnit 5 and later run on the JUnit Platform. A tool that runs the tests itself
 needs the platform's launcher, and Surefire downloads it only while the tests
 run. So the build copies `junit-platform-launcher`, at the version of the
 target's own platform, under the same grant. JUnit 4 tests need no launcher.
+When a copy fails, the summary of the Java build names the jar and Maven's
+first error.
 
 A project can name only `junit-jupiter-api` in its test dependencies. Surefire
 then adds `junit-jupiter-engine` of the same version while the tests run, as

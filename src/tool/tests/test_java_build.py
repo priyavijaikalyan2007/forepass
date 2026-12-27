@@ -11,6 +11,7 @@
 # FLOW: pytest -> planted poms -> JavaBuildStage with a fake runtime that acts on the work mount -> modules
 # SECURITY: Writes only under pytest's temporary folder. No container runs.
 
+import dataclasses
 import re
 import shutil
 from collections.abc import Sequence
@@ -68,6 +69,8 @@ class FakeRuntime:
         image_present: bool = True,
         command_exit: int = 0,
         gradle: bool = False,
+        obeys_tests: bool = True,
+        copies: bool = True,
         plugin_error: bool = False,
         skipped: str = "",
     ) -> None:
@@ -76,6 +79,8 @@ class FakeRuntime:
         self.image_present = image_present
         self.command_exit = command_exit
         self.gradle = gradle
+        self.obeys_tests = obeys_tests
+        self.copies = copies
         self.plugin_error = plugin_error
         self.skipped = skipped
 
@@ -90,6 +95,14 @@ class FakeRuntime:
         script = argv[argv.index("-c") + 1]
         if "@@command" in script:
             return self._command(host, argv)
+        if ":copy " in script and not self.copies:
+            (host / "logs" / "launcher.log").write_text("[ERROR] Could not transfer artifact from central\n")
+            return process.CommandResult(1, "", "")
+        for artifact in re.findall(r"-Dartifact='([^']+)'", script):
+            if ":copy " in script:
+                _group, name, version = artifact.split(":")
+                (host / "deps" / "launcher").mkdir(parents=True, exist_ok=True)
+                (host / "deps" / "launcher" / f"{name}-{version}.jar").write_text("jar")
         if "effective-pom" in script:
             index = re.search(r"effective-(\d+)\.xml", script).group(1)
             projects = (
@@ -132,7 +145,14 @@ class FakeRuntime:
         (classes / "A.class").write_text("class")
         (host / "deps" / "opt").mkdir(parents=True, exist_ok=True)
         (host / "deps" / "opt" / "lib.jar").write_text("jar")
-        (host / "src" / "impl" / f"{classpath_file}.forepass").write_text("/work/deps/opt/lib.jar\n")
+        entries = "/work/deps/opt/lib.jar\n"
+        if f"{jb.TESTS_VARIABLE}=true" in argv and self.obeys_tests:
+            # A command that sees the variable compiles the tests and writes the test-scope classpath.
+            tests = ("build", "classes", "java", "test") if self.gradle else ("target", "test-classes")
+            (host / "src" / "impl" / Path(*tests)).mkdir(parents=True, exist_ok=True)
+            (host / "deps" / "opt" / "junit-platform-engine-1.11.4.jar").write_text("jar")
+            entries += "/work/deps/opt/junit-platform-engine-1.11.4.jar\n"
+        (host / "src" / "impl" / f"{classpath_file}.forepass").write_text(entries)
         return process.CommandResult(0, f"@@command\t{self.command_exit}\n", "")
 
 
@@ -261,6 +281,79 @@ def test_the_target_build_runs_offline_and_copies_its_jars(tmp_path: Path) -> No
     assert impl.built and [path.name for path in impl.classpath] == ["lib.jar"] and impl.release == "17"
     # The stale classpath file of the target was removed before the command ran.
     assert not (build.workdir / "src" / "impl" / "forepass-classpath.txt").exists()
+
+
+def test_a_target_build_for_the_tests_gives_their_classes_and_the_junit_launcher(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    raw = {"java_build_command": "mvn -o test-compile", "java_build_image": "my-build:21", **_GRANT}
+    stage, context = _stage(tmp_path, raw, runtime)
+    (context.target_path / "impl" / "src" / "test" / "java").mkdir(parents=True)
+    stage = dataclasses.replace(stage, tests=True)
+    build = stage.result(context)
+    assert build.path == "command" and build.status is base.RunnerStatus.RAN, build.message
+    run = next(call for call in runtime.calls if "@@command" in " ".join(call))
+    assert f"{jb.TESTS_VARIABLE}=true" in run
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert impl.test_classes == build.workdir / "src" / "impl" / "target" / "test-classes"
+    assert impl.test_sources == ("impl/src/test/java",)
+    assert [path.name for path in impl.classpath][-1] == "junit-platform-launcher-1.11.4.jar"
+    copy = next(call for call in runtime.calls if ":copy " in " ".join(call))
+    assert "--network" not in copy and _LOCK.get(jb.TOOL_ID).source in copy
+
+
+def test_a_target_build_for_the_tests_without_the_grant_names_the_missing_launcher(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    raw = {"java_build_command": "mvn -o test-compile", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = dataclasses.replace(stage, tests=True).result(context)
+    assert "org.junit.platform:junit-platform-launcher:1.11.4" in build.message
+    assert 'maven = "resolve"' in build.message
+    assert not any(":copy " in " ".join(call) for call in runtime.calls)
+
+
+def test_a_gradle_command_gives_the_test_classes_of_gradle_s_layout(tmp_path: Path) -> None:
+    raw = {"java_build_command": "gradle testClasses", "java_build_image": "my-build:21", **_GRANT}
+    stage, context = _stage(tmp_path, raw, FakeRuntime(gradle=True))
+    build = dataclasses.replace(stage, tests=True).result(context)
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert impl.classes == build.workdir / "src" / "impl" / "build" / "classes" / "java" / "main"
+    assert impl.test_classes == build.workdir / "src" / "impl" / "build" / "classes" / "java" / "test"
+
+
+def test_a_target_command_that_writes_no_tests_is_told_how(tmp_path: Path) -> None:
+    raw = {"java_build_command": "mvn -o compile", "java_build_image": "my-build:21", **_GRANT}
+    stage, context = _stage(tmp_path, raw, FakeRuntime(obeys_tests=False))
+    build = dataclasses.replace(stage, tests=True).result(context)
+    assert build.status is base.RunnerStatus.RAN
+    assert "left no test classes" in build.message and f"When {jb.TESTS_VARIABLE} is true" in build.message
+
+
+def test_a_target_build_for_the_tests_copies_the_launcher_with_the_gradle_grant_too(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    raw = {"java_build_command": "gradle testClasses", "java_build_image": "my-build:21",
+           "network": {"gradle": "resolve"}}
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = dataclasses.replace(stage, tests=True).result(context)
+    impl = next(module for module in build.modules if module.folder == "impl")
+    assert [path.name for path in impl.classpath][-1] == "junit-platform-launcher-1.11.4.jar", build.message
+
+
+def test_a_launcher_that_does_not_copy_is_named_with_maven_s_error(tmp_path: Path) -> None:
+    raw = {"java_build_command": "mvn -o test-compile", "java_build_image": "my-build:21", **_GRANT}
+    stage, context = _stage(tmp_path, raw, FakeRuntime(copies=False))
+    build = dataclasses.replace(stage, tests=True).result(context)
+    assert "could not copy org.junit.platform:junit-platform-launcher:1.11.4" in build.message
+    assert "Maven says: Could not transfer artifact from central" in build.message
+
+
+def test_the_code_track_tells_the_target_build_that_it_needs_no_tests(tmp_path: Path) -> None:
+    runtime = FakeRuntime()
+    raw = {"java_build_command": "mvn -o compile", "java_build_image": "my-build:21"}
+    stage, context = _stage(tmp_path, raw, runtime)
+    build = stage.result(context)
+    run = next(call for call in runtime.calls if "@@command" in " ".join(call))
+    assert f"{jb.TESTS_VARIABLE}=false" in run
+    assert all(module.test_classes is None for module in build.modules)
 
 
 def test_the_target_build_never_pulls_its_image(tmp_path: Path) -> None:

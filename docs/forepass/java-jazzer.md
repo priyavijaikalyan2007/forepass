@@ -170,10 +170,12 @@ Jazzer needs the compiled tests and their classpath. `forepass fuzz` runs
 ForePass's own Maven or Gradle build with tests, as
 [`forepass mutate`](java-pit.md) does. It needs the grant `maven = "resolve"`
 or `gradle = "resolve"` in the target's `forepass.toml`, as the
-[Java build](java-build.md) does. The target's own
-build command does not write the test classpath, so Jazzer skips a target that
-sets `java_build_command`. Task #468 covers that case for PIT, and the same
-work covers Jazzer.
+[Java build](java-build.md) does. A target that sets `java_build_command`
+builds with its own command instead. For `forepass fuzz`, ForePass sets the
+variable `FOREPASS_TESTS` to `true`, and the command compiles the tests and
+writes each module's test-scope classpath.
+[Your own build for the tests](java-build.md#your-own-build-for-the-tests)
+gives the files and an example.
 
 A `@FuzzTest` runs on the JUnit Platform. The build adds the JUnit jars that
 Surefire adds while the tests run. These are the platform launcher, and the
@@ -221,7 +223,9 @@ the version that your project uses. A fuzz test written for an older Jazzer
 can fail to start with 0.30.0. The note then gives the error and its cause.
 
 JUnit reads Jazzer's parameters from `src/test/resources/junit-platform.properties`,
-as `jazzer.<PARAMETER>`. Per decision D36, ForePass honors the parameters that
+as `jazzer.<PARAMETER>`. Maven copies the file into the test classes, and
+Gradle into `build/resources/test`. JUnit reads the first such file on the
+classpath, and so does ForePass. Per decision D36, ForePass honors the parameters that
 describe the fuzz test, such as `jazzer.instrument` and `jazzer.custom_hooks`.
 It replaces the ones that hide findings, and the note names them:
 

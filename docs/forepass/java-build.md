@@ -100,6 +100,35 @@ or from `build/classes/java/main`, as Gradle writes them. A module that wrote no
 classpath file is still checked, without its dependencies, and the summary says
 so. So the command can run Gradle too, if it writes each classpath file.
 
+### Your own build for the tests
+
+[`forepass mutate`](java-pit.md) and [`forepass fuzz`](java-jazzer.md) run your
+tests, so they need the compiled tests and their dependencies. ForePass tells
+the command which build it needs, with the variable `FOREPASS_TESTS`:
+
+- `forepass code` sets it to `false`. The command compiles the main code and
+  writes the compile-scope classpath.
+- `forepass mutate` and `forepass fuzz` set it to `true`. The command compiles
+  the tests too, and writes the test-scope classpath to the same file.
+
+With Maven, one command can serve both. The image test of ForePass runs this
+one:
+
+```toml
+java_build_command = 'if [ "$FOREPASS_TESTS" = true ]; then goal=test-compile; scope=test; else goal=compile; scope=compile; fi; mvn -o -B -ntp -Dmaven.repo.local=/work/src/offline-repo $goal org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath -Dmdep.outputFile=forepass-classpath.txt -DincludeScope=$scope'
+```
+
+ForePass reads a module's test classes from `target/test-classes`, as Maven
+writes them, or from `build/classes/java/test`, as Gradle writes them. It reads
+the test sources from `src/test/java`. A Gradle build keeps the test resources
+in `build/resources/test`, so its test classpath file should name that folder.
+
+The test-scope classpath of a JUnit 5 project often lacks the JUnit Platform
+launcher. Surefire and Gradle add it only while the tests run. ForePass copies
+it from Maven Central, with its own build image, as its own build does. It
+needs the grant `maven = "resolve"` or `gradle = "resolve"` for that. Without
+the grant, the summary of the Java build names the jars that the tests lack.
+
 ## ForePass's own Maven build
 
 With the grant, ForePass builds a Maven project itself:
@@ -495,4 +524,5 @@ from the compiler plugin's `release` or `source`, or from the properties
   run in PIT's normal container. No container gets your engine's socket. The
   setting `test_vm = true` runs such tests in ForePass's test VM. See
   [The test VM](test-vm.md).
-- ForePass compiles the main code, not the tests.
+- `forepass code` compiles the main code, not the tests. Only
+  `forepass mutate` and `forepass fuzz` compile the tests too.

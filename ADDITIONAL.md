@@ -35,6 +35,8 @@ Run each tool by default, even a slow one. Skipping a tool is the user's choice,
 
 The rule applies inside each command. A tool that runs the target's tests many times, such as PIT, gets its own command, such as `forepass mutate`, and runs by default there. The user decided this on 22 December 2026. A coverage-guided fuzzer, such as Jazzer, gets `forepass fuzz` by the same rule, which the user chose the same day.
 
+A target's own build command serves each command that needs a build. ForePass sets the variable `FOREPASS_TESTS` to `true` for `forepass mutate` and `forepass fuzz`, and to `false` for `forepass code`. With `true`, the command compiles the tests too, and writes the test-scope classpath to the same classpath file (#468). The command itself runs with no network. So ForePass copies the JUnit jars that the tests lack with its own build image. The grant `maven = "resolve"` or `gradle = "resolve"` allows it.
+
 A test that needs the network runs only when both FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1 are set, so the default suites stay offline. The PIT and Jazzer tests need it, since no image holds JUnit.
 
 ForePass is generic. Each check comes from the primary sources of the language, framework, or tool it reads, and works on any target.

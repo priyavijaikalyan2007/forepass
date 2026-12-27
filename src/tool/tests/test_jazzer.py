@@ -15,6 +15,7 @@ import datetime as dt
 import json
 import re
 import struct
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -138,9 +139,23 @@ def test_the_junit_properties_give_each_jazzer_parameter(tmp_path: Path) -> None
         "# comment\njazzer.disabled_hooks = a.B:c.D\njazzer.ignore:abc\njunit.other=1\n\njazzer.instrument x.*\n",
         encoding="utf-8",
     )
-    assert jazzer.junit_properties(tmp_path) == {"disabled_hooks": "a.B:c.D", "ignore": "abc", "instrument": "x.*"}
-    assert jazzer.junit_properties(None) == {}
-    assert jazzer.junit_properties(tmp_path / "missing") == {}
+    assert jazzer.junit_properties([tmp_path]) == {"disabled_hooks": "a.B:c.D", "ignore": "abc", "instrument": "x.*"}
+    assert jazzer.junit_properties([]) == {}
+    assert jazzer.junit_properties([tmp_path / "missing"]) == {}
+
+
+def test_the_junit_properties_come_from_the_first_folder_or_jar_of_the_classpath(tmp_path: Path) -> None:
+    # Gradle keeps the file in build/resources/test, apart from the test classes, so it comes later (#468).
+    classes, resources, later = tmp_path / "classes", tmp_path / "resources", tmp_path / "later"
+    for folder in (classes, resources, later):
+        folder.mkdir()
+    (resources / "junit-platform.properties").write_text("jazzer.disabled_hooks=a.B\n", encoding="utf-8")
+    (later / "junit-platform.properties").write_text("jazzer.disabled_hooks=c.D\n", encoding="utf-8")
+    assert jazzer.junit_properties([classes, resources, later]) == {"disabled_hooks": "a.B"}
+    jar = tmp_path / "lib.jar"
+    with zipfile.ZipFile(jar, "w") as archive:
+        archive.writestr("junit-platform.properties", "jazzer.instrument=x.*\n")
+    assert jazzer.junit_properties([classes, jar, resources]) == {"instrument": "x.*"}
 
 
 _CRASH_LOG = """INFO: Seed: 1
@@ -406,7 +421,6 @@ def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("build_path, run_slice, expected", [
-    ("command", pit.Slice(), "needs ForePass's own Maven or Gradle build"),
     ("none", pit.Slice(), "no Java build ran"),
     ("forepass", pit.Slice(classes=("org.*",)), "no compiled module has a fuzz test"),
     ("forepass", pit.Slice(modules=("web",)), "names no module of the build: web"),
@@ -416,6 +430,15 @@ def test_the_runner_skips_when_it_has_nothing_to_fuzz(tmp_path: Path, build_path
     result = _run(tmp_path, _Runner(), _build(tmp_path, build_path), run_slice)
     assert result.status is base.RunnerStatus.SKIPPED
     assert expected in result.message
+
+
+def test_a_target_with_its_own_build_command_gets_a_jazzer_run(tmp_path: Path) -> None:
+    # The target's own command wrote the tests and the test-scope classpath (#468).
+    name = "crash-" + "a" * 40
+    runner = _Runner(replays={name: _CRASH_LOG}, new={name: b"FUZZ"})
+    result = _run(tmp_path, runner, _build(tmp_path, "command"))
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert len(result.sarif["runs"][0]["results"]) == 1
 
 
 def test_a_state_folder_that_links_out_of_the_output_is_refused(tmp_path: Path) -> None:

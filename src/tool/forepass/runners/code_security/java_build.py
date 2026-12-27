@@ -136,6 +136,12 @@ _RECORDS = "meta/javac"
 
 # The class folders that a build writes: Maven's, then Gradle's for Java.
 _CLASS_FOLDERS = ("target/classes", "build/classes/java/main")
+# The test class folders that a build writes, Maven's then Gradle's, and the test source folder, for a run that
+# needs the tests, such as `forepass mutate` and `forepass fuzz` (#468).
+_TEST_CLASS_FOLDERS = ("target/test-classes", "build/classes/java/test")
+_TEST_SOURCES = "src/test/java"
+# The variable that tells the target's own build command whether the run needs the compiled tests.
+TESTS_VARIABLE = "FOREPASS_TESTS"
 
 _WORK = "/work"
 _SRC = "/work/src"
@@ -470,12 +476,12 @@ class JavaBuildStage:
             workdir,
             ["-c", _COMMAND_SCRIPT, "forepass", command, classpath_file],
             network=container.NETWORK_NONE,
-            env=_ENV,
+            env={**_ENV, TESTS_VARIABLE: "true" if self.tests else "false"},
         )
         result = self.command_runner.run(argv, timeout=_BUILD_TIMEOUT)
         exit_code = _marker_value(result.stdout, "@@command")
         log = _tail(workdir / "logs" / "command.log")
-        modules = _command_modules(target, workdir, classpath_file)
+        modules = _command_modules(target, workdir, classpath_file, tests=self.tests)
         built = [module for module in modules if module.built]
         code_text = "did not report an exit code" if exit_code is None else f"ended with exit code {exit_code}"
         if not built:
@@ -495,6 +501,9 @@ class JavaBuildStage:
             if without_classpath
             else ""
         )
+        if self.tests:
+            modules, launcher_note = self._command_launchers(workdir, modules)
+            note += launcher_note
         return JavaBuild(
             "command",
             base.RunnerStatus.RAN,
@@ -503,6 +512,36 @@ class JavaBuildStage:
             tuple(modules),
             workdir,
         )
+
+    def _command_launchers(self, workdir: Path, modules: list[JavaModule]) -> tuple[list[JavaModule], str]:
+        """Adds the JUnit jars that a test run needs to the modules of the target's own build, with the grant.
+
+        The jars come from ForePass's own build image, with the network grant `maven = "resolve"` or
+        `gradle = "resolve"`, as for ForePass's own build. The target's command runs with no network, so it cannot
+        fetch them.
+        """
+        # gradle_build imports this module, so the stage imports it when it runs.
+        from forepass.runners.code_security import gradle_build  # noqa: PLC0415
+
+        tested = [module for module in modules if module.test_classes is not None]
+        needed = sorted({item for module in tested for item in junit_needed(module.classpath)})
+        if not tested:
+            return modules, (
+                f" It left no test classes in target/test-classes or build/classes/java/test. When {TESTS_VARIABLE}"
+                " is true, the command compiles the tests and writes each module's test-scope classpath."
+            )
+        if not needed:
+            return modules, ""
+        if not (self.config.network_granted(NETWORK_GRANT) or self.config.network_granted(gradle_build.NETWORK_GRANT)):
+            return modules, (
+                f" The tests need {', '.join(needed)}, which the test-scope classpath lacks. ForePass copies them with"
+                ' the grant maven = "resolve" or gradle = "resolve".'
+            )
+        try:
+            locked = self.lock.get(TOOL_ID)
+        except ForePassError as error:
+            return modules, f" ForePass could not copy the JUnit jars that the tests need: {error}"
+        return self._with_launchers(locked.source or locked.digest, workdir, modules)
 
     # ForePass's own build.
 
@@ -621,8 +660,9 @@ class JavaBuildStage:
                     project_outputs[module.folder] = gradle.outputs[module.folder]
             for folder, dependencies in gradle.listed.items():
                 listed.setdefault(folder, dependencies)
+        launcher_note = ""
         if self.tests:
-            modules = self._with_launchers(image, workdir, modules)
+            modules, launcher_note = self._with_launchers(image, workdir, modules)
         records = _javac_records(workdir)
         modules = [_with_records(module, project_outputs, records) for module in modules]
         result = dataclasses.replace(
@@ -632,7 +672,7 @@ class JavaBuildStage:
             gradle_read=tuple(gradle.read) if gradle is not None else (),
             unresolved=tuple(sorted(gradle.unresolved.items())) if gradle is not None else (),
         )
-        notes = ""
+        notes = launcher_note
         if parents:
             notes += f" The parent pom(s) failed first: {'; '.join(parents[:2])}."
         maven_failed = any(not module.built and module.folder in maven_folders for module in modules)
@@ -667,24 +707,28 @@ class JavaBuildStage:
             )
         return None
 
-    def _with_launchers(self, image: str, workdir: Path, modules: list[JavaModule]) -> list[JavaModule]:
+    def _with_launchers(
+        self, image: str, workdir: Path, modules: list[JavaModule]
+    ) -> tuple[list[JavaModule], str]:
         """Adds the JUnit jars that Surefire adds while the tests run to each test classpath that lacks them.
 
         A tool that runs JUnit 5 tests itself, such as PIT or Jazzer, needs the JUnit Platform launcher, at the
         version of the target's platform. When a module names the Jupiter API but no engine, it needs the Jupiter
         engine too, at the API's version, with the platform engine. Surefire resolves these while the tests run, so a
         project's test classpath often lacks them. The copy runs with the network grant of the build, and puts the
-        jars under /work even when the image holds them.
+        jars under /work even when the image holds them. The note names each jar that the copy did not give, with
+        Maven's first error, since the log goes with the scratch folder.
         """
         needed = {module.folder: coordinates for module in modules if (coordinates := junit_needed(module.classpath))}
         wanted = sorted({item for coordinates in needed.values() for item in coordinates})
         if not wanted:
-            return modules
+            return modules, ""
         copies = [
             f"{_MAVEN} {DEPENDENCY_PLUGIN}:copy -Dartifact={quote(item)} -DoutputDirectory={_WORK}/deps/launcher"
             for item in wanted
         ]
-        self._maven(image, workdir, copies, workdir / "logs" / "launcher.log", network=None, cwd=_WORK)
+        log = workdir / "logs" / "launcher.log"
+        self._maven(image, workdir, copies, log, network=None, cwd=_WORK)
         result = []
         for module in modules:
             jars = [
@@ -695,7 +739,14 @@ class JavaBuildStage:
             if jars:
                 module = dataclasses.replace(module, classpath=(*module.classpath, *jars))
             result.append(module)
-        return result
+        missing = [item for item in wanted if not (workdir / "deps" / "launcher" / _jar_name(item)).is_file()]
+        if not missing:
+            return result, ""
+        error = _failure_line(log)
+        return result, (
+            f" ForePass could not copy {', '.join(missing)}, which a tool that runs the tests needs."
+            + (f" Maven says: {error}" if error else "")
+        )
 
     # Shared parts.
 
@@ -1167,8 +1218,11 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split(".") if part.isdigit())
 
 
-def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[JavaModule]:
-    """Returns a module for each folder of the copy with compiled classes or a classpath file."""
+def _command_modules(target: Path, workdir: Path, classpath_file: str, *, tests: bool = False) -> list[JavaModule]:
+    """Returns a module for each folder of the copy with compiled classes or a classpath file.
+
+    For a run that needs the tests, each module also takes its test classes and its test source folder.
+    """
     src = workdir / "src"
     folders: set[Path] = set()
     for directory, subdirectories, files in os.walk(src):
@@ -1198,11 +1252,30 @@ def _command_modules(target: Path, workdir: Path, classpath_file: str) -> list[J
             continue
         release = _pom_release(target / relative / "pom.xml" if relative else target / "pom.xml", target)
         if found:
-            modules.append(JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file()))
+            module = JavaModule(relative, classes, classpath, sources, release, "", rewritten.is_file())
+            modules.append(_with_tests(module, folder, src, workdir, relative) if tests else module)
         else:
             reason = "The build left no target/classes or build/classes/java/main folder."
             modules.append(JavaModule(relative, None, (), sources, release, reason))
     return modules
+
+
+def _with_tests(module: JavaModule, folder: Path, src: Path, workdir: Path, relative: str) -> JavaModule:
+    """Returns the module with the test classes and the test source folder that the target's command left."""
+    test_classes = next(
+        (
+            folder / item
+            for item in _TEST_CLASS_FOLDERS
+            if (folder / item).is_dir() and resolves_inside(folder / item, workdir)
+        ),
+        None,
+    )
+    test_source = _in(relative, _TEST_SOURCES)
+    return dataclasses.replace(
+        module,
+        test_classes=test_classes,
+        test_sources=(test_source,) if (src / test_source).is_dir() else (),
+    )
 
 
 def _pom_release(pom: Path, root: Path) -> str | None:

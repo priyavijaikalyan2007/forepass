@@ -284,7 +284,6 @@ def test_a_timeout_keeps_the_finished_mutants(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("build_path, tests, expected", [
-    ("command", True, "needs ForePass's own Maven or Gradle build"),
     ("none", True, "no Java build ran"),
     ("forepass", False, "no compiled module has compiled tests"),
 ])
@@ -293,6 +292,13 @@ def test_the_runner_skips_when_it_has_nothing_to_mutate(tmp_path: Path, build_pa
     result = _run(tmp_path, _Runner(""), _build(tmp_path, build_path, tests))
     assert result.status is base.RunnerStatus.SKIPPED
     assert expected in result.message
+
+
+def test_a_target_with_its_own_build_command_gets_a_pit_run(tmp_path: Path) -> None:
+    # The target's own command wrote the tests and the test-scope classpath (#468).
+    result = _run(tmp_path, _Runner(_report(_mutation("SURVIVED", 9))), _build(tmp_path, "command"))
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert len(result.sarif["runs"][0]["results"]) == 1
 
 
 def test_a_slice_of_an_unknown_module_skips_and_names_it(tmp_path: Path) -> None:

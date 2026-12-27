@@ -18,11 +18,14 @@ Created: 2026
 - The pack `forepass-ai-java` covers the rest of category 3 for Java (#473). A tool's argument in a shell, SQL, a script, a file path, or an outbound address is row T03-04. A model from a source that can change, or in Java serialization, is row T03-09. A model loader that reads what a request names, with no size check, is row T03-10.
 - ArchUnit 1.5.1 and jdeps check Java code against the design that the new section `[architecture]` describes (#474). Each reads which class uses which from the Java build. ForePass checks both with the same rules, and the merged view counts each issue once. Build the image with `containers/archunit/build.sh`.
 - The architecture rules cover three rows (#474). A layer that uses a layer above it, or that skips a layer, is row T07-01. A use that a forbidden dependency names is row T07-02. Components that depend on each other in a cycle are row T07-03. Without components, the run's message counts the package cycles.
-- The section `[tenancy]` names the target's tenancy model and tenant column (#473).
+- The section `[tenancy]` names the target's tenancy model and tenant column (#473). With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
+- `forepass mutate` and `forepass fuzz` run PIT and Jazzer on a target that names its own build command (#468). ForePass sets the variable `FOREPASS_TESTS` to `true` for them, and the command compiles the tests and writes the test-scope classpath. With the grant `maven = "resolve"` or `gradle = "resolve"`, ForePass adds the JUnit Platform launcher that the tests lack.
 
 ### Fixed
 
-- A ForePass comment also drops the findings of its rule's twins on its line and the line below (#474). Before, it dropped only the rule it names, so another tool's finding of the same issue stayed. A suppression in a configuration file already covered twins. With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
+- A ForePass comment also drops the findings of its rule's twins on its line and the line below (#474). Before, it dropped only the rule it names, so another tool's finding of the same issue stayed. A suppression in a configuration file already covered twins.
+- Jazzer reads a target's `jazzer.` parameters from the first `junit-platform.properties` on the classpath, as JUnit does (#468). Before, it read only the test classes folder, so it missed the file of a Gradle build, in `build/resources/test`.
+- When ForePass cannot copy a JUnit jar that the tests need, the summary of the Java build names the jar and Maven's first error (#468). Before, PIT pointed to a log that the run removes.
 
 ## 2026-12-26
 

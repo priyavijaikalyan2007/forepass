@@ -380,12 +380,6 @@ class PitRunner:
         except ForePassError as error:
             return _result(base.RunnerStatus.FAILED, f"PIT did not run: {error}")
         build = self._build.result(context)
-        if build.path == "command":
-            return _result(
-                base.RunnerStatus.SKIPPED,
-                "PIT did not run, because it needs ForePass's own Maven or Gradle build, which compiles the tests and"
-                " writes their classpath. The target's own build command does not.",
-            )
         if build.path == "none" or build.workdir is None:
             skipped = _result(base.RunnerStatus.SKIPPED, f"PIT did not run, because no Java build ran. {build.message}")
             return base.no_input(skipped) if build.no_input else skipped
@@ -612,8 +606,8 @@ class PitRunner:
                 path.name.startswith("junit-platform-launcher-") for path in module.classpath
             ):
                 run.problem = (
-                    "the build could not copy the JUnit Platform launcher, which PIT needs to run JUnit 5 tests."
-                    " The build log launcher.log says why"
+                    "the test classpath has no JUnit Platform launcher, which PIT needs to run JUnit 5 tests."
+                    " The java-build row says why"
                 )
             else:
                 run.problem = _error_line(log, result.stderr) or f"exit code {result.exit_code}"

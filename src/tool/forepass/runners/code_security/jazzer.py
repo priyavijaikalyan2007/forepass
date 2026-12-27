@@ -53,6 +53,7 @@ import re
 import shlex
 import shutil
 import tempfile
+import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -255,27 +256,51 @@ def target_jazzer(classpath: Iterable[Path]) -> tuple[list[Path], str]:
     return kept, ", ".join(dict.fromkeys(versions))
 
 
-def junit_properties(test_classes: Path | None) -> dict[str, str]:
-    """Returns the `jazzer.` parameters of a module's junit-platform.properties, which JUnit reads from the classpath.
+_PROPERTIES = "junit-platform.properties"
+# A properties file of more than this size is no JUnit configuration, so the reader skips it.
+_PROPERTIES_LIMIT = 1 << 20
 
-    The file is a Java properties file. This reader takes the plain `key = value` and `key: value` lines, which
-    is the form that the JUnit documentation shows.
+
+def junit_properties(entries: Sequence[Path]) -> dict[str, str]:
+    """Returns the `jazzer.` parameters of the junit-platform.properties that JUnit reads for a module.
+
+    JUnit reads the first such file on the classpath. So the reader walks the classpath in its order, a folder or a
+    jar at a time. Gradle keeps the file in the test resources folder, apart from the test classes, and Maven
+    copies it into the test classes. The file is a Java properties file. This reader takes the plain `key = value`
+    and `key: value` lines, which is the form that the JUnit documentation shows.
     """
-    if test_classes is None:
-        return {}
-    path = test_classes / "junit-platform.properties"
-    if path.is_symlink() or not path.is_file():
+    text = next((found for entry in entries if (found := _properties_text(entry)) is not None), None)
+    if text is None:
         return {}
     found: dict[str, str] = {}
-    with contextlib.suppress(OSError):
-        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = raw.strip()
-            if not line or line[0] in "#!":
-                continue
-            key, _sep, value = _split_property(line)
-            if key.startswith("jazzer."):
-                found[key[len("jazzer."):]] = value
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in "#!":
+            continue
+        key, _sep, value = _split_property(line)
+        if key.startswith("jazzer."):
+            found[key[len("jazzer."):]] = value
     return found
+
+
+def _properties_text(entry: Path) -> str | None:
+    """Returns the text of junit-platform.properties in a classpath folder or jar, or None when it has none."""
+    if entry.is_symlink():
+        return None
+    if entry.is_dir():
+        path = entry / _PROPERTIES
+        if path.is_symlink() or not path.is_file():
+            return None
+        with contextlib.suppress(OSError):
+            if path.stat().st_size <= _PROPERTIES_LIMIT:
+                return path.read_text(encoding="utf-8", errors="replace")
+        return None
+    if entry.suffix == ".jar" and entry.is_file():
+        with contextlib.suppress(OSError, zipfile.BadZipFile, KeyError), zipfile.ZipFile(entry) as archive:
+            member = archive.getinfo(_PROPERTIES)
+            if member.file_size <= _PROPERTIES_LIMIT:
+                return archive.read(member).decode("utf-8", errors="replace")
+    return None
 
 
 def _split_property(line: str) -> tuple[str, str, str]:
@@ -487,12 +512,6 @@ class JazzerRunner:
         except ForePassError as error:
             return _result(base.RunnerStatus.FAILED, f"Jazzer did not run: {error}")
         build = self._build.result(context)
-        if build.path == "command":
-            return _result(
-                base.RunnerStatus.SKIPPED,
-                "Jazzer did not run, because it needs ForePass's own Maven or Gradle build, which compiles the tests"
-                " and writes their classpath. The target's own build command does not.",
-            )
         if build.path == "none" or build.workdir is None:
             message = f"Jazzer did not run, because no Java build ran. {build.message}"
             skipped = _result(base.RunnerStatus.SKIPPED, message)
@@ -527,7 +546,11 @@ class JazzerRunner:
                 classpath, version = target_jazzer(module.classpath)
                 if version:
                     versions[module.folder] = version
-                properties = junit_properties(module.test_classes) if test.method else {}
+                properties = (
+                    junit_properties([path for path in (module.test_classes, module.classes) if path] + classpath)
+                    if test.method
+                    else {}
+                )
                 overrides = {name: value for name, value in HIDING.items() if name in properties and value is not None}
                 hidden = sorted(name for name in HIDING if name in properties)
                 if hidden:
