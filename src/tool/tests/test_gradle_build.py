@@ -69,7 +69,8 @@ class FakeGradle:
         argv = list(args)
         self.calls.append(argv)
         if not self.image_present:
-            return process.CommandResult(125, "", "Unable to find image 'forepass/java-build:3.10.3-jdk17-jdk25' locally")
+            missing = "Unable to find image 'forepass/java-build:3.10.3-jdk17-jdk25' locally"
+            return process.CommandResult(125, "", missing)
         script = argv[argv.index("-c") + 1]
         mounts = {item.split(":")[-2]: Path(item.split(":")[0]) for item in argv if item.count(":") >= 2
                   and item.endswith((":rw", ":ro"))}
@@ -426,7 +427,8 @@ def test_each_step_runs_in_its_own_container_with_the_right_network(tmp_path: Pa
         assert any(item.endswith(":/opt/forepass-gradle:ro") for item in by_step[step])
         # The daemon JVM file asks for JDK 27, and Gradle 9.9.4 can use JDK 25, so Gradle runs on JDK 25.
         assert "JAVA_HOME=/opt/java/jdk25" in by_step[step] and "FOREPASS_JDKS=17 21 25" in by_step[step]
-        assert "installations.paths=/opt/java/jdk17,/opt/java/openjdk,/opt/java/jdk25" in script and "auto-detect=false" in script
+        assert "installations.paths=/opt/java/jdk17,/opt/java/openjdk,/opt/java/jdk25" in script
+        assert "auto-detect=false" in script
         assert "GIT_CONFIG_VALUE_0=*" in by_step[step]
     assert "--offline" in by_step["build"][by_step["build"].index("-c") + 1]
     assert "--offline" not in by_step["resolve"][by_step["resolve"].index("-c") + 1]
@@ -703,7 +705,8 @@ def test_a_module_puts_its_own_resources_first_on_its_classpath(tmp_path: Path) 
 
 def test_a_compile_of_groovy_scala_or_kotlin_code_is_known(tmp_path: Path) -> None:
     # A failed compile of other code leaves a project's Java classes, and the note says so (#480).
-    for task in (":grv:compileGroovy", ":a:b:compileTestScala", ":kot:compileKotlin", ":x:compileIntegrationTestGroovy"):
+    tasks = (":grv:compileGroovy", ":a:b:compileTestScala", ":kot:compileKotlin", ":x:compileIntegrationTestGroovy")
+    for task in tasks:
         assert gb._OTHER_COMPILE.search(task), task
     for task in (":app:compileJava", ":app:compileTestJava", ":app:groovydoc"):
         assert not gb._OTHER_COMPILE.search(task), task
