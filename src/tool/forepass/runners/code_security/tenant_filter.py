@@ -19,7 +19,8 @@ search and sorts it:
 
 - "column": the search filters on the tenant column, which the setting `[tenancy]` names.
 - "other": its filter is in view, as a literal expression or a variable that the file defines once, and does not
-  name the column.
+  name the column. A filter that joins parts, such as with `.and(...)`, `&&`, or `+`, can hold the column in a
+  part out of view, so it is "unknown".
 - "none": the search sets no filter.
 - "unknown": its filter is out of view, such as a helper call, a lambda, a parameter, or a field.
 
@@ -53,6 +54,9 @@ _IN_VIEW = re.compile(
     r"^(?:\(?\s*\w*\s*\)?\s*->\s*)?(?:(?:MetadataFilterBuilder\.)?metadataKey\(|new\s+FilterExpressionBuilder\(|\")"
 )
 _NAME = re.compile(r"^[A-Za-z_]\w*$")
+# A filter that joins parts: LangChain4j's and(), or(), and not(), Spring AI's builder and text operators, or a
+# string joined with +.
+_COMPOSED = re.compile(r"\.(?:and|or|not)\(|\bnew\s+(?:And|Or|Not)\(|&&|\|\||\b(?:AND|OR|NOT)\b|\+")
 # A file of a vector search names the package of its library. Another library can have a class of the same name,
 # such as the SearchRequest of Keycloak's SCIM client.
 _AI_PACKAGES = ("dev.langchain4j.", "org.springframework.ai.")
@@ -72,6 +76,8 @@ class Site:
         start_line: The first line of the call, from 1.
         end_line: The last line of the call.
         suppressed: Whether a `nosem` comment hides the result, as Opengrep marks it.
+        start_column: The first column of the call, from 1, or 0 when it is not known.
+        end_column: The column after the call, or 0 when it is not known.
     """
 
     rule_id: str
@@ -79,6 +85,8 @@ class Site:
     start_line: int
     end_line: int
     suppressed: bool = False
+    start_column: int = 0
+    end_column: int = 0
 
 
 @dataclass(frozen=True)
@@ -114,8 +122,10 @@ def collected(stdout: str, *, mount_prefix: str) -> list[Site]:
             end = region.get("endLine", start)
             if not isinstance(uri, str) or not isinstance(start, int) or not isinstance(end, int):
                 continue
+            columns = (region.get("startColumn", 0), region.get("endColumn", 0))
+            first, last = (value if isinstance(value, int) else 0 for value in columns)
             uri = uri.removeprefix(mount_prefix + "/")
-            sites.append(Site(rule_id, uri, start, max(start, end), sarif.suppressed_in_source(result)))
+            sites.append(Site(rule_id, uri, start, max(start, end), sarif.suppressed_in_source(result), first, last))
     return sites
 
 
@@ -133,7 +143,8 @@ def check(sites: list[Site], *, source_root: Path, tenancy: Tenancy | None, hono
     """
     files: dict[str, str] = {}
     sites = [site for site in sites if any(name in _file_text(source_root, site.uri, files) for name in _AI_PACKAGES)]
-    searches = _innermost([site for site in sites if site.rule_id == _SEARCH])
+    every_search = [site for site in sites if site.rule_id == _SEARCH]
+    searches = _innermost(every_search)
     if not searches:
         return Outcome()
     if tenancy is None:
@@ -144,14 +155,17 @@ def check(sites: list[Site], *, source_root: Path, tenancy: Tenancy | None, hono
     if tenancy.model != "column" or not tenancy.column:
         return Outcome()
     column = re.compile(rf"\b{re.escape(tenancy.column)}\b")
-    runtime = any(
-        column.search(_text(source_root, site, files)) for site in sites if site.rule_id == _RUNTIME_FILTER
-    )
+    # A filter that a call passes at run time is out of view, whatever its text, so it covers each advisor.
+    runtime = any(site.rule_id == _RUNTIME_FILTER for site in sites)
     status: dict[Site, str] = {}
     for site in searches:
         text = _text(source_root, site, files)
         status[site] = _status(text, files.get(site.uri, ""), column)
-        if status[site] in ("other", "none") and runtime and _RUNTIME_KINDS.search(text):
+        # An advisor that holds the search, such as QuestionAnswerAdvisor.builder(...).searchRequest(...), can take
+        # its filter at run time too.
+        around = [_text(source_root, other, files) for other in every_search if _holds(other, site)]
+        advisor = any(_RUNTIME_KINDS.search(item) for item in [text, *around])
+        if status[site] in ("other", "none") and runtime and advisor:
             status[site] = "unknown"
     filtered = sum(1 for value in status.values() if value == "column")
     outliers = [site for site in searches if status[site] in ("other", "none")]
@@ -201,6 +215,8 @@ def _status(text: str, file_text: str, column: re.Pattern[str]) -> str:
         return "none"
     for argument in arguments:
         if _IN_VIEW.match(argument):
+            if _COMPOSED.search(argument):
+                return "unknown"
             continue
         definitions = []
         if _NAME.match(argument):
@@ -210,7 +226,7 @@ def _status(text: str, file_text: str, column: re.Pattern[str]) -> str:
             return "unknown"
         if column.search(definitions[0]):
             return "column"
-        if not _IN_VIEW.match(definitions[0].strip()):
+        if not _IN_VIEW.match(definitions[0].strip()) or _COMPOSED.search(definitions[0]):
             return "unknown"
     return "other"
 
@@ -260,17 +276,22 @@ def _hidden(source_root: Path, site: Site, files: dict[str, str]) -> bool:
 
 
 def _innermost(sites: list[Site]) -> list[Site]:
-    """Drops a search that holds another, such as an advisor around its own search request."""
-    return [
-        site for site in sites
-        if not any(
-            other.uri == site.uri
-            and site.start_line <= other.start_line
-            and other.end_line <= site.end_line
-            and (other.start_line, other.end_line) != (site.start_line, site.end_line)
-            for other in sites
-        )
-    ]
+    """Drops a search that holds another, such as an advisor around its own search request, on one line or many."""
+    return [site for site in sites if not any(_holds(site, other) for other in sites)]
+
+
+def _holds(outer: Site, inner: Site) -> bool:
+    """Returns whether one site's call holds another's, in the same file."""
+
+    def span(site: Site) -> tuple[tuple[int, int], tuple[int, int]]:
+        return (site.start_line, site.start_column), (site.end_line, site.end_column or 10**9)
+
+    return (
+        outer.uri == inner.uri
+        and span(outer)[0] <= span(inner)[0]
+        and span(inner)[1] <= span(outer)[1]
+        and span(inner) != span(outer)
+    )
 
 
 def _file_text(source_root: Path, uri: str, files: dict[str, str]) -> str:

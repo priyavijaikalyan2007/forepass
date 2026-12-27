@@ -373,6 +373,13 @@ rules:
       - patterns:
           - pattern-inside: FunctionToolCallback.builder($NAME, ($IN) -> $BODY)
           - pattern: $IN
+    # The body of an HTTP reply is the server's data, and not the model's choice. A weather tool that asks a fixed
+    # host with the model's coordinates, then follows an address in the reply, is safe.
+    pattern-sanitizers:
+      - pattern: $CALL.retrieve(). ... .body(...)
+      - pattern: $CALL.retrieve(). ... .bodyToMono(...)
+      - pattern: $CALL.retrieve(). ... .toEntity(...)
+      - pattern: (HttpClient $CLIENT).send(...)
     pattern-sinks:
       # SQL.
       - patterns:
@@ -533,6 +540,10 @@ rules:
           - metavariable-regex:
               metavariable: $TYPE
               regex: ^(\w+\.)*\w*(Model|Classifier|Clusterer|Network|Predictor|Regressor|Estimator|Pipeline)(<.*>)?$
+          # Swing's models hold the data of a table, a list, or a tree, and not a model that predicts.
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(?!(javax\.swing\.(\w+\.)*)?\w*(Table|TableColumn|List|ListSelection|ComboBox|Tree|TreeSelection|Document|Button|Spinner|BoundedRange|SingleSelection|Caret)Model(<.*>)?$)
           - pattern-not-inside: |
               $S.setObjectInputFilter(...);
               ...
@@ -865,7 +876,7 @@ rules:
     severity: INFO
     message: A vector search, which the T03-07 check compares with the other searches of the target.
     pattern-either:
-      # LangChain4j: a search request, a content retriever, and the old findRelevant() with no filter.
+      # LangChain4j: a search request and a content retriever.
       - pattern: EmbeddingSearchRequest.builder(). ... .build()
       - pattern: EmbeddingStoreContentRetriever.builder(). ... .build()
       # The constructors and from() of a content retriever, and the constructor of a search request, whose
@@ -873,14 +884,12 @@ rules:
       - pattern: new EmbeddingStoreContentRetriever(...)
       - pattern: EmbeddingStoreContentRetriever.from(...)
       - pattern: new EmbeddingSearchRequest($EMBEDDING, $MAX, $MIN, $FILTER)
-      - pattern: (EmbeddingStore $STORE).findRelevant(...)
       # Spring AI: a search request, a search by text alone, a document retriever, and a question answer advisor.
       - pattern: SearchRequest.builder(). ... .build()
       - pattern: (VectorStore $STORE).similaritySearch((String $QUERY))
       - pattern: $STORE.similaritySearch("...")
       - pattern: VectorStoreDocumentRetriever.builder(). ... .build()
       - pattern: QuestionAnswerAdvisor.builder(...). ... .build()
-      - pattern: new QuestionAnswerAdvisor(...)
 
   # Spring AI's advisor and retriever also take a filter at run time, through an advisor parameter.
   - id: forepass.collect.ai.java.vector-search-runtime-filter

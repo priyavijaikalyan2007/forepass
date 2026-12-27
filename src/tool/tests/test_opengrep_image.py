@@ -39,10 +39,14 @@ _RULE_ID_MARK = re.compile(r"//\s*ruleid:\s*(\S+)")
 
 
 def _planted(name: str) -> set[tuple[str, int]]:
-    """Returns each (rule, line) that a planted file marks, from its "ruleid" comments on the line above."""
+    """Returns each (rule, line) that a planted file marks, from its "ruleid" comments on the line above.
+
+    A collector rule of row T03-07 stays out of the report, so its marks are left out too.
+    """
     lines = (_RULES / "forepass" / f"{name}.java").read_text(encoding="utf-8").splitlines()
     marks = ((number, _RULE_ID_MARK.search(line)) for number, line in enumerate(lines, 1))
-    return {(match.group(1), number + 1) for number, match in marks if match}
+    return {(match.group(1), number + 1) for number, match in marks
+            if match and not match.group(1).startswith("forepass.collect.")}
 
 
 def _severities(name: str) -> dict[str, str]:
@@ -212,6 +216,46 @@ public class Searches {
 """
 
 
+_TENANT_ADVISORS = """package demo;
+
+import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metadataKey;
+
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+
+public class Advisors {
+  private VectorStore vectors;
+  private ChatClient chat;
+  private TenantFilters filters;
+
+  public String answer(String question, String tenant) {
+    QuestionAnswerAdvisor advisor = QuestionAnswerAdvisor.builder(vectors)
+        .searchRequest(SearchRequest.builder()
+            .topK(4)
+            .build())
+        .build();
+    return chat.prompt()
+        .user(question)
+        .advisors(advisor)
+        .advisors(a -> a.param(QuestionAnswerAdvisor.FILTER_EXPRESSION, filters.forTenant(tenant)))
+        .call()
+        .content();
+  }
+
+  public Object one(String tenant) {
+    return EmbeddingSearchRequest.builder().filter(metadataKey("tenant_id").isEqualTo(tenant)).build();
+  }
+
+  public Object two(String tenant) {
+    return EmbeddingSearchRequest.builder().filter(metadataKey("tenant_id").isEqualTo(tenant)).build();
+  }
+}
+"""
+
+
 def test_the_tenant_check_names_a_search_without_the_tenant_filter(tmp_path: Path) -> None:
     # Three searches filter on tenant_id, and two do not (#473). The collector rules stay out of the report.
     target = tmp_path / "target"
@@ -227,6 +271,18 @@ def test_the_tenant_check_names_a_search_without_the_tenant_filter(tmp_path: Pat
     assert found == [38, 45], result.message
     assert not any(item["ruleId"].startswith("forepass.collect.") for item in items)
     assert all(item["properties"]["forepass/row"] == "T03-07" for item in items if "tenant" in item["ruleId"])
+
+    # An advisor around a search request, on several lines, that takes its filter at run time is out of view. Two
+    # more filtered searches keep the majority.
+    (target / "Advisors.java").write_text(_TENANT_ADVISORS, encoding="utf-8")
+    result = opengrep.OpengrepRunner(_LOCK, config, process.SubprocessRunner(), rules_dir=_RULES).run(context)
+    found = sorted((item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                    item["locations"][0]["physicalLocation"]["region"]["startLine"])
+                   for item in result.sarif["runs"][0]["results"] if "tenant-filter" in item["ruleId"])
+    assert found == [("Searches.java", 38), ("Searches.java", 45)], result.message
+    assert "5 of the 7 vector search(es) in view filter on the tenant column tenant_id, and ForePass cannot see the" \
+        " filter of 1 more" in result.message
+    (target / "Advisors.java").unlink()
 
     without = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=_RULES)
     result = without.run(context)

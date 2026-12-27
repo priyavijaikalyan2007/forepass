@@ -1402,7 +1402,7 @@ none. The counts are findings of each rule on 27 December 2026.
 | Repository | Findings |
 |---|---|
 | langchain4j-examples | 83 token, 11 template, 5 unpinned model, 1 joined prompt |
-| spring-ai-examples | 8 tool argument, 2 joined prompt |
+| spring-ai-examples | 3 tool argument, 2 joined prompt |
 | spring-petclinic-ai | None |
 | spring-petclinic-langchain4j | 1 joined prompt |
 | azure-search-openai-demo-java | 1 system prompt, 1 joined prompt, 1 token |
@@ -1413,30 +1413,43 @@ none. The counts are findings of each rule on 27 December 2026.
 | Spring AI | 70 unpinned model, 18 token, 5 joined prompt |
 | DJL | 38 unpinned model |
 | Smile | 1 unsafe format |
-| Tribuo, langchain4j-embeddings | None |
+| Tribuo, langchain4j-embeddings, langchain4j-spring | None |
 | Keycloak, Scoold, rskj, caffeine | None |
 
-Most token findings are in tests and examples, which build a model with no
-limit. Each finding that was read was true for its rule. The two tool findings
-in Spring AI's examples are a file path and a shell command that the model
-chooses. Spring AI's 70 unpinned models are mostly tests that build
-`TransformersEmbeddingModel` with its default model, which Spring AI loads from
-a branch of GitHub. Smile's finding is its Spark module, which reads a model
-with a plain `ObjectInputStream`. No public code that was read loads a model
-from what a request names, so the size rule found nothing.
+All rows come from one run of the pack as committed with Task #473. Most token
+findings are in tests and examples, which build a model with no limit. Each
+finding that was read was true for its rule. The three tool findings in Spring
+AI's examples are file paths that the model chooses, in one document provider.
 
-Three changes came from these runs. The token rule skips Spring AI's builders
+Spring AI's 70 unpinned models are mostly tests that build
+`TransformersEmbeddingModel` with its default model. Spring AI loads that model
+from a branch of GitHub. Three of them were read, and each was true. Smile's
+finding is its Spark module, which reads a model with a plain
+`ObjectInputStream`. No public code that was read loads a model from what a
+request names, so the size rule found nothing.
+
+Four changes came from these runs. The token rule skips Spring AI's builders
 with options, which gave 113 false findings in Spring AI. The address rule
-skips a line of a comment, which gave one false finding in Tribuo. And the
-tenant check reads a search only in a file that imports LangChain4j or Spring
-AI. Keycloak's SCIM client has a `SearchRequest` of its own.
+skips a line of a comment, which gave one false finding in Tribuo.
+
+The tool rule stops at the body of an HTTP reply. Five weather tools in Spring
+AI's examples asked a fixed host, then followed an address in its reply. And
+the tenant check reads a search only in a file that imports LangChain4j or
+Spring AI. Keycloak's SCIM client has a `SearchRequest` of its own.
+
+The format rule reads a cast of `readObject()` to a type whose name ends in a
+word such as `Model`. A search of every local Java tree, from Keycloak to
+caffeine, found that cast only in model code. Tribuo's liblinear models set an
+`ObjectInputFilter` first, so the rule skips them. The rule skips Swing's
+models, such as `DefaultTableModel`, by name.
 
 The tenant check ran with a tenant column on two repositories:
 langchain4j-examples with `userId`, and quarkus-langchain4j with `tenant_id`.
 In each, the filtered searches were less than half, 10 of 59 and 3 of 49. So
-the check named no outlier, and its note gave the counts. An earlier version
-compared each search with any filtered search. It named 49 searches in
-langchain4j-examples, most of them separate examples.
+the check named no outlier, and its note gave the counts. With `outlier_share = 0`,
+the check named the 49 searches without the filter in langchain4j-examples.
+Each of the seven that were read sets no filter. Those are separate examples,
+so the default share fits them better.
 
 ## Keycloak disclosures of December 2026
 

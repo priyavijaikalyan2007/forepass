@@ -215,3 +215,42 @@ def test_the_tenancy_setting_is_read() -> None:
         Tenancy(model="column", column="org_id", outlier_share=0.75)
     )
     assert Configuration(raw={"tenancy": {"model": "none"}}).tenancy() == Tenancy(model="none")
+
+
+def test_a_filter_that_joins_parts_is_out_of_view(tmp_path: Path) -> None:
+    # A part out of view, such as tenantFilter or tenantClause, can hold the tenant column.
+    lines = [
+        *[_FILTERED] * 3,
+        'EmbeddingSearchRequest.builder().filter(metadataKey("kind").isEqualTo(k).and(tenantFilter)).build();',
+        "SearchRequest.builder().filterExpression(b.and(b.eq(\"kind\", k), tenantExpr).build()).build();",
+        'SearchRequest.builder().filterExpression(new FilterExpressionBuilder().and(b.eq("kind", k), t)).build();',
+        "SearchRequest.builder().filterExpression(\"kind == 'a' && \" + tenantClause).build();",
+        'Filter joined = metadataKey("kind").isEqualTo(k).or(scope);',
+        "EmbeddingSearchRequest.builder().filter(joined).build();",
+    ]
+    sites = [site for site in _plant(tmp_path, lines) if site.start_line != 9]
+    outcome = tenant_filter.check(sites, source_root=tmp_path, tenancy=_TENANT)
+    assert outcome.findings == () and "cannot see the filter of 5 more" in outcome.note
+
+
+def test_a_filter_at_run_time_out_of_view_covers_an_advisor(tmp_path: Path) -> None:
+    lines = [
+        *[_FILTERED] * 3,
+        "QuestionAnswerAdvisor.builder(store).build();",
+        "spec.param(QuestionAnswerAdvisor.FILTER_EXPRESSION, filters.forTenant(t));",
+    ]
+    sites = _plant(tmp_path, lines)
+    sites[4] = tenant_filter.Site(_RUNTIME, "S.java", 6, 6)
+    assert tenant_filter.check(sites, source_root=tmp_path, tenancy=_TENANT).findings == ()
+
+
+def test_an_advisor_and_its_search_request_on_one_line_count_once(tmp_path: Path) -> None:
+    lines = [
+        *[_FILTERED] * 3,
+        "QuestionAnswerAdvisor.builder(store).searchRequest(SearchRequest.builder().query(q).build()).build();",
+    ]
+    sites = _plant(tmp_path, lines)
+    sites[3] = tenant_filter.Site(_SEARCH, "S.java", 5, 5, start_column=1, end_column=101)
+    sites.append(tenant_filter.Site(_SEARCH, "S.java", 5, 5, start_column=52, end_column=91))
+    outcome = tenant_filter.check(sites, source_root=tmp_path, tenancy=_TENANT)
+    assert _lines(outcome) == [5] and "3 of the 4 vector search(es) in view" in outcome.note

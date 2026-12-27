@@ -154,7 +154,8 @@ Some things stay out of the rules' view:
 - The tool rule reads LangChain4j's and Spring AI's `@Tool` methods, Spring
   AI's `@McpTool` methods, LangChain4j's `ToolExecutor`, and Spring AI's
   `FunctionToolCallback` with a lambda. Whether a task needs the call is out of
-  its view, so it names each such call.
+  its view, so it names each such call. The body of an HTTP reply stops the
+  rule, since the server chose it, and not the model.
 - The model file rules read the code. A model address in application
   properties, such as Spring AI's
   `spring.ai.embedding.transformer.onnx.modelUri`, is out of their view.
@@ -215,8 +216,14 @@ note gives the counts, and the check names no search. To change the share, set
 `outlier_share`, a number from 0 up to 1, in `[tenancy]`. For example, with
 `outlier_share = 0`, one filtered search is enough.
 
+The group is the whole target, with its tests and examples. So ten bare
+searches in tests can outnumber six filtered searches in the code that runs,
+and the check then names no outlier. Exclude the test folders, or set a lower
+`outlier_share`, in that case.
+
 A search counts only in a file that imports LangChain4j or Spring AI, so a
-`SearchRequest` of another library is out of view. To hide one finding, put
+`SearchRequest` of another library is out of view. Each form that the
+collectors read has a planted case in `forepass-ai-java.java`. To hide one finding, put
 `// nosemgrep: forepass.ai.java.vector-search-without-tenant-filter` on the
 line of the search or the line before it.
 

@@ -1102,6 +1102,8 @@ The target configuration gets a tenancy section. It states how the backend separ
 
 The index check runs only for the model `column`. Without a tenancy section, the check does not run. The other rows that mention tenants also use this section, such as T03-07, T09-06, G-SQL-01, and G-SQL-17.
 
+ForePass reads this section as `[tenancy]`, with the keys `model` and `column` (#473). An outlier check of a tenant row also reads `outlier_share`. A member without the tenant filter is an outlier only when the filtered members are more than this share of the group. The default is 0.5.
+
 ### Notes on Q4
 
 Mutation testing changes code and runs the target's tests, so it never runs in the target itself:

@@ -36,7 +36,20 @@ import dev.langchain4j.rag.query.Query;
 import dev.langchain4j.model.jlama.JlamaChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
+import dev.langchain4j.data.embedding.Embedding;
+import dev.langchain4j.data.segment.TextSegment;
+import dev.langchain4j.model.embedding.EmbeddingModel;
+import java.util.List;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
+import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
+import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
+import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
 import java.io.ObjectInputStream;
+import org.springframework.web.client.RestClient;
+import javax.swing.table.DefaultTableModel;
 import weka.classifiers.Classifier;
 import weka.core.SerializationHelper;
 import org.springframework.ai.transformers.TransformersEmbeddingModel;
@@ -287,6 +300,12 @@ public class AssistantController {
   }
 
   class FileTools {
+    private RestClient restClient;
+
+    record Points(Properties properties) {
+      record Properties(String forecast) {}
+    }
+
     @org.springframework.ai.tool.annotation.Tool(description = "Reads a report")
     String read(String name) throws Exception {
       // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
@@ -297,6 +316,16 @@ public class AssistantController {
     String fetch(String address) {
       // ruleid: forepass.ai.java.tool-argument-in-dangerous-call
       return HttpRequest.newBuilder(URI.create(address)).build().toString();
+    }
+
+    @McpTool(description = "Gets the forecast for a place")
+    String forecast(double latitude, double longitude) {
+      Points points = restClient.get()
+          .uri("/points/{latitude},{longitude}", latitude, longitude)
+          .retrieve()
+          .body(Points.class);
+      // ok: forepass.ai.java.tool-argument-in-dangerous-call
+      return restClient.get().uri(points.properties().forecast()).retrieve().body(String.class);
     }
 
     String notATool(String name) {
@@ -367,7 +396,9 @@ public class AssistantController {
     Classifier other = (Classifier) stream.readObject();
     // ok: forepass.ai.java.model-in-unsafe-format
     String name = (String) stream.readObject();
-    return classifier.toString() + other + name;
+    // ok: forepass.ai.java.model-in-unsafe-format
+    DefaultTableModel table = (DefaultTableModel) stream.readObject();
+    return classifier.toString() + other + name + table;
   }
 
   // T03-10: a model or embedding file that a request names, with no size check.
@@ -394,6 +425,40 @@ public class AssistantController {
   public Object namedModel(@RequestParam String url) throws Exception {
     // ruleid: forepass.ai.java.model-loaded-from-request-without-size-limit
     return Criteria.builder().optModelUrls(url).build();
+  }
+
+  // T03-07: the vector searches that the collector rules find, for the tenant check in tenant_filter.py.
+
+  public Object searches(EmbeddingStore<TextSegment> store, EmbeddingModel embedder, VectorStore vectors,
+      Embedding e, String q, String t) {
+    // ruleid: forepass.collect.ai.java.vector-search
+    EmbeddingSearchRequest one = EmbeddingSearchRequest.builder().queryEmbedding(e).build();
+    // ruleid: forepass.collect.ai.java.vector-search
+    EmbeddingSearchRequest two = new EmbeddingSearchRequest(e, 5, 0.7, null);
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object three = EmbeddingStoreContentRetriever.builder().embeddingStore(store).build();
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object four = EmbeddingStoreContentRetriever.from(store);
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object five = new EmbeddingStoreContentRetriever(store, embedder);
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object six = SearchRequest.builder().query(q).filterExpression("tenant_id == 'a'").build();
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object seven = vectors.similaritySearch(q);
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object eight = VectorStoreDocumentRetriever.builder().vectorStore(vectors).build();
+    // ruleid: forepass.collect.ai.java.vector-search
+    Object nine = QuestionAnswerAdvisor.builder(vectors).build();
+    // ok: forepass.collect.ai.java.vector-search
+    Object other = store.search(one);
+    chatClient.prompt()
+        .user(q)
+        // ruleid: forepass.collect.ai.java.vector-search-runtime-filter
+        .advisors(a -> a.param(QuestionAnswerAdvisor.FILTER_EXPRESSION, "tenant_id == '" + t + "'"))
+        .call();
+    // ok: forepass.collect.ai.java.vector-search-runtime-filter
+    chatClient.prompt().advisors(a -> a.param("other", t)).call();
+    return List.of(two, three, four, five, six, seven, eight, nine, other);
   }
 
   // T03-05: a secret or a sensitive personal value in a prompt.
