@@ -179,7 +179,7 @@ def to_findings(
         if not pattern or not relative:
             continue
         if relative not in found:
-            found[relative] = _source_file(source_root, source_folders, relative)
+            found[relative] = source_file(source_root, source_folders, relative)
         uri, ambiguous = found[relative]
         if uri is None:
             no_source += 1
@@ -265,7 +265,7 @@ def _message(rule: dict, result: dict, pattern: str, cwe: str | None) -> str:
     return f"{text}. SpotBugs pattern {pattern}{f', CWE-{cwe}' if cwe else ''}."
 
 
-def _source_file(
+def source_file(
     root: Path, folders: tuple[tuple[str, Path | None], ...], relative: str
 ) -> tuple[str | None, bool]:
     """Returns the target path of a file that SpotBugs names relative to a source folder, or None.

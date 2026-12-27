@@ -416,7 +416,7 @@ Research step 3 surveyed the tools, and research step 8 built the coverage matri
 | 4 | Concurrency correctness | Coyote for a written systematic test on .NET. TLA+ for a model check. Data races have no tool at level L1 |
 | 5 | Contracts and interfaces | vacuum and Spectral for OpenAPI lint. oasdiff for OpenAPI comparison. buf for Protobuf |
 | 6 | Maintainability | jscpd and PMD CPD for clones. knip for JavaScript and TypeScript. vulture for Python. The template metrics tool for complexity. SonarQube Community Build is optional |
-| 7 | Architecture conformance | dependency-cruiser for JavaScript and TypeScript. import-linter for Python. graphify and the marker index for all. The outlier check is a custom analyzer |
+| 7 | Architecture conformance | dependency-cruiser for JavaScript and TypeScript. import-linter for Python. ArchUnit and jdeps for Java. graphify and the marker index for all. The outlier check is a custom analyzer |
 | 8 | Performance and resource use | k6 for load. Opengrep rules and the .NET analyzers for the code rows. The query-in-loop check is a custom analyzer on the map |
 | 9 | Data handling and privacy | Opengrep data-flow rules. The authorization matrix and the outlier checks are custom analyzers |
 | 10 | Test and documentation quality | StrykerJS, Stryker.NET, mutmut, and PIT for mutation. lychee, markdownlint-cli2, and Vale for documents |

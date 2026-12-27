@@ -336,9 +336,9 @@ The name jscpd suggests JavaScript, but the tool reads many languages, including
 
 | ID | Issue | Reference | Method | Level | Track | Tools |
 |---|---|---|---|---|---|---|
-| T07-01 | Layer violation, such as a controller that calls the database directly | None | Pattern match | L2 | Code | Step 3. Needs an import graph |
-| T07-02 | Dependency between two components that the design forbids | None | Pattern match | L2 | Code | Step 3. Needs an import graph |
-| T07-03 | Circular dependency between modules | None | Pattern match | L1 | Code | Step 3 |
+| T07-01 | Layer violation, such as a controller that calls the database directly | None | Pattern match | L2 | Code | Step 3. Needs an import graph. ArchUnit and jdeps for Java, with the section `[architecture]` (#474). Added on 27 December 2026 |
+| T07-02 | Dependency between two components that the design forbids | None | Pattern match | L2 | Code | Step 3. Needs an import graph. ArchUnit and jdeps for Java, with the section `[architecture]` (#474). Added on 27 December 2026 |
+| T07-03 | Circular dependency between modules | None | Pattern match | L1 | Code | Step 3. ArchUnit and jdeps for Java, with the section `[architecture]` (#474). Added on 27 December 2026 |
 | T07-04 | Component that differs in structure from its siblings, such as one service without a health endpoint | None | Outlier check | L3 | Code | Custom, with the knowledge layer (O3) |
 | T07-05 | Drift from the stated design: a designed component is missing, or an undesigned component exists | None | Specification comparison | L3 | Code | Custom. Partly checkable |
 | T07-06 | Generated file that differs from what its generator produces from the current source. Runs only when the target configuration names the generator command | None | Regenerate and compare | L3 | Code (copy) | Custom. Review. From H-24 |

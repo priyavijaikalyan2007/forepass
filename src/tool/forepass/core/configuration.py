@@ -244,6 +244,10 @@ _SETTINGS: dict[str, SettingSpec] = {
     # holds the tenant, or "schema", "database", or "none". The tenant checks, such as T03-07, run only for the
     # model "column" (#473).
     "tenancy": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The target's architecture, for the rows of category 7 (#474): named components, each with the packages of each
+    # language, then the layers and the forbidden dependencies between components. The user chose the components
+    # and the strict layers on 27 December 2026.
+    "architecture": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Maven setting says whether the Maven build check reads the test fixtures of the standard layout.
     "maven_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # The Dependabot setting says whether the Dependabot coverage check reports manifests in test fixture folders.
@@ -313,6 +317,11 @@ _FOLDER_ALLOWED: frozenset[str] = frozenset({"suppressions", "exclude_paths"})
 # The tenancy models of the taxonomy's section "Tenancy model" (#473).
 _TENANCY_MODELS = ("column", "schema", "database", "none")
 _TENANT_COLUMN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# A component name, and a Java package pattern: a package, such as "com.example.web", or a package and each package
+# below it, with two dots at the end, such as "com.example.web..".
+_COMPONENT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+_JAVA_PACKAGE_PATTERN = re.compile(r"^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:\.\.)?$")
+_ARCHITECTURE_KEYS = ("components", "layers", "layers_skip", "forbidden")
 
 
 @dataclass(frozen=True)
@@ -329,6 +338,50 @@ class Tenancy:
     model: str
     column: str | None = None
     outlier_share: float = 0.5
+
+
+@dataclass(frozen=True)
+class Component:
+    """One component of the target's architecture.
+
+    Attributes:
+        name: The component's name, such as "web".
+        java: The Java package patterns of the component, such as "com.example.web..".
+    """
+
+    name: str
+    java: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ForbiddenDependency:
+    """A dependency that the design forbids: no class of one component may use a class of the others.
+
+    Attributes:
+        origin: The name of the component that may not use the others.
+        targets: The names of the components that it may not use.
+    """
+
+    origin: str
+    targets: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Architecture:
+    """The target's architecture, from the section `[architecture]`.
+
+    Attributes:
+        components: The named components, in file order.
+        layers: The names of the layered components, from the top layer down, or () for none.
+        layers_skip: Whether a layer may use any layer below it. The default false lets a layer use only the layer
+            right below it, as the user chose on 27 December 2026.
+        forbidden: The forbidden dependencies.
+    """
+
+    components: tuple[Component, ...]
+    layers: tuple[str, ...] = ()
+    layers_skip: bool = False
+    forbidden: tuple[ForbiddenDependency, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1009,6 +1062,37 @@ class Configuration:
             raise ForePassError("The setting [tenancy] outlier_share expects a number from 0 up to, but not to, 1.")
         return Tenancy(model=model, column=column if model == "column" else None, outlier_share=float(share))
 
+    def architecture(self) -> "Architecture | None":
+        """Returns the target's architecture from the section `[architecture]`, or None when the section is absent.
+
+        Raises:
+            ForePassError: If the section, a component, a layer list, or a forbidden dependency is not valid.
+        """
+        value = self.raw.get("architecture")
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ForePassError(
+                "The setting 'architecture' expects a table, with components such as [[architecture.components]]"
+                ' name = "web", java = ["com.example.web.."].'
+            )
+        unknown = sorted(set(value) - set(_ARCHITECTURE_KEYS))
+        if unknown:
+            raise ForePassError(
+                f"The section [architecture] has no key {unknown[0]!r}. Its keys are components, layers, layers_skip,"
+                " and forbidden."
+            )
+        components = _components(value.get("components", []))
+        names = {component.name for component in components}
+        layers = _component_names("[architecture] layers", value.get("layers", []), names)
+        if len(layers) == 1:
+            raise ForePassError("The setting [architecture] layers expects two layers or more, from the top down.")
+        skip = value.get("layers_skip", False)
+        if not isinstance(skip, bool):
+            raise ForePassError("The setting [architecture] layers_skip expects true or false.")
+        forbidden = _forbidden(value.get("forbidden", []), names)
+        return Architecture(components=components, layers=layers, layers_skip=skip, forbidden=forbidden)
+
     def fuzz_minutes(self) -> float:
         """Returns the fuzzing time of each fuzz test of `forepass fuzz`, in minutes, 5 by default.
 
@@ -1487,6 +1571,92 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 # The names that the network table grants, each read by one runner. A name outside them is an error, so that a typo
 # or a setting under the [network] header does not leave a tool offline with no word.
 NETWORK_GRANTS = frozenset({"dotnet", "gradle", "maven", "nvd", "osv", "testcontainers", "trufflehog"})
+
+
+def _components(value: object) -> tuple[Component, ...]:
+    """Reads and checks the components of the section `[architecture]`."""
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ForePassError(
+            "The setting [architecture] components expects a list of tables, such as [[architecture.components]]."
+        )
+    components: list[Component] = []
+    owners: dict[str, str] = {}
+    for item in value:
+        unknown = sorted(set(item) - {"name", "java"})
+        if unknown:
+            raise ForePassError(
+                f"A component of [architecture] has no key {unknown[0]!r}. Its keys are name and java."
+            )
+        name = item.get("name")
+        if not isinstance(name, str) or not _COMPONENT_NAME.fullmatch(name):
+            raise ForePassError(
+                'Each component of [architecture] needs a name, such as name = "web": a letter, then letters, digits,'
+                " dots, hyphens, or underscores."
+            )
+        if any(component.name == name for component in components):
+            raise ForePassError(f"The section [architecture] names the component {name!r} twice.")
+        patterns = item.get("java")
+        if (
+            not isinstance(patterns, list)
+            or not patterns
+            or not all(isinstance(pattern, str) and _JAVA_PACKAGE_PATTERN.fullmatch(pattern) for pattern in patterns)
+        ):
+            raise ForePassError(
+                f"The component {name!r} of [architecture] needs java, a list of Java packages, such as"
+                ' java = ["com.example.web.."]. Two dots at the end take in each package below it too.'
+            )
+        for pattern in patterns:
+            if pattern in owners:
+                raise ForePassError(
+                    f"The components {owners[pattern]!r} and {name!r} of [architecture] both name {pattern!r}."
+                )
+            owners[pattern] = name
+        components.append(Component(name=name, java=tuple(patterns)))
+    return tuple(components)
+
+
+def _component_names(setting: str, value: object, names: set[str]) -> tuple[str, ...]:
+    """Reads a list of declared component names, each named once."""
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ForePassError(f"The setting {setting} expects a list of component names.")
+    undeclared = [item for item in value if item not in names]
+    if undeclared:
+        raise ForePassError(
+            f"The setting {setting} names {undeclared[0]!r}, which is not a component of [architecture]."
+        )
+    if len(set(value)) != len(value):
+        raise ForePassError(f"The setting {setting} names a component twice.")
+    return tuple(value)
+
+
+def _forbidden(value: object, names: set[str]) -> tuple[ForbiddenDependency, ...]:
+    """Reads and checks the forbidden dependencies of the section `[architecture]`."""
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ForePassError(
+            "The setting [architecture] forbidden expects a list of tables, such as [[architecture.forbidden]]."
+        )
+    rules: list[ForbiddenDependency] = []
+    for item in value:
+        unknown = sorted(set(item) - {"from", "to"})
+        if unknown:
+            raise ForePassError(
+                f"A forbidden dependency of [architecture] has no key {unknown[0]!r}. Its keys are from and to."
+            )
+        origin = item.get("from")
+        if not isinstance(origin, str) or origin not in names:
+            raise ForePassError(
+                'Each forbidden dependency of [architecture] needs from, the name of a component, such as'
+                ' from = "domain".'
+            )
+        targets = _component_names("[architecture] forbidden to", item.get("to"), names)
+        if not targets:
+            raise ForePassError(
+                f"The forbidden dependency from {origin!r} of [architecture] needs to, a list of component names."
+            )
+        if origin in targets:
+            raise ForePassError(f"The forbidden dependency from {origin!r} of [architecture] names it in to as well.")
+        rules.append(ForbiddenDependency(origin=origin, targets=targets))
+    return tuple(rules)
 
 
 def _check_network(value: object) -> None:

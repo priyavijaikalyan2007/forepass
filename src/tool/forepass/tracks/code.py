@@ -37,6 +37,7 @@ from forepass.normalizer import core as normalizer
 from forepass.reports import run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security.actionlint import ActionlintRunner
+from forepass.runners.code_security.archunit import ArchUnitRunner
 from forepass.runners.code_security.bandit import BanditRunner
 from forepass.runners.code_security.cloud_run import CloudRunRunner
 from forepass.runners.code_security.dotnet import DotnetRunner
@@ -47,6 +48,7 @@ from forepass.runners.code_security.velocity_template import VelocityTemplateRun
 from forepass.runners.code_security.errorprone import ErrorProneRunner
 from forepass.runners.code_security.infer import InferRunner
 from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
+from forepass.runners.code_security.jdeps import JdepsRunner
 from forepass.runners.code_security.maven_build import MavenBuildRunner
 from forepass.runners.code_security.hadolint import HadolintRunner
 from forepass.runners.code_security.compose import ComposeRunner
@@ -195,6 +197,13 @@ def run_code_track(
     )
     registry.register(InferRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build))
     registry.register(JaCoCoRunner(config=resolved_config, build=java_build))
+    # Category 7: ArchUnit and jdeps each read the class uses, and ForePass checks them against [architecture].
+    registry.register(
+        ArchUnitRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
+    )
+    registry.register(
+        JdepsRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
+    )
     registry.register(
         OsvScannerRunner(lock=resolved_lock, config=resolved_config, command_runner=runner, build=java_build)
     )

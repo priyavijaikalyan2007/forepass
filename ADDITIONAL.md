@@ -100,6 +100,10 @@ On 27 December 2026 the user chose ForePass-written Opengrep rules for Java code
 
 On 27 December 2026 the user chose to finish the whole T03 track for Java, with rows T03-04, T03-07, T03-09, and T03-10 too (#473). The tenant check of row T03-07 reads the section `[tenancy]` of the taxonomy's tenancy model. Without it, the check does not run. The check names a search without the tenant filter only when the filtered searches are more than half of the searches in view. The key `outlier_share` changes that share. A search whose filter is out of view is never a finding.
 
+On 27 December 2026 the user chose ArchUnit and jdeps for rows T07-01 to T07-03 of Java code (#474). Both read the class uses, and ForePass checks them with one set of rules, so the merged view joins their findings of one class pair. The section `[architecture]` names each component once, with its Java packages, and the layers and forbidden dependencies name the components. Without components, no rule runs, and the run's message counts the package cycles. Each of 12 public libraries has package cycles, so a default check would flag nearly every target.
+
+On 27 December 2026 the user chose strict layers as the default (#474). A layer may use only the layer right below it, so a controller that calls the database directly is a finding. The setting `layers_skip = true` lets a layer use any layer below it. The user's rule: when it is unclear how a check should behave, the choice becomes a setting, with the default that the user picks.
+
 A scan starts the test VM when it is stopped, and stops it again at the end. ForePass runs the test VM on macOS only, since Lima closes the host's loopback only with Apple's Virtualization framework. `forepass init` refuses on another host until ForePass has checked it.
 
 Image downloads come from read-only mirrors on that loopback, Ubuntu's `docker-registry` 2.8.2+ds1-1ubuntu0.24.04.3, which the user approved the same day. One mirror runs for each of Docker Hub, GitHub's registry, and Quay. Each refuses a push.

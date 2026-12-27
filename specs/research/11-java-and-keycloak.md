@@ -147,7 +147,7 @@ step covers it. "Other track" names the track that covers it.
 | 4, concurrency | SpotBugs, PMD "multithreading", Error Prone, Infer (#459) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 5, contracts and interfaces | Not applicable. The sample has no API specification | Not applicable | Not applicable | Custom: a services line whose class does not implement the interface | Not applicable |
 | 6, maintainability | javac deprecation warnings, row T06-09 (#434). PMD CPD for clones, already selected in step 3 | Not applicable | Not applicable | Not applicable | Not applicable |
-| 7, architecture conformance | Not surveyed. It depends on the map reading Java | Not applicable | Not applicable | Not applicable | Not applicable |
+| 7, architecture conformance | ArchUnit and jdeps for rows T07-01 to T07-03, against the section `[architecture]` (#474). Rows T07-04 to T07-06 are custom checks for every language, not Java runners | Not applicable | Not applicable | Not applicable | Not applicable |
 | 8, performance | PMD "performance", SpotBugs. ForePass's Opengrep rule for an outbound call with no timeout, row T08-03 (#451) | Not applicable | Not applicable | Not applicable | Not applicable |
 | 9, data handling and privacy | Opengrep, new Java rules for row T09-01, a token or personal data in a log. Find Security Bugs `CRLF_INJECTION_LOGS`. A protocol mapper that copies a session note into a token | Not applicable | Not applicable | Not applicable | Not applicable |
 | 10, test quality | PIT for row T10-05. An import of a JaCoCo report. Both need a test run, and tests of Keycloak extensions often start Testcontainers | Not applicable | Not applicable | Not applicable | Not applicable |
@@ -1451,6 +1451,121 @@ the check named the 49 searches without the filter in langchain4j-examples.
 Each of the seven that were read sets no filter. Those are separate examples,
 so the default share fits them better.
 
+### Architecture checks, with Task #474
+
+Category 7 has no runner in any language yet, so Task #474 surveyed it for
+Java first. Rows T07-01 to T07-03 need a graph of which class uses which. Rows
+T07-04 to T07-06 are custom checks for every language, so Java needs no runner
+of its own for them.
+
+| Option | License | State on 27 December 2026 | Result |
+|---|---|---|---|
+| ArchUnit | Apache-2.0 | 1.5.1, released on 25 September 2026 | Chosen. It runs as a library from a `main` method and reads class folders |
+| jdeps | GPL-2.0 with the Classpath Exception | Comes with each JDK | Chosen as the second tool, per decision D40 |
+| ForePass's class file reader | GPL-3.0-or-later | `java_classes.py` reads class headers | Not chosen. Extended with descriptors, it matched jdeps edge for edge on five jars |
+| JDepend | MIT | Last change on 10 April 2020 | Not chosen. Not maintained |
+| Deptective | Apache-2.0 | Last change on 27 February 2023 | Not chosen. Not maintained, and it runs inside javac |
+| jQAssistant | GPL-3.0 | Active | Not chosen. It loads the code into a graph store, which is more than these rows need |
+
+The user chose ArchUnit and jdeps on 27 December 2026. Each reads the class
+uses, and ForePass checks both with one set of rules. The section
+`[architecture]` names each component once, with its Java packages. The user
+also chose strict layers, so a layer may use only the layer right below it.
+The setting `layers_skip = true` allows a skip.
+
+Package cycles are the norm in public Java. jdeps read 12 public jars from
+Maven Central, and each has at least one group of packages that reach each
+other. So without components, no rule runs, and the run's message counts the
+package cycles.
+
+| Jar | Packages | In a cycle group | Groups |
+|---|---|---|---|
+| jsoup 1.24.1 | 7 | 7 | 1 |
+| commons-compress 1.28.0 | 36 | 28 | 2 |
+| caffeine 3.3.1 | 2 | 2 | 1 |
+| keycloak-services 26.8.4 | 210 | 161 | 3 |
+| langchain4j-core 1.25.0 | 82 | 66 | 1 |
+| tribuo-core 4.3.2 | 16 | 12 | 1 |
+| smile-core 7.4.0 | 27 | 8 | 2 |
+| DJL api 0.41.0 | 56 | 39 | 3 |
+| junit-platform-engine 6.2.0-M1 | 8 | 2 | 1 |
+| testcontainers 2.0.5 | 451 | 216 | 22 |
+| velocity-engine-core 2.5 | 18 | 13 | 1 |
+| spring-ai-model 2.1.1 | 42 | 5 | 2 |
+
+The two tools read different uses. ArchUnit reads a class only when the code
+uses it. jdeps reads each class of the constant pool. Since JDK 8, javac keeps
+the class of each constant that it copies into a class, per bug JDK-7153958.
+So jdeps reads a use of a constant, and ArchUnit does not. ArchUnit reads a use
+in an annotation, and jdeps does not.
+
+On keycloak-services 26.8.4, jdeps read 221 package edges that ArchUnit did
+not, and ArchUnit read none that jdeps did not. One such edge is a use of
+`AbstractIdpAuthenticator.BROKERED_CONTEXT_NOTE`, a constant. On
+langchain4j-core 1.25.0, ArchUnit read 14 edges that jdeps did not, each an
+annotation such as `@Internal`. The planted sample holds one case of each.
+
+Four facts of jdeps came from these runs:
+
+- jdeps hides a use inside one archive by default, and a class folder is an
+  archive. So ForePass passes `-filter:none`.
+- Given a module folder, one with `module-info.class`, jdeps resolves the
+  module's requirements first. It stops when one is missing, and
+  `--class-path` and `--ignore-missing-deps` do not help.
+- With the requirements on the module path, jdeps stopped on 2 of JUnit's
+  modules. One path holds `assertj-core`, a multi-release jar, and jdeps needs
+  a release named for it. Another holds two Groovy jars that export one
+  package. So ForePass passes the class files of each folder, without
+  `module-info.class`, and jdeps resolves no module. On keycloak-services, the
+  class files gave the same 44169 class pairs as the folder.
+- jdeps of JDK 21 read a class file of Java 25. So did ArchUnit, on JDK 21.
+
+ArchUnit's signing key is TNG's `DB467D22A2666D061FDD120DB5BD4591883D638C`.
+Gradle's own verification metadata trusts it for ArchUnit, and it signed
+1.4.2, 1.5.0, and 1.5.1. The key expires on 11 February 2027. A test with
+gpg's faked time showed that gpg still reports a valid signature for a release
+signed before that date.
+
+#### Runs
+
+JUnit enforces its own architecture with ArchUnit, so its rules are a check of
+ForePass's. JUnit's `freeOfGroupCycles` test forbids a cycle between
+`org.junit.jupiter`, `org.junit.platform`, `org.junit.start`, and
+`org.junit.vintage`. Its `freeOfPackageCycles` test forbids a cycle between
+any two packages, except five uses that it lists, each with an issue.
+
+ForePass built junit-framework's main branch of 23 December 2026, 20 modules
+with Gradle. Each component held one of the four top-level packages:
+
+- Both tools found no cycle, as JUnit's test asserts.
+- With one component for each of 72 packages, ArchUnit found 4 cycle groups.
+  Each group holds one of the uses that JUnit's test lists.
+- jdeps found the same 4 groups. One holds `org.junit.jupiter.api.io` too,
+  because `Constants` copies constants of that package.
+- jdeps found a fifth group in junit-vintage-engine. Its `discovery` and
+  `execution` packages import `org.junit.vintage.engine.Constants`, and javac
+  copies those constants. JUnit's own test uses ArchUnit, so it sees neither
+  use.
+- The merged view held 6 rows: 3 from both tools, 1 from ArchUnit alone, and 2
+  from jdeps alone.
+
+The first jdeps runs could not read 2 modules, for the reasons above. The
+runner named each and left its files unchecked. With the class files as input,
+jdeps read all 20 modules.
+
+On keycloak-services 26.8.4, with the source jar of the same release:
+
+- One component for each of 40 top-level packages gave one cycle finding from
+  each tool. ArchUnit's group holds 37 components. jdeps' group holds `social`
+  too, so the two findings do not merge.
+- A rule that `org.keycloak.utils` may not use
+  `org.keycloak.services.resources` gave 4 findings from each tool, merged into
+  4 rows. `GroupUtils` uses three permission evaluators of the admin resources.
+  ArchUnit's lines 160, 228, 237, and 267 match the source.
+
+The sample identity provider has 7 packages and no package cycle. A design of
+its packages gave no finding from either tool.
+
 ## Keycloak disclosures of December 2026
 
 Q19 asked which recent problems the checks should catch. The user named the
@@ -2553,13 +2668,14 @@ The Tasks found work outside their scope. These Tasks carry it:
 | #472 | osv-scanner for each ecosystem, under Feature #98, with the database download that the grant allows |
 | #471 | Rows T18-04 and T18-06 for the other templates and plain HTML |
 | #473 | Category 3 checks for Java code. Shipped, closed on 27 December 2026 |
-| #474 | Category 7 checks for Java code |
+| #474 | Category 7 checks for Java code. Shipped on 27 December 2026 |
 | #475 | Gradle tasks that run `git` in ForePass's own build. Shipped, closed on 26 December 2026 |
 | #476 | A newer JDK for ForePass's own Gradle build. Shipped, closed on 26 December 2026 |
 | #477 | A name in the network table that is not a grant is an error. Shipped, closed on 26 December 2026 |
 
-Two cells of the section "Categories" stay open. Category 7 was not surveyed,
-and Task #474 holds that survey. Checkstyle and google-java-format belong to Epic #55.
+One cell of the section "Categories" stays open. Checkstyle and
+google-java-format belong to Epic #55. Task #474 surveyed category 7 and
+shipped its checks.
 
 ## Sources
 

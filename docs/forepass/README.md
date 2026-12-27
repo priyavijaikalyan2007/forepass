@@ -137,6 +137,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
 - [Infer for Java](java-infer.md): data races, deadlocks, null dereferences,
   and resource leaks, across methods and modules of the Java build. It runs
   from a self-built image. The setting `infer = false` skips it.
+- [Architecture checks for Java](java-architecture.md): layers, forbidden
+  dependencies, and cycles between the components that `[architecture]`
+  names, with ArchUnit and jdeps.
 - [Mutation testing with PIT](java-pit.md): `forepass mutate`, which finds the
   lines whose changes no test catches, one slice of a project at a time.
 - [The test VM](test-vm.md): `forepass init`, and a separate VM where PIT's

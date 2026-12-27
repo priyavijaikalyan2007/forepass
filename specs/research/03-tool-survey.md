@@ -150,6 +150,8 @@ Step 2 found that no sample repository commits an OpenAPI file. These tools need
 | SonarQube Community Build | Category 6 | LGPL-3.0, A | 26.12, 3 December 2026 | Active | Converter | Yes, as a local server | Optional runner. See the section "Corrections to the brief" |
 | dependency-cruiser | T07-01 to T07-03 for TypeScript | MIT, A | v18.9.1, 8 December 2026 | Active | Converter | Yes | Select |
 | import-linter | T07-01 to T07-03 for Python | BSD-2-Clause, A | Releases on PyPI only | Commits continue. Releases not read | Converter | Yes | Select |
+| ArchUnit | T07-01 to T07-03 for Java | Apache-2.0, A | 1.5.1, 25 September 2026 | Active | Converter | Yes | Select, with #474. It runs as a library in a self-built image and reads class files. ForePass checks the rules |
+| jdeps | T07-01 to T07-03 for Java | GPL-2.0 with the Classpath Exception, A | Comes with each JDK | Active | Converter | Yes | Select, with #474, as the second tool per D40. It comes with the JDK of the Java build's image |
 | ArchUnitNET | T07-01 to T07-03 for C# | Apache-2.0, A | 0.13.5, 26 October 2026 | Active | Converter | Yes | Candidate. It runs as a test project. ForePass would add that project to a copy of the target, never to the target |
 
 ## Test and documentation quality (category 10)

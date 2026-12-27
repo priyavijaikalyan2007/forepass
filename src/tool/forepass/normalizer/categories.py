@@ -57,6 +57,7 @@ _SUPPLY_CHAIN = "2"
 _CONCURRENCY = "4"
 _CONTRACTS = "5"
 _MAINTAINABILITY = "6"
+_ARCHITECTURE = "7"
 _PERFORMANCE = "8"
 _TEST_QUALITY = "10"
 _INPUT_HANDLING = "11"
@@ -911,6 +912,13 @@ SAME_ISSUE_RULES = {
         )
     },
     **_java_same_issue_rules(),
+    # ArchUnit and jdeps read the class uses, and ForePass checks both with the same rules of [architecture]. The
+    # issue property of each finding, the class pair or the cycle's components, keeps two issues at one line apart.
+    **{
+        f"{tool}.{rule}": f"architecture-{rule}"
+        for tool in ("archunit", "jdeps")
+        for rule in ("layer-violation", "forbidden-dependency", "component-cycle")
+    },
     **{rule: key for key, rules in _OPENGREP_JAVA_OVERLAPS.items() for rule in rules},
 }
 
@@ -1259,6 +1267,9 @@ class CategoryMap:
             # Row T02-19 for a Keycloak version behind its supported release. Row T19-04 for a provider built
             # against another Keycloak version than the base image runs.
             return _LOGIC if rule_id == "keycloak-version.provider-mismatch" else _SUPPLY_CHAIN
+        if tool_name in ("archunit", "jdeps"):
+            # Rows T07-01 to T07-03: a layer, a forbidden dependency, or a cycle of the target's [architecture].
+            return _ARCHITECTURE
         if tool_name == "dependabot-coverage":
             # Row T02-20: a manifest folder or an ecosystem that the Dependabot file does not watch.
             return _SUPPLY_CHAIN

@@ -71,6 +71,7 @@ a registry under the same name.
 | java-build | `java-build/` | `forepass/java-build:3.10.3-jdk17-jdk25` |
 | freemarker | `freemarker/` | `forepass/freemarker:2.3.35` |
 | velocity | `velocity/` | `forepass/velocity:2.5` |
+| archunit | `archunit/` | `forepass/archunit:1.5.1` |
 | pmd | `pmd/` | `forepass/pmd:7.30.0-jdk25` |
 | spotbugs | `spotbugs/` | `forepass/spotbugs:4.10.5-jdk25` |
 | errorprone | `errorprone/` | `forepass/errorprone:2.54.0-jdk25` |

@@ -153,6 +153,7 @@ This rule stops one global file from widening access to every target.
 | `java_build_skip_plugins` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_gradle_version` | Neutral | Global or per-target | A later layer replaces the value |
 | `tenancy` | Neutral | Global or per-target | A later layer replaces the value |
+| `architecture` | Neutral | Global or per-target | A later layer replaces the value |
 | `profiles` | Permission | Per-target only | A later layer replaces the value |
 | `network` | Permission | Per-target only | A later layer replaces the value |
 | `providers` | Permission | Per-target only | A later layer replaces the value |
@@ -191,6 +192,50 @@ row T03-07. Without the section, these checks do not run.
 [tenancy]
 model = "column"
 column = "tenant_id"
+```
+
+## The architecture
+
+The section `[architecture]` describes the target's design: its components,
+its layers, and the dependencies that the design forbids. The checks of
+category 7 read it. See [Architecture checks for Java](java-architecture.md).
+Without components, these checks do not run, and the run's message counts the
+package cycles.
+
+| Key | Value |
+|---|---|
+| `components` | A list of tables, each with a `name` and the Java packages `java` that the component holds |
+| `layers` | The names of the layered components, from the top layer down. A layer may use only the layer right below it |
+| `layers_skip` | `true` lets a layer use any layer below it. The default is `false` |
+| `forbidden` | A list of tables, each with `from`, a component, and `to`, the components that it may not use |
+
+A Java package pattern names one package, such as `com.example.web`. Two dots
+at the end, as in `com.example.web..`, take in each package below it too. A
+class belongs to the component whose pattern is the most exact.
+
+```toml
+[architecture]
+layers = ["web", "service", "data"]
+
+[[architecture.components]]
+name = "web"
+java = ["com.example.web.."]
+
+[[architecture.components]]
+name = "service"
+java = ["com.example.service.."]
+
+[[architecture.components]]
+name = "data"
+java = ["com.example.data.."]
+
+[[architecture.components]]
+name = "domain"
+java = ["com.example.domain.."]
+
+[[architecture.forbidden]]
+from = "domain"
+to = ["web", "service"]
 ```
 
 ## The output folder

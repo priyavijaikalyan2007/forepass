@@ -150,6 +150,17 @@ digest = "self-built"
 license_class = "A"
 source = "forepass/velocity:2.5"
 
+# ArchUnit reads the class uses of the Java build for the rows of category 7 (#474). Its self-built image holds
+# ArchUnit 1.5.1 and slf4j-api 2.0.20 on the approved Temurin 21 base, each jar checked by SHA-256 and by its
+# signing key, with ForePass's reader. ArchUnit and slf4j-api are Apache-2.0 and MIT. ArchUnit 1.5.1 was released on
+# 25 September 2026. containers/archunit/build.sh builds it. jdeps, the second tool, comes with the JDKs of the
+# java-build image, so it has no entry of its own.
+[tools.archunit]
+version = "1.5.1"
+digest = "self-built"
+license_class = "A"
+source = "forepass/archunit:1.5.1"
+
 [tools.jinja]
 version = "3.1.6"
 digest = "self-built"

@@ -16,6 +16,8 @@ Created: 2026
 ### Added
 
 - The pack `forepass-ai-java` covers the rest of category 3 for Java (#473). A tool's argument in a shell, SQL, a script, a file path, or an outbound address is row T03-04. A model from a source that can change, or in Java serialization, is row T03-09. A model loader that reads what a request names, with no size check, is row T03-10.
+- ArchUnit 1.5.1 and jdeps check Java code against the design that the new section `[architecture]` describes (#474). Each reads which class uses which from the Java build. ForePass checks both with the same rules, and the merged view counts each issue once. Build the image with `containers/archunit/build.sh`.
+- The architecture rules cover three rows (#474). A layer that uses a layer above it, or that skips a layer, is row T07-01. A use that a forbidden dependency names is row T07-02. Components that depend on each other in a cycle are row T07-03. Without components, the run's message counts the package cycles.
 - The section `[tenancy]` names the target's tenancy model and tenant column (#473). With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
 
 ## 2026-12-26
