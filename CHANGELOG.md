@@ -27,6 +27,7 @@ Created: 2026
 
 ### Fixed
 
+- Opengrep's note names each rule file that did not load and each file that Opengrep could not fully parse (#485). The vendored elttam rule `generic/jsp-likely-xss.yaml` uses the join mode, which Opengrep 2.1.0 does not load, so it never ran. ForePass no longer vendors it.
 - ForePass's Java build image also holds Temurin 17, and a Gradle toolchain that asks for Java 17 or older compiles on it (#484). Before, such a project compiled on JDK 21, where an older Groovy release, such as Groovy 4.0.4, could not compile. The image tag is now `forepass/java-build:3.10.3-jdk17-jdk25`, so build it again with `containers/java-build/build.sh`.
 - The Gradle build's download step also resolves the compiler classpath of each Groovy and Scala task (#480). Before, a module with Groovy or Scala code could not compile in the step with no network. A note now says when a Groovy, Scala, or Kotlin compile fails in a module whose Java code compiled.
 - A module of the Gradle build puts its own resource folders on its classpath, test resources first (#466). Before, a PIT test that loaded a file of its resources, such as an SQL script, failed. Gradle keeps resources apart from classes, and its classpath configurations name neither.

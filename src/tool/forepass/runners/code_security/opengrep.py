@@ -104,11 +104,14 @@ class OpengrepRunner:
             return self._failed(f"Opengrep did not run: {detail}")
 
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
+        problems = opengrep_sarif.run_problems(
+            result.stdout, mount_prefix=self._MOUNT_TARGET, rules_prefix=self._MOUNT_RULES
+        )
         return base.RunnerResult(
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
             sarif=log,
-            message=f"Opengrep reported {len(findings)} finding(s).",
+            message=f"Opengrep reported {len(findings)} finding(s)." + problems_note(problems),
         )
 
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:
@@ -164,3 +167,20 @@ def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not built or found."""
     lowered = stderr.lower()
     return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+
+
+
+def problems_note(problems: opengrep_sarif.RunProblems) -> str:
+    """Returns the sentences that name the problems of a run, or "" when it had none (#485)."""
+    note = ""
+    if problems.rule_files:
+        shown = ", ".join(problems.rule_files[:3])
+        note += f" {len(problems.rule_files)} rule file(s) did not load, so their rules did not run: {shown}."
+    if problems.parse_errors:
+        path, line = problems.parse_errors[0]
+        files = len({path for path, _ in problems.parse_errors})
+        note += (f" Opengrep could not fully parse {files} file(s), so it skipped part of each, such as {path} at"
+                 f" line {line}.")
+    if problems.other_errors:
+        note += f" Opengrep listed {problems.other_errors} other error(s) of the run."
+    return note

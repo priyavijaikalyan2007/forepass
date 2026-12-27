@@ -102,3 +102,32 @@ def test_the_runner_reports_each_planted_case_with_its_row_and_level(tmp_path: P
     for name in _PACKS:
         assert found[name] == _planted(name)
     assert {rule for name in _PACKS for rule, _ in _planted(name)} == set(rows)
+
+
+def test_the_note_names_a_rule_that_does_not_load_and_a_file_that_does_not_parse(tmp_path: Path) -> None:
+    # Each hides part of the scan, so the note says so (#485). ForePass's own rule set loads with no error.
+    target = tmp_path / "target"
+    target.mkdir()
+    # Java 25 lets a statement come before super(...). Opengrep 2.1.0 does not parse it there.
+    (target / "Broken.java").write_text(
+        "class Broken extends Base {\n  Broken(Object config) {\n"
+        "    var x = java.util.Set.of(1).stream().map(o -> (o == null) ? \"\" : o.toString()).toList();\n"
+        "    super(config, x);\n  }\n}\n",
+        encoding="utf-8",
+    )
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout)
+    runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=_RULES)
+    result = runner.run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert "did not load" not in result.message, result.message
+    assert "could not fully parse 1 file(s), so it skipped part of each, such as Broken.java" in result.message
+
+    rules = tmp_path / "rules"
+    shutil.copytree(_RULES, rules)
+    (rules / "forepass" / "broken-rule.yaml").write_text(
+        "rules:\n  - id: broken\n    mode: join\n    severity: ERROR\n    message: m\n    join: {}\n", encoding="utf-8"
+    )
+    runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=rules)
+    result = runner.run(context)
+    assert "1 rule file(s) did not load, so their rules did not run: forepass/broken-rule.yaml" in result.message

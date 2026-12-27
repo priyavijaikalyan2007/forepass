@@ -27,6 +27,11 @@ from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.runners import base
 from forepass.runners.code_security import opengrep, opengrep_sarif
 
+def _location(uri: str, line: int) -> dict:
+    """Returns a SARIF location of one line of a file."""
+    return {"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}}
+
+
 _SARIF = json.dumps(
     {
         "version": "2.1.0",
@@ -38,7 +43,7 @@ _SARIF = json.dumps(
                         "ruleId": "forepass.python.dangerous-eval",
                         "message": {"text": "eval runs arbitrary code."},
                         "locations": [
-                            {"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 1}}}
+                            _location("/scan/app.py", 1)
                         ],
                     }
                 ],
@@ -142,7 +147,11 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
     rules = tmp_path / "rules"
     rules.mkdir()
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/opengrep:2.1.0")
+        process.CommandResult(
+            exit_code=125,
+            stdout="",
+            stderr="docker: Error response from daemon: No such image: forepass/opengrep:2.1.0",
+        )
     )
     result = _runner(fake, rules).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
@@ -174,10 +183,10 @@ _NOSEM_SARIF = json.dumps({
     "version": "2.1.0",
     "runs": [{"results": [
         {"ruleId": "forepass.python.subprocess-shell-true", "level": "warning", "message": {"text": "m"},
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 5}}}]},
+         "locations": [_location("/scan/app.py", 5)]},
         {"ruleId": "forepass.python.dangerous-eval", "level": "warning", "message": {"text": "m"},
          "suppressions": [{"kind": "inSource"}],
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/app.py"}, "region": {"startLine": 9}}}]},
+         "locations": [_location("/scan/app.py", 9)]},
     ]}],
 })
 
@@ -200,7 +209,7 @@ def test_a_result_without_a_level_takes_the_level_of_its_rule() -> None:
         ]}},
         "results": [
             {"ruleId": rule, "message": {"text": "m"},
-             "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": 3}}}]}
+             "locations": [_location("/scan/main.go", 3)]}
             for rule in ("parseint-downcast", "deprecated-ioutil-readfile", "unknown-rule")
         ],
     }]})
@@ -219,7 +228,7 @@ _GO_ERROR_SARIF = json.dumps({"version": "2.1.0", "runs": [{
     ]}},
     "results": [
         {"ruleId": rule, "message": {"text": "m"},
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": line}}}]}
+         "locations": [_location("/scan/main.go", line)]}
         for line, rule in enumerate(("deprecated-ioutil-readfile", "rows-not-closed", "parseint-downcast"), start=1)
     ],
 }]})
@@ -259,3 +268,31 @@ def test_the_runner_reports_a_bundled_maintainability_rule_as_a_note(tmp_path: P
     result = _runner(fake, _RULES_DIR).run(_context(tmp_path))
     levels = {item["ruleId"]: item["level"] for item in result.sarif["runs"][0]["results"]}
     assert levels == {"deprecated-ioutil-readfile": "note", "rows-not-closed": "note", "parseint-downcast": "error"}
+
+
+def _notified(*notes: tuple[str, str]) -> str:
+    """Returns a SARIF log of no results whose run lists each (level, text) notification."""
+    notifications = [{"level": level, "message": {"text": text}, "descriptor": {"id": "x"}} for level, text in notes]
+    run = {"results": [], "invocations": [{"executionSuccessful": True, "toolExecutionNotifications": notifications}]}
+    return json.dumps({"version": "2.1.0", "runs": [run]})
+
+
+def test_the_note_names_each_rule_that_did_not_load_and_each_file_that_did_not_parse() -> None:
+    # Opengrep lists these beside the findings. Each hides part of the scan, so the note says so (#485).
+    stdout = _notified(
+        ("error", "Invalid rule schema at line /rules/vendor/elttam/generic/jsp-likely-xss.yaml:2:\n missing"),
+        ("warning", "Syntax error at line /scan/src/CacheProxy.java:974:\n `, Object` was unexpected"),
+        ("warning", "Syntax error at line /scan/src/CacheProxy.java:980:\n `x` was unexpected"),
+        ("warning", "Syntax error at line /scan/src/CsvReporter.java:51:\n `super(config)` was unexpected"),
+        ("error", "Something else failed"),
+    )
+    problems = opengrep_sarif.run_problems(stdout, mount_prefix="/scan", rules_prefix="/rules")
+    assert problems.rule_files == ("vendor/elttam/generic/jsp-likely-xss.yaml",)
+    assert problems.parse_errors[0] == ("src/CacheProxy.java", 974)
+    assert problems.other_errors == 1
+    note = opengrep.problems_note(problems)
+    assert "1 rule file(s) did not load, so their rules did not run: vendor/elttam/generic/jsp-likely-xss" in note
+    assert "could not fully parse 2 file(s), so it skipped part of each, such as src/CacheProxy.java at line" in note
+    assert "1 other error(s)" in note
+    assert opengrep.problems_note(opengrep_sarif.run_problems(_notified(), mount_prefix="/scan",
+                                                              rules_prefix="/rules")) == ""

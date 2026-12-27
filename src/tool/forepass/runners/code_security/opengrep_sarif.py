@@ -21,6 +21,7 @@ to a warning. A finding in a note category, such as maintainability, is a note.
 
 import dataclasses
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -86,6 +87,62 @@ def _capped(
     if category_of is None or category_of(finding.rule_id) not in note_categories:
         return finding
     return dataclasses.replace(finding, level="note")
+
+
+# Opengrep names the file of a problem as "... at line /scan/src/App.java:12:".
+_PROBLEM_PLACE = re.compile(r"at line (?P<path>/[^\s:]+):(?P<line>\d+):")
+
+
+@dataclasses.dataclass(frozen=True)
+class RunProblems:
+    """The problems that Opengrep lists for a run, beside its findings (#485).
+
+    Attributes:
+        rule_files: Each rule file that did not load, relative to the rule folder, so its rules did not run.
+        parse_errors: Each file that Opengrep could not fully parse, as (path, line), so it skipped part of it.
+        other_errors: How many other errors the run lists.
+    """
+
+    rule_files: tuple[str, ...] = ()
+    parse_errors: tuple[tuple[str, int], ...] = ()
+    other_errors: int = 0
+
+
+def run_problems(stdout: str, *, mount_prefix: str, rules_prefix: str) -> RunProblems:
+    """Reads the tool's notifications of each run of a SARIF log.
+
+    Args:
+        stdout: Opengrep's SARIF output.
+        mount_prefix: The target's folder in the container, which each file path starts with.
+        rules_prefix: The rule folder in the container, which each rule file path starts with.
+
+    Returns:
+        The rule files that did not load, the files that did not fully parse, and a count of the other errors.
+    """
+    rule_files: list[str] = []
+    parse_errors: list[tuple[str, int]] = []
+    other = 0
+    for run in _runs(stdout):
+        invocations = run.get("invocations") if isinstance(run, dict) else None
+        for invocation in invocations if isinstance(invocations, list) else []:
+            notes = invocation.get("toolExecutionNotifications") if isinstance(invocation, dict) else None
+            for note in notes if isinstance(notes, list) else []:
+                if not isinstance(note, dict):
+                    continue
+                message = note.get("message")
+                text = message.get("text", "") if isinstance(message, dict) else ""
+                text = text if isinstance(text, str) else ""
+                place = _PROBLEM_PLACE.search(text)
+                path = place["path"] if place else ""
+                if path.startswith(rules_prefix + "/"):
+                    name = path.removeprefix(rules_prefix + "/")
+                    if name not in rule_files:
+                        rule_files.append(name)
+                elif text.startswith("Syntax error") and path.startswith(mount_prefix + "/") and place:
+                    parse_errors.append((_strip_prefix(path, mount_prefix), int(place["line"])))
+                elif note.get("level") == "error":
+                    other += 1
+    return RunProblems(tuple(rule_files), tuple(dict.fromkeys(parse_errors)), other)
 
 
 def _runs(stdout: str) -> list:

@@ -152,6 +152,13 @@ Opengrep is part of the code track. A finding's rule is the rule identifier,
 such as `forepass.python.dangerous-eval`. Suppress a noisy rule in
 `forepass.toml`, the same way as any runner.
 
+The note also names what Opengrep could not read:
+
+- A rule file that did not load. Its rules did not run.
+- A file that Opengrep could not fully parse. It skipped the part that it could
+  not parse, so a finding there can be missing. For example, Opengrep 2.1.0
+  does not parse a statement before `super(...)`, which Java 25 allows.
+
 ## What it scans
 
 Opengrep has its own ignore list, which skips test folders and scans build
