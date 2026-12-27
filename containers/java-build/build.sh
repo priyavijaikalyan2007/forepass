@@ -7,7 +7,7 @@
 # Created: 2026
 
 # COMPONENT: java-build image build
-# PURPOSE: Build the self-built image of ForePass's own Java build: Temurin 21 and 25, with Apache Maven and git.
+# PURPOSE: Build the self-built image of ForePass's own Java build: Temurin 17, 21, and 25, with Apache Maven and git.
 # SECURITY: The base is pinned by digest. Maven is checked by SHA-512 and by its PGP signature.
 
 set -Eeuo pipefail

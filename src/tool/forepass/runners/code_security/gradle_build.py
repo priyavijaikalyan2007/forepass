@@ -26,9 +26,10 @@ downloads that release from services.gradle.org. Gradle signs each release, so
 ForePass checks the signature against Gradle's keys, which the Java build image
 holds, and Gradle's SHA-256.
 
-The image holds JDK 21 and JDK 25, as the user chose on 24 December 2026
-(#476). Each Java toolchain that a project asks for compiles on the oldest of
-them that covers it, for the release that it asks for. Gradle compiles for
+The image holds JDK 17, JDK 21, and JDK 25, as the user chose on 24 and
+27 December 2026 (#476, #484). Each Java toolchain that a project asks for
+compiles on the oldest of them that covers it, for the release that it asks
+for. Only Gradle uses JDK 17, since the other Java images hold JDK 21 and 25. Gradle compiles for
 Java 25 and runs on it from 9.1.0 on, so an older Gradle uses JDK 21 only.
 Gradle itself runs on JDK 21, or on JDK 25 when the build's daemon JVM file
 asks for a JDK newer than 21. A project that asks for a newer Java than the
@@ -278,10 +279,17 @@ allprojects { p ->
       p.configurations.findAll { it.canBeResolved }.each { c ->
         try { c.resolve() } catch (Exception e) { println "@@forepass unresolved ${p.path} ${c.name}" }
       }
-      p.tasks.matching { it.hasProperty('groovyClasspath') || it.hasProperty('scalaClasspath') }.each { t ->
-        ['groovyClasspath', 'scalaClasspath'].findAll { t.hasProperty(it) }.each { name ->
-          try { t.property(name)?.files } catch (Exception e) { println "@@forepass unresolved ${t.path} ${name}" }
+      // Only the Groovy and Scala compile tasks, so that the step configures no other task of the build, which
+      // could throw.
+      try {
+        p.tasks.withType(GroovyCompile).each { t ->
+          try { t.groovyClasspath.files } catch (Exception e) { println "@@forepass unresolved ${t.path} groovy" }
         }
+        p.tasks.withType(ScalaCompile).each { t ->
+          try { t.scalaClasspath.files } catch (Exception e) { println "@@forepass unresolved ${t.path} scala" }
+        }
+      } catch (Exception e) {
+        println "@@forepass unresolved ${p.path} compilers"
       }
     }
   }

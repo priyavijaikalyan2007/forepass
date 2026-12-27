@@ -168,6 +168,8 @@ _LANGUAGES = {
     "grv/build.gradle": (
         "plugins { id 'groovy' }\nrepositories { mavenCentral() }\n"
         "dependencies { implementation 'org.spockframework:spock-core:2.3-groovy-4.0' }\n"
+        # A task that throws when Gradle configures it. The download step must not configure it.
+        "tasks.register('boom') { throw new GradleException('boom was configured') }\n"
     ),
     "grv/src/main/java/demo/G.java": "package demo;\n\npublic class G {\n}\n",
     "grv/src/main/groovy/demo/Greeter.groovy": "package demo\n\nclass Greeter {\n  String hello() { 'hi' }\n}\n",

@@ -568,6 +568,12 @@ The build, `forepass init` and the setting `test_vm`, found more:
   that every Java tool reads. `forepass code` on caffeine, whose resources hold
   service files, gave the same summaries and the same 1881 findings before and
   after it. The Gradle, PIT, and Jazzer image tests passed.
+- The same build reported a failed `:testcontainers-spock:compileGroovy`. Two
+  causes followed each other. First, the download step missed the Groovy
+  compiler classpath, which Gradle works out outside each configuration (#480).
+  Then Groovy 4.0.4 could not read JDK 21's classes, since the module asks for
+  a Java 17 toolchain (#484). The build image now holds JDK 17, and the build
+  compiles 65 of 65 modules with no failed task.
 
 #### The interface check, #452
 
