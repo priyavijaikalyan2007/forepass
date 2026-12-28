@@ -194,7 +194,9 @@ VM's state:
   ```
 
   ForePass stops the VM, and leaves it so that you can read its setup log.
-  `forepass init --replace` cannot help until ForePass has the newer pin. A
+  `forepass init --replace` cannot help until ForePass has the newer pin.
+  [`forepass tools check`](tools-check.md) reports each such pin before you
+  run `forepass init`. A
   failed setup for another reason, such as no network, names apt's last error.
   Then `forepass init --replace` tries again.
 - The VM runs images for its own processor, with no emulation. On a Mac with

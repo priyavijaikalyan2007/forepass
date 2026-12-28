@@ -152,6 +152,8 @@ class SettingKind(Enum):
     NEUTRAL = auto()
     PERMISSION = auto()
     LIMIT = auto()
+    # A setting of a command with no target, such as `forepass tools check`, which only the global file may set.
+    GLOBAL = auto()
 
 
 class MergeStrategy(Enum):
@@ -256,6 +258,11 @@ _SETTINGS: dict[str, SettingSpec] = {
     "dependabot_test_fixtures": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # How the Dependabot coverage check reports an ecosystem whose entries watch only a small share of its folders.
     "dependabot_thin_coverage": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # The settings of `forepass tools check` (#488), which has no target, so only the global file may set them. The
+    # user chose on 28 December 2026 that the command contacts no service unless tools_check_network = true, and
+    # that github_login chooses how it calls GitHub: "token", "current", or "none".
+    "tools_check_network": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
+    "github_login": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -956,6 +963,33 @@ class Configuration:
                     f' ["coverage/jacoco.xml"]. It got {value!r}.'
                 )
         return tuple(dict.fromkeys(item.strip() for item in entries))
+
+    def tools_check_network(self) -> bool:
+        """Returns whether `forepass tools check` may contact the advisory and package services.
+
+        It is false by default, as the user chose on 28 December 2026. The command then contacts no service.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("tools_check_network", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'tools_check_network' expects true or false.")
+        return value
+
+    def github_login(self) -> str:
+        """Returns how `forepass tools check` calls GitHub: "token", "current", or "none".
+
+        "token" reads the environment variable FOREPASS_GITHUB_TOKEN, and "current" uses the login of the GitHub
+        CLI. "none" sends no token, and it is the default, since it uses no account of the user.
+
+        Raises:
+            ForePassError: If the value is none of the three.
+        """
+        value = self.raw.get("github_login", "none")
+        if value not in ("token", "current", "none"):
+            raise ForePassError("The setting 'github_login' expects \"token\", \"current\", or \"none\".")
+        return str(value)
 
     def pit_other_languages(self) -> bool:
         """Returns whether PIT mutates the classes of a language other than Java, such as Kotlin or Scala.
@@ -1729,6 +1763,11 @@ def _check_layer_rules(layer: Layer, key: str, spec: SettingSpec) -> None:
             f"A {layer.value} configuration file may not grant the permission '{key}'. "
             "Only the per-target file may set it."
         )
+    if spec.kind is SettingKind.GLOBAL and layer is not Layer.GLOBAL:
+        raise ForePassError(
+            f"A {layer.value} configuration file may not set '{key}'. It belongs to a command with no target, such"
+            " as forepass tools check, so only the global file may set it."
+        )
     if layer is Layer.FOLDER and key not in _FOLDER_ALLOWED:
         allowed = ", ".join(sorted(_FOLDER_ALLOWED))
         raise ForePassError(
@@ -1800,6 +1839,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "jacoco_reports": lambda config: config.jacoco_reports(),
     "pit_no_coverage": lambda config: config.pit_no_coverage(),
     "pit_other_languages": lambda config: config.pit_other_languages(),
+    "tools_check_network": lambda config: config.tools_check_network(),
+    "github_login": lambda config: config.github_login(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

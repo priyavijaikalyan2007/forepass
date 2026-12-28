@@ -159,6 +159,13 @@ def build_parser() -> argparse.ArgumentParser:
             subparser.add_argument("--global-config", metavar="PATH",
                                    help="The global configuration file, for the container runtime")
             subparser.set_defaults(handler=_handle_init)
+        elif name == "tools":
+            subparser.add_argument("--out", help="Write tools-check.md and tools-check.json to this folder")
+            subparser.add_argument("--source", action="append", default=[], metavar="NAME",
+                                   help="Read only this source, such as 'ubuntu'. Repeat it. The default is each one")
+            subparser.add_argument("--global-config", metavar="PATH",
+                                   help="The global configuration file, which holds the settings of the command")
+            subparser.set_defaults(handler=_handle_tools)
         elif name == "diff":
             subparser.add_argument(
                 "--out",
@@ -240,6 +247,27 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
         return 1
 
     _print_code_outcome(outcome)
+    return outcome.exit_code
+
+
+def _handle_tools(args: argparse.Namespace) -> int:
+    """Runs `forepass tools check`. `forepass tools upgrade` is not built yet."""
+    if args.action != "check":
+        if args.action == "upgrade":
+            print("forepass tools upgrade is not implemented yet.", file=sys.stderr)
+            return _NOT_IMPLEMENTED_EXIT
+        print(f"forepass tools has the actions check and upgrade, not {args.action}.", file=sys.stderr)
+        return _NOT_IMPLEMENTED_EXIT
+    from forepass.tracks import tools_check
+
+    try:
+        outcome = tools_check.run_tools_check(out=args.out, global_config=args.global_config, sources=args.source)
+    except ForePassError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print(outcome.report, end="")
+    for path in outcome.written:
+        print(f"Wrote {path}", file=sys.stderr)
     return outcome.exit_code
 
 

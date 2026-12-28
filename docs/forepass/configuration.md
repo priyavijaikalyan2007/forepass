@@ -136,6 +136,8 @@ This rule stops one global file from widening access to every target.
 | `jacoco_reports` | Neutral | Global or per-target | The lists join |
 | `pit_no_coverage` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `pit_other_languages` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `tools_check_network` | Global | Global only | Not merged |
+| `github_login` | Global | Global only | Not merged |
 | `pit_threads` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |

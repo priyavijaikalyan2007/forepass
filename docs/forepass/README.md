@@ -52,6 +52,10 @@ or on a slice. See [Fuzz testing with Jazzer](java-jazzer.md).
 The `init` command creates ForePass's test VM, where tests may start their own
 containers. See [The test VM](test-vm.md).
 
+The `tools check` command reads public services about ForePass's own tools,
+such as Ubuntu's archive for the test VM's packages. See
+[Checking ForePass's own tools](tools-check.md).
+
 The `diff` command compares two finished runs. This page and the pages below grow as each tool is integrated.
 
 ## Documentation
@@ -144,6 +148,8 @@ The `diff` command compares two finished runs. This page and the pages below gro
   lines whose changes no test catches, one slice of a project at a time.
 - [The test VM](test-vm.md): `forepass init`, and a separate VM where PIT's
   tests may start their own containers, such as with Testcontainers.
+- [Checking ForePass's own tools](tools-check.md): `forepass tools check`,
+  which reports each pin that needs a look.
 - [Fuzz testing with Jazzer](java-jazzer.md): `forepass fuzz`, which runs
   each fuzz test of a project for a set time. It reports each crash, hang, and
   bug detector finding.
