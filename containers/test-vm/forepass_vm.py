@@ -457,7 +457,7 @@ def mirrors_listening() -> list[int]:
 def prepare(job: Path, *, pull: bool) -> int:
     """Readies the VM for a job: firewall, a new tester, mirrors, Podman, the image, and the staged build."""
     if not PROVISION_MARKER.is_file():
-        raise SystemExit("The VM's provision has not finished. Run forepass init --replace.")
+        raise SystemExit("The VM's setup has not finished, so its packages are not all installed.")
     end_tester()
     firewall()
     install_boot_firewall()

@@ -151,6 +151,73 @@ def lima(*args: str) -> list[str]:
     return ["limactl", *args]
 
 
+# The VM's setup writes this marker when it has installed each package (#482). Lima reports the boot scripts as
+# finished in plain mode even when the setup fails, so ForePass checks the marker itself.
+SETUP_MARKER = "/etc/forepass-tests/provisioned-2"
+# The guest's log of its setup, where apt names each pinned version that it could not find.
+SETUP_LOG = "/var/log/cloud-init-output.log"
+# A pin in the settings file, such as "podman=4.9.3+ds1-1ubuntu0.2", and apt's line for a version it did not find.
+_PIN = re.compile(r'"([a-z0-9][a-z0-9+.-]*)=([A-Za-z0-9.+:~-]+)"')
+_NOT_FOUND = re.compile(r"E: Version '([A-Za-z0-9.+:~-]+)' for '([a-z0-9][a-z0-9+.-]*)' was not found")
+_CANDIDATE = re.compile(r"^([a-z0-9][a-z0-9+.-]*):\n(?:[ \t].*\n)*?[ \t]+Candidate: ([A-Za-z0-9.+:~()-]+)",
+                        re.MULTILINE)
+
+
+def pins(template: Path) -> dict[str, str]:
+    """Returns each package that the VM's settings file pins, with its version."""
+    return dict(_PIN.findall(template.read_text(encoding="utf-8")))
+
+
+def check_setup(runner: process.CommandRunner, name: str = VM_NAME, template: Path | None = None) -> None:
+    """Checks that the VM's setup installed each package, and says why when it did not.
+
+    Ubuntu's archive keeps only the newest build of a package in its updates, so a pinned build can disappear. Then
+    apt names it in the setup's log, and ForePass needs a newer pin. The message names only pins of the settings
+    file, so text from the guest does not reach it unchecked.
+
+    Raises:
+        TestVmError: If the VM does not answer, or its setup did not finish.
+    """
+
+    def shell(*command: str) -> list[str]:
+        return lima("shell", "--workdir", "/", name, "--", *command)
+
+    try:
+        marker = runner.run(shell("sudo", "test", "-f", SETUP_MARKER), timeout=60)
+    except process.CommandTimeoutError as error:
+        raise TestVmError(f"The test VM {name} did not answer within 60 seconds.") from error
+    if marker.exit_code == 0:
+        return
+    if marker.exit_code != 1:
+        detail = _last_line(marker.stderr) or f"exit code {marker.exit_code}"
+        raise TestVmError(f"The test VM {name} did not answer: {detail}")
+    log = runner.run(shell("sudo", "grep", "-E", "^E: ", SETUP_LOG), timeout=60).stdout
+    pinned = pins(template or files_dir() / "forepass-tests.yaml")
+    missing = [(package, version) for version, package in _NOT_FOUND.findall(log)
+               if pinned.get(package) == version]
+    if missing:
+        policy = runner.run(shell("apt-cache", "policy", *(package for package, _ in missing)), timeout=60).stdout
+        offered = dict(_CANDIDATE.findall(policy + "\n"))
+        named = ", ".join(
+            f"{package} {version}" + (f" (Ubuntu now offers {offered[package]})"
+                                      if offered.get(package, "(none)") != "(none)" else "")
+            for package, version in dict(missing).items()
+        )
+        raise TestVmError(
+            f"The test VM {name} could not install the version that ForePass pins of {len(dict(missing))}"
+            f" package(s): {named}. Ubuntu keeps only the newest build of a package in its updates, so ForePass"
+            " needs a newer pin in containers/test-vm/forepass-tests.yaml. forepass init --replace cannot help until"
+            " then. Update ForePass, or report it as an issue of ForePass."
+        )
+    errors = [line.strip() for line in log.splitlines() if line.startswith("E: ")]
+    last = "".join(char for char in errors[-1] if char.isprintable())[:200] if errors else ""
+    reason = f" Its last error: {last}" if last else f" Its log, {SETUP_LOG} in the VM, names no error."
+    raise TestVmError(
+        f"The setup of the test VM {name} did not finish.{reason.rstrip('.')}. forepass init --replace creates the VM"
+        " again and runs its setup again."
+    )
+
+
 def state(runner: process.CommandRunner) -> VmState:
     """Returns the test VM's state.
 
@@ -231,6 +298,13 @@ def create(
                         f"--disk={disk_gib}", str(template)), _START_SECONDS, "Lima could not create the test VM")
     progress(f"Starting the test VM {VM_NAME}. The first start downloads Ubuntu and installs Podman ...")
     _check(runner, lima("start", "--tty=false", VM_NAME), 2 * _START_SECONDS, "Lima could not start the test VM")
+    try:
+        check_setup(runner, VM_NAME, template)
+    except TestVmError as error:
+        # This command started the VM, so it stops it. The VM stays, so the setup's log can be read.
+        with contextlib.suppress(ForePassError):
+            runner.run(lima("stop", VM_NAME), timeout=_START_SECONDS)
+        raise TestVmError(f"{error} ForePass stopped the VM.") from error
 
 
 def _check(runner: process.CommandRunner, argv: Sequence[str], timeout: float, what: str) -> process.CommandResult:
@@ -459,6 +533,7 @@ class Session:
         home = _check(self.runner, self._shell("printenv", "HOME"), 60, "The test VM did not answer").stdout.strip()
         if not _HOME.fullmatch(home) or ".." in home.split("/"):
             raise TestVmError(f"The test VM gave a home folder that is not valid: {home[:80]!r}.")
+        check_setup(self.runner)
         self._home = home
         self._job = f"run-{secrets.token_hex(8)}"
         self._local = Path(tempfile.mkdtemp(prefix="test-vm-", dir=self.scratch))

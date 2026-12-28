@@ -619,6 +619,8 @@ class JazzerRunner:
         try:
             session.open(locked.source or locked.digest, build.workdir)
         except test_vm.TestVmError as error:
+            # The session may have started the VM and taken its lock before the step that failed.
+            session.close()
             status = base.RunnerStatus.SKIPPED if "does not exist" in str(error) else base.RunnerStatus.FAILED
             return _result(status, "Jazzer did not run, because the setting test_vm = true asks for ForePass's"
                                    f" test VM. {error}")

@@ -373,3 +373,106 @@ def test_the_setting_test_vm_is_off_by_default_and_takes_true_or_false() -> None
 
 def test_the_helper_is_not_writable_by_others() -> None:
     assert not os.stat(_HELPER).st_mode & 0o022
+
+
+# apt's own lines, as the setup's log of a VM with a planted pin held them (#482).
+_SETUP_ERRORS = (
+    "E: Version '1:4.13+dfsg1-4ubuntu3.0' for 'uidmap' was not found\n"
+    "E: Version '4.9.3+ds1-1ubuntu0.1' for 'podman' was not found\n"
+)
+_POLICY = """uidmap:
+  Installed: (none)
+  Candidate: 1:4.13+dfsg1-4ubuntu3.4
+  Version table:
+     1:4.13+dfsg1-4ubuntu3.4 500
+podman:
+  Installed: (none)
+  Candidate: 4.9.3+ds1-1ubuntu0.2
+  Version table:
+"""
+
+
+def _setup_runner(log: str, marker: int = 1) -> _Runner:
+    shell = ("limactl", "shell", "--workdir", "/", "forepass-tests", "--")
+    return _Runner({
+        (*shell, "sudo", "test"): lambda _argv: process.CommandResult(marker, "", ""),
+        (*shell, "sudo", "grep"): lambda _argv: process.CommandResult(0 if log else 1, log, ""),
+        (*shell, "apt-cache", "policy"): _ok(_POLICY),
+    })
+
+
+def _template(tmp_path: Path, *pins: str) -> Path:
+    path = tmp_path / "forepass-tests.yaml"
+    path.write_text("".join(f'      "{pin}" \\\n' for pin in pins), encoding="utf-8")
+    return path
+
+
+def test_a_pin_that_ubuntu_replaced_names_each_package_and_its_newer_build(tmp_path: Path) -> None:
+    template = _template(tmp_path, "uidmap=1:4.13+dfsg1-4ubuntu3.0", "podman=4.9.3+ds1-1ubuntu0.1")
+    with pytest.raises(test_vm.TestVmError) as raised:
+        test_vm.check_setup(_setup_runner(_SETUP_ERRORS), template=template)
+    message = str(raised.value)
+    assert "of 2 package(s)" in message
+    assert "uidmap 1:4.13+dfsg1-4ubuntu3.0 (Ubuntu now offers 1:4.13+dfsg1-4ubuntu3.4)" in message
+    assert "podman 4.9.3+ds1-1ubuntu0.1 (Ubuntu now offers 4.9.3+ds1-1ubuntu0.2)" in message
+    assert "needs a newer pin" in message and "--replace cannot help until then" in message
+
+
+def test_a_line_for_a_version_that_forepass_does_not_pin_is_not_called_a_pin(tmp_path: Path) -> None:
+    template = _template(tmp_path, "uidmap=1:4.13+dfsg1-4ubuntu3.4", "podman=4.9.3+ds1-1ubuntu0.2")
+    with pytest.raises(test_vm.TestVmError) as raised:
+        test_vm.check_setup(_setup_runner(_SETUP_ERRORS), template=template)
+    message = str(raised.value)
+    assert "did not finish" in message and "newer pin" not in message
+    assert "Its last error: E: Version '4.9.3+ds1-1ubuntu0.1' for 'podman' was not found." in message
+
+
+def test_a_setup_that_failed_with_no_error_line_says_so(tmp_path: Path) -> None:
+    with pytest.raises(test_vm.TestVmError, match="names no error"):
+        test_vm.check_setup(_setup_runner(""), template=_template(tmp_path, "podman=1"))
+
+
+def test_a_finished_setup_reads_no_log(tmp_path: Path) -> None:
+    runner = _setup_runner(_SETUP_ERRORS, marker=0)
+    test_vm.check_setup(runner, template=_template(tmp_path, "podman=1"))
+    assert len(runner.calls) == 1
+
+
+def test_a_vm_that_does_not_answer_is_not_called_a_failed_setup(tmp_path: Path) -> None:
+    with pytest.raises(test_vm.TestVmError, match="did not answer"):
+        test_vm.check_setup(_setup_runner("", marker=255), template=_template(tmp_path, "podman=1"))
+
+
+def test_init_stops_a_vm_whose_setup_failed_and_names_the_pin() -> None:
+    pinned = test_vm.pins(_TEMPLATE)
+    log = f"E: Version '{pinned['uidmap']}' for 'uidmap' was not found\n"
+    runner = _setup_runner(log)
+    runner.answers[("limactl", "--version")] = _ok("limactl version 2.3.1")
+    runner.answers[("limactl", "list")] = _ok("")
+    with pytest.raises(test_vm.TestVmError) as raised:
+        test_vm.create(runner, cpus=4, memory_gib=8, disk_gib=40, replace=False, progress=lambda _line: None,
+                       platform="darwin")
+    assert f"uidmap {pinned['uidmap']}" in str(raised.value) and "ForePass stopped the VM." in str(raised.value)
+    commands = [call[:2] for call in runner.calls]
+    assert commands.index(["limactl", "start"]) < commands.index(["limactl", "stop"])
+
+
+def test_a_scan_reports_a_failed_setup_before_it_sends_anything(tmp_path: Path) -> None:
+    class _Unset(_Vm):
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            if argv[-3:-1] == ["test", "-f"]:
+                self.calls.append(list(argv))
+                return process.CommandResult(1, "", "")
+            return super().run(argv, timeout=timeout)
+
+    vm = _Unset(tmp_path, _safe_probe())
+    session = test_vm.Session(runner=vm, runtime="docker", pull=False, scratch=tmp_path)
+    with pytest.raises(test_vm.TestVmError, match="did not finish"):
+        session.open("forepass/pit:1", tmp_path)
+    session.close()
+    assert not any(call[:2] == ["limactl", "copy"] for call in vm.calls)
+
+
+def test_each_package_of_the_setup_is_pinned() -> None:
+    pinned = test_vm.pins(_TEMPLATE)
+    assert set(pinned) == {"podman", "uidmap", "slirp4netns", "netavark", "aardvark-dns", "docker-registry"}

@@ -733,7 +733,8 @@ def test_a_test_vm_that_does_not_exist_skips_jazzer(tmp_path: Path, monkeypatch)
         def open(self, image: str, workdir: Path) -> None:
             raise test_vm.TestVmError("The test VM forepass-tests does not exist. forepass init creates it.")
 
-    monkeypatch.setattr(test_vm, "Session", lambda **kwargs: _Missing(**kwargs))
+    made: list[_Missing] = []
+    monkeypatch.setattr(test_vm, "Session", lambda **kwargs: made.append(_Missing(**kwargs)) or made[-1])
     layout = output_layout.OutputLayout(output_root=tmp_path / "out" / "fuzz" / "all", run_id="run-1")
     context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
     lock = tool_lock.ToolLock(tools={"jazzer": tool_lock.LockedTool(
@@ -744,3 +745,5 @@ def test_a_test_vm_that_does_not_exist_skips_jazzer(tmp_path: Path, monkeypatch)
     result = jazzer.JazzerRunner(lock, config, host, _Stage(_build(tmp_path)), tmp_path / _STATE).run(context)
     assert result.status is base.RunnerStatus.SKIPPED and "forepass init creates it" in result.message
     assert host.calls == []
+    # A failed open may have started the VM, so Jazzer closes the session, as PIT does.
+    assert made[0].closed

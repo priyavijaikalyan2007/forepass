@@ -180,9 +180,23 @@ VM's state:
 - One run at a time uses the VM, since each run creates the test user again. A
   run locks Lima's own folder of the VM, which writes no file. A second run
   says that the VM is busy, and PIT does not run there.
-- The VM pins each package at the version that ForePass tested. When Ubuntu
-  replaces one of those versions, `forepass init` fails until ForePass updates
-  the pin.
+- The VM pins each package at the version that ForePass tested. Ubuntu keeps
+  only the newest build of a package in its updates. When Ubuntu replaces a
+  pinned build, `forepass init` fails until ForePass updates the pin. A VM that
+  exists keeps working, since its setup runs once. The message names each
+  replaced pin. If Ubuntu replaced the pinned `uidmap` with a build `3.5`, the
+  message would start like this:
+
+  ```text
+  The test VM forepass-tests could not install the version that ForePass pins
+  of 1 package(s): uidmap 1:4.13+dfsg1-4ubuntu3.4 (Ubuntu now offers
+  1:4.13+dfsg1-4ubuntu3.5). ...
+  ```
+
+  ForePass stops the VM, and leaves it so that you can read its setup log.
+  `forepass init --replace` cannot help until ForePass has the newer pin. A
+  failed setup for another reason, such as no network, names apt's last error.
+  Then `forepass init --replace` tries again.
 - The VM runs images for its own processor, with no emulation. On a Mac with
   Apple silicon, an image with no arm64 build does not start, such as
   `postgis/postgis:16-3.4-alpine`. The test that needs it fails, and PIT's note
