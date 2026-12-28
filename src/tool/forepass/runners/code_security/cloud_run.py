@@ -47,7 +47,7 @@ from pathlib import Path
 
 import yaml
 
-from forepass.core import sarif
+from forepass.core import safe_yaml, sarif
 from forepass.runners import base, exclusions
 from forepass.runners.scan_scope import ScanScope
 
@@ -543,7 +543,7 @@ def _documents(path: Path) -> list[yaml.Node] | None:
     """Returns the node tree of each YAML document in a file, or None when it does not parse."""
     try:
         text = path.read_text(encoding="utf-8")
-        return [node for node in yaml.compose_all(text, Loader=yaml.SafeLoader) if node is not None]
+        return safe_yaml.compose_all(text)
     except (OSError, UnicodeDecodeError, yaml.YAMLError, RecursionError):
         # A deeply nested document can exhaust the recursion of the composer.
         return None

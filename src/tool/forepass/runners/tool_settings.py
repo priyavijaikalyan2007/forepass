@@ -9,7 +9,8 @@
 # PURPOSE: Reads a target's own tool settings files and splits each into the settings that ForePass honors and the ones that hide findings.
 # RELATES: [[ForePassHadolintRunner]] [[ForePassActionlintRunner]] [[ForePassShellCheckRunner]] [[ForePassRuffRunner]] [[ForePassGitleaksRunner]] [[ForePassSuppressionComments]]
 # FLOW: target settings file -> reader -> (settings ForePass passes to the tool, Review)
-# SECURITY: Parses untrusted files with yaml.safe_load and tomllib only, caps their size, and keeps only values of the expected types.
+# SECURITY: Parses untrusted files with ForePass's safe YAML loader and tomllib only, caps their size, and keeps
+#   only values of the expected types.
 
 """The settings files that a target keeps for its own tools.
 
@@ -35,6 +36,8 @@ import tomllib
 from pathlib import Path
 
 import yaml
+
+from forepass.core import safe_yaml
 
 MAX_SETTINGS_BYTES = 256 * 1024
 
@@ -334,10 +337,7 @@ def shellcheck_rc(text: str) -> tuple[str, Review]:
         # A comment runs from a "#" at the start of the line or after a space.
         body = re.split(r"(?:^|\s)#", line, maxsplit=1)[0]
         for key, value in _RC_PAIR.findall(body):
-            if key in _RC_KEPT:
-                kept_lines.append(f"{key}={value}")
-                kept.append(key)
-            elif key == "extended-analysis" and value.strip("'\"") == "full":
+            if key in _RC_KEPT or (key == "extended-analysis" and value.strip("'\"") == "full"):
                 kept_lines.append(f"{key}={value}")
                 kept.append(key)
             elif key in ("disable", "extended-analysis"):
@@ -790,9 +790,12 @@ def _dclint_options(name: str, given: object) -> tuple[dict, bool]:
 
 
 def _yaml_mapping(text: str) -> dict | None:
-    """Parses YAML with safe_load, or returns None when it does not parse to a mapping. An empty file is an empty mapping."""
+    """Parses YAML with ForePass's safe loader, or returns None when it does not parse to a mapping.
+
+    An empty file is an empty mapping.
+    """
     try:
-        data = yaml.safe_load(text)
+        data = safe_yaml.load(text)
     except yaml.YAMLError:
         return None
     if data is None:

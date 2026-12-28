@@ -28,6 +28,7 @@ from pathlib import Path
 
 import yaml
 
+from forepass.core import safe_yaml
 from forepass.core.configuration import NOTE_CATEGORY_CHOICES
 
 CATEGORY_NAMES: dict[str, str] = {
@@ -1627,7 +1628,7 @@ def load_opengrep_rows(rules_dir: Path) -> dict[str, str]:
         if path.suffix not in (".yaml", ".yml") or not path.is_file():
             continue
         try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document = safe_yaml.load(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             continue
         rules = document.get("rules") if isinstance(document, dict) else None

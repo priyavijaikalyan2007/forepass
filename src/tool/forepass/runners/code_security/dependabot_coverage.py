@@ -106,7 +106,7 @@ from pathlib import Path
 
 import yaml
 
-from forepass.core import sarif
+from forepass.core import safe_yaml, sarif
 from forepass.core.configuration import Configuration
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import hadolint, maven_pom
@@ -257,7 +257,7 @@ def read_entries(path: Path) -> list[Entry] | None:
     try:
         if path.stat().st_size > _MAX_FILE_BYTES:
             return None
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        document = safe_yaml.load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError, RecursionError):
         return None
     if not isinstance(document, dict) or not isinstance(document.get("updates"), list):
@@ -561,7 +561,9 @@ def _gradle_build(
             continue
         project = argument.strip().strip("\"'").strip()
         override = re.search(
-            r"['\"]" + re.escape(":" + project.lstrip(":")) + r"['\"].*dir\s*=.*['\"](?P<path>.*?)['\"]", text, re.I
+            r"['\"]" + re.escape(":" + project.lstrip(":")) + r"['\"].*dir\s*=.*['\"](?P<path>.*?)['\"]",
+            text,
+            re.IGNORECASE,
         )
         path = override.group("path").lstrip("/") if override else project.replace(":", "/").lstrip("/")
         sub = posixpath.normpath(_in(folder, path))
@@ -1023,7 +1025,7 @@ def _read_yaml(path: Path) -> object:
     if text is None:
         return None
     try:
-        return yaml.safe_load(text)
+        return safe_yaml.load(text)
     except (yaml.YAMLError, RecursionError):
         return None
 

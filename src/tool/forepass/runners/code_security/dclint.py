@@ -49,7 +49,7 @@ from pathlib import Path
 
 import yaml
 
-from forepass.core import container, line_keys, process, sarif, tool_lock
+from forepass.core import container, line_keys, process, safe_yaml, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -170,7 +170,7 @@ def _judge_duplicate_port(
     if root is None or match is None or level == "note":
         return level, message
     try:
-        document = yaml.safe_load(compose_report.read_text(root, uri, cache))
+        document = safe_yaml.load(compose_report.read_text(root, uri, cache))
     except yaml.YAMLError:
         return level, message
     services = document.get("services") if isinstance(document, dict) else None
