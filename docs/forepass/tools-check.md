@@ -29,7 +29,7 @@ file.
 
 | Source | Host | What it checks |
 |---|---|---|
-| `ubuntu` | `api.launchpad.net` | Each package pin of the [test VM](test-vm.md), for arm64 and amd64 |
+| `ubuntu` | `api.launchpad.net` | Each package pin of the [test VM](test-vm.md), and each Ubuntu package that a self-built image pins, such as `git` in the Java build image |
 
 The option `--source ubuntu` reads that source alone. Repeat it to name more.
 
@@ -37,9 +37,10 @@ Launchpad is Ubuntu's own record of its archive. For each pin, it gives each
 build that Ubuntu publishes, in each pocket, such as Updates or Security. The
 report names two kinds of pin:
 
-- A **replaced pin**, which Ubuntu no longer publishes in a pocket that the VM
-  reads. The VM reads Release, Updates, Backports, and Security, but not
-  Proposed. `forepass init` cannot create the VM until ForePass has a newer
+- A **replaced pin**, which Ubuntu no longer publishes in a pocket that
+  ForePass's apt reads. The VM and the images read Release, Updates,
+  Backports, and Security, but not Proposed. `forepass init` cannot create the
+  VM, or the build script cannot build the image, until ForePass has a newer
   pin. The report names each build that Ubuntu publishes now.
 - A **newer build**, which Ubuntu publishes in Updates or Security beside the
   pinned one. A build in Security fixes a vulnerability.
@@ -145,7 +146,8 @@ baseline: what its sources showed when ForePass pinned it.
 | `license` | The SPDX license at the tag | GitHub's API, or the license file when GitHub names none |
 | `declared_license` | The license that the registry declares | The part's registry |
 | `owner_id`, `repository_id` | The IDs of the owner and the repository | GitHub's API |
-| `note` | Why a field is empty | ForePass |
+| `note` | Why a field is empty, or where a value written by hand came from | ForePass |
+| `by_hand` | The fields that a person wrote, such as a license read from the license file | ForePass |
 
 An ID stays the same when a repository is renamed or moved. So a later check
 can tell a move from a new repository of the same name. For an annotated tag,
@@ -164,7 +166,9 @@ then review the diff:
 
 The option `--github-login` takes the same values as the setting
 `github_login`. The script keeps each value that the record holds, and it
-prints each one that a source now shows otherwise.
+prints each one that a source now shows otherwise. When a part's version no
+longer matches its tag, the pin changed. The script then clears the old
+baseline, even a value written by hand, and fills it again.
 
 ## Limits
 

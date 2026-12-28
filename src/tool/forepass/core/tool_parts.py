@@ -85,7 +85,10 @@ class Part:
             renamed.
         repository_id: The ID of the repository on GitHub or GitLab, which stays the same when it is renamed or
             moved.
-        note: Why a field of the baseline is empty, such as "an Ubuntu package".
+        note: Why a field of the baseline is empty, such as "an Ubuntu package", or where a value of by_hand
+            came from.
+        by_hand: The fields that a person wrote, such as "license" from the license file at the tag. The refresh
+            script never changes them, and it clears them when the part's version changes.
     """
 
     name: str
@@ -102,6 +105,7 @@ class Part:
     owner_id: int = 0
     repository_id: int = 0
     note: str = ""
+    by_hand: tuple[str, ...] = ()
 
     @property
     def purl_type(self) -> str:
@@ -117,6 +121,8 @@ class Part:
         return (match.group("tag") or "") if match else ""
 
 
+# The fields that the refresh script fills, and that a person may write by hand.
+BASELINE = ("repository", "tag", "commit", "license", "declared_license", "owner_id", "repository_id")
 _ORDER = [item.name for item in fields(Part)]
 _ORDER = ["name", "package", "image", "used_by", "main_of", "named_in", *[name for name in _ORDER if name not in (
     "name", "package", "image", "used_by", "main_of", "named_in")]]
@@ -183,7 +189,7 @@ def _read(index: int, entry: object) -> Part:
         if item.name not in entry:
             continue
         value = entry[item.name]
-        if item.name in ("used_by", "named_in"):
+        if item.name in ("used_by", "named_in", "by_hand"):
             if not isinstance(value, list) or not all(isinstance(text, str) and text for text in value):
                 raise ForePassError(f"Part {index} of {FILE_NAME}: '{item.name}' is a list of names.")
             value = tuple(value)
@@ -224,6 +230,12 @@ def check(parts: Sequence[Part]) -> list[Part]:
             raise ForePassError(f"{label} has the repository '{part.repository}', which is not an HTTPS URL.")
         if part.commit and not _COMMIT.fullmatch(part.commit):
             raise ForePassError(f"{label} has the commit '{part.commit}', which is not a full SHA-1.")
+        for name in part.by_hand:
+            if name not in BASELINE or not getattr(part, name):
+                raise ForePassError(f"{label} names '{name}' in by_hand, which is not a field of its baseline"
+                                    " with a value.")
+        if part.by_hand and not part.note:
+            raise ForePassError(f"{label} has values written by hand, and no note that names their source.")
     return list(parts)
 
 
@@ -246,7 +258,7 @@ def dumps(parts: Iterable[Part]) -> str:
         lines.append("[[part]]")
         for name in _ORDER:
             value = getattr(part, name)
-            if value or (name in ("used_by", "named_in")):
+            if value or name in ("used_by", "named_in"):
                 lines.append(f"{name} = {_value(value)}")
         lines.append("")
     return "\n".join(lines)

@@ -67,6 +67,8 @@ def test_each_part_with_a_repository_has_its_baseline() -> None:
             assert part.owner_id and part.repository_id and part.license, part.name
         else:
             assert part.note, part.name
+        # The tag is the release of the version that the part pins, so a pin that changed shows here.
+        assert "tag" in part.by_hand or part.tag in _script().tag_candidates(part, part.repository), part.name
 
 
 def _needles(part: tool_parts.Part) -> list[str]:
@@ -106,6 +108,23 @@ _PIP = re.compile(r"(?<![\w.-])([A-Za-z0-9][A-Za-z0-9._-]*)==([0-9][A-Za-z0-9.]*
 _MAVEN_PATH = re.compile(r"(?:[a-z0-9-]+/)+([a-z0-9_.-]+)/([0-9][A-Za-z0-9.-]*)/\1-\2")
 _RELEASE = re.compile(r"releases/download/v?([0-9][0-9.]*)/|version=\"v([0-9][0-9.]*)\"")
 _NUGET = re.compile(r'PackageReference Include="([^"]+)" Version="([^"]+)"')
+_ASSIGN = re.compile(r'(?:^ARG |[;\s])([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"]*)"|([^"\s;\\]+))', re.MULTILINE)
+_COORDINATE = re.compile(r"(?<![\w.-])([a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+):([A-Za-z0-9_.-]+):([0-9][A-Za-z0-9.-]*)")
+_VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def expand(text: str) -> str:
+    """Returns the text with each ${NAME} of an ARG or a shell assignment replaced by its value.
+
+    A Dockerfile can fetch a new jar through variables that already exist, such as "${p}/pitest-entry/${v}/...". With
+    the variables expanded, the jar's Maven path is in the text, so the test sees it.
+    """
+    values: dict[str, str] = {}
+    for name, quoted, bare in _ASSIGN.findall(text):
+        values.setdefault(name, quoted or bare)
+    for _ in range(3):
+        text = _VARIABLE.sub(lambda match: values.get(match.group(1), match.group(0)), text)
+    return text
 
 
 def pins(name: str, text: str) -> list[tuple[str, str]]:
@@ -116,9 +135,11 @@ def pins(name: str, text: str) -> list[tuple[str, str]]:
         # An override pins a package that another one brings in, so it is a part that the file names too.
         named = {**data.get("dependencies", {}), **data.get("overrides", {})}
         return found + [("npm", f"{key}@{value}") for key, value in named.items() if isinstance(value, str)]
+    text = expand(text)
     found += [("version", value) for _, value in _ARG.findall(text)]
     found += [("pypi", f"{package.lower()}@{version}") for package, version in _PIP.findall(text)]
     found += [("maven", f"{artifact}@{version}") for artifact, version in _MAVEN_PATH.findall(text)]
+    found += [("maven", f"{artifact}@{version}") for _, artifact, version in _COORDINATE.findall(text)]
     found += [("version", left or right) for left, right in _RELEASE.findall(text)]
     found += [("nuget", f"{package}@{version}") for package, version in _NUGET.findall(text)]
     return found
@@ -173,10 +194,14 @@ def test_a_planted_pin_that_the_record_does_not_hold_is_found() -> None:
         "RUN pip install requests==2.32.0",
         "FROM alpine:3.21@sha256:" + "a" * 64,
         'url = "https://github.com/x/y/releases/download/v9.9.9/y"',
+        # A new jar through the variables that the file sets already: p="org/pitest" and v="${PITEST_VERSION}".
+        'fetch "${p}/pitest-html-report/${v}/pitest-html-report-${v}.jar"',
+        "RUN mvn org.apache.maven.plugins:maven-site-plugin:3.21.0:site",
     ])
     assert unrecorded(name, text, _PARTS) == [
         ("image", "alpine:3.21@sha256:" + "a" * 64), ("version", "33.0.0"), ("pypi", "requests@2.32.0"),
-        ("maven", "guava@33.0.0"), ("version", "9.9.9")]
+        ("maven", "guava@33.0.0"), ("maven", "pitest-html-report@1.31.0"), ("maven", "maven-site-plugin@3.21.0"),
+        ("version", "9.9.9")]
     package = '{"dependencies": {"eslint": "10.16.0", "left-pad": "1.3.0"}, "overrides": {"ms": "2.1.3"}}'
     assert unrecorded("containers/eslint/package.json", package, _PARTS) == [("npm", "left-pad@1.3.0"),
                                                                              ("npm", "ms@2.1.3")]
@@ -193,6 +218,9 @@ def test_the_record_round_trips_and_its_rules_hold(tmp_path: Path) -> None:
         (replace(good, main_of="other"), "which its used_by does not name"),
         (replace(good, repository="http://example.com/x"), "not an HTTPS URL"),
         (replace(good, commit="abc"), "not a full SHA-1"),
+        (replace(good, by_hand=("license",)), "not a field of its baseline with a value"),
+        (replace(good, by_hand=("name",), license="MIT"), "not a field of its baseline"),
+        (replace(good, by_hand=("license",), license="MIT", note=""), "no note that names their source"),
     ]:
         with pytest.raises(ForePassError, match=message):
             tool_parts.check([bad])
@@ -281,3 +309,24 @@ def test_the_script_fills_a_baseline_from_the_registry_git_and_github(monkeypatc
     again = script.refresh(filled, registry, registry, notes, {})
     assert again == filled
     assert notes == [f"demo: the tag v1.2.3 now names {'3' * 40}, not {sha}."]
+
+
+def test_a_new_version_resets_the_baseline_even_a_value_written_by_hand(monkeypatch) -> None:
+    script = _script()
+    monkeypatch.setattr(script, "tags", lambda repository: {"v1.2.4": "4" * 40})
+    registry = _Registry({
+        "https://repo1.maven.org/maven2/org/demo/demo/1.2.4/demo-1.2.4.pom": _POM.replace(b"old/demo", b"new/demo"),
+        "https://api.github.com/repos/new/demo": json.dumps({"full_name": "new/demo", "id": 5, "owner": {"id": 6}})
+        .encode(),
+        "https://api.github.com/repos/new/demo/license?ref=v1.2.4": b'{"license": {"spdx_id": "NOASSERTION"}}',
+    })
+    old = tool_parts.Part(name="demo", used_by=("x",), named_in=("x",), package="pkg:maven/org.demo/demo@1.2.4",
+                          repository="https://github.com/new/demo", tag="v1.2.3", commit="1" * 40, license="MIT",
+                          declared_license="Apache 2.0", owner_id=6, repository_id=5, by_hand=("license",),
+                          note="The license was written by hand.")
+    notes: list[str] = []
+    new = script.refresh(old, registry, registry, notes, {})
+    assert (new.tag, new.commit, new.license, new.by_hand) == ("v1.2.4", "4" * 40, "", ())
+    assert notes[0] == ("demo: the version 1.2.4 does not match the tag v1.2.3, so the script reset the baseline."
+                        " Write again each value that was written by hand.")
+    assert "GitHub names no SPDX license at v1.2.4" in notes[1]

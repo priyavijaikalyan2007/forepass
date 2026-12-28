@@ -183,8 +183,8 @@ def _hackage(client: http_fetch.Fetch, name: str, version: str) -> tuple[str, st
             license_match.group(1) if license_match else "")
 
 
-def _deb(client: http_fetch.Fetch, name: str, version: str, series: str) -> None:
-    for arch in ("arm64", "amd64"):
+def _deb(client: http_fetch.Fetch, name: str, version: str, series: str, arches: tuple[str, ...]) -> None:
+    for arch in arches:
         published = tools_check._published(client, name, series, arch)
         if version not in {found for found, _ in published}:
             raise ForePassError(f"Ubuntu {series} does not publish {name} {version} for {arch}.")
@@ -214,7 +214,8 @@ def declared(client: http_fetch.Fetch, part: tool_parts.Part) -> tuple[str, str]
     if kind == "github":
         return f"https://github.com/{path}", ""
     if kind == "deb":
-        _deb(client, path.split("/", 1)[1], version, qualifiers.get("distro", "noble"))
+        arches = (qualifiers["arch"],) if "arch" in qualifiers else ("arm64", "amd64")
+        _deb(client, path.split("/", 1)[1], version, qualifiers.get("distro", "noble"), arches)
         return "", ""
     raise ForePassError(f"The refresh script does not read the purl type {kind}.")
 
@@ -276,11 +277,17 @@ def refresh(part: tool_parts.Part, client: http_fetch.Fetch, github: http_fetch.
     """Returns the part with its baseline filled. Each disagreement with the record goes into notes."""
     if part.image:
         return part
+    if part.tag and "tag" not in part.by_hand and part.tag not in tag_candidates(part, part.repository):
+        # The version changed, so the baseline of the old version no longer holds, even a value written by hand.
+        notes.append(f"{part.name}: the version {part.version} does not match the tag {part.tag}, so the script"
+                     " reset the baseline. Write again each value that was written by hand.")
+        part = replace(part, tag="", commit="", license="", declared_license="",
+                       by_hand=tuple(name for name in part.by_hand if name not in ("license", "declared_license")))
     repository, license_name = declared(client, part)
     changes: dict[str, object] = {}
     if part.purl_type == "deb" and not part.note:
         changes["note"] = "An Ubuntu package. Ubuntu's archive is its source, so it has no repository of its own."
-    if license_name and part.declared_license != license_name:
+    if license_name and part.declared_license != license_name and "declared_license" not in part.by_hand:
         if part.declared_license:
             notes.append(f"{part.name}: the registry now declares the license '{license_name}', not"
                          f" '{part.declared_license}'.")
@@ -288,7 +295,8 @@ def refresh(part: tool_parts.Part, client: http_fetch.Fetch, github: http_fetch.
             changes["declared_license"] = license_name
     if repository and not part.repository:
         changes["repository"] = repository
-    elif (repository and part.repository and repository.lower() != part.repository.lower()
+    elif (repository and part.repository and "repository" not in part.by_hand
+          and repository.lower() != part.repository.lower()
           and _github_name(github, repository).lower() != part.repository.lower()):
         notes.append(f"{part.name}: the registry declares the repository {repository}, and the record holds"
                      f" {part.repository}.")

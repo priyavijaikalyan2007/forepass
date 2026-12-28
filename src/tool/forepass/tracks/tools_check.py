@@ -19,7 +19,7 @@
 The command reads public services about the tools that ForePass pins, and it
 reports each thing that needs a look. It starts no action, and it changes no
 file of ForePass. The first source is Ubuntu's archive, through Launchpad, for
-the package pins of the test VM.
+the package pins of the test VM and the Ubuntu parts of the self-built images.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from forepass.core import configuration, debian_version, http_fetch, test_vm
+from forepass.core import configuration, debian_version, http_fetch, test_vm, tool_parts
 from forepass.core.errors import ForePassError
 
 # Each source of the command, with the hosts that it reads.
@@ -57,8 +57,9 @@ _LAUNCHPAD = "https://api.launchpad.net/1.0"
 # match its form never reaches the report.
 _VERSION = re.compile(r"^[0-9][A-Za-z0-9.+:~-]{0,127}$")
 _POCKETS = ("Release", "Security", "Updates", "Proposed", "Backports")
-# The pockets that the test VM's apt reads, from the cloud image's /etc/apt/sources.list.d/ubuntu.sources: noble,
-# noble-updates, noble-backports, and noble-security. A build only in Proposed cannot install there.
+# The pockets that ForePass's apt reads, from /etc/apt/sources.list.d/ubuntu.sources: noble, noble-updates,
+# noble-backports, and noble-security. The test VM's cloud image and the Temurin images both read these four, as
+# checked on 28 December 2026. A build only in Proposed cannot install there.
 _INSTALLABLE = ("Release", "Security", "Updates", "Backports")
 # The characters of an error's text that may reach the report. The text can hold a host or a reason from the network.
 _PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%&?!-]")
@@ -151,6 +152,7 @@ def run_tools_check(
     sources: Sequence[str] = (),
     fetcher: http_fetch.Fetch | None = None,
     template: Path | None = None,
+    parts: Sequence[tool_parts.Part] | None = None,
 ) -> Outcome:
     """Runs `forepass tools check` and returns what it found.
 
@@ -177,63 +179,108 @@ def run_tools_check(
         return _finish(outcome, out)
     hosts = frozenset(host for name in chosen for host in SOURCES[name])
     client = fetcher or http_fetch.Fetcher(hosts=hosts)
+    if parts is None:
+        parts = tool_parts.load(tool_parts.path_beside(code._find_tools_lock()))
     if "ubuntu" in chosen:
-        _check_ubuntu(client, template or test_vm.files_dir() / "forepass-tests.yaml", outcome)
+        pins = ubuntu_pins(template or test_vm.files_dir() / "forepass-tests.yaml", parts, outcome)
+        _check_ubuntu(client, pins, outcome)
     outcome.report = _report(outcome, chosen, stopped=False)
     return _finish(outcome, out)
 
 
-def _check_ubuntu(client: http_fetch.Fetch, template: Path, outcome: Outcome) -> None:
-    """Checks each package pin of the test VM against what Ubuntu's archive publishes for each architecture."""
+@dataclass(frozen=True)
+class UbuntuPin:
+    """One Ubuntu package that ForePass pins, in the test VM or in a self-built image.
+
+    Attributes:
+        subject: What the report calls it, such as "the test VM's package uidmap".
+        package: The binary package, such as "uidmap".
+        pinned: The pinned version.
+        series: The Ubuntu series, such as "noble".
+        arches: The processors that it must install on, such as ("arm64", "amd64").
+        consequence: What fails when Ubuntu no longer publishes the pin.
+    """
+
+    subject: str
+    package: str
+    pinned: str
+    series: str
+    arches: tuple[str, ...]
+    consequence: str
+
+
+def ubuntu_pins(template: Path, parts: Sequence[tool_parts.Part], outcome: Outcome) -> list[UbuntuPin]:
+    """Returns each Ubuntu pin of the test VM's settings file and of the record's Ubuntu parts."""
     text = template.read_text(encoding="utf-8")
-    pins = test_vm.pins(template)
+    vm = test_vm.pins(template)
     series_match = _SERIES.search(text)
-    arches = [_ARCHES[name] for name in _IMAGE_ARCH.findall(text) if name in _ARCHES]
-    if series_match is None or not arches or not pins:
+    arches = tuple(_ARCHES[name] for name in _IMAGE_ARCH.findall(text) if name in _ARCHES)
+    found: list[UbuntuPin] = []
+    if series_match is None or not arches or not vm:
         outcome.unchecked.append(Unchecked(subject="the test VM's packages", source="ubuntu",
                                            reason=f"{template.name} names no Ubuntu series, processor, or pin"))
-        return
-    series = series_match.group(1)
+    else:
+        found += [UbuntuPin(
+            subject=f"the test VM's package {package}", package=package, pinned=pinned,
+            series=series_match.group(1), arches=arches,
+            consequence=("So forepass init cannot create the VM until ForePass has a newer pin in"
+                         " containers/test-vm/forepass-tests.yaml."),
+        ) for package, pinned in sorted(vm.items())]
+    for part in parts:
+        if part.purl_type != "deb":
+            continue
+        _, path, version, qualifiers = tool_parts.purl(part.package)
+        name = path.split("/", 1)[1]
+        where = part.named_in[0]
+        found.append(UbuntuPin(
+            subject=f"the package {name} of the {', '.join(part.used_by)} image", package=name, pinned=version,
+            series=qualifiers.get("distro", "noble"),
+            arches=(qualifiers["arch"],) if "arch" in qualifiers else ("arm64", "amd64"),
+            consequence=f"So the image cannot be built until ForePass has a newer pin in {where}.",
+        ))
+    return found
+
+
+def _check_ubuntu(client: http_fetch.Fetch, pins: Sequence[UbuntuPin], outcome: Outcome) -> None:
+    """Checks each Ubuntu pin against what Ubuntu's archive publishes for each processor that it must install on."""
     checked = 0
-    for package, pinned in sorted(pins.items()):
+    for pin in pins:
         missing: list[str] = []
         newer: dict[str, set[str]] = {}
         offered: dict[str, set[str]] = {}
-        for arch in arches:
+        for arch in pin.arches:
             try:
-                published = _published(client, package, series, arch)
+                published = _published(client, pin.package, pin.series, arch)
             except http_fetch.FetchError as error:
-                outcome.unchecked.append(Unchecked(subject=f"the test VM's package {package} for {arch}",
-                                                   source="ubuntu", reason=plain(str(error)).rstrip(".")))
+                outcome.unchecked.append(Unchecked(subject=f"{pin.subject} for {arch}", source="ubuntu",
+                                                   reason=plain(str(error)).rstrip(".")))
                 continue
             if not published:
-                outcome.unchecked.append(Unchecked(subject=f"the test VM's package {package} for {arch}",
-                                                   source="ubuntu", reason=f"Ubuntu {series} publishes no such binary"))
+                outcome.unchecked.append(Unchecked(subject=f"{pin.subject} for {arch}", source="ubuntu",
+                                                   reason=f"Ubuntu {pin.series} publishes no such binary"))
                 continue
             checked += 1
-            if pinned not in {version for version, pocket in published if pocket in _INSTALLABLE}:
+            if pin.pinned not in {version for version, pocket in published if pocket in _INSTALLABLE}:
                 missing.append(arch)
                 # The builds that the report names are those of each processor that lacks the pin.
                 for version, pocket in published:
                     offered.setdefault(version, set()).add(pocket)
             for version, pocket in published:
-                if pocket in ("Security", "Updates") and debian_version.compare(version, pinned) > 0:
+                if pocket in ("Security", "Updates") and debian_version.compare(version, pin.pinned) > 0:
                     newer.setdefault(version, set()).add(pocket)
-        named = _offered(offered)
         if missing:
             outcome.items.append(Item(
-                kind="replaced-pin", subject=f"the test VM's package {package}",
-                detail=(f"ForePass pins {package} {pinned}. For {', '.join(missing)}, Ubuntu {series} publishes it in"
-                        " no pocket that the VM reads: Release, Updates, Backports, or Security. So forepass init"
-                        " cannot create the VM until ForePass has a newer pin in"
-                        " containers/test-vm/forepass-tests.yaml."
-                        f" Ubuntu publishes {named or 'no build'}."),
+                kind="replaced-pin", subject=pin.subject,
+                detail=(f"ForePass pins {pin.package} {pin.pinned}. For {', '.join(missing)}, Ubuntu {pin.series}"
+                        " publishes it in no pocket that ForePass's apt reads: Release, Updates, Backports, or"
+                        f" Security. {pin.consequence} Ubuntu publishes {_offered(offered) or 'no build'}."),
             ))
         elif newer:
             outcome.items.append(Item(
-                kind="newer-build", subject=f"the test VM's package {package}",
-                detail=(f"ForePass pins {package} {pinned}, which Ubuntu {series} still publishes. Ubuntu also"
-                        f" publishes a newer build: {_offered(newer)}. A build in Security fixes a vulnerability."),
+                kind="newer-build", subject=pin.subject,
+                detail=(f"ForePass pins {pin.package} {pin.pinned}, which Ubuntu {pin.series} still publishes. Ubuntu"
+                        f" also publishes a newer build: {_offered(newer)}. A build in Security fixes a"
+                        " vulnerability."),
             ))
     outcome.checked["ubuntu"] = checked
 

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from forepass import cli
-from forepass.core import configuration, debian_version, http_fetch, test_vm
+from forepass.core import configuration, debian_version, http_fetch, test_vm, tool_parts
 from forepass.core.errors import ForePassError
 from forepass.tracks import tools_check
 
@@ -60,8 +60,27 @@ def _template(tmp_path: Path, **changes: str) -> Path:
 
 
 def _published_as_pinned() -> dict[tuple[str, str], list[dict[str, object]]]:
-    return {(package, arch): [_entry(package, version, "Updates")]
-            for package, version in test_vm.pins(_TEMPLATE).items() for arch in ("arm64", "amd64")}
+    table = {(package, arch): [_entry(package, version, "Updates")]
+             for package, version in test_vm.pins(_TEMPLATE).items() for arch in ("arm64", "amd64")}
+    for name, version, arches in _IMAGE_DEBS:
+        for arch in arches:
+            table[(name, arch)] = [_entry(name, version, "Security")]
+    return table
+
+
+def _image_debs() -> list[tuple[str, str, tuple[str, ...]]]:
+    found = []
+    for part in tool_parts.load(test_vm.files_dir().parents[1] / tool_parts.FILE_NAME):
+        if part.purl_type == "deb":
+            _, path, version, qualifiers = tool_parts.purl(part.package)
+            found.append((path.split("/", 1)[1], version,
+                          (qualifiers["arch"],) if "arch" in qualifiers else ("arm64", "amd64")))
+    return found
+
+
+_IMAGE_DEBS = _image_debs()
+# Each pin of the test VM for two processors, and each Ubuntu part of the images for its processors.
+_CHECKED = 2 * len(test_vm.pins(_TEMPLATE)) + sum(len(arches) for _, _, arches in _IMAGE_DEBS)
 
 
 def _global(tmp_path: Path, text: str = "tools_check_network = true\n") -> str:
@@ -92,7 +111,7 @@ def test_a_pin_that_ubuntu_no_longer_publishes_is_reported_with_what_it_offers(t
         in item.detail
     assert "Ubuntu publishes 1:4.13+dfsg1-4ubuntu3.4 (Security, Updates), 1:4.13+dfsg1-4ubuntu3 (Release)" \
         in item.detail
-    assert outcome.exit_code == tools_check.EXIT_FOUND and outcome.checked == {"ubuntu": 12}
+    assert outcome.exit_code == tools_check.EXIT_FOUND and outcome.checked == {"ubuntu": _CHECKED}
 
 
 def test_a_pin_that_a_newer_security_build_supersedes_is_reported(tmp_path: Path) -> None:
@@ -112,6 +131,18 @@ def test_an_older_build_in_another_pocket_is_not_newer(tmp_path: Path) -> None:
                                   _entry("podman", "4.9.3+ds1-1ubuntu0.1", "Security")]
     outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
     assert outcome.items == [] and outcome.unchecked == [] and outcome.exit_code == tools_check.EXIT_CLEAN
+
+
+def test_an_ubuntu_part_of_an_image_that_ubuntu_replaced_is_reported_with_its_dockerfile(tmp_path: Path) -> None:
+    table = _published_as_pinned()
+    table[("git", "amd64")] = [_entry("git", "1:2.43.0-1ubuntu7.9", "Security")]
+    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    (item,) = outcome.items
+    assert item.kind == "replaced-pin" and item.subject == "the package git of the java-build image"
+    assert "For amd64, Ubuntu noble publishes it in no pocket" in item.detail
+    assert "the image cannot be built until ForePass has a newer pin in containers/java-build/Dockerfile" in item.detail
+    # xz-utils is a part of the infer image, which is for amd64 alone, so ForePass asks Launchpad for amd64 alone.
+    assert ("xz-utils", "amd64") in {(name, arches[0]) for name, _, arches in _IMAGE_DEBS if len(arches) == 1}
 
 
 def test_a_pin_published_only_in_proposed_is_replaced_since_the_vm_does_not_read_proposed(tmp_path: Path) -> None:
@@ -143,7 +174,7 @@ def test_a_source_that_fails_leaves_its_parts_not_checked(tmp_path: Path) -> Non
     assert [part.subject for part in outcome.unchecked] == [
         "the test VM's package netavark for arm64", "the test VM's package netavark for amd64"]
     assert "HTTP 503" in outcome.unchecked[0].reason and outcome.exit_code == tools_check.EXIT_UNCHECKED
-    assert outcome.checked == {"ubuntu": 10}
+    assert outcome.checked == {"ubuntu": _CHECKED - 2}
 
 
 def test_text_of_a_bad_form_never_reaches_the_report(tmp_path: Path) -> None:
@@ -163,7 +194,7 @@ def test_the_report_and_its_data_go_only_to_the_folder_of_out(tmp_path: Path) ->
                                           fetcher=_Launchpad(_published_as_pinned()))
     assert sorted(path.name for path in out.iterdir()) == ["tools-check.json", "tools-check.md"]
     data = json.loads((out / "tools-check.json").read_text(encoding="utf-8"))
-    assert data == {"items": [], "unchecked": [], "checked": {"ubuntu": 12}, "exit_code": 0}
+    assert data == {"items": [], "unchecked": [], "checked": {"ubuntu": _CHECKED}, "exit_code": 0}
     assert outcome.written == [out / "tools-check.md", out / "tools-check.json"]
 
 
@@ -175,7 +206,7 @@ def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
 def test_the_command_line_runs_the_check_and_refuses_upgrade(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(http_fetch, "Fetcher", lambda **kwargs: _Launchpad(_published_as_pinned()))
     assert cli.main(["tools", "check", "--global-config", _global(tmp_path)]) == 0
-    assert "checked 12 part(s) from ubuntu" in capsys.readouterr().out
+    assert f"checked {_CHECKED} part(s) from ubuntu" in capsys.readouterr().out
     assert cli.main(["tools", "upgrade"]) == 2
 
 
@@ -264,7 +295,7 @@ def test_the_real_archive_reports_a_planted_replaced_pin_and_a_superseded_one(tm
     kinds = {item.subject: item.kind for item in outcome.items}
     assert kinds["the test VM's package uidmap"] == "replaced-pin", outcome.report
     assert kinds["the test VM's package podman"] == "newer-build", outcome.report
-    assert outcome.unchecked == [] and outcome.checked == {"ubuntu": 12}, outcome.report
+    assert outcome.unchecked == [] and outcome.checked == {"ubuntu": _CHECKED}, outcome.report
     # Each pin that ForePass ships still installs. When this fails, forepass init fails too: update the pin.
     current = tools_check.run_tools_check(global_config=_global(tmp_path))
     assert not [item for item in current.items if item.kind == "replaced-pin"], current.report
