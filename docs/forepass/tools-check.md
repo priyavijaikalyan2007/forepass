@@ -118,7 +118,57 @@ per-target `forepass.toml` that sets one fails.
 The option `--global-config` names the global file. See
 [Configuration](configuration.md).
 
+## What ForePass records about each tool
+
+`tools.parts.toml`, beside `tools.lock`, records each part of each tool. A
+part is a package or an image that a tool is made of:
+
+- For a tool that runs an upstream image, such as gitleaks, the parts are the
+  image, by its digest, and the tool's own package.
+- For an image that ForePass builds, such as the PIT image, the parts are what
+  its Dockerfile and build script name. That means the base image, and each
+  jar, Python, npm, NuGet, or Ubuntu package.
+
+A package that pip, npm, or Ubuntu brings in is not a part, so the command
+does not check it. For example, the bandit image's Dockerfile names bandit
+alone, and pip installs six more packages. The record holds bandit, and not
+the six.
+
+Each part names its package by a package URL, such as
+`pkg:maven/org.pitest/pitest@1.31.0`. Beside it, the record holds the part's
+baseline: what its sources showed when ForePass pinned it.
+
+| Field | What it holds | Its source |
+|---|---|---|
+| `repository` | The source repository | The part's registry, such as Maven Central or PyPI |
+| `tag`, `commit` | The release tag, and the commit that it named | `git ls-remote` |
+| `license` | The SPDX license at the tag | GitHub's API, or the license file when GitHub names none |
+| `declared_license` | The license that the registry declares | The part's registry |
+| `owner_id`, `repository_id` | The IDs of the owner and the repository | GitHub's API |
+| `note` | Why a field is empty | ForePass |
+
+An ID stays the same when a repository is renamed or moved. So a later check
+can tell a move from a new repository of the same name. For an annotated tag,
+`commit` is the commit that the tag points at, not the tag itself.
+
+A test checks that the record holds each pin of each Dockerfile, build
+script, requirements file, `package.json`, and `tools.lock`. It also checks
+that each file that a part names holds that part.
+
+To refresh the baseline after a pin changes, run this from the repository root,
+then review the diff:
+
+```sh
+.venv/bin/python scripts/refresh_tool_parts.py --github-login current
+```
+
+The option `--github-login` takes the same values as the setting
+`github_login`. The script keeps each value that the record holds, and it
+prints each one that a source now shows otherwise.
+
 ## Limits
 
-- The command checks the test VM's pins only, so far. Advisories for each tool,
-  and the state of each tool's repository, are tracked by Feature #316.
+- The command checks the test VM's pins only, so far. Advisories for each part
+  (#491), and the state of each part's repository (#492), come next.
+- The VM's Ubuntu cloud image is pinned by its digest, and the command does not
+  check it. The command checks the packages that ForePass adds to it.

@@ -1,0 +1,1077 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: cc5ad604-d0ca-4197-8ac4-c1c5a58b5680
+# Created: 2026
+
+# Each part of each tool in tools.lock, with its baseline at pin time (#489, #490).
+# A part is a package, named by its package URL, or an image, named by its digest.
+# For a self-built image, the parts are what its Dockerfile and build script name.
+# A test checks that this file and those files agree.
+#
+# Edit the identity of a part by hand: name, package or image, used_by, main_of,
+# named_in, and repository or tag when the refresh script cannot find them.
+# scripts/refresh_tool_parts.py fills the rest from each part's own registry,
+# git ls-remote, and GitHub's API. Review its diff, then commit.
+
+[[part]]
+name = "eclipse-temurin 21"
+image = "eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138"
+used_by = ["archunit", "dependency-check", "errorprone", "freemarker", "infer", "java-build", "jazzer", "osv-scanner", "pit", "pmd", "spotbugs", "velocity"]
+named_in = ["containers/archunit/Dockerfile", "containers/dependency-check/Dockerfile", "containers/errorprone/Dockerfile", "containers/freemarker/Dockerfile", "containers/infer/Dockerfile", "containers/java-build/Dockerfile", "containers/jazzer/Dockerfile", "containers/osv-scanner/Dockerfile", "containers/pit/Dockerfile", "containers/pmd/Dockerfile", "containers/spotbugs/Dockerfile", "containers/velocity/Dockerfile"]
+
+[[part]]
+name = "eclipse-temurin 25"
+image = "eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1"
+used_by = ["errorprone", "infer", "java-build", "jazzer", "pit", "pmd", "spotbugs"]
+named_in = ["containers/errorprone/Dockerfile", "containers/infer/Dockerfile", "containers/java-build/Dockerfile", "containers/jazzer/Dockerfile", "containers/pit/Dockerfile", "containers/pmd/Dockerfile", "containers/spotbugs/Dockerfile"]
+
+[[part]]
+name = "eclipse-temurin 17"
+image = "eclipse-temurin:17-jdk-noble@sha256:e1023fefc4dc08fe5d48911edd23a43534c131cd06565857761a6485c59066c4"
+used_by = ["java-build"]
+named_in = ["containers/java-build/Dockerfile"]
+
+[[part]]
+name = "python 3.12"
+image = "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+used_by = ["actionlint", "bandit", "compose", "detect-secrets", "djlint", "jinja", "opengrep", "ruff", "shellcheck", "forepass-test"]
+named_in = ["containers/actionlint/Dockerfile", "containers/bandit/Dockerfile", "containers/compose/Dockerfile", "containers/detect-secrets/Dockerfile", "containers/djlint/Dockerfile", "containers/jinja/Dockerfile", "containers/opengrep/Dockerfile", "containers/ruff/Dockerfile", "containers/shellcheck/Dockerfile", "containers/test/Dockerfile"]
+
+[[part]]
+name = "node 22"
+image = "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+used_by = ["eslint", "template-js"]
+named_in = ["containers/eslint/Dockerfile", "containers/template-js/Dockerfile"]
+
+[[part]]
+name = "debian bookworm"
+image = "debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+used_by = ["opengrep"]
+named_in = ["containers/opengrep/Dockerfile"]
+
+[[part]]
+name = "postgres 17"
+image = "postgres:17@sha256:e42539a54ee3e82e21f19d7eded61b579869585f86b90b5e851ff0d3dd8b4001"
+used_by = ["plpgsql_check"]
+named_in = ["containers/plpgsql_check/Dockerfile"]
+
+[[part]]
+name = "dotnet sdk 10.0"
+image = "mcr.microsoft.com/dotnet/sdk:10.0@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e"
+used_by = ["dotnet"]
+main_of = "dotnet"
+named_in = ["containers/dotnet/Dockerfile"]
+
+[[part]]
+name = "trufflehog image"
+image = "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
+used_by = ["trufflehog"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "trufflehog"
+package = "pkg:golang/github.com/trufflesecurity/trufflehog/v3@v3.100.1"
+used_by = ["trufflehog"]
+main_of = "trufflehog"
+named_in = ["tools.lock"]
+repository = "https://github.com/trufflesecurity/trufflehog"
+tag = "v3.100.1"
+commit = "4ef51f69ca6347aaa76a5e64a87eac9c0c909f71"
+license = "AGPL-3.0"
+owner_id = 79229934
+repository_id = 77726177
+
+[[part]]
+name = "hadolint image"
+image = "hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
+used_by = ["hadolint"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "hadolint"
+package = "pkg:github/hadolint/hadolint@v2.16.1"
+used_by = ["hadolint"]
+main_of = "hadolint"
+named_in = ["tools.lock"]
+repository = "https://github.com/hadolint/hadolint"
+tag = "v2.16.1"
+commit = "362774a60f0f9bec4aabb7c6c367a7c40630ee00"
+license = "GPL-3.0"
+owner_id = 34047791
+repository_id = 46234189
+
+[[part]]
+name = "sqlfluff image"
+image = "sqlfluff/sqlfluff@sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa"
+used_by = ["sqlfluff"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "sqlfluff"
+package = "pkg:pypi/sqlfluff@4.6.0"
+used_by = ["sqlfluff"]
+main_of = "sqlfluff"
+named_in = ["tools.lock"]
+repository = "https://github.com/sqlfluff/sqlfluff"
+tag = "4.6.0"
+commit = "b623d891afe88ca7866fed41c57175db8f027867"
+license = "MIT"
+declared_license = "MIT License"
+owner_id = 71874918
+repository_id = 155790228
+
+[[part]]
+name = "dclint image"
+image = "zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
+used_by = ["dclint"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "dclint"
+package = "pkg:npm/dclint@3.1.0"
+used_by = ["dclint"]
+main_of = "dclint"
+named_in = ["tools.lock"]
+repository = "https://github.com/zavoloklom/docker-compose-linter"
+tag = "v3.1.0"
+commit = "472be0872d03fbcb9d3b53b9c69eba00aeabb9af"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 4151869
+repository_id = 845738739
+
+[[part]]
+name = "kics image"
+image = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
+used_by = ["kics"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "kics"
+package = "pkg:golang/github.com/Checkmarx/kics/v2@v2.2.3"
+used_by = ["kics"]
+main_of = "kics"
+named_in = ["tools.lock"]
+repository = "https://github.com/Checkmarx/kics"
+tag = "v2.2.3"
+commit = "79706294ea1647dbaea9c0cd0aeaed6a89525c2c"
+license = "Apache-2.0"
+owner_id = 15811295
+repository_id = 278200746
+
+[[part]]
+name = "gitleaks image"
+image = "ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+used_by = ["gitleaks"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "gitleaks"
+package = "pkg:golang/github.com/zricethezav/gitleaks/v8@v8.30.1"
+used_by = ["gitleaks"]
+main_of = "gitleaks"
+named_in = ["tools.lock"]
+repository = "https://github.com/gitleaks/gitleaks"
+tag = "v8.30.1"
+commit = "83d9cd684c87d95d656c1458ef04895a7f1cbd8e"
+license = "MIT"
+owner_id = 90395851
+repository_id = 119190187
+
+[[part]]
+name = "archunit"
+package = "pkg:maven/com.tngtech.archunit/archunit@1.5.1"
+used_by = ["archunit"]
+main_of = "archunit"
+named_in = ["containers/archunit/Dockerfile"]
+repository = "https://github.com/TNG/ArchUnit"
+tag = "v1.5.1"
+commit = "6c2d659e5681b50541930d236a8c46aed5e44a5c"
+license = "Apache-2.0"
+declared_license = "The Apache Software License, Version 2.0 OR BSD"
+owner_id = 432256
+repository_id = 88962042
+
+[[part]]
+name = "slf4j-api"
+package = "pkg:maven/org.slf4j/slf4j-api@2.0.20"
+used_by = ["archunit", "velocity"]
+named_in = ["containers/archunit/Dockerfile", "containers/velocity/Dockerfile"]
+repository = "https://github.com/qos-ch/slf4j"
+tag = "v_2.0.20"
+commit = "58d80a4fe8f2e811707fcfba4d292b5d62fc2fe9"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 1521407
+repository_id = 283187
+
+[[part]]
+name = "velocity-engine-core"
+package = "pkg:maven/org.apache.velocity/velocity-engine-core@2.5"
+used_by = ["velocity"]
+main_of = "velocity"
+named_in = ["containers/velocity/Dockerfile"]
+repository = "https://github.com/apache/velocity-engine"
+tag = "2.5"
+commit = "9acf548f5f33594fc80b48f9a1ca5d207e672294"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 47359
+repository_id = 14612016
+
+[[part]]
+name = "commons-lang3 3.20.0"
+package = "pkg:maven/org.apache.commons/commons-lang3@3.20.0"
+used_by = ["velocity"]
+named_in = ["containers/velocity/Dockerfile"]
+repository = "https://github.com/apache/commons-lang"
+tag = "rel/commons-lang-3.20.0"
+commit = "598dfc163b8b410fb3bb8794521206ec8dcec82a"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 47359
+repository_id = 206378
+
+[[part]]
+name = "freemarker"
+package = "pkg:maven/org.freemarker/freemarker@2.3.35"
+used_by = ["freemarker"]
+main_of = "freemarker"
+named_in = ["containers/freemarker/Dockerfile"]
+repository = "https://github.com/apache/freemarker"
+tag = "v2.3.35"
+commit = "53ca7ae87d536f8a5a6fea6cce74d73f3b549bac"
+license = "Apache-2.0"
+declared_license = "Apache License, Version 2.0"
+owner_id = 47359
+repository_id = 41902290
+
+[[part]]
+name = "error_prone_core"
+package = "pkg:maven/com.google.errorprone/error_prone_core@2.54.0"
+used_by = ["errorprone"]
+main_of = "errorprone"
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/google/error-prone"
+tag = "v2.54.0"
+commit = "b6f7ebf65f0b8ff9aafba06ed497be19bb1fb540"
+license = "Apache-2.0"
+declared_license = "Apache 2.0"
+owner_id = 1342004
+repository_id = 23206290
+
+[[part]]
+name = "nullaway"
+package = "pkg:maven/com.uber.nullaway/nullaway@0.14.4"
+used_by = ["errorprone"]
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/apache/nullaway"
+tag = "v0.14.4"
+commit = "5be6a1d8059c43bd61059faf6097a50b41e5ad8f"
+license = "MIT"
+declared_license = "The MIT License"
+owner_id = 47359
+repository_id = 102137661
+
+[[part]]
+name = "dataflow-errorprone"
+package = "pkg:maven/io.github.eisop/dataflow-errorprone@3.41.0-eisop1"
+used_by = ["errorprone"]
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/eisop/checker-framework"
+tag = "checker-framework-3.41.0-eisop1"
+commit = "c08538fbc8e167a931cbe405614b52663a8e67be"
+license = "GPL-2.0 WITH Classpath-exception-2.0"
+declared_license = "GNU General Public License, version 2 (GPL2), with the classpath exception"
+owner_id = 15527301
+repository_id = 45707992
+note = "The license file names GPL-2.0 with the Classpath exception for most of the Checker Framework, and MIT for its annotations."
+
+[[part]]
+name = "checker-qual"
+package = "pkg:maven/org.checkerframework/checker-qual@4.3.1"
+used_by = ["errorprone"]
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/typetools/checker-framework"
+tag = "checker-framework-4.3.1"
+commit = "8987859683707cb82337d65c43ac313eef41d9b7"
+license = "MIT"
+declared_license = "The MIT License"
+owner_id = 12883499
+repository_id = 38488726
+note = "The license file names MIT for checker-qual, and GPL-2.0 with the Classpath exception for most of the rest."
+
+[[part]]
+name = "dataflow-nullaway"
+package = "pkg:maven/org.checkerframework/dataflow-nullaway@4.3.1"
+used_by = ["errorprone"]
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/typetools/checker-framework"
+tag = "checker-framework-4.3.1"
+commit = "8987859683707cb82337d65c43ac313eef41d9b7"
+license = "GPL-2.0 WITH Classpath-exception-2.0"
+declared_license = "GNU General Public License, version 2 (GPL2), with the classpath exception"
+owner_id = 12883499
+repository_id = 38488726
+note = "The license file names GPL-2.0 with the Classpath exception for most of the Checker Framework, and MIT for its annotations."
+
+[[part]]
+name = "jspecify"
+package = "pkg:maven/org.jspecify/jspecify@1.0.1"
+used_by = ["errorprone"]
+named_in = ["containers/errorprone/Dockerfile"]
+repository = "https://github.com/jspecify/jspecify"
+tag = "v1.0.1"
+commit = "ce9bec0b8895f424d999d31e3a1bd33694ee4c0c"
+license = "Apache-2.0"
+declared_license = "The Apache License, Version 2.0"
+owner_id = 62613375
+repository_id = 149152428
+
+[[part]]
+name = "jazzer"
+package = "pkg:maven/com.code-intelligence/jazzer@0.30.0"
+used_by = ["jazzer"]
+main_of = "jazzer"
+named_in = ["containers/jazzer/Dockerfile"]
+repository = "https://github.com/CodeIntelligenceTesting/jazzer"
+tag = "v0.30.0"
+commit = "dd9416b74d263b56fc848cd782b061baf5f962a6"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 64019151
+repository_id = 333867901
+
+[[part]]
+name = "jazzer-api"
+package = "pkg:maven/com.code-intelligence/jazzer-api@0.30.0"
+used_by = ["jazzer"]
+named_in = ["containers/jazzer/Dockerfile"]
+repository = "https://github.com/CodeIntelligenceTesting/jazzer"
+tag = "v0.30.0"
+commit = "dd9416b74d263b56fc848cd782b061baf5f962a6"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 64019151
+repository_id = 333867901
+
+[[part]]
+name = "jazzer-junit"
+package = "pkg:maven/com.code-intelligence/jazzer-junit@0.30.0"
+used_by = ["jazzer"]
+named_in = ["containers/jazzer/Dockerfile"]
+repository = "https://github.com/CodeIntelligenceTesting/jazzer"
+tag = "v0.30.0"
+commit = "dd9416b74d263b56fc848cd782b061baf5f962a6"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 64019151
+repository_id = 333867901
+
+[[part]]
+name = "pitest"
+package = "pkg:maven/org.pitest/pitest@1.31.0"
+used_by = ["pit"]
+main_of = "pit"
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/hcoles/pitest"
+tag = "1.31.0"
+commit = "6f80bc07599e7fb4522d640797193806ddd266fa"
+license = "Apache-2.0"
+declared_license = "The Apache Software License, Version 2.0"
+owner_id = 1891135
+repository_id = 15717393
+
+[[part]]
+name = "pitest-entry"
+package = "pkg:maven/org.pitest/pitest-entry@1.31.0"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/hcoles/pitest"
+tag = "1.31.0"
+commit = "6f80bc07599e7fb4522d640797193806ddd266fa"
+license = "Apache-2.0"
+declared_license = "The Apache Software License, Version 2.0"
+owner_id = 1891135
+repository_id = 15717393
+
+[[part]]
+name = "pitest-command-line"
+package = "pkg:maven/org.pitest/pitest-command-line@1.31.0"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/hcoles/pitest"
+tag = "1.31.0"
+commit = "6f80bc07599e7fb4522d640797193806ddd266fa"
+license = "Apache-2.0"
+declared_license = "The Apache Software License, Version 2.0"
+owner_id = 1891135
+repository_id = 15717393
+
+[[part]]
+name = "pitest-junit5-plugin"
+package = "pkg:maven/org.pitest/pitest-junit5-plugin@1.2.3"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/pitest/pitest-junit5-plugin"
+tag = "1.2.3"
+commit = "e05e0f1126e808a0c9f04b39c511916baa211e74"
+license = "Apache-2.0"
+declared_license = "The Apache Software License, Version 2.0"
+owner_id = 29212353
+repository_id = 104104672
+
+[[part]]
+name = "asm"
+package = "pkg:maven/org.ow2.asm/asm@9.11"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://gitlab.ow2.org/asm/asm"
+tag = "ASM_9_11"
+commit = "baeba2ca4e5f8196795340b015ca8b69f39740f5"
+declared_license = "BSD-3-Clause"
+note = "The repository is on gitlab.ow2.org, whose API ForePass does not read, so the record has no IDs and no license from the host."
+
+[[part]]
+name = "asm-analysis"
+package = "pkg:maven/org.ow2.asm/asm-analysis@9.11"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://gitlab.ow2.org/asm/asm"
+tag = "ASM_9_11"
+commit = "baeba2ca4e5f8196795340b015ca8b69f39740f5"
+declared_license = "BSD-3-Clause"
+note = "The repository is on gitlab.ow2.org, whose API ForePass does not read, so the record has no IDs and no license from the host."
+
+[[part]]
+name = "asm-commons"
+package = "pkg:maven/org.ow2.asm/asm-commons@9.11"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://gitlab.ow2.org/asm/asm"
+tag = "ASM_9_11"
+commit = "baeba2ca4e5f8196795340b015ca8b69f39740f5"
+declared_license = "BSD-3-Clause"
+note = "The repository is on gitlab.ow2.org, whose API ForePass does not read, so the record has no IDs and no license from the host."
+
+[[part]]
+name = "asm-tree"
+package = "pkg:maven/org.ow2.asm/asm-tree@9.11"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://gitlab.ow2.org/asm/asm"
+tag = "ASM_9_11"
+commit = "baeba2ca4e5f8196795340b015ca8b69f39740f5"
+declared_license = "BSD-3-Clause"
+note = "The repository is on gitlab.ow2.org, whose API ForePass does not read, so the record has no IDs and no license from the host."
+
+[[part]]
+name = "asm-util"
+package = "pkg:maven/org.ow2.asm/asm-util@9.11"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://gitlab.ow2.org/asm/asm"
+tag = "ASM_9_11"
+commit = "baeba2ca4e5f8196795340b015ca8b69f39740f5"
+declared_license = "BSD-3-Clause"
+note = "The repository is on gitlab.ow2.org, whose API ForePass does not read, so the record has no IDs and no license from the host."
+
+[[part]]
+name = "commons-lang3 3.18.0"
+package = "pkg:maven/org.apache.commons/commons-lang3@3.18.0"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/apache/commons-lang"
+tag = "rel/commons-lang-3.18.0"
+commit = "5b59487808d0b86a94ad7a1ebd4c200e09b7be09"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 47359
+repository_id = 206378
+
+[[part]]
+name = "commons-text"
+package = "pkg:maven/org.apache.commons/commons-text@1.14.0"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/apache/commons-text"
+tag = "rel/commons-text-1.14.0"
+commit = "0a343ae4eec94a028d875d8c2200e7f5620d152c"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 47359
+repository_id = 26426726
+
+[[part]]
+name = "jopt-simple"
+package = "pkg:maven/net.sf.jopt-simple/jopt-simple@4.9"
+used_by = ["pit"]
+named_in = ["containers/pit/Dockerfile"]
+repository = "https://github.com/jopt-simple/jopt-simple"
+tag = "jopt-simple-4.9"
+commit = "e1988a389a86bc7f1d6c27065795d35007c9dc1e"
+license = "MIT"
+declared_license = "The MIT License"
+owner_id = 26823110
+repository_id = 1584506
+
+[[part]]
+name = "spotbugs"
+package = "pkg:maven/com.github.spotbugs/spotbugs@4.10.5"
+used_by = ["spotbugs"]
+main_of = "spotbugs"
+named_in = ["containers/spotbugs/Dockerfile"]
+repository = "https://github.com/spotbugs/spotbugs"
+tag = "4.10.5"
+commit = "6816eb256805aa6eed1dced23e6a4aea08cc6660"
+license = "LGPL-2.1"
+declared_license = "GNU LESSER GENERAL PUBLIC LICENSE, Version 2.1"
+owner_id = 23269302
+repository_id = 72889410
+
+[[part]]
+name = "findsecbugs-plugin"
+package = "pkg:maven/com.h3xstream.findsecbugs/findsecbugs-plugin@1.14.0"
+used_by = ["spotbugs"]
+named_in = ["containers/spotbugs/Dockerfile"]
+repository = "https://github.com/find-sec-bugs/find-sec-bugs"
+tag = "version-1.14.0"
+commit = "ba1fa607d0640fda8a26e5479c87c1a98394c6d3"
+license = "LGPL-3.0"
+declared_license = "GNU Lesser General Public License"
+owner_id = 16162781
+repository_id = 4354801
+
+[[part]]
+name = "apache-maven"
+package = "pkg:maven/org.apache.maven/apache-maven@3.10.3"
+used_by = ["java-build"]
+main_of = "java-build"
+named_in = ["containers/java-build/Dockerfile"]
+repository = "https://github.com/apache/maven"
+tag = "maven-3.10.3"
+commit = "4234abdc589185140e07bdddc1df8641e20288df"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 47359
+repository_id = 206483
+
+[[part]]
+name = "dependency-check"
+package = "pkg:github/dependency-check/DependencyCheck@v13.1.0"
+used_by = ["dependency-check"]
+main_of = "dependency-check"
+named_in = ["containers/dependency-check/Dockerfile"]
+repository = "https://github.com/dependency-check/DependencyCheck"
+tag = "v13.1.0"
+commit = "0cc68ad305576088be943ce5f5c3b9cd1f4f7f9d"
+license = "Apache-2.0"
+owner_id = 50874977
+repository_id = 5663857
+
+[[part]]
+name = "pmd"
+package = "pkg:github/pmd/pmd@pmd_releases/7.30.0"
+used_by = ["pmd"]
+main_of = "pmd"
+named_in = ["containers/pmd/Dockerfile"]
+repository = "https://github.com/pmd/pmd"
+tag = "pmd_releases/7.30.0"
+commit = "c07be4e769c304d9bfc58ab9f24daa92d0c5cf4f"
+license = "LicenseRef-PMD-BSD-style AND Apache-2.0"
+declared_license = "BSD-style"
+owner_id = 1958157
+repository_id = 4992906
+note = "The license file holds PMD's BSD-style license, which has no SPDX ID, and the Apache License 2.0. PMD's POM declares BSD-style."
+
+[[part]]
+name = "actionlint"
+package = "pkg:golang/github.com/rhysd/actionlint@v1.7.12"
+used_by = ["actionlint"]
+main_of = "actionlint"
+named_in = ["containers/actionlint/Dockerfile"]
+repository = "https://github.com/rhysd/actionlint"
+tag = "v1.7.12"
+commit = "914e7df21a07ef503a81201c76d2b11c789d3fca"
+license = "MIT"
+owner_id = 823277
+repository_id = 370668507
+
+[[part]]
+name = "shellcheck"
+package = "pkg:hackage/ShellCheck@0.12.0"
+used_by = ["actionlint", "shellcheck"]
+main_of = "shellcheck"
+named_in = ["containers/actionlint/Dockerfile", "containers/shellcheck/Dockerfile"]
+repository = "https://github.com/koalaman/shellcheck"
+tag = "v0.12.0"
+commit = "5e068a5700cfc7e21db525029ec393626d36fbd4"
+license = "GPL-3.0"
+declared_license = "GPL-3"
+owner_id = 2818758
+repository_id = 6731432
+
+[[part]]
+name = "compose"
+package = "pkg:golang/github.com/docker/compose/v5@v5.8.1"
+used_by = ["compose"]
+main_of = "compose"
+named_in = ["containers/compose/Dockerfile"]
+repository = "https://github.com/docker/compose"
+tag = "v5.8.1"
+commit = "60046ef6022f64924562cb01806aaee0353ea5a1"
+license = "Apache-2.0"
+owner_id = 5429470
+repository_id = 15045751
+
+[[part]]
+name = "opengrep"
+package = "pkg:github/opengrep/opengrep@v2.1.0"
+used_by = ["opengrep"]
+main_of = "opengrep"
+named_in = ["containers/opengrep/Dockerfile"]
+repository = "https://github.com/opengrep/opengrep"
+tag = "v2.1.0"
+commit = "68a00d2db5c33efc871c59524053887280f2cd7c"
+license = "LGPL-2.1"
+owner_id = 194138787
+repository_id = 903510992
+
+[[part]]
+name = "osv-scanner"
+package = "pkg:golang/github.com/google/osv-scanner/v2@v2.7.1"
+used_by = ["osv-scanner"]
+main_of = "osv-scanner"
+named_in = ["containers/osv-scanner/Dockerfile"]
+repository = "https://github.com/google/osv-scanner"
+tag = "v2.7.1"
+commit = "02f96a40691c2d155fdda799af436e111231e365"
+license = "Apache-2.0"
+owner_id = 1342004
+repository_id = 565629124
+
+[[part]]
+name = "infer"
+package = "pkg:github/facebook/infer@v1.3.0"
+used_by = ["infer"]
+main_of = "infer"
+named_in = ["containers/infer/Dockerfile"]
+repository = "https://github.com/meta/infer"
+tag = "v1.3.0"
+commit = "410a6d9394b9c9794bf9469ee0e1aa8d3ae91031"
+license = "MIT"
+owner_id = 69631
+repository_id = 29857799
+
+[[part]]
+name = "plpgsql_check"
+package = "pkg:github/okbob/plpgsql_check@v2.12.1"
+used_by = ["plpgsql_check"]
+main_of = "plpgsql_check"
+named_in = ["containers/plpgsql_check/Dockerfile", "containers/plpgsql_check/build.sh"]
+repository = "https://github.com/okbob/plpgsql_check"
+tag = "v2.12.1"
+commit = "12c9e748218eac6c04a5dd57b4a6974826fbbf6d"
+license = "MIT"
+owner_id = 546675
+repository_id = 15437182
+
+[[part]]
+name = "bats-core"
+package = "pkg:github/bats-core/bats-core@v1.14.0"
+used_by = ["forepass-test"]
+main_of = "forepass-test"
+named_in = ["containers/test/Dockerfile"]
+repository = "https://github.com/bats-core/bats-core"
+tag = "v1.14.0"
+commit = "eb7f42f8d608ac693d7a4b67474f6714ea68cfc5"
+license = "MIT"
+owner_id = 32112113
+repository_id = 104130720
+
+[[part]]
+name = "xz-utils"
+package = "pkg:deb/ubuntu/xz-utils@5.6.1+really5.4.5-1ubuntu0.4?distro=noble"
+used_by = ["infer"]
+named_in = ["containers/infer/Dockerfile"]
+note = "An Ubuntu package. Ubuntu's archive is its source, so it has no repository of its own."
+
+[[part]]
+name = "git"
+package = "pkg:deb/ubuntu/git@1:2.43.0-1ubuntu7.5?distro=noble"
+used_by = ["java-build"]
+named_in = ["containers/java-build/Dockerfile"]
+note = "An Ubuntu package. Ubuntu's archive is its source, so it has no repository of its own."
+
+[[part]]
+name = "bandit"
+package = "pkg:pypi/bandit@1.9.4"
+used_by = ["bandit"]
+main_of = "bandit"
+named_in = ["containers/bandit/Dockerfile"]
+repository = "https://github.com/PyCQA/bandit"
+tag = "1.9.4"
+commit = "92ae8b82fb422a639f0ed8d99e96cea769594e08"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 8749848
+repository_id = 131129792
+
+[[part]]
+name = "detect-secrets"
+package = "pkg:pypi/detect-secrets@1.5.0"
+used_by = ["detect-secrets"]
+main_of = "detect-secrets"
+named_in = ["containers/detect-secrets/Dockerfile"]
+repository = "https://github.com/Yelp/detect-secrets"
+tag = "v1.5.0"
+commit = "01886c8a910c64595c47f186ca1ffc0b77fa5458"
+license = "Apache-2.0"
+declared_license = "Apache Software License"
+owner_id = 49071
+repository_id = 113111650
+
+[[part]]
+name = "ruff"
+package = "pkg:pypi/ruff@0.17.6"
+used_by = ["ruff"]
+main_of = "ruff"
+named_in = ["containers/ruff/Dockerfile"]
+repository = "https://github.com/astral-sh/ruff"
+tag = "0.17.6"
+commit = "a7ba68b4919e56b6af949a42b2da38fe4eec67a9"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 115962839
+repository_id = 523043277
+
+[[part]]
+name = "jinja2"
+package = "pkg:pypi/jinja2@3.1.6"
+used_by = ["jinja"]
+main_of = "jinja"
+named_in = ["containers/jinja/Dockerfile"]
+repository = "https://github.com/pallets/jinja"
+tag = "3.1.6"
+commit = "15206881c006c79667fe5154fe80c01c65410679"
+license = "BSD-3-Clause"
+declared_license = "BSD License"
+owner_id = 16748505
+repository_id = 994551
+
+[[part]]
+name = "markupsafe"
+package = "pkg:pypi/markupsafe@3.0.4"
+used_by = ["jinja"]
+named_in = ["containers/jinja/Dockerfile"]
+repository = "https://github.com/pallets/markupsafe"
+tag = "3.0.4"
+commit = "ece26078ec168ebac69f02877238e68d4b376c91"
+license = "BSD-3-Clause"
+declared_license = "BSD-3-Clause"
+owner_id = 16748505
+repository_id = 734244
+
+[[part]]
+name = "pyflakes"
+package = "pkg:pypi/pyflakes@4.1.0"
+used_by = ["actionlint"]
+named_in = ["containers/actionlint/requirements.txt"]
+repository = "https://github.com/PyCQA/pyflakes"
+tag = "4.1.0"
+commit = "5324946c5d8602697f5df6d98ad162920b3e5d61"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 8749848
+repository_id = 18508013
+
+[[part]]
+name = "djlint"
+package = "pkg:pypi/djlint@1.54.8"
+used_by = ["djlint"]
+main_of = "djlint"
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/djlint/djLint"
+tag = "v1.54.8"
+commit = "bc48d0c079c4355040aa3bd38b1a2de55114a973"
+license = "GPL-3.0"
+declared_license = "GPL-3.0-or-later"
+owner_id = 154460599
+repository_id = 385344359
+
+[[part]]
+name = "click"
+package = "pkg:pypi/click@8.5.1"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/pallets/click"
+tag = "8.5.1"
+commit = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+license = "BSD-3-Clause"
+declared_license = "BSD-3-Clause"
+owner_id = 16748505
+repository_id = 19103692
+
+[[part]]
+name = "cssbeautifier"
+package = "pkg:pypi/cssbeautifier@2.0.3"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/beautifier/js-beautify"
+tag = "v2.0.3"
+commit = "20ff725dbe9fe28fbf779c3ef38efdd827cea995"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 22065016
+repository_id = 84822
+
+[[part]]
+name = "editorconfig"
+package = "pkg:pypi/editorconfig@0.17.1"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/editorconfig/editorconfig-core-py"
+tag = "v0.17.1"
+commit = "5efc89badd322e31234e5987584ebc7f5a74334f"
+license = "BSD-2-Clause AND PSF-2.0"
+declared_license = "PSF-2.0"
+owner_id = 1165674
+repository_id = 3612826
+note = "The license file names BSD-2-Clause, and the PSF license for fnmatch.py and ini.py."
+
+[[part]]
+name = "jsbeautifier"
+package = "pkg:pypi/jsbeautifier@2.0.3"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/beautifier/js-beautify"
+tag = "v2.0.3"
+commit = "20ff725dbe9fe28fbf779c3ef38efdd827cea995"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 22065016
+repository_id = 84822
+
+[[part]]
+name = "json5"
+package = "pkg:pypi/json5@0.17.3"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/dpranke/pyjson5"
+tag = "v0.17.3"
+commit = "835dc3539de8298ae60efacc5230e3577df97590"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 513897
+repository_id = 32901126
+
+[[part]]
+name = "pathspec"
+package = "pkg:pypi/pathspec@1.1.1"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/cpburnz/python-pathspec"
+tag = "v1.1.1"
+commit = "ecf71a99ca739479d450b9830f43416ea0c519c7"
+license = "MPL-2.0"
+declared_license = "Mozilla Public License 2.0 (MPL 2.0)"
+owner_id = 2126043
+repository_id = 14648551
+
+[[part]]
+name = "pyyaml"
+package = "pkg:pypi/pyyaml@6.0.4"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/yaml/pyyaml"
+tag = "6.0.4"
+commit = "575f0e87bcc3b95f4df8da4aaddb0bef4e4553fc"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 69535
+repository_id = 2700147
+
+[[part]]
+name = "regex"
+package = "pkg:pypi/regex@2026.12.10"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/mrabarnett/mrab-regex"
+tag = "2026.12.10"
+commit = "a8b727e6ade374db771c0aa3d7e53325f8e7934a"
+license = "Apache-2.0 AND CNRI-Python"
+declared_license = "Apache-2.0 AND CNRI-Python"
+owner_id = 24500011
+repository_id = 309446978
+
+[[part]]
+name = "typing-extensions"
+package = "pkg:pypi/typing-extensions@4.16.0"
+used_by = ["djlint"]
+named_in = ["containers/djlint/requirements.txt"]
+repository = "https://github.com/python/typing_extensions"
+tag = "4.16.0"
+commit = "f29cd28d8ed7642cafb1d18daf5aa41be6a5c0aa"
+license = "PSF-2.0"
+declared_license = "PSF-2.0"
+owner_id = 1525981
+repository_id = 494077289
+
+[[part]]
+name = "eslint"
+package = "pkg:npm/eslint@10.16.0"
+used_by = ["eslint"]
+main_of = "eslint"
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/eslint/eslint"
+tag = "v10.16.0"
+commit = "e369c141c215a3a2a981bad443c3c0199bc6c0a5"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 6019716
+repository_id = 11061773
+
+[[part]]
+name = "@typescript-eslint/parser"
+package = "pkg:npm/%40typescript-eslint/parser@8.74.0"
+used_by = ["eslint"]
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/typescript-eslint/typescript-eslint"
+tag = "v8.74.0"
+commit = "5987e7c9768739cda34069ccd381be1d4e173119"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 46634674
+repository_id = 165536154
+
+[[part]]
+name = "typescript-eslint"
+package = "pkg:npm/typescript-eslint@8.74.0"
+used_by = ["eslint"]
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/typescript-eslint/typescript-eslint"
+tag = "v8.74.0"
+commit = "5987e7c9768739cda34069ccd381be1d4e173119"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 46634674
+repository_id = 165536154
+
+[[part]]
+name = "typescript"
+package = "pkg:npm/typescript@5.9.3"
+used_by = ["eslint"]
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/microsoft/TypeScript"
+tag = "v5.9.3"
+commit = "c63de15a992d37f0d6cec03ac7631872838602cb"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 6154722
+repository_id = 20929025
+
+[[part]]
+name = "eslint-plugin-security"
+package = "pkg:npm/eslint-plugin-security@4.2.1"
+used_by = ["eslint"]
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/eslint-community/eslint-plugin-security"
+tag = "eslint-plugin-security-v4.2.1"
+commit = "7c5b9cd51a70862b598d6125e50aae8af885d963"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 94557945
+repository_id = 45323325
+
+[[part]]
+name = "eslint-plugin-no-unsanitized"
+package = "pkg:npm/eslint-plugin-no-unsanitized@4.1.5"
+used_by = ["eslint"]
+named_in = ["containers/eslint/package.json"]
+repository = "https://github.com/mozilla/eslint-plugin-no-unsanitized"
+tag = "v4.1.5"
+commit = "d0ca00925504b2114c85d4dab082ee0fc5c2490e"
+license = "MPL-2.0"
+declared_license = "MPL-2.0"
+owner_id = 131524
+repository_id = 35539361
+
+[[part]]
+name = "ejs-lint"
+package = "pkg:npm/ejs-lint@2.0.1"
+used_by = ["template-js"]
+named_in = ["containers/template-js/package.json"]
+repository = "https://github.com/RyanZim/EJS-Lint"
+tag = "2.0.1"
+commit = "fa45f6f2984fcb84ea4d6bd7edde943b8b6ae222"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 17342435
+repository_id = 56698186
+
+[[part]]
+name = "fastq"
+package = "pkg:npm/fastq@1.20.3"
+used_by = ["template-js"]
+named_in = ["containers/template-js/package.json"]
+repository = "https://github.com/mcollina/fastq"
+tag = "v1.20.3"
+commit = "733cb2c78d475f0b0b76f54e737200a54fee7d27"
+license = "ISC"
+declared_license = "ISC"
+owner_id = 52195
+repository_id = 37368217
+
+[[part]]
+name = "handlebars"
+package = "pkg:npm/handlebars@4.7.10"
+used_by = ["template-js"]
+named_in = ["containers/template-js/package.json"]
+repository = "https://github.com/handlebars-lang/handlebars.js"
+tag = "v4.7.10"
+commit = "45ce15255e0f430ac6d19742b18e316b7539264e"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 19378685
+repository_id = 809601
+
+[[part]]
+name = "nunjucks"
+package = "pkg:npm/nunjucks@3.2.4"
+used_by = ["template-js"]
+named_in = ["containers/template-js/package.json"]
+repository = "https://github.com/mozilla/nunjucks"
+tag = "v3.2.4"
+commit = "86a77f49da4779d55414d8337e1a4d7ec7582da5"
+license = "BSD-2-Clause"
+declared_license = "BSD-2-Clause"
+owner_id = 131524
+repository_id = 5351666
+
+[[part]]
+name = "SecurityCodeScan.VS2019"
+package = "pkg:nuget/SecurityCodeScan.VS2019@5.6.7"
+used_by = ["dotnet"]
+named_in = ["containers/dotnet/analyzers.props"]
+repository = "https://github.com/security-code-scan/security-code-scan"
+tag = "5.6.7"
+commit = "2832d101b32ad0c1ba050ba9286b33de5e222164"
+license = "LGPL-3.0"
+declared_license = "LGPL-3.0-or-later"
+owner_id = 34749455
+repository_id = 115854787
+
+[[part]]
+name = "Roslynator.Analyzers"
+package = "pkg:nuget/Roslynator.Analyzers@5.0.1"
+used_by = ["dotnet"]
+named_in = ["containers/dotnet/analyzers.props"]
+repository = "https://github.com/dotnet/roslynator"
+tag = "v5.0.1"
+commit = "3f8fe64a493383fb060c0c355f1f7f2381c5a56f"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 9141961
+repository_id = 57153744

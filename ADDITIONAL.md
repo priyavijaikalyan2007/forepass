@@ -143,6 +143,10 @@ On 28 December 2026 the user chose three rules for `forepass tools check` (#316)
 
 Second, the setting `github_login` chooses how it calls GitHub. The value `"token"` reads the environment variable `FOREPASS_GITHUB_TOKEN`, and `"current"` uses the login of the GitHub CLI. The value `"none"` sends no token. ForePass chose `"none"` as the default, since it uses no account of the user. Third, the first version checks each pinned tool and each part that the self-built images bundle, such as base images, jars, and Python packages.
 
+The same day, the user narrowed "each part" to the parts that a Dockerfile or build script names. An example is the PIT image's base image and its 12 jars. The packages that pip, npm, or Ubuntu bring in are not checked. The user also chose to leave those packages unpinned, so a rebuild of an image can install other versions of them.
+
+`tools.parts.toml` records each part of each tool, beside `tools.lock` (#489, #490). A change that adds or updates a pin in a Dockerfile, a build script, or `tools.lock` updates the record in the same commit. A test fails until it does. Then `scripts/refresh_tool_parts.py` fills the part's baseline from primary sources: the part's own registry, `git ls-remote`, and GitHub's API. When GitHub names no SPDX license, write it from the license file at the tag. Only GitHub's API gives the IDs of a repository and its owner.
+
 ## Work tracking
 
 For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.
