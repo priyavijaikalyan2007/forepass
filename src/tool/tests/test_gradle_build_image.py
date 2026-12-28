@@ -231,6 +231,11 @@ def test_groovy_scala_and_kotlin_code_compiles_with_no_network(tmp_path: Path) -
         # The module's Java classes compiled, so the Java tools read them, and the note says that its Groovy
         # classes are missing.
         modules = {module.folder: module for module in build.modules}
+        # Each compile of another language recorded its folder, so the module's own class folders join it (#483).
+        for folder, language in (("grv", "groovy"), ("sca", "scala"), ("kot", "kotlin")):
+            assert modules[folder].other_main_classes == (src / folder / f"build/classes/{language}/main",), folder
+        # The Groovy compile failed, so its folder does not count.
+        assert modules["badgrv"].other_main_classes == ()
         assert modules["badgrv"].built, build.message
         assert ":badgrv:compileGroovy" in build.message, build.message
         assert "and the Java tools read only their Java classes" in build.message, build.message

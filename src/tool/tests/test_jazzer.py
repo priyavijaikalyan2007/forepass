@@ -32,7 +32,8 @@ _FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
 
 
 def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]], ...] = (),
-                access: int = 0x0021, annotations: tuple[str, ...] = (), source: str | None = None) -> bytes:
+                access: int = 0x0021, annotations: tuple[str, ...] = (), source: str | None = None,
+                interfaces: tuple[str, ...] = ()) -> bytes:
     """Builds a class file with methods, and annotations whose element values exercise each skip rule."""
     pool = bytearray()
     count = 1
@@ -73,6 +74,7 @@ def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]],
 
     this_index = klass(name)
     super_index = klass("java/lang/Object")
+    interface_indexes = [klass(item) for item in interfaces]
     method_bytes = bytearray(struct.pack(">H", len(methods)))
     for method_name, descriptor, method_access, types in methods:
         method_bytes += struct.pack(">HHH", method_access, text(method_name), text(descriptor))
@@ -84,7 +86,8 @@ def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]],
         class_attributes = (struct.pack(">H", kept + 1) + class_attributes[2:]
                             + struct.pack(">HIH", text("SourceFile"), 2, text(source)))
     header = struct.pack(">IHHH", 0xCAFEBABE, 0, 65, count)
-    return (header + bytes(pool) + struct.pack(">HHHH", access, this_index, super_index, 0)
+    return (header + bytes(pool) + struct.pack(">HHHH", access, this_index, super_index, len(interface_indexes))
+            + b"".join(struct.pack(">H", index) for index in interface_indexes)
             + struct.pack(">H", 0) + bytes(method_bytes) + class_attributes)
 
 

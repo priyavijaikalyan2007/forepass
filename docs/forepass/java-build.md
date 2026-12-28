@@ -378,13 +378,17 @@ when its compile ran in that build. So:
   Jazzer finds a fuzz test of any language.
 - A module whose tests are all Spock specs still has tests for PIT and Jazzer.
 - The tools that analyze classes, such as SpotBugs, never read those folders.
-  PIT never mutates them.
 
-PIT mutates the classes of Java files only. Its FAQ says that its mutants of a
-language that it does not support are mostly junk. Maven's Groovy, Kotlin, and
-Scala plugins write their classes into `target/classes`, beside the Java ones.
-So PIT also skips each class whose `SourceFile` attribute names a file of
-another language, and its note counts them.
+By default, PIT mutates the classes of Java files only. Its FAQ says that its
+mutants of a language that it does not support are mostly junk:
+
+- PIT's own filter `FGROOVY` drops each mutant of a Groovy class in any case.
+- Maven's Kotlin and Scala plugins write their classes into `target/classes`,
+  beside the Java ones. So PIT skips each class whose `SourceFile` attribute
+  names a Kotlin, Scala, or other file, and its note counts them.
+- The setting `pit_other_languages = true` mutates the Kotlin and Scala
+  classes too. ForePass then finds their files in the module's source folders
+  of those languages, such as `src/main/kotlin`.
 
 Gradle keeps a module's resources apart from its classes. So each module's
 classpath starts with its own test resources, then its main resources, as in

@@ -223,6 +223,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     # The PIT settings of `forepass mutate` (#460): whether a line that no test runs is a finding, the test threads,
     # the time limit of each module, and the default slice of modules and classes.
     "pit_no_coverage": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # Whether PIT mutates the classes of Kotlin, Scala, and the other languages that it does not support (#483).
+    "pit_other_languages": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "pit_threads": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "pit_timeout_minutes": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "mutate_modules": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
@@ -954,6 +956,20 @@ class Configuration:
                     f' ["coverage/jacoco.xml"]. It got {value!r}.'
                 )
         return tuple(dict.fromkeys(item.strip() for item in entries))
+
+    def pit_other_languages(self) -> bool:
+        """Returns whether PIT mutates the classes of a language other than Java, such as Kotlin or Scala.
+
+        It is false by default (#483). PIT's FAQ says that its mutants of a language that it does not support are
+        mostly junk. PIT's own filter FGROOVY skips Groovy classes in any case.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("pit_other_languages", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'pit_other_languages' expects true or false.")
+        return value
 
     def pit_no_coverage(self) -> bool:
         """Returns whether a line with a mutant that no test runs is a PIT finding.
@@ -1783,6 +1799,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "coverage_minimum": lambda config: config.coverage_minimum(),
     "jacoco_reports": lambda config: config.jacoco_reports(),
     "pit_no_coverage": lambda config: config.pit_no_coverage(),
+    "pit_other_languages": lambda config: config.pit_other_languages(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

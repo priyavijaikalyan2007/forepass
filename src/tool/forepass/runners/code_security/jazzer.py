@@ -947,7 +947,8 @@ class _Step:
 
 def _class_folders(module: java_build.JavaModule) -> list[Path]:
     """Returns the class folders where a module's fuzz tests may be: its tests', each other language's, and its main."""
-    return [path for path in (module.test_classes, *module.other_classes, module.classes) if path is not None]
+    folders = (module.test_classes, *module.other_test_classes, module.classes, *module.other_main_classes)
+    return [path for path in folders if path is not None]
 
 
 def _regular_files(folder: Path) -> list[Path]:

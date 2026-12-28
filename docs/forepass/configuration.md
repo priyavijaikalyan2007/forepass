@@ -135,6 +135,7 @@ This rule stops one global file from widening access to every target.
 | `coverage_minimum` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `jacoco_reports` | Neutral | Global or per-target | The lists join |
 | `pit_no_coverage` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `pit_other_languages` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `pit_threads` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `pit_timeout_minutes` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `mutate_modules` | Neutral | Global or per-target | The per-target value replaces the global value |
@@ -445,10 +446,12 @@ coverage_minimum = 80
 jacoco_reports = ["coverage/jacoco.xml"]
 ```
 
-Five settings control PIT in `forepass mutate`. See
+Six settings control PIT in `forepass mutate`. See
 [Mutation testing with PIT](java-pit.md).
 
 - `pit_no_coverage = false` drops the findings for lines that no test runs.
+- `pit_other_languages = true` mutates Kotlin and Scala classes too. By
+  default, PIT mutates the classes of Java files only.
 - `pit_threads` sets PIT's test threads. The default is half the host's
   processors.
 - `pit_timeout_minutes` limits PIT on each module. The default is 240.

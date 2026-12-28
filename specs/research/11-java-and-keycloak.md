@@ -1319,18 +1319,31 @@ folder of the classpath that is not a jar or a zip file, as its
 for PIT to run its tests.
 
 PIT's FAQ says that its mutants of a language it does not support are mostly
-junk. GMavenPlus writes Groovy classes into `target/classes` by default, so a
-Maven build already gave PIT Groovy classes to mutate. ForePass now skips each
-class whose `SourceFile` attribute names a file that is not Java.
+junk. PIT 1.31.0 has two filters of its own. `FGROOVY` drops each mutant of a
+class with a Groovy runtime interface. `FKOTLIN` drops only Kotlin mutants of
+line 0.
+
+GMavenPlus and kotlin-maven-plugin write into `target/classes`. So on
+Maven, PIT mutated Kotlin classes, and found no source file for them. By
+default ForePass now skips each Kotlin or Scala class, by its `SourceFile`
+attribute. The setting `pit_other_languages = true` mutates them, and finds
+their files in `src/main/kotlin` or `src/main/scala`.
 
 | Run | Before | After |
 |---|---|---|
 | Planted Gradle build: a Java test that calls a Groovy class, and a module of Spock specs only | The Java test failed, and the second module did not run | 8 mutants, each killed |
-| Planted Maven build with GMavenPlus | PIT mutated the Groovy class | It skipped the class, and the note counts it |
+| Planted Maven build with GMavenPlus | 5 mutants of the Java class. `FGROOVY` skipped the Groovy class | The same 5 mutants, each killed |
+| Planted Maven build with kotlin-maven-plugin | 6 mutants, 4 of them Kotlin's. 1 line had no source file | 2 mutants, and the note counts 1 Kotlin class. With the setting, the finding names `src/main/kotlin/demo/Util.kt` |
 | xvik/spock-junit5 at 44515089, 20 Java classes and Spock tests | 494 mutants, each with no test | 494 mutants: 347 killed, 92 survived, 50 with no test, 5 timed out |
 
-Testcontainers' `spock` module holds Groovy main code only, so it is no module
-for the Java tools, before or after the change.
+Testcontainers' `spock` module holds Groovy main code only. ForePass's Gradle
+build skips a project with no Java file, so the module has nothing for the Java
+tools, before or after the change. This comes from its file tree and the build
+code, not from a run.
+
+`forepass code` on the planted Gradle build gave the same notes and no
+findings before and after the change. ArchUnit read the 2 Java classes, and not
+the Groovy class.
 
 ### Jazzer and `forepass fuzz`, with Task #461
 

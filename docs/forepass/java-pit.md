@@ -48,11 +48,11 @@ caught, since PIT counts a test that runs forever as a failing test.
 ## Code in other languages
 
 PIT runs the tests of each language of a module, such as Spock specs and
-Kotlin tests. It mutates the classes of Java files only, since its mutants of
-other languages are mostly junk. When a build writes such classes into the
-Java class folder, as Maven's Groovy plugin does, the note counts the classes
-that PIT skipped. See
-[Code in other languages](java-build.md#code-in-other-languages).
+Kotlin tests. By default, it mutates the classes of Java files only, since its
+mutants of other languages are mostly junk. PIT's own filter drops the mutants
+of a Groovy class in any case. The note counts each Kotlin or Scala class that
+PIT skipped. The setting `pit_other_languages = true` mutates those classes
+too. See [Code in other languages](java-build.md#code-in-other-languages).
 
 ## Slices
 
@@ -189,6 +189,7 @@ with either annotation. It still skips `@Generated` code.
 | Setting | Values | Default |
 |---|---|---|
 | `pit_no_coverage` | `true` or `false` | `true` |
+| `pit_other_languages` | `true` or `false` | `false` |
 | `pit_threads` | A whole number from 1 to 256 | Half the processors of the host, or of the test VM |
 | `pit_timeout_minutes` | A number above 0 | `240` |
 | `mutate_modules` | Module folders, relative to the target root | Every module |

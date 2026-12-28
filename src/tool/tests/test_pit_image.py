@@ -219,7 +219,7 @@ def test_a_maven_module_of_java_25_compiles_on_jdk_25_and_pit_mutates_it(tmp_pat
 
 
 # A Maven module of Java and Groovy code (#483). GMavenPlus writes the Groovy classes into target/classes, beside the
-# Java ones, so PIT must leave the Groovy class out. The Spock spec is the only test of positive().
+# Java ones. PIT's own filter FGROOVY drops the Groovy class's mutants. The Spock spec is the only test of positive().
 # JUnit's BOM keeps one JUnit Platform: Maven takes the nearest version, so spock-core's own would win.
 _GROOVY_POM = _POM.format(artifact="groovy", packaging="jar", parent="", body="""<dependencyManagement><dependencies>
     <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId><version>5.11.4</version>
@@ -258,7 +258,7 @@ _GROOVY = {
 }
 
 
-def test_pit_leaves_out_the_groovy_classes_that_maven_puts_beside_the_java_ones(tmp_path: Path) -> None:
+def test_pit_runs_a_maven_module_s_spock_specs_and_its_own_filter_skips_the_groovy_class(tmp_path: Path) -> None:
     target = tmp_path / "groovy"
     for relative, text in _GROOVY.items():
         path = target / relative
@@ -272,5 +272,60 @@ def test_pit_leaves_out_the_groovy_classes_that_maven_puts_beside_the_java_ones(
     assert "SURVIVED" not in result.message and "NO_COVERAGE" not in result.message, result.message
     assert "failing test" not in result.message and "no source file" not in result.message, result.message
     assert result.sarif["runs"][0]["results"] == [], result.message
-    note = "PIT did not mutate 1 class(es) of the root module whose source file is not Java"
-    assert note in result.message, result.message
+    # Calc alone gives the 5 mutants, as in the Gradle plant. FGROOVY already skips Greeter, so no note counts it.
+    assert "made 5 mutant(s): 5 KILLED" in result.message and "did not mutate" not in result.message, result.message
+
+
+# A Maven module of Java and Kotlin code (#483). kotlin-maven-plugin writes the Kotlin classes into target/classes,
+# and PIT has no filter for them. The plugin reads src/main/kotlin only when sourceDirs names it, as Kotlin's Maven
+# documentation shows. The Java test covers twice(), and no test runs half().
+_KOTLIN_POM = _POM.format(artifact="kotlin", packaging="jar", parent="", body="""<dependencyManagement><dependencies>
+    <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId><version>5.11.4</version>
+      <type>pom</type><scope>import</scope></dependency></dependencies></dependencyManagement>
+  <dependencies>
+    <dependency><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-stdlib</artifactId>
+      <version>2.2.0</version></dependency>
+    """ + _JUNIT5 + """
+  </dependencies>
+  <build><plugins><plugin><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-maven-plugin</artifactId>
+    <version>2.2.0</version><configuration><sourceDirs><sourceDir>src/main/kotlin</sourceDir></sourceDirs>
+    </configuration><executions><execution><id>compile</id><goals><goal>compile</goal></goals>
+    </execution></executions></plugin></plugins></build>""")
+_KOTLIN = {
+    "pom.xml": _KOTLIN_POM,
+    "src/main/java/demo/Calc.java": (
+        "package demo;\n\npublic class Calc {\n    public int add(int a, int b) {\n        return a + b;\n    }\n}\n"
+    ),
+    "src/main/kotlin/demo/Util.kt": (
+        "package demo\n\nfun twice(x: Int): Int = x * 2\n\nfun half(x: Int): Int = x / 2\n"
+    ),
+    "src/test/java/demo/CalcTest.java": (
+        "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\n"
+        "import org.junit.jupiter.api.Test;\n\nclass CalcTest {\n    @Test\n    void adds() {\n"
+        "        assertEquals(4, UtilKt.twice(2));\n        assertEquals(3, new Calc().add(1, 2));\n    }\n}\n"
+    ),
+}
+
+
+def _kotlin_run(tmp_path: Path, other: bool):
+    target = tmp_path / "kotlin"
+    for relative, text in _KOTLIN.items():
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    config = Configuration(raw={"network": {"maven": "resolve"}, "pit_other_languages": other})
+    outcome = mutate.run_mutate_track(target=str(target), output_root=str(tmp_path / f"out-{other}"), lock=_LOCK,
+                                      config=config)
+    return next(item for item in outcome.results if item.tool_id == "pit")
+
+
+def test_pit_skips_the_kotlin_classes_of_a_maven_module_unless_a_setting_asks(tmp_path: Path) -> None:
+    skipped = _kotlin_run(tmp_path, other=False)
+    assert "PIT did not mutate 1 class(es) of the root module whose source file is Kotlin" in skipped.message, \
+        skipped.message
+    assert "no source file" not in skipped.message and skipped.sarif["runs"][0]["results"] == [], skipped.message
+    mutated = _kotlin_run(tmp_path, other=True)
+    uris = {item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            for item in mutated.sarif["runs"][0]["results"]}
+    assert uris == {"src/main/kotlin/demo/Util.kt"}, mutated.message
+    assert "did not mutate" not in mutated.message and "no source file" not in mutated.message, mutated.message

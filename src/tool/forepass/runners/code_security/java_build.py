@@ -223,9 +223,13 @@ class JavaModule:
             build did not call javac through the wrapper.
         test_classes: The host path of the compiled test classes, or None. Only a build with tests compiles them.
         test_sources: The test source folders, relative to the target root, for a build with tests.
-        other_classes: The module's own class folders of other languages, such as Groovy's, first the tests' and
-            then the main ones. They sit at the front of its classpath too. The tools that analyze classes never
-            read them, and PIT mutates none of their classes (#483).
+        other_test_classes: The module's own test class folders of other languages, such as Groovy's Spock
+            specs. They sit at the front of its classpath too, and the tools that analyze classes never read them
+            (#483).
+        other_main_classes: The module's own main class folders of other languages, such as Kotlin's. They sit on
+            its classpath after those of its tests. PIT mutates them only with pit_other_languages = true.
+        other_sources: The main source folders of other languages, relative to the target root, such as
+            "src/main/kotlin", where PIT finds the source file of a mutant of such a class.
         pitest: The configuration of the module's pitest-maven plugin in the effective pom, as pairs of a parameter
             and its values, such as ("targetTests", ("org.example.*Test",)). It is empty when the module has none.
         dependencies: The module's resolved dependencies, as pairs of group:artifact:version and scope, such as
@@ -242,7 +246,9 @@ class JavaModule:
     javac: tuple[tuple[str, ...], ...] = ()
     test_classes: Path | None = None
     test_sources: tuple[str, ...] = ()
-    other_classes: tuple[Path, ...] = ()
+    other_test_classes: tuple[Path, ...] = ()
+    other_main_classes: tuple[Path, ...] = ()
+    other_sources: tuple[str, ...] = ()
     pitest: tuple[tuple[str, tuple[str, ...]], ...] = ()
     dependencies: tuple[tuple[str, str], ...] = ()
 
@@ -1022,9 +1028,30 @@ def _own_module(
         sources=sources,
         release=project.release,
         test_classes=test_classes if test_classes is not None and test_classes.is_dir() else None,
-        test_sources=(test_source,) if test_source and (workdir / "src" / test_source).is_dir() else (),
+        test_sources=((test_source,) if test_source and (workdir / "src" / test_source).is_dir() else ())
+        + other_source_folders(workdir, folder, "test"),
         pitest=_pitest_config(project.plugins),
+        other_sources=other_source_folders(workdir, folder, "main"),
     )
+
+
+# The source folders of Maven's plugins for other languages, by default: GMavenPlus, kotlin-maven-plugin, and
+# scala-maven-plugin. Each writes its classes into the Java class folder (#483).
+_OTHER_LANGUAGES = ("groovy", "kotlin", "scala")
+
+
+def other_source_folders(workdir: Path, folder: str, kind: str) -> tuple[str, ...]:
+    """Returns each default source folder of another language that a Maven module holds, relative to the target root.
+
+    The kind is "main" or "test", such as "src/main/kotlin" or "src/test/groovy".
+    """
+    found = []
+    for language in _OTHER_LANGUAGES:
+        relative = "/".join(part for part in (folder, "src", kind, language) if part)
+        path = workdir / "src" / relative
+        if path.is_dir() and not path.is_symlink() and resolves_inside(path, workdir):
+            found.append(relative)
+    return tuple(found)
 
 
 def _pitest_config(plugins: Sequence[maven_pom.Element]) -> tuple[tuple[str, tuple[str, ...]], ...]:

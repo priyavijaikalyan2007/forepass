@@ -1191,17 +1191,20 @@ def module_of(
     if not test_built and other_tests:
         # A module whose tests are all in another language, such as Spock's, has no Java test compile.
         test_classes, test_built = other_tests.pop(0), True
-    others = (*other_tests, *other_main) if built else ()
+    if not built:
+        other_tests, other_main = [], []
     reason = "" if built else _reason(export, reasons, newest, version)
     return java_build.JavaModule(
         folder=folder,
         classes=classes if built else None,
-        classpath=(*others, *classpath),
+        classpath=(*other_tests, *other_main, *classpath),
         sources=tuple(sources),
         release=release,
         reason=reason,
         classpath_known=not any(key in _CLASSPATHS for key in export.unresolved),
-        other_classes=others,
+        other_test_classes=tuple(other_tests),
+        other_main_classes=tuple(other_main),
+        other_sources=tuple(_existing(workdir, export.other_sources.get("main", ()))) if built else (),
         test_classes=test_classes if built and test_built else None,
         test_sources=tuple(test_sources) if built else (),
         pitest=tuple(export.pitest),

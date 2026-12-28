@@ -510,24 +510,52 @@ def test_a_module_with_no_passing_test_points_to_the_test_vm(tmp_path: Path) -> 
     assert "The setting test_vm = true runs the tests in ForePass's test VM" in result.message
 
 
-def test_pit_leaves_out_the_classes_that_another_language_wrote_into_the_java_folder(tmp_path: Path) -> None:
+def test_pit_skips_the_kotlin_and_scala_classes_that_a_build_wrote_into_the_java_folder(tmp_path: Path) -> None:
     from test_jazzer import _class_file, _write
 
     build = _build(tmp_path)
     classes = build.modules[0].classes
     _write(classes, "demo/Calc", _class_file("demo/Calc", source="Calc.java"))
-    _write(classes, "demo/Greeter", _class_file("demo/Greeter", source="Greeter.groovy"))
-    _write(classes, "demo/Greeter$_hello_closure1", _class_file("demo/Greeter$_hello_closure1",
-                                                                source="Greeter.groovy"))
+    # PIT's own FGROOVY drops the mutants of a class with a Groovy runtime interface, so it does not count.
+    _write(classes, "demo/Greeter", _class_file("demo/Greeter", source="Greeter.groovy",
+                                                interfaces=("groovy/lang/GroovyObject",)))
+    _write(classes, "demo/Greeter$_hello_closure1", _class_file(
+        "demo/Greeter$_hello_closure1", source="Greeter.groovy",
+        interfaces=("org/codehaus/groovy/runtime/GeneratedClosure",)))
     _write(classes, "demo/UtilKt", _class_file("demo/UtilKt", source="Util.kt"))
+    _write(classes, "demo/UtilKt$twice$1", _class_file("demo/UtilKt$twice$1", source="Util.kt"))
+    _write(classes, "demo/Hello$", _class_file("demo/Hello$", source="Hello.scala"))
     _write(classes, "demo/Plain", _class_file("demo/Plain"))
-    assert pit.foreign_classes(classes) == ["demo.Greeter", "demo.UtilKt"]
+    assert pit.foreign_classes(classes) == ["demo.Hello", "demo.UtilKt"]
     runner = _Runner(_report(_mutation("KILLED", 5)), "")
     result = _run(tmp_path, runner, build)
     script = runner.calls[0][-1]
-    assert "'--excludedClasses=demo.Greeter,demo.Greeter$*,demo.UtilKt,demo.UtilKt$*'" in script
-    assert "--mutableCodePaths=/work/src/target/classes" in script
-    assert "PIT did not mutate 2 class(es) of the root module whose source file is not Java" in result.message
+    assert "'--excludedClasses=demo.Hello,demo.Hello$*,demo.UtilKt,demo.UtilKt$*'" in script
+    assert "PIT did not mutate 2 class(es) of the root module whose source file is Kotlin, Scala" in result.message
+    assert "pit_other_languages = true" in result.message
+
+
+def test_with_pit_other_languages_pit_mutates_each_language_s_classes(tmp_path: Path) -> None:
+    from test_jazzer import _class_file, _write
+
+    build = _build(tmp_path)
+    work = build.workdir
+    _write(build.modules[0].classes, "demo/UtilKt", _class_file("demo/UtilKt", source="Util.kt"))
+    kotlin = work / "src/build/classes/kotlin/main"
+    _write(kotlin, "other/Thing", _class_file("other/Thing", source="Thing.kt"))
+    module = dataclasses.replace(build.modules[0], other_main_classes=(kotlin,), other_sources=("src/main/kotlin",))
+    runner = _Runner(_report(_mutation("KILLED", 5)), "")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=tmp_path / "t", layout=layout, scope=scan_scope.ScanScope())
+    lock = tool_lock.ToolLock(tools={"pit": tool_lock.LockedTool(
+        tool_id="pit", version="1.31.0", digest="self-built", license_class="A", source="forepass/pit:1.31.0-jdk25")})
+    config = Configuration(raw={"pit_threads": 2, "pit_other_languages": True})
+    result = pit.PitRunner(lock, config, runner, _Stage(dataclasses.replace(build, modules=(module,)))).run(context)
+    words = runner.calls[0][-1].split()
+    assert "--mutableCodePaths=/work/src/target/classes,/work/src/build/classes/kotlin/main" in words
+    assert "--sourceDirs=/work/src/src/main/java,/work/src/src/main/kotlin" in words
+    assert "'--targetClasses=demo.*,other.*'" in words
+    assert "--excludedClasses" not in runner.calls[0][-1] and "did not mutate" not in result.message
 
 
 def test_a_module_of_java_classes_only_excludes_nothing(tmp_path: Path) -> None:
@@ -541,7 +569,7 @@ def test_the_other_class_folders_go_on_pit_s_classpath_and_are_never_mutated(tmp
     work = build.workdir
     groovy_test, groovy_main = work / "src/build/classes/groovy/test", work / "src/build/classes/groovy/main"
     module = dataclasses.replace(build.modules[0], classpath=(groovy_test, groovy_main, *build.modules[0].classpath),
-                                 other_classes=(groovy_test, groovy_main))
+                                 other_test_classes=(groovy_test,), other_main_classes=(groovy_main,))
 
     class _Reading(_Runner):
         def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:

@@ -748,7 +748,7 @@ def test_a_module_s_own_class_folders_of_other_languages_join_its_classpath(tmp_
     groovy_test, groovy_main = groovy / "test", groovy / "main"
     assert module.classes == tmp_path / "src/g/build/classes/java/main"
     assert module.test_classes == tmp_path / "src/g/build/classes/java/test"
-    assert module.other_classes == (groovy_test, groovy_main)
+    assert module.other_test_classes == (groovy_test,) and module.other_main_classes == (groovy_main,)
     assert module.classpath[:2] == (groovy_test, groovy_main)
     assert tmp_path / "src/g/build/classes/kotlin/test" not in module.classpath
     assert "g/src/test/groovy" in module.test_sources
@@ -762,7 +762,7 @@ def test_a_module_whose_tests_are_all_spock_specs_has_test_classes(tmp_path: Pat
     module = gb.module_of(tmp_path, export, {f"{folder}/java/main", f"{folder}/groovy/test"}, {})
     assert module is not None
     assert module.test_classes == tmp_path / "src/g/build/classes/groovy/test"
-    assert module.other_classes == ()
+    assert module.other_test_classes == ()
 
 
 def test_the_export_records_each_other_compile_and_each_class_folder() -> None:
