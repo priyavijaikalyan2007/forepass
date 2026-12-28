@@ -88,7 +88,8 @@ def test_a_pin_that_ubuntu_no_longer_publishes_is_reported_with_what_it_offers(t
                                           template=_template(tmp_path, uidmap="1:4.13+dfsg1-4ubuntu3.0"))
     (item,) = outcome.items
     assert item.kind == "replaced-pin" and item.subject == "the test VM's package uidmap"
-    assert "uidmap 1:4.13+dfsg1-4ubuntu3.0, which Ubuntu noble no longer publishes for arm64, amd64" in item.detail
+    assert "pins uidmap 1:4.13+dfsg1-4ubuntu3.0. For arm64, amd64, Ubuntu noble publishes it in no pocket" \
+        in item.detail
     assert "Ubuntu publishes 1:4.13+dfsg1-4ubuntu3.4 (Security, Updates), 1:4.13+dfsg1-4ubuntu3 (Release)" \
         in item.detail
     assert outcome.exit_code == tools_check.EXIT_FOUND and outcome.checked == {"ubuntu": 12}
@@ -111,6 +112,29 @@ def test_an_older_build_in_another_pocket_is_not_newer(tmp_path: Path) -> None:
                                   _entry("podman", "4.9.3+ds1-1ubuntu0.1", "Security")]
     outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
     assert outcome.items == [] and outcome.unchecked == [] and outcome.exit_code == tools_check.EXIT_CLEAN
+
+
+def test_a_pin_published_only_in_proposed_is_replaced_since_the_vm_does_not_read_proposed(tmp_path: Path) -> None:
+    table = _published_as_pinned()
+    pinned = test_vm.pins(_TEMPLATE)["podman"]
+    table[("podman", "amd64")] = [_entry("podman", pinned, "Proposed"),
+                                  _entry("podman", "4.9.3+ds1-1build2", "Release")]
+    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    (item,) = outcome.items
+    assert item.kind == "replaced-pin" and "For amd64, Ubuntu noble" in item.detail
+    # The builds that it names are amd64's alone, though arm64 has the pin in Updates.
+    assert item.detail.endswith(f"Ubuntu publishes {pinned} (Proposed), 4.9.3+ds1-1build2 (Release).")
+
+
+def test_the_text_of_an_error_reaches_the_report_only_as_plain_text(tmp_path: Path) -> None:
+    class _Evil(_Launchpad):
+        def get(self, url: str, **kwargs: object) -> bytes:
+            raise http_fetch.FetchError("api.launchpad.net redirected to another host, <img src=x>`|*[a](b)\x1b[31m.")
+
+    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Evil({}))
+    for char in "<>`|*[]\x1b":
+        assert char not in outcome.report.split("## Not checked")[1], char
+    assert tools_check.plain("x" * 400).endswith("...") and len(tools_check.plain("x" * 400)) == 300
 
 
 def test_a_source_that_fails_leaves_its_parts_not_checked(tmp_path: Path) -> None:
@@ -161,8 +185,12 @@ def test_only_the_global_file_may_set_the_settings_of_tools_check(tmp_path: Path
     (target / "forepass.toml").write_text("tools_check_network = true\n", encoding="utf-8")
     with pytest.raises(ForePassError, match="only the global file may set it"):
         configuration.load(target, global_path=None)
-    config = configuration.load_global(Path(_global(tmp_path, 'tools_check_network = true\ngithub_login = "token"\n')))
+    both = Path(_global(tmp_path, 'tools_check_network = true\ngithub_login = "token"\n'))
+    config = configuration.load_global(both)
     assert config.tools_check_network() and config.github_login() == "token"
+    # A run of forepass code reads the same global file, with its settings, and fails on none of them.
+    (target / "forepass.toml").write_text("", encoding="utf-8")
+    assert configuration.load(target, global_path=both).config.github_login() == "token"
     assert configuration.Configuration(raw={}).github_login() == "none"
     with pytest.raises(ForePassError, match="expects"):
         configuration.Configuration(raw={"github_login": "mine"}).github_login()
@@ -221,13 +249,23 @@ def test_debian_versions_sort_as_dpkg_sorts_them(left: str, right: str, order: i
 @pytest.mark.skipif(os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
                     reason="Set FOREPASS_NETWORK_TESTS=1 to read the real Launchpad.")
 def test_the_real_archive_reports_a_planted_replaced_pin_and_a_superseded_one(tmp_path: Path) -> None:
-    # uidmap 3.0 never existed. podman 0.1 is published in Security, and 0.2 in Updates is newer.
-    template = _template(tmp_path, uidmap="1:4.13+dfsg1-4ubuntu3.0", podman="4.9.3+ds1-1ubuntu0.1")
+    # The planted versions come from Launchpad's answer today, so the test holds as Ubuntu publishes new builds.
+    client = http_fetch.Fetcher(hosts=frozenset({"api.launchpad.net"}))
+    published = tools_check._published(client, "podman", "noble", "arm64")
+    newest = max((version for version, pocket in published if pocket in ("Security", "Updates")),
+                 key=tools_check._VersionKey)
+    older = [version for version, pocket in published
+             if pocket in tools_check._INSTALLABLE and debian_version.compare(version, newest) < 0]
+    assert older, published
+    pinned = test_vm.pins(_TEMPLATE)["uidmap"]
+    # A version with "~forepass" sorts before the pin, and no archive holds it.
+    template = _template(tmp_path, uidmap=f"{pinned}~forepass1", podman=max(older, key=tools_check._VersionKey))
     outcome = tools_check.run_tools_check(global_config=_global(tmp_path), template=template)
     kinds = {item.subject: item.kind for item in outcome.items}
     assert kinds["the test VM's package uidmap"] == "replaced-pin", outcome.report
     assert kinds["the test VM's package podman"] == "newer-build", outcome.report
     assert outcome.unchecked == [] and outcome.checked == {"ubuntu": 12}, outcome.report
-    # The pins that ForePass ships need no look, today.
+    # Each pin that ForePass ships still installs. When this fails, forepass init fails too: update the pin.
     current = tools_check.run_tools_check(global_config=_global(tmp_path))
-    assert current.items == [] and current.unchecked == [], current.report
+    assert not [item for item in current.items if item.kind == "replaced-pin"], current.report
+    assert current.unchecked == [], current.report

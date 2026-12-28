@@ -37,9 +37,10 @@ Launchpad is Ubuntu's own record of its archive. For each pin, it gives each
 build that Ubuntu publishes, in each pocket, such as Updates or Security. The
 report names two kinds of pin:
 
-- A **replaced pin**, which Ubuntu no longer publishes in any pocket.
-  `forepass init` cannot create the VM until ForePass has a newer pin. The
-  report names each build that Ubuntu publishes now.
+- A **replaced pin**, which Ubuntu no longer publishes in a pocket that the VM
+  reads. The VM reads Release, Updates, Backports, and Security, but not
+  Proposed. `forepass init` cannot create the VM until ForePass has a newer
+  pin. The report names each build that Ubuntu publishes now.
 - A **newer build**, which Ubuntu publishes in Updates or Security beside the
   pinned one. A build in Security fixes a vulnerability.
 
@@ -47,8 +48,8 @@ For example:
 
 ```text
 - **the test VM's package uidmap** (replaced-pin): ForePass pins uidmap
-  1:4.13+dfsg1-4ubuntu3.0, which Ubuntu noble no longer publishes for arm64,
-  amd64. ...
+  1:4.13+dfsg1-4ubuntu3.0. For arm64, amd64, Ubuntu noble publishes it in no
+  pocket that the VM reads: Release, Updates, Backports, or Security. ...
 ```
 
 ForePass compares versions in Debian's order, as `dpkg` does. A package can
@@ -100,7 +101,7 @@ listed under "Not checked". It never counts as clean.
 | Exit status | Meaning |
 |---|---|
 | 0 | Each part was checked, and nothing needs a look |
-| 1 | Something needs a look |
+| 1 | Something needs a look, or the command failed, such as on a setting that is not valid. The message says which |
 | 2 | A usage problem, or `forepass tools upgrade`, which is not built yet |
 | 3 | Nothing needs a look, but some part was not checked |
 

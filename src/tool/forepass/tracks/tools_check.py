@@ -57,6 +57,11 @@ _LAUNCHPAD = "https://api.launchpad.net/1.0"
 # match its form never reaches the report.
 _VERSION = re.compile(r"^[0-9][A-Za-z0-9.+:~-]{0,127}$")
 _POCKETS = ("Release", "Security", "Updates", "Proposed", "Backports")
+# The pockets that the test VM's apt reads, from the cloud image's /etc/apt/sources.list.d/ubuntu.sources: noble,
+# noble-updates, noble-backports, and noble-security. A build only in Proposed cannot install there.
+_INSTALLABLE = ("Release", "Security", "Updates", "Backports")
+# The characters of an error's text that may reach the report. The text can hold a host or a reason from the network.
+_PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%&?!-]")
 _MAX_PAGES = 5
 # Lima's names of the processors, and Ubuntu's.
 _ARCHES = {"aarch64": "arm64", "x86_64": "amd64"}
@@ -199,17 +204,18 @@ def _check_ubuntu(client: http_fetch.Fetch, template: Path, outcome: Outcome) ->
                 published = _published(client, package, series, arch)
             except http_fetch.FetchError as error:
                 outcome.unchecked.append(Unchecked(subject=f"the test VM's package {package} for {arch}",
-                                                   source="ubuntu", reason=str(error).rstrip(".")))
+                                                   source="ubuntu", reason=plain(str(error)).rstrip(".")))
                 continue
-            checked += 1
             if not published:
                 outcome.unchecked.append(Unchecked(subject=f"the test VM's package {package} for {arch}",
                                                    source="ubuntu", reason=f"Ubuntu {series} publishes no such binary"))
                 continue
-            for version, pocket in published:
-                offered.setdefault(version, set()).add(pocket)
-            if pinned not in {version for version, _ in published}:
+            checked += 1
+            if pinned not in {version for version, pocket in published if pocket in _INSTALLABLE}:
                 missing.append(arch)
+                # The builds that the report names are those of each processor that lacks the pin.
+                for version, pocket in published:
+                    offered.setdefault(version, set()).add(pocket)
             for version, pocket in published:
                 if pocket in ("Security", "Updates") and debian_version.compare(version, pinned) > 0:
                     newer.setdefault(version, set()).add(pocket)
@@ -217,9 +223,11 @@ def _check_ubuntu(client: http_fetch.Fetch, template: Path, outcome: Outcome) ->
         if missing:
             outcome.items.append(Item(
                 kind="replaced-pin", subject=f"the test VM's package {package}",
-                detail=(f"ForePass pins {package} {pinned}, which Ubuntu {series} no longer publishes for"
-                        f" {', '.join(missing)}. So forepass init cannot create the VM until ForePass has a newer pin"
-                        f" in containers/test-vm/forepass-tests.yaml. Ubuntu publishes {named}."),
+                detail=(f"ForePass pins {package} {pinned}. For {', '.join(missing)}, Ubuntu {series} publishes it in"
+                        " no pocket that the VM reads: Release, Updates, Backports, or Security. So forepass init"
+                        " cannot create the VM until ForePass has a newer pin in"
+                        " containers/test-vm/forepass-tests.yaml."
+                        f" Ubuntu publishes {named or 'no build'}."),
             ))
         elif newer:
             outcome.items.append(Item(
@@ -261,6 +269,12 @@ def _published(client: http_fetch.Fetch, package: str, series: str, arch: str) -
     raise http_fetch.FetchError(f"Launchpad sent more than {_MAX_PAGES} pages for {package}.")
 
 
+def plain(text: str, limit: int = 300) -> str:
+    """Returns text that is safe in the report: no markup or control character, and at most limit characters."""
+    cleaned = _PLAIN.sub("?", text)
+    return cleaned if len(cleaned) <= limit else cleaned[: limit - 3] + "..."
+
+
 def _offered(versions: Mapping[str, set[str]]) -> str:
     """Returns each version with its pockets, newest first, such as "1.2-3 (Security, Updates)"."""
     ordered = sorted(versions, key=_VersionKey, reverse=True)
@@ -278,7 +292,11 @@ class _VersionKey:
 
 
 def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
-    """Returns the report in Markdown. Each value in it was checked against a strict form, or is ForePass's own."""
+    """Returns the report in Markdown.
+
+    Each value from a response matched a strict form, such as a Debian version. The text of an error passed plain(),
+    since it can hold a host or a reason from the network. The rest is ForePass's own text.
+    """
     lines = ["# Tools check", ""]
     hosts = ", ".join(host for name in sources for host in SOURCES[name])
     if stopped:
