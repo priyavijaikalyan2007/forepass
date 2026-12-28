@@ -14,7 +14,7 @@ set -Eeuo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
-tag="forepass/opengrep:2.1.0"
+tag="forepass/opengrep:2.2.0"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
 "${runtime}" build --tag "${tag}" "${here}"

@@ -57,7 +57,7 @@ a registry under the same name.
 | Tool | Folder | Tag |
 |---|---|---|
 | detect-secrets | `detect-secrets/` | `forepass/detect-secrets:1.5.0` |
-| opengrep | `opengrep/` | `forepass/opengrep:2.1.0` |
+| opengrep | `opengrep/` | `forepass/opengrep:2.2.0` |
 | bandit | `bandit/` | `forepass/bandit:1.9.4` |
 | ruff | `ruff/` | `forepass/ruff:0.17.6` |
 | shellcheck | `shellcheck/` | `forepass/shellcheck:0.12.0` |

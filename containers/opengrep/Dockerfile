@@ -18,14 +18,14 @@ FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1
 ARG TARGETARCH
 RUN set -eu; \
     case "${TARGETARCH}" in \
-      amd64) asset="opengrep_linux_x86"; sha="d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974"; ;; \
-      arm64) asset="opengrep_linux_aarch64"; sha="3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092"; ;; \
+      amd64) asset="opengrep_linux_x86"; sha="c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74"; ;; \
+      arm64) asset="opengrep_linux_aarch64"; sha="135a399a546e555f386dec49fd66ccd4a569245d0e304b0109974c98d97470ca"; ;; \
       *) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1; ;; \
     esac; \
     python3 - "${asset}" "${sha}" <<'PY'
 import hashlib, sys, urllib.request
 asset, sha = sys.argv[1:3]
-url = f"https://github.com/opengrep/opengrep/releases/download/v2.1.0/{asset}"
+url = f"https://github.com/opengrep/opengrep/releases/download/v2.2.0/{asset}"
 data = urllib.request.urlopen(url, timeout=300).read()
 actual = hashlib.sha256(data).hexdigest()
 if actual != sha:

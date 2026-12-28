@@ -113,7 +113,7 @@ def test_the_note_names_a_rule_that_does_not_load_and_a_file_that_does_not_parse
     # Each hides part of the scan, so the note says so (#485). ForePass's own rule set loads with no error.
     target = tmp_path / "target"
     target.mkdir()
-    # Java 25 lets a statement come before super(...). Opengrep 2.1.0 does not parse it there.
+    # Java 25 lets a statement come before super(...). Opengrep 2.2.0 does not parse it there.
     (target / "Broken.java").write_text(
         "class Broken extends Base {\n  Broken(Object config) {\n"
         "    var x = java.util.Set.of(1).stream().map(o -> (o == null) ? \"\" : o.toString()).toList();\n"
@@ -164,6 +164,30 @@ def test_a_taint_rule_follows_request_data_into_another_file(tmp_path: Path) -> 
         for item in result.sarif["runs"][0]["results"]
     }
     assert ("forepass.ai.java.request-data-in-system-prompt", "PromptService.java", 7) in found, found
+
+
+def test_in_the_cross_file_mode_a_lambda_in_a_field_initializer_is_out_of_view(tmp_path: Path) -> None:
+    # The docs say that Opengrep 2.2.0 does not read a lambda in a field's initializer in the cross-file mode. When a
+    # later version reads it, this test fails, and the docs change with it.
+    target = tmp_path / "target"
+    target.mkdir()
+    run = "        try { return Runtime.getRuntime().exec(input).toString(); } catch (Exception e) { return \"\"; }\n"
+    (target / "Tools.java").write_text(
+        "import org.springframework.ai.tool.function.FunctionToolCallback;\n\nclass Tools {\n"
+        "    FunctionToolCallback fieldTool = FunctionToolCallback.builder(\"run\", (String input) -> {\n" + run +
+        "    }).build();\n\n    FunctionToolCallback methodTool() {\n"
+        "        return FunctionToolCallback.builder(\"run\", (String input) -> {\n" + run + "        }).build();\n"
+        "    }\n}\n",
+        encoding="utf-8",
+    )
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    runner = opengrep.OpengrepRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner(), rules_dir=_RULES)
+    result = runner.run(base.RunnerContext(target_path=target, layout=layout))
+    lines = {item["locations"][0]["physicalLocation"]["region"]["startLine"]
+             for item in result.sarif["runs"][0]["results"]
+             if item["ruleId"] == "forepass.ai.java.tool-argument-in-dangerous-call"}
+    # The call in the callback that a method builds is on line 10, and the one in the field's callback is on line 5.
+    assert lines == {10}, lines
 
 
 _TENANT_SEARCHES = """package demo;

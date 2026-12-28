@@ -172,7 +172,7 @@ Some things stay out of the rules' view:
   reads with a plain `ObjectInputStream` is in view.
 - Find Security Bugs reports each `ObjectInputStream` read too, in category 1.
   Both findings stay, as with the reply rule.
-- In the cross-file mode, Opengrep 2.1.0 does not read a lambda in a field's
+- In the cross-file mode, Opengrep 2.2.0 does not read a lambda in a field's
   initializer. A tool or a callback that a field holds is out of the rules'
   view. One that a method builds is in view.
 
@@ -241,7 +241,7 @@ The note also names what Opengrep could not read:
 
 - A rule file that did not load. Its rules did not run.
 - A file that Opengrep could not fully parse. It skipped the part that it could
-  not parse, so a finding there can be missing. For example, Opengrep 2.1.0
+  not parse, so a finding there can be missing. For example, Opengrep 2.2.0
   does not parse a statement before `super(...)`, which Java 25 allows.
 
 ## What it scans

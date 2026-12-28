@@ -660,13 +660,13 @@ repository_id = 15045751
 
 [[part]]
 name = "opengrep"
-package = "pkg:github/opengrep/opengrep@v2.1.0"
+package = "pkg:github/opengrep/opengrep@v2.2.0"
 used_by = ["opengrep"]
 main_of = "opengrep"
 named_in = ["containers/opengrep/Dockerfile"]
 repository = "https://github.com/opengrep/opengrep"
-tag = "v2.1.0"
-commit = "68a00d2db5c33efc871c59524053887280f2cd7c"
+tag = "v2.2.0"
+commit = "9978e7fc9109cad51f34b7ee1aa6e856e5e9f348"
 license = "LGPL-2.1"
 owner_id = 194138787
 repository_id = 903510992
