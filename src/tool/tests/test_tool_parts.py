@@ -55,6 +55,12 @@ def test_each_tool_of_tools_lock_has_parts_and_one_main_part_of_its_version() ->
         assert _bare(mains[0].version) == _LOCK.get(tool).version, (tool, mains[0].version)
 
 
+def test_each_package_decides_its_cpe_and_an_image_has_none() -> None:
+    # A person writes each package's CPE from NVD's dictionary, or "none", so a new part cannot skip the choice.
+    for part in _PARTS:
+        assert bool(part.cpe) == bool(part.package), part.name
+
+
 def test_each_part_with_a_repository_has_its_baseline() -> None:
     for part in _PARTS:
         if part.image:
@@ -221,6 +227,9 @@ def test_the_record_round_trips_and_its_rules_hold(tmp_path: Path) -> None:
         (replace(good, by_hand=("license",)), "not a field of its baseline with a value"),
         (replace(good, by_hand=("name",), license="MIT"), "not a field of its baseline"),
         (replace(good, by_hand=("license",), license="MIT", note=""), "no note that names their source"),
+        (replace(good, cpe=("cpe:2.3:a:pallets:jinja:2.10",)), "cpe:2.3:a:vendor:product"),
+        (replace(good, cpe=("none", "cpe:2.3:a:pallets:jinja")), "cpe:2.3:a:vendor:product"),
+        (replace(good, bundles=("x:*",)), "which only a release of a repository has"),
     ]:
         with pytest.raises(ForePassError, match=message):
             tool_parts.check([bad])

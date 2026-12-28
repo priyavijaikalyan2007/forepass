@@ -147,6 +147,10 @@ The same day, the user narrowed "each part" to the parts that a Dockerfile or bu
 
 `tools.parts.toml` records each part of each tool, beside `tools.lock` (#489, #490). A change that adds or updates a pin in a Dockerfile, a build script, or `tools.lock` updates the record in the same commit. A test fails until it does. Then `scripts/refresh_tool_parts.py` fills the part's baseline from primary sources: the part's own registry, `git ls-remote`, and GitHub's API. When GitHub names no SPDX license, write it from the license file at the tag. Only GitHub's API gives the IDs of a repository and its owner.
 
+On 28 December 2026 the user chose how `forepass tools check` reads NVD (#491). NVD's CVEs reach the check through OSV, which converts them into records with commit ranges, and ForePass asks OSV by each part's recorded commit. ForePass reads NVD itself for the severity of each CVE. A search of NVD by CPE runs as well when the global setting `tools_check_nvd_cpe = true` allows it, which is off by default. It reads the CPEs that a person chose for each part in `tools.parts.toml`, or "none". NVD's search returns CVEs for other versions, so ForePass applies each CVE's own configuration with the CPE matching rules of NIST IR 7696.
+
+On 28 December 2026 the user made three more choices for `forepass tools check`. First, a list of reviewed advisories, like the accepted-risk register for targets, keeps a known advisory with no fix from failing each run (#498). Each entry has a reason and a review date, and it stops applying when the pin changes, a fix appears, or the date passes. Second, ForePass's own runtime dependencies in `pyproject.toml` are parts of the record, used by `forepass` (#499). Third, the user approved the upgrade of ASM to 9.11.1 in the PIT image, which fixes CVE-2026-112046 (#495).
+
 ## Work tracking
 
 For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.

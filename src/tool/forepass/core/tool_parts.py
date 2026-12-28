@@ -75,6 +75,13 @@ class Part:
         used_by: The identifiers of the tools in tools.lock that hold the part.
         main_of: The tool whose version the part is, such as "pit" for pitest. Empty for another part.
         named_in: The files that name the part, relative to the repository root.
+        bundles: For a release, the packages that it holds, as globs of the GitHub Advisory Database's names, such
+            as "net.sourceforge.pmd:*". An advisory of the release's repository applies when it names one of them,
+            or the repository itself.
+        cpe: The part's names in NVD's dictionary, with no version, such as "cpe:2.3:a:palletsprojects:jinja".
+            Handlebars has two, since NVD files its CVEs under two vendors. It is ("none",) when the dictionary has
+            none, or when a search by CPE would mislead, as for an Ubuntu package. A person writes it from NVD's
+            dictionary, and the search of NVD by CPE reads it.
         repository: The part's source repository, such as "https://github.com/hcoop/pitest". Empty when it has none.
         tag: The tag of the release in the repository.
         commit: The commit that the tag named at pin time. For an annotated tag, the commit that it points at.
@@ -106,6 +113,8 @@ class Part:
     repository_id: int = 0
     note: str = ""
     by_hand: tuple[str, ...] = ()
+    bundles: tuple[str, ...] = ()
+    cpe: tuple[str, ...] = ()
 
     @property
     def purl_type(self) -> str:
@@ -124,8 +133,9 @@ class Part:
 # The fields that the refresh script fills, and that a person may write by hand.
 BASELINE = ("repository", "tag", "commit", "license", "declared_license", "owner_id", "repository_id")
 _ORDER = [item.name for item in fields(Part)]
-_ORDER = ["name", "package", "image", "used_by", "main_of", "named_in", *[name for name in _ORDER if name not in (
-    "name", "package", "image", "used_by", "main_of", "named_in")]]
+_IDENTITY = ("name", "package", "image", "used_by", "main_of", "named_in", "bundles", "cpe")
+_ORDER = [*_IDENTITY, *[name for name in _ORDER if name not in _IDENTITY]]
+_CPE = re.compile(r"^cpe:2\.3:[aho]:[^:*]+:[^:*]+$")
 
 
 def purl(text: str) -> tuple[str, str, str, dict[str, str]]:
@@ -189,7 +199,7 @@ def _read(index: int, entry: object) -> Part:
         if item.name not in entry:
             continue
         value = entry[item.name]
-        if item.name in ("used_by", "named_in", "by_hand"):
+        if item.name in ("used_by", "named_in", "by_hand", "bundles", "cpe"):
             if not isinstance(value, list) or not all(isinstance(text, str) and text for text in value):
                 raise ForePassError(f"Part {index} of {FILE_NAME}: '{item.name}' is a list of names.")
             value = tuple(value)
@@ -234,6 +244,11 @@ def check(parts: Sequence[Part]) -> list[Part]:
             if name not in BASELINE or not getattr(part, name):
                 raise ForePassError(f"{label} names '{name}' in by_hand, which is not a field of its baseline"
                                     " with a value.")
+        if part.cpe != ("none",) and any(not _CPE.fullmatch(name) for name in part.cpe):
+            raise ForePassError(f"{label} has the CPE {list(part.cpe)}, in which each name is not"
+                                " cpe:2.3:a:vendor:product, or which is not [\"none\"].")
+        if part.bundles and part.purl_type != "github":
+            raise ForePassError(f"{label} names bundles, which only a release of a repository has.")
         if part.by_hand and not part.note:
             raise ForePassError(f"{label} has values written by hand, and no note that names their source.")
     return list(parts)

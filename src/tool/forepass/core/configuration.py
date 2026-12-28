@@ -263,6 +263,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     # that github_login chooses how it calls GitHub: "token", "current", or "none".
     "tools_check_network": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     "github_login": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
+    # Whether tools check also searches NVD by each part's CPE, which the user chose on 28 December 2026 as a setting
+    # that is off by default (#491).
+    "tools_check_nvd_cpe": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -975,6 +978,17 @@ class Configuration:
         value = self.raw.get("tools_check_network", False)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'tools_check_network' expects true or false.")
+        return value
+
+    def tools_check_nvd_cpe(self) -> bool:
+        """Returns whether `forepass tools check` also searches NVD by the CPE of each part. It is false by default.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("tools_check_nvd_cpe", False)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'tools_check_nvd_cpe' expects true or false.")
         return value
 
     def github_login(self) -> str:
@@ -1841,6 +1855,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "pit_other_languages": lambda config: config.pit_other_languages(),
     "tools_check_network": lambda config: config.tools_check_network(),
     "github_login": lambda config: config.github_login(),
+    "tools_check_nvd_cpe": lambda config: config.tools_check_nvd_cpe(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

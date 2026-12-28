@@ -19,7 +19,7 @@
 # - PIT, pitest, pitest-entry, pitest-command-line, and pitest-junit5-plugin, by Henry Coles's key,
 #   18CD85CBC5C1DB1684C5E59FA8E3B39F19E1CCE7. Henry Coles is the one developer of pitest-parent's POM. The key also
 #   signs pitest 1.20.0 of 2025.
-# - ASM 9.11, asm, asm-analysis, asm-commons, asm-tree, and asm-util, by Eric Bruneton's key,
+# - ASM 9.11.1, asm, asm-analysis, asm-commons, asm-tree, and asm-util, by Eric Bruneton's key,
 #   A5BD02B93E7A40482EB1D66A5F69AD087600B22C. The key's name and address match the creator in ASM's POM.
 # - Apache Commons Lang 3.18.0 and Text 1.14.0, by Gary David Gregory's key,
 #   2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB. The KEYS file of Apache Commons lists it.
@@ -30,7 +30,7 @@ FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6
 
 ARG PITEST_VERSION=1.31.0
 ARG JUNIT5_PLUGIN_VERSION=1.2.3
-ARG ASM_VERSION=9.11
+ARG ASM_VERSION=9.11.1
 ARG PITEST_SIGNER=18CD85CBC5C1DB1684C5E59FA8E3B39F19E1CCE7
 ARG ASM_SIGNER=A5BD02B93E7A40482EB1D66A5F69AD087600B22C
 ARG COMMONS_SIGNER=2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB
@@ -64,15 +64,15 @@ RUN set -eu; \
         d3e2fcc8db5fd52c0c4ac2fe0d937e64da3df39b657093a1581b5fd463f9be64 "${PITEST_SIGNER}" /opt/pit/junit5; \
     a="org/ow2/asm"; w="${ASM_VERSION}"; \
     fetch "${a}/asm/${w}/asm-${w}.jar" \
-        5fe3b469b8646e5bc53a897840952d63b712d4923d2a7a26aebc585f1fec7676 "${ASM_SIGNER}"; \
+        ae4e6e10d59d0a1500317764b21881ad883f8550e33c66e6142f7032c6fb566c "${ASM_SIGNER}"; \
     fetch "${a}/asm-analysis/${w}/asm-analysis-${w}.jar" \
-        a1421c20978ca0a330f241b17923a751a23fb1c9423fda1aba7591bb086b01d8 "${ASM_SIGNER}"; \
+        3a91769287d0a186333d6e384e5d4eec37e4b8f705dcf920ff4aea4cc452fac2 "${ASM_SIGNER}"; \
     fetch "${a}/asm-commons/${w}/asm-commons-${w}.jar" \
-        fcff37e6a0227a9f5ee81a7c07f51249307fa15889b56a359ae6f773c164c22b "${ASM_SIGNER}"; \
+        6a5095ec53726156a78b2cd2efd45bc4e877754eca7c234f61224a53d6bfa661 "${ASM_SIGNER}"; \
     fetch "${a}/asm-tree/${w}/asm-tree-${w}.jar" \
-        da8ad24d0bf7efb0674a906f59a7d441692b641718371f3bce6762b191a169fd "${ASM_SIGNER}"; \
+        2b15c3c1b288a9fad3bb2cd6d988ba9521554914ed1f2a2029141fa3f483154a "${ASM_SIGNER}"; \
     fetch "${a}/asm-util/${w}/asm-util-${w}.jar" \
-        d5a23a677f31b8a7d2419895906e1fcbd9ac995beffb20944c8610c1bc377609 "${ASM_SIGNER}"; \
+        23fdffacdfc38f447cbd8b80e058f462451fa5d4709e437067d530fa6513579d "${ASM_SIGNER}"; \
     fetch "org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar" \
         4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720 "${COMMONS_SIGNER}"; \
     fetch "org/apache/commons/commons-text/1.14.0/commons-text-1.14.0.jar" \

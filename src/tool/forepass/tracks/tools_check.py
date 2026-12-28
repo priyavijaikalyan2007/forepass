@@ -25,11 +25,14 @@ the package pins of the test VM and the Ubuntu parts of the self-built images.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import time
 import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from forepass.core import configuration, debian_version, http_fetch, test_vm, tool_parts
@@ -38,7 +41,14 @@ from forepass.core.errors import ForePassError
 # Each source of the command, with the hosts that it reads.
 SOURCES: dict[str, tuple[str, ...]] = {
     "ubuntu": ("api.launchpad.net",),
+    "osv": ("api.osv.dev",),
+    "ghsa": ("api.github.com",),
+    "repository": ("api.github.com",),
+    "nvd": ("services.nvd.nist.gov",),
+    "kev": ("www.cisa.gov",),
 }
+# The sources that find advisories. With any of them, the command also reads each registry, for a fix's date.
+ADVISORY_SOURCES = ("osv", "ghsa", "repository", "nvd")
 # GitHub's API, which the later sources read, and where a token of github_login goes.
 GITHUB_HOST = "api.github.com"
 TOKEN_VARIABLE = "FOREPASS_GITHUB_TOKEN"
@@ -62,7 +72,7 @@ _POCKETS = ("Release", "Security", "Updates", "Proposed", "Backports")
 # checked on 28 December 2026. A build only in Proposed cannot install there.
 _INSTALLABLE = ("Release", "Security", "Updates", "Backports")
 # The characters of an error's text that may reach the report. The text can hold a host or a reason from the network.
-_PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%&?!-]")
+_PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%&?!_-]")
 _MAX_PAGES = 5
 # Lima's names of the processors, and Ubuntu's.
 _ARCHES = {"aarch64": "arm64", "x86_64": "amd64"}
@@ -101,6 +111,7 @@ class Outcome:
     Attributes:
         items: Each thing that needs a look.
         unchecked: Each part that a source did not check.
+        uncovered: Each part that a source has no coverage for, such as an image for OSV. It is not a failure.
         checked: How many parts each source checked.
         report: The report, in Markdown.
         written: The files that the run wrote, under --out.
@@ -109,6 +120,7 @@ class Outcome:
 
     items: list[Item] = field(default_factory=list)
     unchecked: list[Unchecked] = field(default_factory=list)
+    uncovered: list[Unchecked] = field(default_factory=list)
     checked: dict[str, int] = field(default_factory=dict)
     report: str = ""
     written: list[Path] = field(default_factory=list)
@@ -153,6 +165,10 @@ def run_tools_check(
     fetcher: http_fetch.Fetch | None = None,
     template: Path | None = None,
     parts: Sequence[tool_parts.Part] | None = None,
+    github_fetcher: http_fetch.Fetch | None = None,
+    environ: Mapping[str, str] | None = None,
+    sleep: Callable[[float], None] | None = None,
+    today: date | None = None,
 ) -> Outcome:
     """Runs `forepass tools check` and returns what it found.
 
@@ -168,6 +184,7 @@ def run_tools_check(
         raise ForePassError(f"forepass tools check has no source {', '.join(unknown)}. Its sources are:"
                             f" {', '.join(SOURCES)}.")
     config.github_login()
+    config.tools_check_nvd_cpe()
     outcome = Outcome()
     if not config.tools_check_network():
         for name in chosen:
@@ -177,13 +194,37 @@ def run_tools_check(
             ))
         outcome.report = _report(outcome, chosen, stopped=True)
         return _finish(outcome, out)
-    hosts = frozenset(host for name in chosen for host in SOURCES[name])
+    from forepass.tracks import tools_advisories
+
+    advisory = [name for name in chosen if name in ADVISORY_SOURCES]
+    hosts = frozenset(host for name in chosen for host in SOURCES[name]) | (
+        frozenset(tools_advisories.DATE_HOSTS) if advisory else frozenset())
     client = fetcher or http_fetch.Fetcher(hosts=hosts)
     if parts is None:
         parts = tool_parts.load(tool_parts.path_beside(code._find_tools_lock()))
     if "ubuntu" in chosen:
         pins = ubuntu_pins(template or test_vm.files_dir() / "forepass-tests.yaml", parts, outcome)
         _check_ubuntu(client, pins, outcome)
+    if advisory or "kev" in chosen:
+        token = None
+        if {"ghsa", "repository"} & set(chosen):
+            token = github_token(config.github_login(), os.environ if environ is None else environ)
+        github = github_fetcher or http_fetch.Fetcher(hosts=hosts, tokens={GITHUB_HOST: token} if token else {})
+        checker = tools_advisories.Advisories(client=client, github=github, outcome=outcome, token=bool(token),
+                                              sleep=sleep or time.sleep, today=today or date.today())
+        found = []
+        if "osv" in chosen:
+            found += checker.osv(parts)
+        if "ghsa" in chosen:
+            found += checker.ghsa(parts)
+        if "repository" in chosen:
+            found += checker.repository(parts)
+        if "nvd" in chosen and config.tools_check_nvd_cpe():
+            found += checker.nvd_cpe(parts)
+        cves = {text for one in found for text in one.ids if text.startswith("CVE-")}
+        severities = checker.nvd_severity(cves) if "nvd" in chosen else {}
+        catalog = checker.kev() if "kev" in chosen else None
+        checker.items(found, severities, catalog)
     outcome.report = _report(outcome, chosen, stopped=False)
     return _finish(outcome, out)
 
@@ -345,7 +386,7 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
     since it can hold a host or a reason from the network. The rest is ForePass's own text.
     """
     lines = ["# Tools check", ""]
-    hosts = ", ".join(host for name in sources for host in SOURCES[name])
+    hosts = ", ".join(dict.fromkeys(host for name in sources for host in SOURCES[name]))
     if stopped:
         lines += [
             "ForePass contacted no service, since the global file does not set `tools_check_network = true`."
@@ -353,13 +394,36 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
             "",
         ]
     else:
-        counts = ", ".join(f"{outcome.checked.get(name, 0)} part(s) from {name}" for name in sources)
-        lines += [f"ForePass read {hosts}, and checked {counts}.", ""]
+        counts = "; ".join(f"{name}, {outcome.checked.get(name, 0)} {_UNITS.get(name, 'part(s)')}" for name in sources)
+        if "nvd_cpe" in outcome.checked:
+            counts += f"; NVD's search by CPE, {outcome.checked['nvd_cpe']} part(s)"
+        lines += [f"ForePass read {hosts}. It checked these: {counts}.", ""]
     lines += ["## What needs a look", ""]
     lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.items] or ["Nothing."]
-    lines += ["", "## Not checked", ""]
-    lines += [f"- {part.subject}, from {part.source}: {part.reason}." for part in outcome.unchecked] or ["Nothing."]
+    lines += ["", "## Not checked", "", "A source failed for these, so they do not count as clean.", ""]
+    lines += _grouped(outcome.unchecked) or ["Nothing."]
+    if outcome.uncovered:
+        lines += ["", "## Not covered", "", "A source has nothing to read for these. It is not a failure.", ""]
+        lines += _grouped(outcome.uncovered)
     return "\n".join(lines) + "\n"
+
+
+# What each source counts.
+_UNITS = {"ubuntu": "pin(s) for a processor", "nvd": "CVE(s)", "kev": "CVE(s) in its catalog"}
+
+
+def _grouped(entries: Sequence[Unchecked]) -> list[str]:
+    """Returns one line for each source and reason, with the parts that it names."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for entry in entries:
+        groups.setdefault((entry.source, entry.reason), []).append(entry.subject)
+    lines = []
+    for (source, reason), subjects in groups.items():
+        if len(subjects) == 1:
+            lines.append(f"- {subjects[0]}, from {source}: {reason}.")
+        else:
+            lines.append(f"- {len(subjects)} part(s), from {source}: {reason}. They are {', '.join(subjects)}.")
+    return lines
 
 
 def _finish(outcome: Outcome, out: str | None) -> Outcome:
@@ -377,6 +441,7 @@ def _finish(outcome: Outcome, out: str | None) -> Outcome:
     data = {
         "items": [item.__dict__ for item in outcome.items],
         "unchecked": [part.__dict__ for part in outcome.unchecked],
+        "uncovered": [part.__dict__ for part in outcome.uncovered],
         "checked": outcome.checked,
         "exit_code": outcome.exit_code,
     }

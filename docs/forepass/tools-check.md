@@ -30,8 +30,70 @@ file.
 | Source | Host | What it checks |
 |---|---|---|
 | `ubuntu` | `api.launchpad.net` | Each package pin of the [test VM](test-vm.md), and each Ubuntu package that a self-built image pins, such as `git` in the Java build image |
+| `osv` | `api.osv.dev` | The advisories of each part's package, and of its recorded commit |
+| `ghsa` | `api.github.com` | The advisories of each part's package in the GitHub Advisory Database |
+| `repository` | `api.github.com` | The advisories that each part's own repository publishes on GitHub |
+| `nvd` | `services.nvd.nist.gov` | The severity of each CVE that the other sources find |
+| `kev` | `www.cisa.gov` | Whether CISA's catalog lists a CVE as exploited |
 
-The option `--source ubuntu` reads that source alone. Repeat it to name more.
+Each source runs by default. The option `--source osv` reads that source
+alone. Repeat it to name more.
+
+The sources check each part of each tool. See "What ForePass records about
+each tool", below.
+
+## Advisories
+
+The sources `osv`, `ghsa`, and `repository` each find the advisories that
+affect a pinned version. They come from different groups, so one can show what
+another misses, and an advisory that two of them show counts once.
+
+- **OSV** reads each package by its package URL, such as
+  `pkg:maven/org.pitest/pitest@1.31.0`. It also reads each recorded commit.
+  OSV turns the CVEs that NVD publishes into ranges of commits, so this finds a
+  CVE of a release that no package registry holds.
+- **The GitHub Advisory Database** reads each package of Maven, PyPI, npm,
+  NuGet, or Go.
+- **The repository's own advisories** matter most for a release. On
+  28 December 2026, the advisories of PMD and Opengrep were there, and not in
+  either database.
+
+A repository's advisory names packages and versions in its own words. ForePass
+applies one when it names the part's package, or, for a release, the
+repository or a package that the release holds. For example, PMD's release
+holds each package of `net.sourceforge.pmd`. When ForePass cannot read a range,
+the report says so, as an `advisory-unread` item. It never drops it.
+
+Each advisory in the report names its IDs, its summary, its severity, and its
+sources. It names the version that fixes it, and when that version came out.
+A version less than seven days old is too new for ForePass to pin, so the
+report says when it will be old enough:
+
+```text
+- **pmd 7.30.0, a part of pmd** (advisory): GHSA-g9qq-q6c7-6pfr: XSS via
+  unescaped file name in CPD's Markdown format. Severity low. From repository.
+  7.31.0 fixes it. It was released on 2026-12-28, so the seven-day rule holds
+  it until 2027-01-04.
+```
+
+For a fix's release date, the command reads the part's own registry: Maven
+Central, PyPI, npm, NuGet, the Go module proxy, Hackage, or GitHub's releases.
+
+NVD gives each CVE's severity. The global setting `tools_check_nvd_cpe = true`
+also searches NVD by each part's CPE, which is NVD's own name for a product.
+The record holds the CPEs of each part, or `none`. A CPE rarely matches a
+package's name, so each one was chosen by hand from NVD's dictionary, which a
+script searched by the part's names. An Ubuntu package has `none`, since
+Ubuntu fixes a package without a new upstream version. The setting is off by
+default.
+
+NVD's search returns CVEs whose criteria name other versions, so ForePass
+reads each CVE's own configuration. It keeps a CVE only when a vulnerable
+criterion names the pinned version, or a range that holds it. A criterion with
+the version `-` names no version, so it does not apply.
+
+NVD allows five calls in 30 seconds, so ForePass waits six and a half seconds
+between them.
 
 Launchpad is Ubuntu's own record of its archive. For each pin, it gives each
 build that Ubuntu publishes, in each pocket, such as Updates or Security. The
@@ -66,8 +128,8 @@ The command contacts no service until you allow it. The global setting
 tools_check_network = true
 ```
 
-The command sends only the names and versions of ForePass's own tools, such as
-`uidmap`. It sends nothing about your code or your machine. Each request names
+The command sends only the names, versions, and commits of ForePass's own
+tools, such as `uidmap`. It sends nothing about your code or your machine. Each request names
 the client `forepass-tools-check`, and nothing more. Each source reads only its
 own hosts, over HTTPS, and a redirect to another host stops the request.
 
@@ -76,9 +138,9 @@ with status 3.
 
 ## GitHub
 
-Later sources of the command read GitHub's API, which allows about 60 calls an
-hour with no token. The global setting `github_login` chooses how the command
-calls it:
+The sources `ghsa` and `repository` read GitHub's API, which allows about 60
+calls an hour with no token. A full check makes more than 130. The global setting
+`github_login` chooses how the command calls it:
 
 | Value | What it does |
 |---|---|
@@ -89,6 +151,10 @@ calls it:
 ForePass sends a token only to `api.github.com`. It never stores or prints the
 token.
 
+When GitHub refuses a call for its limit, ForePass makes no more calls to it in
+that run. Each part that GitHub did not check is listed under "Not checked",
+with the setting that raises the limit.
+
 ## The report
 
 With `--out`, the command writes two files:
@@ -96,8 +162,16 @@ With `--out`, the command writes two files:
 - `tools-check.md`, the report for people.
 - `tools-check.json`, the same items for tools.
 
-A part that a source did not check, such as when a service did not answer, is
-listed under "Not checked". It never counts as clean.
+The report has two lists besides its items:
+
+- **Not checked**: a part that a source failed to check, such as when a
+  service did not answer. It never counts as clean.
+- **Not covered**: a part that a source has nothing to read for, such as a
+  base image for OSV. It is not a failure, and it does not change the exit
+  status.
+
+Each list gives one line for each source and reason, with the parts that it
+names.
 
 | Exit status | Meaning |
 |---|---|
@@ -115,6 +189,7 @@ per-target `forepass.toml` that sets one fails.
 |---|---|---|
 | `tools_check_network` | `true` or `false` | `false` |
 | `github_login` | `"none"`, `"token"`, or `"current"` | `"none"` |
+| `tools_check_nvd_cpe` | `true` or `false` | `false` |
 
 The option `--global-config` names the global file. See
 [Configuration](configuration.md).
@@ -147,6 +222,8 @@ baseline: what its sources showed when ForePass pinned it.
 | `declared_license` | The license that the registry declares | The part's registry |
 | `owner_id`, `repository_id` | The IDs of the owner and the repository | GitHub's API |
 | `note` | Why a field is empty, or where a value written by hand came from | ForePass |
+| `bundles` | For a release, the packages that it holds, such as `net.sourceforge.pmd:*` | A person |
+| `cpe` | The part's CPE in NVD's dictionary, or `none` | A person |
 | `by_hand` | The fields that a person wrote, such as a license read from the license file | ForePass |
 
 An ID stays the same when a repository is renamed or moved. So a later check
@@ -172,7 +249,9 @@ baseline, even a value written by hand, and fills it again.
 
 ## Limits
 
-- The command checks the test VM's pins only, so far. Advisories for each part
-  (#491), and the state of each part's repository (#492), come next.
+- The state of each part's repository, such as an archived repository or a
+  moved tag, comes next (#492).
+- The packages that pip, npm, or Ubuntu bring in to an image are not parts, so
+  no source checks them. A base image has no advisories of its own.
 - The VM's Ubuntu cloud image is pinned by its digest, and the command does not
   check it. The command checks the packages that ForePass adds to it.

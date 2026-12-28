@@ -23,6 +23,8 @@ from forepass.core import configuration, debian_version, http_fetch, test_vm, to
 from forepass.core.errors import ForePassError
 from forepass.tracks import tools_check
 
+# The Launchpad tests read that source alone.
+_UBUNTU = ["ubuntu"]
 _TEMPLATE = test_vm.files_dir() / "forepass-tests.yaml"
 
 
@@ -103,7 +105,7 @@ def test_a_pin_that_ubuntu_no_longer_publishes_is_reported_with_what_it_offers(t
                                   _entry("uidmap", "1:4.13+dfsg1-4ubuntu3.4", "Security"),
                                   _entry("uidmap", "1:4.13+dfsg1-4ubuntu3", "Release")]
     table[("uidmap", "amd64")] = table[("uidmap", "arm64")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table),
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table),
                                           template=_template(tmp_path, uidmap="1:4.13+dfsg1-4ubuntu3.0"))
     (item,) = outcome.items
     assert item.kind == "replaced-pin" and item.subject == "the test VM's package uidmap"
@@ -119,7 +121,7 @@ def test_a_pin_that_a_newer_security_build_supersedes_is_reported(tmp_path: Path
     table[("podman", "arm64")] = [_entry("podman", "4.9.3+ds1-1ubuntu0.2", "Updates"),
                                   _entry("podman", "4.9.3+ds1-1ubuntu0.3", "Security"),
                                   _entry("podman", "4.9.3+ds1-1build2", "Release")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table))
     (item,) = outcome.items
     assert item.kind == "newer-build" and "4.9.3+ds1-1ubuntu0.3 (Security)" in item.detail
 
@@ -129,14 +131,14 @@ def test_an_older_build_in_another_pocket_is_not_newer(tmp_path: Path) -> None:
     table = _published_as_pinned()
     table[("podman", "arm64")] = [_entry("podman", "4.9.3+ds1-1ubuntu0.2", "Updates"),
                                   _entry("podman", "4.9.3+ds1-1ubuntu0.1", "Security")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table))
     assert outcome.items == [] and outcome.unchecked == [] and outcome.exit_code == tools_check.EXIT_CLEAN
 
 
 def test_an_ubuntu_part_of_an_image_that_ubuntu_replaced_is_reported_with_its_dockerfile(tmp_path: Path) -> None:
     table = _published_as_pinned()
     table[("git", "amd64")] = [_entry("git", "1:2.43.0-1ubuntu7.9", "Security")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table))
     (item,) = outcome.items
     assert item.kind == "replaced-pin" and item.subject == "the package git of the java-build image"
     assert "For amd64, Ubuntu noble publishes it in no pocket" in item.detail
@@ -150,7 +152,7 @@ def test_a_pin_published_only_in_proposed_is_replaced_since_the_vm_does_not_read
     pinned = test_vm.pins(_TEMPLATE)["podman"]
     table[("podman", "amd64")] = [_entry("podman", pinned, "Proposed"),
                                   _entry("podman", "4.9.3+ds1-1build2", "Release")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table))
     (item,) = outcome.items
     assert item.kind == "replaced-pin" and "For amd64, Ubuntu noble" in item.detail
     # The builds that it names are amd64's alone, though arm64 has the pin in Updates.
@@ -162,14 +164,14 @@ def test_the_text_of_an_error_reaches_the_report_only_as_plain_text(tmp_path: Pa
         def get(self, url: str, **kwargs: object) -> bytes:
             raise http_fetch.FetchError("api.launchpad.net redirected to another host, <img src=x>`|*[a](b)\x1b[31m.")
 
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Evil({}))
+    outcome = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path), fetcher=_Evil({}))
     for char in "<>`|*[]\x1b":
         assert char not in outcome.report.split("## Not checked")[1], char
     assert tools_check.plain("x" * 400).endswith("...") and len(tools_check.plain("x" * 400)) == 300
 
 
 def test_a_source_that_fails_leaves_its_parts_not_checked(tmp_path: Path) -> None:
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path),
+    outcome = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path),
                                           fetcher=_Launchpad(_published_as_pinned(), fail={"netavark"}))
     assert [part.subject for part in outcome.unchecked] == [
         "the test VM's package netavark for arm64", "the test VM's package netavark for amd64"]
@@ -181,7 +183,7 @@ def test_text_of_a_bad_form_never_reaches_the_report(tmp_path: Path) -> None:
     table = _published_as_pinned()
     table[("podman", "arm64")] = [_entry("podman", "9.9 <script>", "Security"), _entry("podman", "9.9", "Nowhere"),
                                   _entry("other", "9.9", "Security")]
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), fetcher=_Launchpad(table))
+    outcome = tools_check.run_tools_check(sources=_UBUNTU, global_config=_global(tmp_path), fetcher=_Launchpad(table))
     # Each entry was of a bad form, so the answer counts as empty, and the part is not checked, not replaced.
     assert "<script>" not in outcome.report and outcome.items == []
     assert [(part.subject, part.reason) for part in outcome.unchecked] == [
@@ -190,23 +192,23 @@ def test_text_of_a_bad_form_never_reaches_the_report(tmp_path: Path) -> None:
 
 def test_the_report_and_its_data_go_only_to_the_folder_of_out(tmp_path: Path) -> None:
     out = tmp_path / "out"
-    outcome = tools_check.run_tools_check(out=str(out), global_config=_global(tmp_path),
+    outcome = tools_check.run_tools_check(out=str(out), sources=["ubuntu"], global_config=_global(tmp_path),
                                           fetcher=_Launchpad(_published_as_pinned()))
     assert sorted(path.name for path in out.iterdir()) == ["tools-check.json", "tools-check.md"]
     data = json.loads((out / "tools-check.json").read_text(encoding="utf-8"))
-    assert data == {"items": [], "unchecked": [], "checked": {"ubuntu": _CHECKED}, "exit_code": 0}
+    assert data == {"items": [], "unchecked": [], "uncovered": [], "checked": {"ubuntu": _CHECKED}, "exit_code": 0}
     assert outcome.written == [out / "tools-check.md", out / "tools-check.json"]
 
 
 def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ForePassError, match="has no source nvd"):
-        tools_check.run_tools_check(global_config=_global(tmp_path), sources=["nvd"], fetcher=_Launchpad({}))
+    with pytest.raises(ForePassError, match="has no source cargo"):
+        tools_check.run_tools_check(global_config=_global(tmp_path), sources=["cargo"], fetcher=_Launchpad({}))
 
 
 def test_the_command_line_runs_the_check_and_refuses_upgrade(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(http_fetch, "Fetcher", lambda **kwargs: _Launchpad(_published_as_pinned()))
-    assert cli.main(["tools", "check", "--global-config", _global(tmp_path)]) == 0
-    assert f"checked {_CHECKED} part(s) from ubuntu" in capsys.readouterr().out
+    assert cli.main(["tools", "check", "--source", "ubuntu", "--global-config", _global(tmp_path)]) == 0
+    assert f"ubuntu, {_CHECKED} pin(s) for a processor" in capsys.readouterr().out
     assert cli.main(["tools", "upgrade"]) == 2
 
 
@@ -291,12 +293,12 @@ def test_the_real_archive_reports_a_planted_replaced_pin_and_a_superseded_one(tm
     pinned = test_vm.pins(_TEMPLATE)["uidmap"]
     # A version with "~forepass" sorts before the pin, and no archive holds it.
     template = _template(tmp_path, uidmap=f"{pinned}~forepass1", podman=max(older, key=tools_check._VersionKey))
-    outcome = tools_check.run_tools_check(global_config=_global(tmp_path), template=template)
+    outcome = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path), template=template)
     kinds = {item.subject: item.kind for item in outcome.items}
     assert kinds["the test VM's package uidmap"] == "replaced-pin", outcome.report
     assert kinds["the test VM's package podman"] == "newer-build", outcome.report
     assert outcome.unchecked == [] and outcome.checked == {"ubuntu": _CHECKED}, outcome.report
     # Each pin that ForePass ships still installs. When this fails, forepass init fails too: update the pin.
-    current = tools_check.run_tools_check(global_config=_global(tmp_path))
+    current = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path))
     assert not [item for item in current.items if item.kind == "replaced-pin"], current.report
     assert current.unchecked == [], current.report
