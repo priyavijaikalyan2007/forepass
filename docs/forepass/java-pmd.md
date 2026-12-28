@@ -204,6 +204,13 @@ A file that PMD cannot parse is named in the runner's note. PMD still checks
 the other files. A report that ForePass cannot read fails the PMD run, so it
 never counts as a clean result.
 
+PMD 7.30.0 cannot parse some valid `module-info.java` files. One kind gives a
+`requires` directive both modifiers, such as `requires static transitive`,
+as JUnit does. The other kind requires a module named
+`transitive`, or one whose name starts with `transitive.`. The Java language
+allows both, and javac compiles them. The note names each such file. PMD's
+issue [7600](https://github.com/pmd/pmd/issues/7600) tracks the defect.
+
 PMD reads the rule set that ForePass writes for each run. A rule set file in
 the target changes nothing.
 
