@@ -135,11 +135,14 @@ class ClassMembers:
         header: The class's header.
         annotations: The descriptors of the class's own annotation types.
         methods: The class's methods, in file order.
+        source_file: The name of the source file that the class came from, as its SourceFile attribute names it,
+            such as "Parser.java" or "Greeter.groovy", or None when it names none.
     """
 
     header: ClassHeader
     annotations: tuple[str, ...]
     methods: tuple[Method, ...]
+    source_file: str | None = None
 
 
 def read_members(data: bytes) -> ClassMembers:
@@ -149,11 +152,13 @@ def read_members(data: bytes) -> ClassMembers:
         ClassFileError: If the bytes are not a class file that the reader can read.
     """
     header, members = _read(data, members=True)
-    annotations, methods = members or ((), ())
-    return ClassMembers(header=header, annotations=annotations, methods=methods)
+    annotations, methods, source = members or ((), (), None)
+    return ClassMembers(header=header, annotations=annotations, methods=methods, source_file=source)
 
 
-def _read(data: bytes, *, members: bool) -> tuple[ClassHeader, tuple[tuple[str, ...], tuple[Method, ...]] | None]:
+def _read(
+    data: bytes, *, members: bool
+) -> tuple[ClassHeader, tuple[tuple[str, ...], tuple[Method, ...], str | None] | None]:
     """Reads a class file's header, and its annotations and methods when asked."""
     if len(data) > _MAX_CLASS_BYTES:
         raise ClassFileError("The class file is over 16 MB.")
@@ -204,33 +209,39 @@ def _read(data: bytes, *, members: bool) -> tuple[ClassHeader, tuple[tuple[str, 
     return header, found
 
 
-def _members(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[tuple[str, ...], tuple[Method, ...]]:
+def _members(
+    data: bytes, offset: int, utf8: dict[int, str]
+) -> tuple[tuple[str, ...], tuple[Method, ...], str | None]:
     """Reads the fields, the methods, and the class attributes that follow the interfaces."""
     field_count = struct.unpack_from(">H", data, offset)[0]
     offset += 2
     for _ in range(field_count):
-        offset, _annotations = _attributes(data, offset + 6, utf8)
+        offset, _annotations, _source = _attributes(data, offset + 6, utf8)
     method_count = struct.unpack_from(">H", data, offset)[0]
     offset += 2
     methods: list[Method] = []
     for _ in range(method_count):
         access, name_index, descriptor_index = struct.unpack_from(">HHH", data, offset)
-        offset, annotations = _attributes(data, offset + 6, utf8)
+        offset, annotations, _source = _attributes(data, offset + 6, utf8)
         methods.append(Method(
             name=utf8.get(name_index, ""),
             descriptor=utf8.get(descriptor_index, ""),
             access=access,
             annotations=annotations,
         ))
-    _end, class_annotations = _attributes(data, offset, utf8)
-    return class_annotations, tuple(methods)
+    _end, class_annotations, source = _attributes(data, offset, utf8)
+    return class_annotations, tuple(methods), source
 
 
-def _attributes(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[int, tuple[str, ...]]:
-    """Reads an attribute table. Returns the offset after it, and the annotation types that it names."""
+def _attributes(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[int, tuple[str, ...], str | None]:
+    """Reads an attribute table. Returns the offset after it, the annotation types that it names, and its SourceFile.
+
+    JVMS 4.7.10 gives SourceFile as a u2 index of the constant pool's name of the source file.
+    """
     count = struct.unpack_from(">H", data, offset)[0]
     offset += 2
     annotations: list[str] = []
+    source: str | None = None
     for _ in range(count):
         name_index, length = struct.unpack_from(">HI", data, offset)
         offset += 6
@@ -243,8 +254,10 @@ def _attributes(data: bytes, offset: int, utf8: dict[int, str]) -> tuple[int, tu
             for _ in range(number):
                 annotations.append(utf8.get(struct.unpack_from(">H", data, position)[0], ""))
                 position = _skip_annotation(data, position)
+        elif utf8.get(name_index) == "SourceFile" and length == 2:
+            source = utf8.get(struct.unpack_from(">H", data, offset)[0])
         offset = end
-    return offset, tuple(annotations)
+    return offset, tuple(annotations), source
 
 
 def _skip_annotation(data: bytes, offset: int) -> int:

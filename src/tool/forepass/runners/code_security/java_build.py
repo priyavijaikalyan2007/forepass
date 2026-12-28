@@ -223,6 +223,9 @@ class JavaModule:
             build did not call javac through the wrapper.
         test_classes: The host path of the compiled test classes, or None. Only a build with tests compiles them.
         test_sources: The test source folders, relative to the target root, for a build with tests.
+        other_classes: The module's own class folders of other languages, such as Groovy's, first the tests' and
+            then the main ones. They sit at the front of its classpath too. The tools that analyze classes never
+            read them, and PIT mutates none of their classes (#483).
         pitest: The configuration of the module's pitest-maven plugin in the effective pom, as pairs of a parameter
             and its values, such as ("targetTests", ("org.example.*Test",)). It is empty when the module has none.
         dependencies: The module's resolved dependencies, as pairs of group:artifact:version and scope, such as
@@ -239,6 +242,7 @@ class JavaModule:
     javac: tuple[tuple[str, ...], ...] = ()
     test_classes: Path | None = None
     test_sources: tuple[str, ...] = ()
+    other_classes: tuple[Path, ...] = ()
     pitest: tuple[tuple[str, tuple[str, ...]], ...] = ()
     dependencies: tuple[tuple[str, str], ...] = ()
 

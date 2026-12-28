@@ -711,3 +711,61 @@ def test_a_compile_of_groovy_scala_or_kotlin_code_is_known(tmp_path: Path) -> No
     for task in (":app:compileJava", ":app:compileTestJava", ":app:groovydoc"):
         assert not gb._OTHER_COMPILE.search(task), task
     assert "groovyClasspath" in gb.RESOLVE_SCRIPT and "scalaClasspath" in gb.RESOLVE_SCRIPT
+
+
+def _groovy_export() -> str:
+    lines = [
+        "project\t:g\t/work/src/g", "source\tmain\t/work/src/g/src/main/java",
+        "other-source\ttest\t/work/src/g/src/test/groovy",
+        "compile\tmain\t/work/src/g/build/classes/java/main", "compile\ttest\t/work/src/g/build/classes/java/test",
+        "classes\tmain\t/work/src/g/build/classes/java/main", "classes\tmain\t/work/src/g/build/classes/groovy/main",
+        "classes\ttest\t/work/src/g/build/classes/java/test", "classes\ttest\t/work/src/g/build/classes/groovy/test",
+        "classes\ttest\t/work/src/g/build/classes/kotlin/test",
+        "release\t17\t17", "request\t",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _groovy_tree(tmp_path: Path) -> None:
+    (tmp_path / "src/g/src/main/java").mkdir(parents=True)
+    (tmp_path / "src/g/src/main/java/C.java").write_text("class C {}\n")
+    (tmp_path / "src/g/src/test/groovy").mkdir(parents=True)
+    for language in ("java", "groovy", "kotlin"):
+        for name in ("main", "test"):
+            (tmp_path / f"src/g/build/classes/{language}/{name}").mkdir(parents=True)
+
+
+def test_a_module_s_own_class_folders_of_other_languages_join_its_classpath(tmp_path: Path) -> None:
+    _groovy_tree(tmp_path)
+    export = gb.parse_export(_groovy_export())
+    assert export.classes["test"][1] == "/work/src/g/build/classes/groovy/test"
+    folder = "/work/src/g/build/classes"
+    # The Kotlin test compile did not run, so its folder does not count, though it exists.
+    compiled = {f"{folder}/java/main", f"{folder}/java/test", f"{folder}/groovy/main", f"{folder}/groovy/test"}
+    module = gb.module_of(tmp_path, export, compiled, {})
+    assert module is not None
+    groovy = tmp_path / "src/g/build/classes/groovy"
+    groovy_test, groovy_main = groovy / "test", groovy / "main"
+    assert module.classes == tmp_path / "src/g/build/classes/java/main"
+    assert module.test_classes == tmp_path / "src/g/build/classes/java/test"
+    assert module.other_classes == (groovy_test, groovy_main)
+    assert module.classpath[:2] == (groovy_test, groovy_main)
+    assert tmp_path / "src/g/build/classes/kotlin/test" not in module.classpath
+    assert "g/src/test/groovy" in module.test_sources
+
+
+def test_a_module_whose_tests_are_all_spock_specs_has_test_classes(tmp_path: Path) -> None:
+    _groovy_tree(tmp_path)
+    export = gb.parse_export(_groovy_export())
+    folder = "/work/src/g/build/classes"
+    # No Java test file, so compileTestJava did no work, and only the Groovy test compile ran.
+    module = gb.module_of(tmp_path, export, {f"{folder}/java/main", f"{folder}/groovy/test"}, {})
+    assert module is not None
+    assert module.test_classes == tmp_path / "src/g/build/classes/groovy/test"
+    assert module.other_classes == ()
+
+
+def test_the_export_records_each_other_compile_and_each_class_folder() -> None:
+    script = gb.EXPORT_SCRIPT
+    assert "s.output.classesDirs.files.each" in script and "other-source" in script
+    assert "t instanceof AbstractCompile" in script and "org.jetbrains.kotlin.gradle.tasks.KotlinCompileTool" in script

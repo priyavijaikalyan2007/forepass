@@ -27,6 +27,7 @@ from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.runners import base
 from forepass.runners.code_security import errorprone, java_build
+from forepass.tracks import mutate
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("FOREPASS_IMAGE_TESTS") != "1" or os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
@@ -235,3 +236,69 @@ def test_groovy_scala_and_kotlin_code_compiles_with_no_network(tmp_path: Path) -
         assert "and the Java tools read only their Java classes" in build.message, build.message
     finally:
         stage.cleanup()
+
+
+# A module of Java and Groovy code, with a Java test that calls a Groovy class of its own module and a Spock spec, and
+# a module whose only tests are Spock specs (#483). Only the spec tests positive() and isNegative().
+_SPOCK_BUILD = (
+    "plugins { id 'groovy' }\nrepositories { mavenCentral() }\n"
+    "dependencies {\n  implementation 'org.apache.groovy:groovy:4.0.24'\n"
+    "  testImplementation platform('org.junit:junit-bom:5.11.4')\n"
+    "  testImplementation 'org.junit.jupiter:junit-jupiter'\n"
+    "  testImplementation 'org.spockframework:spock-core:2.3-groovy-4.0'\n"
+    "  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'\n}\n"
+    "tasks.named('test') { useJUnitPlatform() }\n"
+)
+_SPOCK = {
+    "settings.gradle": "rootProject.name = 'spock'\ninclude 'mixed', 'spockonly'\n",
+    "gradle/wrapper/gradle-wrapper.properties": (
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n"
+    ),
+    "mixed/build.gradle": _SPOCK_BUILD,
+    "mixed/src/main/java/demo/Calc.java": (
+        "package demo;\n\npublic class Calc {\n  public int add(int a, int b) {\n    return a + b;\n  }\n\n"
+        "  public boolean positive(int x) {\n    return x > 0;\n  }\n}\n"
+    ),
+    "mixed/src/main/groovy/demo/Greeter.groovy": (
+        "package demo\n\nclass Greeter {\n  String hello(String name) {\n    name ? \"hi $name\" : 'hi'\n  }\n}\n"
+    ),
+    "mixed/src/test/java/demo/CalcTest.java": (
+        "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\n"
+        "import org.junit.jupiter.api.Test;\n\nclass CalcTest {\n  @Test\n  void adds() {\n"
+        "    assertEquals(\"hi x\", new Greeter().hello(\"x\"));\n    assertEquals(3, new Calc().add(1, 2));\n  }\n}\n"
+    ),
+    "mixed/src/test/groovy/demo/CalcSpec.groovy": (
+        "package demo\n\nimport spock.lang.Specification\n\nclass CalcSpec extends Specification {\n"
+        "  def 'positive'() {\n    expect:\n    new Calc().positive(1)\n    !new Calc().positive(0)\n  }\n}\n"
+    ),
+    "spockonly/build.gradle": _SPOCK_BUILD,
+    "spockonly/src/main/java/demo/Sign.java": (
+        "package demo;\n\npublic class Sign {\n  public boolean isNegative(int x) {\n    return x < 0;\n  }\n}\n"
+    ),
+    "spockonly/src/test/groovy/demo/SignSpec.groovy": (
+        "package demo\n\nimport spock.lang.Specification\n\nclass SignSpec extends Specification {\n"
+        "  def 'negative'() {\n    expect:\n    new Sign().isNegative(-1)\n    !new Sign().isNegative(0)\n  }\n}\n"
+    ),
+}
+
+
+def test_pit_runs_the_java_and_spock_tests_and_mutates_only_the_java_classes(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    for relative, text in _SPOCK.items():
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    config = Configuration(raw={"network": {"gradle": "resolve"}})
+    outcome = mutate.run_mutate_track(target=str(target), output_root=str(tmp_path / "out"), lock=_LOCK,
+                                      config=config)
+    result = next(item for item in outcome.results if item.tool_id == "pit")
+    assert result.status is base.RunnerStatus.RAN, result.message
+    assert "ran on 2 module(s)" in result.message, result.message
+    # Each mutant of Calc and Sign was killed: add() by the Java test, which loads the Groovy class, and positive()
+    # and isNegative() by the specs alone.
+    assert "SURVIVED" not in result.message and "NO_COVERAGE" not in result.message, result.message
+    assert "failing test" not in result.message, result.message
+    assert result.sarif["runs"][0]["results"] == [], result.message
+    # Gradle keeps the Groovy classes in a folder of their own, which PIT reads for tests and on the classpath, and
+    # never mutates. So no Groovy class is left out of the Java class folder.
+    assert "did not mutate" not in result.message, result.message

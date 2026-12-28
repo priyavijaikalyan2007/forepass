@@ -60,7 +60,7 @@ from forepass.core import container, masking, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
-from forepass.runners.code_security import java_build
+from forepass.runners.code_security import java_build, java_classes
 
 TOOL_ID = "pit"
 PIT_VERSION = "1.31.0"
@@ -165,6 +165,8 @@ class ModuleRun:
     dropped: list[str] = dataclasses.field(default_factory=list)
     images: tuple[tuple[str, str], ...] = ()
     other_images: int = 0
+    # The classes of the module's class folder whose source file is not Java, such as Groovy's, which PIT skipped.
+    foreign: int = 0
 
 
 def read_mutations(text: str) -> list[Mutant]:
@@ -229,6 +231,28 @@ def failed_tests(log: str) -> list[str]:
         method = _METHOD.search(match.group("name"))
         names.append(f"{match.group('cls')}.{method.group('method')}" if method else match.group("cls"))
     return list(dict.fromkeys(names))
+
+
+def foreign_classes(classes_dir: Path) -> list[str]:
+    """Returns the binary name of each top-level class of a class folder that a source file of another language made.
+
+    A class's SourceFile attribute names its source file, such as "Greeter.groovy". PIT's FAQ says that its mutants
+    of a language that it does not support are mostly junk, so ForePass mutates the classes of Java files only
+    (#483). Maven's Groovy, Kotlin, and Scala plugins write into the Java class folder, and Gradle's joint
+    compile of Groovy can too. A class that names no source file counts as Java.
+    """
+    found: set[str] = set()
+    for path in classes_dir.rglob("*.class"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            members = java_classes.read_members(path.read_bytes())
+        except (OSError, java_classes.ClassFileError):
+            continue
+        source = members.source_file
+        if source and not source.endswith(".java"):
+            found.add(members.header.name.split("$", 1)[0].replace("/", "."))
+    return sorted(found)
 
 
 def target_classes(classes_dir: Path) -> list[str]:
@@ -479,6 +503,11 @@ class PitRunner:
             run.problem = "it has no class file"
             return run
         options, mutators, run.dropped = pitest_options(module.pitest)
+        foreign = foreign_classes(module.classes)
+        run.foreign = len(foreign)
+        if foreign:
+            # Each top-level class, and its nested and generated classes, such as a Groovy closure's.
+            options.append(f"--excludedClasses={','.join(f'{name},{name}$*' for name in foreign)}")
         out.mkdir(parents=True)
         entries = [module.classes, module.test_classes, *module.classpath]
         (out / "classpath.txt").write_text(
@@ -674,6 +703,12 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
             message += (
                 f" Per decision D36, PIT did not use the PIT setting(s) {', '.join(run.dropped)} of {name},"
                 " which leave code out."
+            )
+        if run.foreign:
+            message += (
+                f" PIT did not mutate {run.foreign} class(es) of {name} whose source file is not Java, such as"
+                " Groovy, Kotlin, or Scala, since PIT's mutants of them are mostly junk. The tests of each language"
+                " ran."
             )
     if unplaced:
         message += f" {unplaced} line(s) had no source file in the module's source folders."

@@ -45,6 +45,15 @@ coverage of each module, too.
 The note counts the mutants by PIT's status. KILLED and TIMED_OUT mutants are
 caught, since PIT counts a test that runs forever as a failing test.
 
+## Code in other languages
+
+PIT runs the tests of each language of a module, such as Spock specs and
+Kotlin tests. It mutates the classes of Java files only, since its mutants of
+other languages are mostly junk. When a build writes such classes into the
+Java class folder, as Maven's Groovy plugin does, the note counts the classes
+that PIT skipped. See
+[Code in other languages](java-build.md#code-in-other-languages).
+
 ## Slices
 
 A large project can be tested one part at a time. A run can cover some

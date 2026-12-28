@@ -528,7 +528,7 @@ class JazzerRunner:
         tests = [
             test
             for module in chosen
-            for test in discover([path for path in (module.test_classes, module.classes) if path], module.folder)
+            for test in discover(_class_folders(module), module.folder)
             if in_slice(test, self._slice.classes)
         ]
         if not tests:
@@ -943,6 +943,11 @@ class _Step:
     jdk: int = 21
     # The fuzz test's folder in the corpus, such as "demo.ParserFuzzTest/parse", which a step in the VM sends.
     test_folder: str = ""
+
+
+def _class_folders(module: java_build.JavaModule) -> list[Path]:
+    """Returns the class folders where a module's fuzz tests may be: its tests', each other language's, and its main."""
+    return [path for path in (module.test_classes, *module.other_classes, module.classes) if path is not None]
 
 
 def _regular_files(folder: Path) -> list[Path]:

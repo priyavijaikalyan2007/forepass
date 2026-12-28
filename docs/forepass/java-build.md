@@ -366,6 +366,26 @@ The Java tools read Java classes only. A module whose Groovy, Scala, or
 Kotlin code does not compile still counts as compiled when its Java code
 compiles. The note names the failed task.
 
+### Code in other languages
+
+Gradle writes the classes of each language to a folder of its own, such as
+`build/classes/groovy/test`. ForePass puts each of a module's own class
+folders on its classpath, as Gradle's own test task does. A folder counts only
+when its compile ran in that build. So:
+
+- A Java test that calls a Groovy class of its own module finds the class.
+- PIT runs the tests of each language, such as Spock specs and Kotlin tests.
+  Jazzer finds a fuzz test of any language.
+- A module whose tests are all Spock specs still has tests for PIT and Jazzer.
+- The tools that analyze classes, such as SpotBugs, never read those folders.
+  PIT never mutates them.
+
+PIT mutates the classes of Java files only. Its FAQ says that its mutants of a
+language that it does not support are mostly junk. Maven's Groovy, Kotlin, and
+Scala plugins write their classes into `target/classes`, beside the Java ones.
+So PIT also skips each class whose `SourceFile` attribute names a file of
+another language, and its note counts them.
+
 Gradle keeps a module's resources apart from its classes. So each module's
 classpath starts with its own test resources, then its main resources, as in
 Gradle's own test task. Each Java tool reads that classpath. A test that loads

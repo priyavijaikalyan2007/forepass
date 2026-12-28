@@ -508,3 +508,51 @@ def test_a_module_with_no_passing_test_points_to_the_test_vm(tmp_path: Path) -> 
     log = "PIT >> SEVERE : Description [testClass=demo.ItTest, name=[class:demo.ItTest]/[method:db()]]"
     result = _run(tmp_path, _Runner(_report(_mutation("NO_COVERAGE", 9)), log), _build(tmp_path))
     assert "The setting test_vm = true runs the tests in ForePass's test VM" in result.message
+
+
+def test_pit_leaves_out_the_classes_that_another_language_wrote_into_the_java_folder(tmp_path: Path) -> None:
+    from test_jazzer import _class_file, _write
+
+    build = _build(tmp_path)
+    classes = build.modules[0].classes
+    _write(classes, "demo/Calc", _class_file("demo/Calc", source="Calc.java"))
+    _write(classes, "demo/Greeter", _class_file("demo/Greeter", source="Greeter.groovy"))
+    _write(classes, "demo/Greeter$_hello_closure1", _class_file("demo/Greeter$_hello_closure1",
+                                                                source="Greeter.groovy"))
+    _write(classes, "demo/UtilKt", _class_file("demo/UtilKt", source="Util.kt"))
+    _write(classes, "demo/Plain", _class_file("demo/Plain"))
+    assert pit.foreign_classes(classes) == ["demo.Greeter", "demo.UtilKt"]
+    runner = _Runner(_report(_mutation("KILLED", 5)), "")
+    result = _run(tmp_path, runner, build)
+    script = runner.calls[0][-1]
+    assert "'--excludedClasses=demo.Greeter,demo.Greeter$*,demo.UtilKt,demo.UtilKt$*'" in script
+    assert "--mutableCodePaths=/work/src/target/classes" in script
+    assert "PIT did not mutate 2 class(es) of the root module whose source file is not Java" in result.message
+
+
+def test_a_module_of_java_classes_only_excludes_nothing(tmp_path: Path) -> None:
+    runner = _Runner(_report(_mutation("KILLED", 5)), "")
+    result = _run(tmp_path, runner, _build(tmp_path))
+    assert "--excludedClasses" not in runner.calls[0][-1] and "did not mutate" not in result.message
+
+
+def test_the_other_class_folders_go_on_pit_s_classpath_and_are_never_mutated(tmp_path: Path) -> None:
+    build = _build(tmp_path)
+    work = build.workdir
+    groovy_test, groovy_main = work / "src/build/classes/groovy/test", work / "src/build/classes/groovy/main"
+    module = dataclasses.replace(build.modules[0], classpath=(groovy_test, groovy_main, *build.modules[0].classpath),
+                                 other_classes=(groovy_test, groovy_main))
+
+    class _Reading(_Runner):
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            out = Path(next(item for item in argv if item.endswith(":/pit:rw")).rsplit(":", 2)[0])
+            self.classpath = (out / "classpath.txt").read_text(encoding="utf-8").split()
+            return super().run(argv, timeout=timeout)
+
+    runner = _Reading(_report(_mutation("KILLED", 5)), "")
+    _run(tmp_path, runner, dataclasses.replace(build, modules=(module,)))
+    # PIT finds tests in each class folder of its classpath, so the Spock specs run. It mutates only the Java folder.
+    assert runner.classpath[:4] == ["/work/src/target/classes", "/work/src/target/test-classes",
+                                    "/work/src/build/classes/groovy/test", "/work/src/build/classes/groovy/main"]
+    mutable = [item for item in runner.calls[0][-1].split() if item.startswith("--mutableCodePaths=")]
+    assert mutable == ["--mutableCodePaths=/work/src/target/classes"]

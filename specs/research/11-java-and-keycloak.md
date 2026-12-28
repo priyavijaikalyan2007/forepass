@@ -1308,6 +1308,30 @@ The work found one defect in every containerized runner. On a time limit, the
 command runner killed the runtime's client, and the container kept running.
 Each container now has a name, and the runner stops it by that name.
 
+#### Code in other languages, with Task #483
+
+Gradle writes each language's classes to its own folder, such as
+`build/classes/groovy/test`. The export named only a module's Java folder, so
+PIT saw no Spock spec and no Kotlin test. A Java test that called a Groovy
+class of its own module could not load it. PIT 1.31.0 reads tests in each
+folder of the classpath that is not a jar or a zip file, as its
+`ReportOptions.createPathFilter` shows. So a folder on the classpath is enough
+for PIT to run its tests.
+
+PIT's FAQ says that its mutants of a language it does not support are mostly
+junk. GMavenPlus writes Groovy classes into `target/classes` by default, so a
+Maven build already gave PIT Groovy classes to mutate. ForePass now skips each
+class whose `SourceFile` attribute names a file that is not Java.
+
+| Run | Before | After |
+|---|---|---|
+| Planted Gradle build: a Java test that calls a Groovy class, and a module of Spock specs only | The Java test failed, and the second module did not run | 8 mutants, each killed |
+| Planted Maven build with GMavenPlus | PIT mutated the Groovy class | It skipped the class, and the note counts it |
+| xvik/spock-junit5 at 44515089, 20 Java classes and Spock tests | 494 mutants, each with no test | 494 mutants: 347 killed, 92 survived, 50 with no test, 5 timed out |
+
+Testcontainers' `spock` module holds Groovy main code only, so it is no module
+for the Java tools, before or after the change.
+
 ### Jazzer and `forepass fuzz`, with Task #461
 
 Task #461 adds Jazzer 0.30.0 on 22 December 2026, released 24 February. The

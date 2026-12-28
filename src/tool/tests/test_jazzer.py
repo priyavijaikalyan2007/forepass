@@ -32,7 +32,7 @@ _FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
 
 
 def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]], ...] = (),
-                access: int = 0x0021, annotations: tuple[str, ...] = ()) -> bytes:
+                access: int = 0x0021, annotations: tuple[str, ...] = (), source: str | None = None) -> bytes:
     """Builds a class file with methods, and annotations whose element values exercise each skip rule."""
     pool = bytearray()
     count = 1
@@ -78,6 +78,11 @@ def _class_file(name: str, methods: tuple[tuple[str, str, int, tuple[str, ...]],
         method_bytes += struct.pack(">HHH", method_access, text(method_name), text(descriptor))
         method_bytes += annotation_table(types)
     class_attributes = annotation_table(annotations)
+    if source is not None:
+        # A SourceFile attribute after the annotations, as javac and groovyc write it.
+        kept = struct.unpack_from(">H", class_attributes, 0)[0]
+        class_attributes = (struct.pack(">H", kept + 1) + class_attributes[2:]
+                            + struct.pack(">HIH", text("SourceFile"), 2, text(source)))
     header = struct.pack(">IHHH", 0xCAFEBABE, 0, 65, count)
     return (header + bytes(pool) + struct.pack(">HHHH", access, this_index, super_index, 0)
             + struct.pack(">H", 0) + bytes(method_bytes) + class_attributes)
@@ -747,3 +752,19 @@ def test_a_test_vm_that_does_not_exist_skips_jazzer(tmp_path: Path, monkeypatch)
     assert host.calls == []
     # A failed open may have started the VM, so Jazzer closes the session, as PIT does.
     assert made[0].closed
+
+
+def test_the_member_reader_reads_the_source_file_of_a_class() -> None:
+    assert java_classes.read_members(_class_file("demo/G", source="Greeter.groovy")).source_file == "Greeter.groovy"
+    tagged = java_classes.read_members(_class_file("demo/T", annotations=("LTag;",), source="T.java"))
+    assert tagged.source_file == "T.java" and tagged.annotations == ("LTag;",)
+    assert java_classes.read_members(_class_file("demo/N")).source_file is None
+
+
+def test_jazzer_finds_a_fuzz_test_in_a_class_folder_of_another_language(tmp_path: Path) -> None:
+    # A Kotlin fuzz test compiles into build/classes/kotlin/test, which Gradle's export names (#483).
+    kotlin = tmp_path / "kotlin-test"
+    _write(kotlin, "demo/KtFuzzTest", _class_file("demo/KtFuzzTest", (("fuzz", "([B)V", 0x0001, (_FUZZ_TEST,)),),
+                                                 source="KtFuzzTest.kt"))
+    found = jazzer.discover([tmp_path / "java-test", kotlin], "")
+    assert [(test.class_name, test.method) for test in found] == [("demo.KtFuzzTest", "fuzz")]

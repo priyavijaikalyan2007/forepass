@@ -331,6 +331,14 @@ def isModule = { File file ->
   }
 }
 
+// Kotlin's compile task, by the name of its interface, since the init script cannot load Kotlin's plugin classes.
+def isKotlinCompile = { Class type ->
+  for (def c = type; c != null; c = c.superclass) {
+    if (c.interfaces.any { it.name == 'org.jetbrains.kotlin.gradle.tasks.KotlinCompileTool' }) return true
+  }
+  return false
+}
+
 allprojects { p ->
   p.tasks.withType(JavaCompile).configureEach { t ->
     t.doFirst {
@@ -362,6 +370,16 @@ allprojects { p ->
       File.createTempFile('compiled', '.txt', done).text = t.destinationDirectory.get().asFile.path + '\\n'
     }
   }
+  // Each other compile that writes a class folder of a source set: Groovy's and Scala's, which are AbstractCompile
+  // tasks, and Kotlin's, which are KotlinCompileTool tasks (#483). A compile that ran records its folder.
+  p.tasks.configureEach { t ->
+    if (t instanceof JavaCompile) return
+    if (!(t instanceof AbstractCompile) && !isKotlinCompile(t.class)) return
+    t.doLast {
+      def done = new File(meta, 'compiled'); done.mkdirs()
+      File.createTempFile('compiled', '.txt', done).text = t.destinationDirectory.get().asFile.path + '\\n'
+    }
+  }
   p.plugins.withId('java') {
     p.tasks.register('forepassExport') {
       doLast {
@@ -369,6 +387,15 @@ allprojects { p ->
         def sets = p.extensions.getByName('sourceSets')
         sets.each { s ->
           s.java.srcDirs.each { lines << "source\\t${s.name}\\t${it}" }
+          // Each class folder of the source set, in Gradle's order, such as build/classes/groovy/test, and the source
+          // folders of its other languages (#483).
+          s.output.classesDirs.files.each { lines << "classes\\t${s.name}\\t${it}" }
+          ['groovy', 'kotlin', 'scala'].each { language ->
+            def other = s.extensions.findByName(language)
+            if (other != null && other.hasProperty('srcDirs')) {
+              other.srcDirs.each { lines << "other-source\\t${s.name}\\t${it}" }
+            }
+          }
           if (s.output.resourcesDir != null) lines << "resources\\t${s.name}\\t${s.output.resourcesDir}"
           def compile = p.tasks.findByName(s.compileJavaTaskName)
           if (compile != null) {
@@ -513,6 +540,9 @@ class _Export:
     directory: str = ""
     sources: dict[str, list[str]] = field(default_factory=dict)
     resources: dict[str, list[str]] = field(default_factory=dict)
+    # Each class folder of a source set, and the source folders of its other languages, such as Groovy (#483).
+    classes: dict[str, list[str]] = field(default_factory=dict)
+    other_sources: dict[str, list[str]] = field(default_factory=dict)
     compile: dict[str, str] = field(default_factory=dict)
     generated: dict[str, str] = field(default_factory=dict)
     release: str = ""
@@ -1045,6 +1075,10 @@ def parse_export(text: str) -> _Export:
             getattr(export, "sources" if kind == "source" else "resources").setdefault(fields[1], []).append(
                 fields[2].rstrip("/")
             )
+        elif kind in ("classes", "other-source") and len(fields) >= 3:
+            getattr(export, "classes" if kind == "classes" else "other_sources").setdefault(fields[1], []).append(
+                fields[2].rstrip("/")
+            )
         elif kind in ("compile", "generated") and len(fields) >= 3:
             getattr(export, kind).setdefault(fields[1], fields[2].rstrip("/"))
         elif kind == "release" and len(fields) >= 3:
@@ -1107,14 +1141,27 @@ def module_of(
     if folder is None:
         return None
     sources = _existing(workdir, [*export.sources.get("main", ()), export.generated.get("main", "")])
-    test_sources = _existing(workdir, export.sources.get("test", ()))
+    test_sources = _existing(workdir, [*export.sources.get("test", ()), *export.other_sources.get("test", ())])
     # A project with no Java file, such as one of Kotlin or of resources, has nothing for the Java tools.
     if not _holds_java(workdir, _existing(workdir, export.sources.get("main", ()))):
         return None
     release = export.release or export.target or None
     main = export.compile.get("main", "")
     test = export.compile.get("test", "")
-    own = {main, test}
+    own = {main, test, *export.classes.get("main", ()), *export.classes.get("test", ())}
+
+    def built_folder(entry: str) -> Path | None:
+        path = java_build.host_path(workdir, entry)
+        if entry in compiled and path is not None and path.is_dir() and java_build.resolves_inside(path, workdir):
+            return path
+        return None
+
+    # The module's own class folders of other languages, which compiled in this run, such as the folder of its
+    # Spock tests. Gradle's test task reads them before the main ones, and the analyzing tools never do (#483).
+    other_tests = [path for entry in export.classes.get("test", ()) if entry != test
+                   if (path := built_folder(entry)) is not None]
+    other_main = [path for entry in export.classes.get("main", ()) if entry != main
+                  if (path := built_folder(entry)) is not None]
     classpath: list[Path] = []
     # Gradle keeps a source set's resources apart from its classes, and its classpath configurations name neither.
     # A test that loads a file of its resources, such as an SQL script, finds it as Gradle's own test task does:
@@ -1141,15 +1188,20 @@ def module_of(
         test in compiled and test_classes is not None and test_classes.is_dir()
         and java_build.resolves_inside(test_classes, workdir)
     )
+    if not test_built and other_tests:
+        # A module whose tests are all in another language, such as Spock's, has no Java test compile.
+        test_classes, test_built = other_tests.pop(0), True
+    others = (*other_tests, *other_main) if built else ()
     reason = "" if built else _reason(export, reasons, newest, version)
     return java_build.JavaModule(
         folder=folder,
         classes=classes if built else None,
-        classpath=tuple(classpath),
+        classpath=(*others, *classpath),
         sources=tuple(sources),
         release=release,
         reason=reason,
         classpath_known=not any(key in _CLASSPATHS for key in export.unresolved),
+        other_classes=others,
         test_classes=test_classes if built and test_built else None,
         test_sources=tuple(test_sources) if built else (),
         pitest=tuple(export.pitest),

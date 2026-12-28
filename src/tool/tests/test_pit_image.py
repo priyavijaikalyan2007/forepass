@@ -216,3 +216,61 @@ def test_a_maven_module_of_java_25_compiles_on_jdk_25_and_pit_mutates_it(tmp_pat
     result = next(item for item in outcome.results if item.tool_id == "pit")
     assert result.status.name == "RAN" and "ran on 1 module(s)" in result.message, result.message
     assert "KILLED" in result.message, result.message
+
+
+# A Maven module of Java and Groovy code (#483). GMavenPlus writes the Groovy classes into target/classes, beside the
+# Java ones, so PIT must leave the Groovy class out. The Spock spec is the only test of positive().
+# JUnit's BOM keeps one JUnit Platform: Maven takes the nearest version, so spock-core's own would win.
+_GROOVY_POM = _POM.format(artifact="groovy", packaging="jar", parent="", body="""<dependencyManagement><dependencies>
+    <dependency><groupId>org.junit</groupId><artifactId>junit-bom</artifactId><version>5.11.4</version>
+      <type>pom</type><scope>import</scope></dependency></dependencies></dependencyManagement>
+  <dependencies>
+    <dependency><groupId>org.apache.groovy</groupId><artifactId>groovy</artifactId>
+      <version>4.0.24</version></dependency>
+    """ + _JUNIT5 + """
+    <dependency><groupId>org.spockframework</groupId><artifactId>spock-core</artifactId>
+      <version>2.3-groovy-4.0</version><scope>test</scope></dependency>
+  </dependencies>
+  <build><plugins><plugin><groupId>org.codehaus.gmavenplus</groupId><artifactId>gmavenplus-plugin</artifactId>
+    <version>5.1.0</version><executions><execution><goals><goal>addSources</goal><goal>addTestSources</goal>
+    <goal>compile</goal><goal>compileTests</goal></goals></execution></executions></plugin></plugins></build>""")
+_GROOVY = {
+    "pom.xml": _GROOVY_POM,
+    "src/main/java/demo/Calc.java": (
+        "package demo;\n\npublic class Calc {\n    public int add(int a, int b) {\n        return a + b;\n    }\n\n"
+        "    public boolean positive(int x) {\n        return x > 0;\n    }\n}\n"
+    ),
+    "src/main/groovy/demo/Greeter.groovy": (
+        "package demo\n\nclass Greeter {\n    String hello(String name) {\n"
+        "        name ? \"hi $name\" : 'hi'\n    }\n}\n"
+    ),
+    "src/test/java/demo/CalcTest.java": (
+        "package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\n"
+        "import org.junit.jupiter.api.Test;\n\nclass CalcTest {\n    @Test\n    void adds() {\n"
+        "        assertEquals(\"hi x\", new Greeter().hello(\"x\"));\n        assertEquals(3, new Calc().add(1, 2));\n"
+        "    }\n}\n"
+    ),
+    "src/test/groovy/demo/CalcSpec.groovy": (
+        "package demo\n\nimport spock.lang.Specification\n\nclass CalcSpec extends Specification {\n"
+        "    def 'positive'() {\n        expect:\n        new Calc().positive(1)\n        !new Calc().positive(0)\n"
+        "    }\n}\n"
+    ),
+}
+
+
+def test_pit_leaves_out_the_groovy_classes_that_maven_puts_beside_the_java_ones(tmp_path: Path) -> None:
+    target = tmp_path / "groovy"
+    for relative, text in _GROOVY.items():
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    config = Configuration(raw={"network": {"maven": "resolve"}})
+    outcome = mutate.run_mutate_track(target=str(target), output_root=str(tmp_path / "out"), lock=_LOCK,
+                                      config=config)
+    result = next(item for item in outcome.results if item.tool_id == "pit")
+    assert (target / "src/main/groovy").is_dir()
+    assert "SURVIVED" not in result.message and "NO_COVERAGE" not in result.message, result.message
+    assert "failing test" not in result.message and "no source file" not in result.message, result.message
+    assert result.sarif["runs"][0]["results"] == [], result.message
+    note = "PIT did not mutate 1 class(es) of the root module whose source file is not Java"
+    assert note in result.message, result.message
