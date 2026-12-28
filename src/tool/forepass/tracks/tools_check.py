@@ -359,7 +359,10 @@ def _published(client: http_fetch.Fetch, package: str, series: str, arch: str) -
 
 def plain(text: str, limit: int = 300) -> str:
     """Returns text that is safe in the report: no markup or control character, and at most limit characters."""
-    cleaned = _PLAIN.sub("?", text)
+    # A service's text often quotes a name in backticks or quotes, and whitespace can be any run of spaces and
+    # line breaks. Each keeps its sense as a plain quote or one space.
+    quoted = re.sub(r"[`\u2018\u2019\u201c\u201d\"]", "'", text)
+    cleaned = _PLAIN.sub("?", " ".join(quoted.split()))
     return cleaned if len(cleaned) <= limit else cleaned[: limit - 3] + "..."
 
 

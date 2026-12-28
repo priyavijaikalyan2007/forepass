@@ -368,3 +368,8 @@ def test_the_search_by_cpe_reads_each_page_once_for_each_product() -> None:
         ("jinja2 1", "CVE-2020-0001"), ("jinja2 1", "CVE-2020-0002"),
         ("jinja2 2", "CVE-2020-0001"), ("jinja2 2", "CVE-2020-0002")]
     assert services.calls == [page(0), page(1)]
+
+
+def test_a_service_s_text_keeps_its_quotes_and_loses_its_markup() -> None:
+    text = " A `:include` line in a\n  \u201cscanned\u201d repository's <b>.semgrepignore</b> **reads** [x](y)"
+    assert tools_check.plain(text) == "A ':include' line in a 'scanned' repository's ?b?.semgrepignore?/b? ??reads?? ?x?(y)"
