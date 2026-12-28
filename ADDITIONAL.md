@@ -139,6 +139,10 @@ Honor the settings in a target's own tool settings file that describe the target
 
 When tools of different origin check the same issue, run each check, and let the merged view count the finding once. Skip only a fork of a tool, or a rule that reimplements another tool. Decision D40 records this.
 
+On 28 December 2026 the user chose three rules for `forepass tools check` (#316). First, the command contacts no service unless the global setting `tools_check_network = true` allows it. It sends only the names and versions of ForePass's own tools.
+
+Second, the setting `github_login` chooses how it calls GitHub. The value `"token"` reads the environment variable `FOREPASS_GITHUB_TOKEN`, and `"current"` uses the login of the GitHub CLI. The value `"none"` sends no token. ForePass chose `"none"` as the default, since it uses no account of the user. Third, the first version checks each pinned tool and each part that the self-built images bundle, such as base images, jars, and Python packages.
+
 ## Work tracking
 
 For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.
