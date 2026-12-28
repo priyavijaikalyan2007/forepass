@@ -1451,6 +1451,10 @@ the check named the 49 searches without the filter in langchain4j-examples.
 Each of the seven that were read sets no filter. Those are separate examples,
 so the default share fits them better.
 
+Neither the tenant check nor the size rule has a true finding in public code.
+On 28 December 2026 the user accepted their planted cases as the proof, with
+Tasks #486 and #487. Such code is likely private, as in a multi-tenant service.
+
 ### Architecture checks, with Task #474
 
 Category 7 has no runner in any language yet, so Task #474 surveyed it for
