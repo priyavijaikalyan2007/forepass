@@ -45,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import container, process
+from forepass.core import container, process, resources
 from forepass.core.errors import ForePassError
 
 VM_NAME = "forepass-tests"
@@ -142,9 +142,7 @@ class StepResult:
 
 def files_dir() -> Path:
     """Returns the folder of the VM's settings file and helper, containers/test-vm beside tools.lock."""
-    from forepass.tracks import code
-
-    return code._find_tools_lock().parent / "containers" / "test-vm"
+    return resources.root() / "containers" / "test-vm"
 
 
 def lima(*args: str) -> list[str]:

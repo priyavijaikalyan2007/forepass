@@ -43,10 +43,14 @@ cd forepass
 `./build.sh` creates `.venv` and installs the `forepass` package with its dev extras. This step downloads Python packages.
 Set `PYTHON` to choose the interpreter.
 
+You can also install the wheel that `./package.sh` builds, such as with `pip install dist/forepass-0.0.1-py3-none-any.whl`.
+The wheel holds each file that a scan reads: `tools.lock`, `config/global.toml`, the Opengrep rules, and `containers/`.
+ForePass reads them from its installation, or from its checkout, and never from the folder where you run it.
+
 ### Get the tool images
 
 ForePass runs each tool in a container. `tools.lock` pins each tool image by digest, and records its source and license class.
-Check each source in `tools.lock` before the first run. Docker pulls a pinned image the first time a runner uses it.
+Check each source in `tools.lock` before the first run. A scan never pulls an image, so pull each pinned image yourself.
 
 Some tools have no published image. Build those images from the recipes under `containers/`:
 
@@ -54,7 +58,8 @@ Some tools have no published image. Build those images from the recipes under `c
 ./build.sh images
 ```
 
-This step pulls the pinned base images. A runner whose image is missing reports a skip, and the run continues.
+This step pulls the pinned base images. A runner whose image is missing reports a skip, and the run exits with status 3.
+The message names the command that pulls or builds the image.
 
 ### First run
 

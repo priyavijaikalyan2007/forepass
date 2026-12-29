@@ -25,9 +25,14 @@ Each file is TOML. ForePass never guesses a value that a file can state.
 
 ## Where each file lives
 
-The global file is `config/global.toml` in the ForePass folder, beside
-`tools.lock`. The file that ships there holds only comments, so it changes
-nothing until you set a value in it. The option `--global-config <PATH>` of
+The global file is `config/global.toml` beside `tools.lock`. In a checkout,
+that is the repository root. In an installed wheel, it is the folder
+`forepass/_bundle` of the installation, and an upgrade replaces it. So for an
+installed wheel, keep your own global file elsewhere and name it with
+`--global-config`. The file that ships holds only comments, so it changes
+nothing until you set a value in it.
+
+The option `--global-config <PATH>` of
 `forepass code` names another global file in its place, such as one for a
 team. ForePass then reads that file and not `config/global.toml`. A path that
 does not exist stops the run.

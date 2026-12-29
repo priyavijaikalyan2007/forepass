@@ -33,6 +33,7 @@ Created: 2026
 
 ### Fixed
 
+- An installed wheel now scans outside the checkout (#515). The wheel holds `tools.lock`, `tools.parts.toml`, `tools.reviewed.toml`, `config/global.toml`, the Opengrep rules, and `containers/`. ForePass reads them from its installation or its checkout, and never from the working folder. The message for a missing self-built image names its build script in the installation. The build backend is pinned to setuptools 84.2.1.
 - A scan never pulls an image, even one pinned by digest (#512). Each container runs with `--pull never`. A runner whose image is not on the machine starts no container, and its message names the command that pulls or builds the image. The run exits with status 3.
 - `run.json` has the new field `images`, with the image ID of each container that the run started, and who started it (#512). The pins of `tools.lock` stay under `tools`.
 

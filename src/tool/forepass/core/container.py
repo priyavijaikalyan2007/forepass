@@ -28,6 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from forepass.core import resources
 from forepass.core.errors import ForePassError
 
 _SUPPORTED_RUNTIMES = ("docker", "podman")
@@ -227,8 +228,6 @@ _VALUE_FLAGS = frozenset({
     "--name", "--cap-drop", "--security-opt", "--tmpfs", "--network", "--hostname", "--platform", "--pull",
     "--userns", "--user", "-e", "--volume", "--workdir", "--entrypoint",
 })
-# The repository root of a checkout, which holds each self-built image's folder.
-_CONTAINERS = Path(__file__).resolve().parents[4] / "containers"
 
 
 class ImageMissingError(ForePassError):
@@ -258,13 +257,24 @@ def missing_image_message(runtime: str, image: str) -> str:
     else:
         repository = image.rpartition(":")[0] if ":" in image.rpartition("/")[2] else image
         name = repository.removeprefix("forepass/")
-        folders = [_CONTAINERS / candidate for candidate in dict.fromkeys((name, name.replace("-", "_")))]
-        found = next((folder for folder in folders if (folder / "build.sh").is_file()), None)
-        how = (
-            f"Build it with containers/{found.name}/build.sh." if found is not None
-            else "Build it with its build.sh under containers/ of the ForePass repository."
-        )
+        how = _build_hint(name)
     return f"The image {image} is not on this machine, and a scan never pulls an image. {how}"
+
+
+def _build_hint(name: str) -> str:
+    """Returns how to build a self-built image: its build script in the checkout, or in the installation (#515)."""
+    try:
+        base_dir = resources.root()
+    except ForePassError:
+        return "Build it with its build.sh under containers/ of the ForePass repository."
+    folders = [base_dir / "containers" / candidate for candidate in dict.fromkeys((name, name.replace("-", "_")))]
+    found = next((folder for folder in folders if (folder / "build.sh").is_file()), None)
+    if found is None:
+        return "Build it with its build.sh under containers/ of the ForePass repository."
+    if resources.installed():
+        # A wheel need not keep a script's mode, so the message runs it through bash.
+        return f"Build it with 'bash {found / 'build.sh'}'."
+    return f"Build it with containers/{found.name}/build.sh."
 
 
 class ImageGuard:

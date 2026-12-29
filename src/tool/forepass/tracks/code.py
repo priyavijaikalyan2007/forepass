@@ -35,7 +35,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import configuration, container, output_layout, process, risk_register, tool_lock
+from forepass.core import configuration, container, output_layout, process, resources, risk_register, tool_lock
 from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
@@ -647,10 +647,7 @@ def _no_progress(_name: str) -> None:
 
 def _default_rules_dir() -> Path:
     """Returns the bundled Opengrep rules directory, beside tools.lock."""
-    try:
-        return _find_tools_lock().parent / "rules" / "opengrep"
-    except ForePassError:
-        return Path("rules") / "opengrep"
+    return resources.root() / "rules" / "opengrep"
 
 
 def _utc_now() -> dt.datetime:
@@ -659,20 +656,9 @@ def _utc_now() -> dt.datetime:
 
 
 def _find_tools_lock() -> Path:
-    """Finds tools.lock by searching up from this module and the working directory.
-
-    Returns:
-        The path of the first tools.lock found.
+    """Returns ForePass's own tools.lock, from its installation or its checkout, never from the working folder (#515).
 
     Raises:
-        ForePassError: If no tools.lock is found.
+        ForePassError: If neither holds tools.lock.
     """
-    searched: list[Path] = list(Path(__file__).resolve().parents)
-    searched.append(Path.cwd())
-    for base_dir in searched:
-        candidate = base_dir / "tools.lock"
-        if candidate.is_file():
-            return candidate
-    raise ForePassError(
-        "Could not find tools.lock. Run ForePass from the repository, or add a tools.lock."
-    )
+    return resources.tools_lock()

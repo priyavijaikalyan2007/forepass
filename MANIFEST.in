@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: c71ffdbf-cde5-41c2-a467-a98c26d7ea33
+# Created: 2026
+
+# The files that a scan reads, which setup.py copies into forepass/_bundle of a wheel (#515). An sdist holds them so
+# that a wheel built from it holds them too.
+include tools.lock tools.parts.toml tools.reviewed.toml config/global.toml
+graft rules/opengrep
+graft containers
+global-exclude __pycache__ *.pyc .DS_Store
