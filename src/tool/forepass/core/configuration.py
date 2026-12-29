@@ -459,9 +459,18 @@ class Configuration:
         return frozenset(_as_note_categories("note_categories", value))
 
     def suppressions(self) -> list:
-        """Returns the suppression list, or an empty list when unset."""
-        value = self.raw.get("suppressions")
-        return list(value) if isinstance(value, list) else []
+        """Returns the suppression list, or an empty list when unset.
+
+        Raises:
+            ForePassError: If an entry has a field that is not a suppression field, or a value of the wrong type
+                (#507). An entry that ForePass read wrongly could hide more than the user meant.
+        """
+        value = self.raw.get("suppressions", [])
+        if not isinstance(value, list):
+            raise ForePassError("The setting 'suppressions' expects a list of tables, such as [[suppressions]].")
+        for number, entry in enumerate(value, start=1):
+            _check_suppression(number, entry)
+        return list(value)
 
     def exclude_paths(self) -> tuple[str, ...]:
         """Returns the excluded path prefixes, relative to the target root.
@@ -1586,11 +1595,45 @@ class Configuration:
         return str(value)
 
 
-def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[str, object]:
+# The fields of a suppression entry, as the design brief names them: a rule, a tool, the version of the tool, a text
+# of the finding's message, and the paths. Each one that an entry sets narrows it.
+SUPPRESSION_FIELDS = ("rule", "tool", "version", "message", "paths")
+
+
+def _check_suppression(number: int, entry: object) -> None:
+    """Checks one suppression entry, so no field that ForePass misreads can widen it (#507)."""
+    where = f"Suppression entry {number}"
+    if not isinstance(entry, Mapping):
+        raise ForePassError(f"{where} is not a table. Each entry is a [[suppressions]] table.")
+    unknown = sorted(str(key) for key in entry if key not in SUPPRESSION_FIELDS)
+    if unknown:
+        raise ForePassError(
+            f"{where} sets {', '.join(repr(key) for key in unknown)}, which is not a field of a suppression. The fields"
+            f" are {', '.join(SUPPRESSION_FIELDS)}."
+        )
+    if "rule" not in entry:
+        raise ForePassError(f'{where} names no rule. Set rule to a rule identifier, or to "*" for any rule.')
+    for key in ("rule", "tool", "version", "message"):
+        if key in entry and not (isinstance(entry[key], str) and entry[key].strip()):
+            raise ForePassError(f"{where} sets '{key}' to a value that is not a text with a character.")
+    if "paths" in entry:
+        paths = entry["paths"]
+        valid = isinstance(paths, list) and bool(paths)
+        if not valid or not all(isinstance(item, str) and item.strip() for item in paths):
+            raise ForePassError(
+                f"{where} sets 'paths' to a value that is not a list of paths, such as paths = [\"vendor/\"]. Omit"
+                " it to cover every path."
+            )
+
+
+def merge_layers(
+    layers: Sequence[tuple[Layer, Mapping[str, object]]], sources: Sequence[object] = ()
+) -> dict[str, object]:
     """Merges configuration layers under the permission rule.
 
     Args:
         layers: The layers in order, from the widest to the narrowest.
+        sources: The file of each layer, in the same order, which an error names. Empty names no file.
 
     Returns:
         The merged mapping of the values that the layers set, with no defaults.
@@ -1601,11 +1644,16 @@ def merge_layers(layers: Sequence[tuple[Layer, Mapping[str, object]]]) -> dict[s
             value whose type does not match its merge strategy.
     """
     result: dict[str, object] = {}
-    for layer, mapping in layers:
-        for key, value in mapping.items():
-            spec = _spec_for(key)
-            _check_layer_rules(layer, key, spec)
-            _apply(result, key, value, spec.strategy)
+    for index, (layer, mapping) in enumerate(layers):
+        try:
+            for key, value in mapping.items():
+                spec = _spec_for(key)
+                _check_layer_rules(layer, key, spec)
+                _apply(result, key, value, spec.strategy)
+        except ForePassError as error:
+            if index >= len(sources):
+                raise
+            raise ForePassError(f"{error} The file is '{sources[index]}'.") from error
     return result
 
 
@@ -1659,15 +1707,18 @@ def load(
     root = target_root.resolve()
     layers: list[tuple[Layer, Mapping[str, object]]] = []
     files: list[ConfigFile] = []
+    sources: list[Path] = []
     if global_path is not None:
         if not global_path.is_file():
             raise ForePassError(f"The global configuration file '{global_path}' does not exist.")
         layers.append((Layer.GLOBAL, _read_layer(Layer.GLOBAL, global_path)))
         files.append(ConfigFile(Layer.GLOBAL, global_path.resolve()))
+        sources.append(global_path)
     target_file = root / CONFIG_FILE_NAME
     if target_file.is_file():
         layers.append((Layer.TARGET, _read_layer(Layer.TARGET, target_file)))
         files.append(ConfigFile(Layer.TARGET, Path(CONFIG_FILE_NAME)))
+        sources.append(target_file)
     excluded: list[str] = []
     for folder in _folders_with_a_file(root, skip_dirs):
         relative = folder.as_posix()
@@ -1678,13 +1729,16 @@ def load(
         path = root / folder / CONFIG_FILE_NAME
         mapping = _read_layer(Layer.FOLDER, path)
         try:
+            # The entries are checked before the folder scopes their paths, so a bad entry names its own fields.
+            Configuration(raw={"suppressions": mapping.get("suppressions", [])}).suppressions()
             scoped = _scoped_to_folder(mapping, relative)
         except ForePassError as error:
             raise ForePassError(f"{error} The file is '{path}'.") from error
         layers.append((Layer.FOLDER, scoped))
         excluded += [str(item) for item in scoped.get("exclude_paths", [])]
         files.append(ConfigFile(Layer.FOLDER, folder / CONFIG_FILE_NAME))
-    return LoadedConfiguration(config=Configuration(raw=merge_layers(layers)), files=tuple(files))
+        sources.append(path)
+    return LoadedConfiguration(config=Configuration(raw=merge_layers(layers, sources)), files=tuple(files))
 
 
 def load_global(global_path: Path | None) -> Configuration:
@@ -1697,7 +1751,7 @@ def load_global(global_path: Path | None) -> Configuration:
         return Configuration(raw={})
     if not global_path.is_file():
         raise ForePassError(f"The global configuration file '{global_path}' does not exist.")
-    return Configuration(raw=merge_layers([(Layer.GLOBAL, _read_layer(Layer.GLOBAL, global_path))]))
+    return Configuration(raw=merge_layers([(Layer.GLOBAL, _read_layer(Layer.GLOBAL, global_path))], [global_path]))
 
 
 def _folders_with_a_file(root: Path, skip_dirs: Collection[str]) -> list[Path]:
@@ -1937,6 +1991,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
 # The settings whose accessor checks the value, so a bad value fails at load, before any runner: a list that a layer
 # adds to, and a value that a layer replaces.
 _SETTING_CHECKS: dict[str, Callable[["Configuration"], object]] = {
+    "suppressions": lambda config: config.suppressions(),
     "template_files": lambda config: config.template_files(),
     "template_tags": lambda config: config.template_tags(),
     "template_filters": lambda config: config.template_filters(),

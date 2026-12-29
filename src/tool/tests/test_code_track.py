@@ -603,3 +603,24 @@ def test_a_valid_empty_baseline_and_a_first_scan_stay_apart(tmp_path: Path) -> N
     assert compared.exit_code == 1 and _chosen(compared) == {"how": "explicit", "path": str(empty.resolve())}
     first = _scan(tmp_path / "u", tmp_path / "out2", _HIGH_OUTPUT, 1)
     assert first.exit_code == 1 and _chosen(first) is None
+
+
+# ---- Suppression entries (#507) ----
+
+@pytest.mark.parametrize("mode", ["always", "forepass", "never"])
+@pytest.mark.parametrize("rule", ["forepass.suppression-comment", "*"])
+def test_a_suppression_entry_keeps_the_record_of_a_suppression_comment(tmp_path: Path, mode: str, rule: str) -> None:
+    (tmp_path / "a.py").write_text("x = 1  # nosec\n", encoding="utf-8")
+    outcome = _run_full(tmp_path, "", raw={"suppressions": [{"rule": rule}], "inline_suppressions": mode})
+    kept = [finding.rule_id for finding in outcome.report.findings]
+    assert kept.count("forepass.suppression-comment") == 1
+
+
+def test_a_suppression_with_another_version_keeps_the_finding(tmp_path: Path) -> None:
+    # Each case scans its own target, so no case is the baseline of another.
+    (tmp_path / "old").mkdir()
+    (tmp_path / "pinned").mkdir()
+    entry = {"rule": "*", "version": "0.0.0"}
+    assert _run_full(tmp_path / "old", _HIGH_OUTPUT, raw={"suppressions": [entry]}).exit_code == 1
+    pinned = {"rule": "*", "version": full_lock().get("trufflehog").version}
+    assert _run_full(tmp_path / "pinned", _HIGH_OUTPUT, raw={"suppressions": [pinned]}).exit_code == 0

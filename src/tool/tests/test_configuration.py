@@ -253,15 +253,46 @@ def test_a_missing_global_file_is_an_error(tmp_path: Path) -> None:
 def test_a_folder_suppression_applies_only_to_its_folder(tmp_path: Path) -> None:
     _write(
         tmp_path / "apps" / "web" / "forepass.toml",
-        '[[suppressions]]\nrule = "a"\n\n[[suppressions]]\nrule = "b"\npaths = ["src/"]\n\n'
-        '[[suppressions]]\nrule = "c"\npaths = []\n',
+        '[[suppressions]]\nrule = "a"\n\n[[suppressions]]\nrule = "b"\npaths = ["src/"]\n',
     )
     loaded = configuration.load(tmp_path)
     assert [(entry["rule"], entry["paths"]) for entry in loaded.config.suppressions()] == [
         ("a", ["apps/web"]),
         ("b", ["apps/web/src"]),
-        ("c", ["apps/web"]),
     ]
+
+
+_ENTRY_ERRORS = [
+    ('rul = "unrelated"', "sets 'rul', which is not a field"),
+    ('rule = "secret.aws"\npaths = "vendor/"', "sets 'paths' to a value that is not a list"),
+    ('rule = "secret.aws"\npaths = []', "sets 'paths' to a value that is not a list"),
+    ('rule = "secret.aws"\npaths = [1]', "sets 'paths' to a value that is not a list"),
+    ('tool = "ruff"', "names no rule"),
+    ('rule = ""', "sets 'rule' to a value that is not a text"),
+    ('rule = "a"\nversion = 3', "sets 'version' to a value that is not a text"),
+]
+
+
+@pytest.mark.parametrize("layer", ["global", "target", "folder"])
+@pytest.mark.parametrize(("entry", "expected"), _ENTRY_ERRORS)
+def test_a_suppression_entry_that_forepass_would_misread_stops_the_load(
+    tmp_path: Path, layer: str, entry: str, expected: str
+) -> None:
+    # A field that ForePass ignored, or read with the wrong type, widened the entry to any rule or path (#507).
+    text = f'[[suppressions]]\nrule = "fine"\n\n[[suppressions]]\n{entry}\n'
+    path = {"global": tmp_path / "global.toml", "target": tmp_path / "forepass.toml",
+            "folder": tmp_path / "apps" / "forepass.toml"}[layer]
+    _write(path, text)
+    with pytest.raises(ForePassError) as error:
+        configuration.load(tmp_path, global_path=path if layer == "global" else None)
+    message = str(error.value)
+    assert "Suppression entry 2" in message and expected in message and str(path) in message
+
+
+def test_a_valid_suppression_entry_with_each_field_loads(tmp_path: Path) -> None:
+    _write(tmp_path / "forepass.toml", '[[suppressions]]\nrule = "secret.aws"\ntool = "TruffleHog"\n'
+           'version = "3.100.1"\nmessage = "test key"\npaths = ["vendor/"]\n')
+    assert configuration.load(tmp_path).config.suppressions()[0]["version"] == "3.100.1"
 
 
 @pytest.mark.parametrize("entry", ['"../other/"', '"/etc/"', '"*.py"'])

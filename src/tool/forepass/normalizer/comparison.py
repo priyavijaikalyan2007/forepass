@@ -198,6 +198,11 @@ def _level_of(result: dict) -> str:
     return level if isinstance(level, str) else "warning"
 
 
+def message_of(result: dict) -> str:
+    """Returns the message text of a result, for a match only. It never leaves the normalizer."""
+    return _message_of(result)
+
+
 def _message_of(result: dict) -> str:
     """Returns the message text, for comparison only."""
     message = result.get("message")

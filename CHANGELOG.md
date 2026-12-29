@@ -32,6 +32,11 @@ Created: 2026
 
 ### Fixed
 
+- A suppression entry with a field that ForePass would misread now stops the run when its file loads (#507). Before, a misspelled `rul` matched every rule, and `paths = "vendor/"` matched every path. The error names the file, the entry, and the field. An empty list of paths is now an error too, at every layer.
+- The suppression fields `version` and `message`, which the design brief describes, now narrow an entry (#507). Before, ForePass ignored them, so the entry applied to every version and message.
+- No suppression entry now removes the record of a suppression comment or of a tool's ignore file, in any mode (#507). Before, an entry for `forepass.suppression-comment` removed it.
+- An error in the merge of a configuration file now names the file.
+
 - An explicit `--baseline` that ForePass cannot read now stops the run before it writes anything, and the error names the value (#506). Before, a missing file, half of a JSON file, or an empty JSON object became an empty baseline, so each finding was new. `--baseline` now takes a run identifier of the output folder, as the design brief says.
 - The exit status table now says that a run that stopped on an error exits with status 1 (#506). The code did this before, and the table did not say so.
 - Each target now takes its automatic baseline only from its own finished runs (#504). Before, the first scan of a second target in a shared output folder compared with the first target's run. Its high finding was then "existing", and the run exited 0. The same target means the same `origin` remote and path in the repository, or the same folder outside Git.

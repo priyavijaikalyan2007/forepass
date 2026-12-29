@@ -209,6 +209,13 @@ Claude chose the details of #504 on 29 December 2026. A wrong match can hide a n
 - A record from before #504 has no identity. It matches a target of either kind at the same resolved path, since it is the same folder. So a repository keeps its history across the upgrade.
 - The baseline is the latest finished run named before the current run. A run whose `run.json` is missing, partial, or says it did not finish is never the baseline.
 - An expired acceptance of a high finding fails each run, until the finding is fixed or accepted again (#508).
+
+Claude chose the details of #507 on 29 December 2026. A suppression entry takes the fields rule, tool, version, message, and paths, and rule is required.
+
+Any other field, a wrong type, or an empty list of paths stops the run. With no paths, an entry covers every path.
+`version` matches the version of the finding's tool in `tools.lock`, and `message` matches a text in the finding's message.
+
+No entry removes the record of a suppression comment or of a tool's ignore file.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

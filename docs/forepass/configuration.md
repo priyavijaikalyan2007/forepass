@@ -57,6 +57,35 @@ global file holds the limits that protect the machine that runs the tools.
   layer sets. A global file can require more days for the seven-day rule, and
   no target can lower it.
 
+## Suppression entries
+
+A `[[suppressions]]` entry drops a known-noise finding from later runs. Each
+field that an entry sets narrows it, and a finding must match each one.
+
+| Field | What it matches | Required |
+|---|---|---|
+| `rule` | A rule identifier, or `"*"` for any rule | Yes |
+| `tool` | The tool that reported the finding | No |
+| `version` | The tool's version in `tools.lock`. The entry stops applying when the pin changes | No |
+| `message` | A text that the finding's message holds | No |
+| `paths` | A list of path prefixes, such as `["vendor/"]`. With no `paths`, the entry covers every path | No |
+
+ForePass checks each entry when it loads the file. Any other field, a field of
+the wrong type, an empty list of paths, or an entry with no rule stops the run.
+The error names the file, the entry, and the field. So a typo, such as `rul`
+for `rule`, can never widen an entry to every rule.
+
+```toml
+[[suppressions]]
+rule = "secret.aws"
+version = "3.100.1"
+paths = ["tests/fixtures/"]
+```
+
+No entry removes the record of a suppression comment or of a tool's ignore
+file. The rules `forepass.suppression-comment` and `forepass.suppression-file`
+stay in the report in each mode, even under `rule = "*"`.
+
 ## Per-folder files
 
 A suppression of a rule also covers its twins, the rules of other tools that

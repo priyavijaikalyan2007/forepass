@@ -12,6 +12,8 @@
 
 """Tests for the normalizer core."""
 
+import pytest
+
 from forepass.core import sarif
 from forepass.normalizer import core as normalizer
 from forepass.runners import base
@@ -460,3 +462,45 @@ def test_the_earlier_findings_of_a_runner_with_nothing_to_check_are_fixed() -> N
     report = normalizer.normalize([skipped], baseline=_entries(gone, unbuilt))
     # The runner looked and found nothing to check, except in a folder that it still could not check.
     assert report.fixed == [_fp(gone)] and report.unchecked == [_fp(unbuilt)]
+
+
+# ---- Each field of a suppression narrows it (#507) ----
+
+def test_a_suppression_with_a_version_applies_only_at_that_pin() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    entry = normalizer.Suppression(rule="secret.aws", version="0.0.0")
+    kept = normalizer.normalize([_result([finding])], suppressions=[entry], tool_versions={"trufflehog": "3.100.1"})
+    assert len(kept.findings) == 1 and not kept.suppressed
+    pinned = normalizer.Suppression(rule="secret.aws", version="3.100.1")
+    gone = normalizer.normalize([_result([finding])], suppressions=[pinned], tool_versions={"trufflehog": "3.100.1"})
+    assert not gone.findings and len(gone.suppressed) == 1
+
+
+def test_a_suppression_with_a_message_applies_only_to_a_finding_whose_message_holds_it() -> None:
+    finding = _finding("secret.aws", "a.py", "AKIA")
+    other = normalizer.normalize([_result([finding])], suppressions=[normalizer.Suppression("secret.aws", message="x")])
+    assert len(other.findings) == 1
+    same = normalizer.normalize([_result([finding])], suppressions=[normalizer.Suppression("secret.aws",
+                                                                                        message="A secret")])
+    assert not same.findings
+
+
+@pytest.mark.parametrize("rule", ["forepass.suppression-comment", "forepass.suppression-file", "*"])
+@pytest.mark.parametrize("honor", [True, False])
+def test_no_suppression_entry_removes_the_record_of_a_suppression(rule: str, honor: bool) -> None:
+    # The record of a suppression comment or file stays in each inline mode, under a named rule and a wildcard.
+    comment = _comment_result("bandit.B602", 5)
+    ignore_file = _result([sarif.Finding(rule_id="forepass.suppression-file", message="m", uri=".eslintignore",
+                                         start_line=1, level="note", fingerprint_key="f")], tool="forepass")
+    noise = _at(9)
+    report = normalizer.normalize([comment, ignore_file, noise], suppressions=[normalizer.Suppression(rule=rule)],
+                                  honor_forepass_comments=honor)
+    kept = _kept_rules(report)
+    assert "forepass.suppression-comment" in kept and "forepass.suppression-file" in kept
+    # Ordinary noise still goes under the wildcard.
+    assert ("bandit.B602" in kept) is (rule != "*")
+
+
+def test_a_suppression_entry_with_no_rule_never_widens_to_any_rule() -> None:
+    with pytest.raises(ValueError):
+        normalizer.suppressions_from_config([{"rul": "unrelated"}])

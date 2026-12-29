@@ -279,6 +279,7 @@ def run_code_track(
         honor_forepass_comments=mode in ("always", "forepass"),
         risks=risk_register.load_for_target(target_path),
         run_date=now.date(),
+        tool_versions={tool_id: tool.version for tool_id, tool in resolved_lock.tools.items()},
     )
 
     inputs = run_record.RunInputs(

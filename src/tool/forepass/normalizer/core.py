@@ -80,20 +80,31 @@ class Suppression:
         rule: The rule identifier to match, or "*" for any rule.
         tool: The tool identifier to match, or None for any tool.
         paths: The path prefixes to match, or empty for any path.
+        version: The version of the finding's tool in tools.lock, or None for any version. So the entry stops
+            applying when the tool's pin changes.
+        message: A text that the finding's message holds, or None for any message.
     """
 
     rule: str
     tool: str | None = None
     paths: tuple[str, ...] = ()
+    version: str | None = None
+    message: str | None = None
 
-    def matches(self, *, rule_id: str, tool_name: str, uri: str) -> bool:
-        """Returns whether this suppression applies to a finding."""
+    def matches(
+        self, *, rule_id: str, tool_name: str, uri: str, tool_version: str | None = None, message: str = ""
+    ) -> bool:
+        """Returns whether this suppression applies to a finding. Each field that the entry sets must match."""
         # A rule also covers its twins: the rules of other tools that report exactly its issue.
         if self.rule != "*" and category_map.twin_key(self.rule) != category_map.twin_key(rule_id):
             return False
         if self.tool is not None and self.tool != tool_name:
             return False
         if self.paths and not self._path_matches(uri):
+            return False
+        if self.version is not None and self.version != tool_version:
+            return False
+        if self.message is not None and self.message not in message:
             return False
         return True
 
@@ -297,24 +308,27 @@ def _highest_level(members: Sequence[NormalizedFinding]) -> str:
 def suppressions_from_config(raw: Iterable[object]) -> list[Suppression]:
     """Parses the configuration suppression list into Suppression objects.
 
+    Configuration.suppressions has checked each entry, so each one names its rule, and each field has its type
+    (#507). An entry here that is not a table, or has no rule, raises rather than widening to any rule.
+
     Args:
         raw: The suppression entries from the configuration, each a table.
 
     Returns:
-        The parsed suppressions. An entry without a rule defaults to any rule.
+        The parsed suppressions.
     """
     suppressions: list[Suppression] = []
     for entry in raw:
-        if not isinstance(entry, dict):
-            continue
-        rule = entry.get("rule")
-        tool = entry.get("tool")
-        paths = entry.get("paths")
+        if not isinstance(entry, dict) or not isinstance(entry.get("rule"), str):
+            raise ValueError("A suppression entry reached the normalizer without its check.")
+        paths = entry.get("paths", [])
         suppressions.append(
             Suppression(
-                rule=rule if isinstance(rule, str) and rule else "*",
-                tool=tool if isinstance(tool, str) and tool else None,
-                paths=tuple(p for p in paths if isinstance(p, str)) if isinstance(paths, list) else (),
+                rule=entry["rule"],
+                tool=entry.get("tool"),
+                paths=tuple(paths),
+                version=entry.get("version"),
+                message=entry.get("message"),
             )
         )
     return suppressions
@@ -329,6 +343,7 @@ def normalize(
     honor_forepass_comments: bool = False,
     risks: RiskRegister | None = None,
     run_date: dt.date | None = None,
+    tool_versions: Mapping[str, str] | None = None,
 ) -> NormalizationReport:
     """Merges, deduplicates, suppresses, and labels the runner results.
 
@@ -344,6 +359,8 @@ def normalize(
         risks: The accepted-risk register, or None for no register.
         run_date: The day of the run, to decide whether an entry has expired.
             None means today in Coordinated Universal Time.
+        tool_versions: The version in tools.lock of each runner's tool, by tool identifier, for a suppression that
+            names a version.
 
     Returns:
         The normalization report with present findings, fixed fingerprints, and
@@ -374,7 +391,11 @@ def normalize(
             rule_id = str(sarif_result.get("ruleId", ""))
             uri = _uri_of(sarif_result)
 
-            match = _first_match(suppressions, rule_id=rule_id, tool_name=tool_name, uri=uri)
+            # No entry can hide the record of a suppression comment or file, so that record stays in each mode (#507).
+            match = None if rule_id in _UNHIDEABLE_RULES else _first_match(
+                suppressions, rule_id=rule_id, tool_name=tool_name, uri=uri,
+                tool_version=(tool_versions or {}).get(result.tool_id), message=comparison.message_of(sarif_result),
+            )
             if match is not None:
                 suppressed.append(SuppressedFinding(tool_name, rule_id, uri, fingerprint, match))
                 continue
@@ -594,9 +615,12 @@ def _first_match(
     rule_id: str,
     tool_name: str,
     uri: str,
+    tool_version: str | None = None,
+    message: str = "",
 ) -> Suppression | None:
     """Returns the first suppression that matches, or None."""
     for suppression in suppressions:
-        if suppression.matches(rule_id=rule_id, tool_name=tool_name, uri=uri):
+        if suppression.matches(rule_id=rule_id, tool_name=tool_name, uri=uri, tool_version=tool_version,
+                               message=message):
             return suppression
     return None
