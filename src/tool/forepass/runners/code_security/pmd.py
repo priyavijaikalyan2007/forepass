@@ -146,7 +146,7 @@ EXECUTOR_SUPPRESS_XPATH = (
     "ancestor::*/ModifierList/Annotation[pmd-java:typeIs('java.lang.SuppressWarnings')]"
     "//StringLiteral[@ConstValue='PMD.CloseResource']"
 )
-# An XPath rule that reports the place of each thread pool variable. ForePass drops each violation of the first
+# An XPath rule that reports the place of each thread pool variable, and of each assignment to one. ForePass drops each violation of the first
 # CloseResource at such a place, reported or hidden, since the second check holds it. No violation of this rule
 # reaches a report. PMD hides one where an annotation hides each rule, and lists it as suppressed, so its place stays.
 POOL_PROBE_RULE = "ForePassThreadPoolProbe"
@@ -233,12 +233,14 @@ def rule_set(
 def _probe_lines(pools: tuple[str, ...]) -> list[str]:
     """Returns the rule that reports the place of each variable of the thread pool types."""
     test = " or ".join(f"pmd-java:typeIs('{name}')" for name in pools)
+    # PMD places a violation on a variable's declaration, or on an assignment to it that loses the first object.
+    xpath = f"//VariableId[{test}] | //AssignmentExpression[*[1][{test}]]"
     return [
         f'  <rule name="{POOL_PROBE_RULE}" language="java" message="A thread pool variable"'
         ' class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">',
         "    <description>ForePass reads the place of each thread pool variable.</description>",
         "    <priority>5</priority>",
-        f"    <properties><property name=\"xpath\"><value>{escape(f'//VariableId[{test}]')}</value></property>"
+        f"    <properties><property name=\"xpath\"><value>{escape(xpath)}</value></property>"
         "</properties>",
         "  </rule>",
     ]

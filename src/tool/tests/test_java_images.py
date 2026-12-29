@@ -491,6 +491,12 @@ _OWNED_CASES = (
     "            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());\n"
     "        try { pool.submit(() -> 1); } finally { pool.shutdownNow(); }\n"
     "    }\n"
+    # PMD places a reassignment's violation on the assignment, where both checks report it. It shows once.
+    "    void reassigned() {\n"
+    "        ExecutorService pool = Executors.newFixedThreadPool(2);\n"
+    "        pool = Executors.newFixedThreadPool(3); // TRUE CloseResource\n"
+    "        try { pool.submit(() -> 1); } finally { pool.close(); }\n"
+    "    }\n"
     # The four cases of review row 0003.1, and the shutdownNow() case (#509). A shutdown() that only sets a flag
     # does not close the stream that the handle owns.
     "    void handleShutdown() throws IOException {\n"

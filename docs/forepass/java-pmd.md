@@ -105,8 +105,9 @@ too. Its findings report as `CloseResource`.
 
 A pool is any subtype of `ExecutorService`, such as your own subclass of
 `ThreadPoolExecutor`. A third rule of ForePass's own, an XPath rule, reports
-the place of each pool variable. ForePass drops each finding of the first
-check at such a place, and no finding of the third rule reaches a report.
+the place of each pool variable, and of each assignment to one. ForePass drops
+each finding of the first check at such a place. No finding of the third rule
+reaches a report.
 
 If your setting `pmd_close_resource_types` names no pool type, neither the
 second check nor the third rule runs. Then the first check checks each pool
