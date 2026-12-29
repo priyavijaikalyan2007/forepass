@@ -206,6 +206,7 @@ class Advisories:
     _github_stop: str = ""
     _nvd_calls: int = 0
     _nvd_products: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    _newest_releases: dict[str, str | None] = field(default_factory=dict)
 
     # GitHub's API -----------------------------------------------------------------------------------------------
 
@@ -590,6 +591,63 @@ class Advisories:
         del qualifiers
         return None
 
+    def newest(self, part: tool_parts.Part) -> str | None:
+        """Returns the newest stable release of the part's package, or None when its registry does not say."""
+        if part.package not in self._newest_releases:
+            try:
+                newest = self._newest(part)
+            except (http_fetch.FetchError, json.JSONDecodeError, KeyError, ValueError, IndexError, TypeError):
+                newest = None
+            self._newest_releases[part.package] = newest if newest and _VERSION.fullmatch(newest) else None
+        return self._newest_releases[part.package]
+
+    def _newest(self, part: tool_parts.Part) -> str | None:
+        kind, path, _, _ = tool_parts.purl(part.package)
+        path = urllib.parse.unquote(path)
+        if kind == "maven":
+            group, artifact = path.split("/", 1)
+            text = self.client.get(f"https://repo1.maven.org/maven2/{group.replace('.', '/')}/{artifact}/"
+                                   "maven-metadata.xml", accept="application/xml").decode("utf-8", "replace")
+            match = re.search(r"<release>\s*([^<\s]+)\s*</release>", text)
+            return match.group(1) if match else None
+        if kind == "pypi":
+            data = json.loads(self.client.get(f"https://pypi.org/pypi/{path}/json", max_bytes=64 * 1024 * 1024))
+            return str(data["info"]["version"])
+        if kind == "npm":
+            return str(json.loads(self.client.get(f"https://registry.npmjs.org/{path.replace('/', '%2F')}/latest"))
+                       ["version"])
+        if kind == "nuget":
+            data = json.loads(self.client.get(f"https://api.nuget.org/v3-flatcontainer/{path.lower()}/index.json"))
+            stable = [str(version) for version in data["versions"] if "-" not in str(version)]
+            return stable[-1] if stable else None
+        if kind == "golang":
+            escaped = re.sub(r"[A-Z]", lambda match: "!" + match.group(0).lower(), path)
+            return str(json.loads(self.client.get(f"https://proxy.golang.org/{escaped}/@latest"))["Version"])
+        if kind == "hackage":
+            data = json.loads(self.client.get(f"https://hackage.haskell.org/package/{path}/preferred",
+                                              accept="application/json"))
+            return str(data["normal-version"][0])
+        if kind == "github" and part.tag:
+            data = self._github_get(f"{GITHUB}/repos/{path}/releases/latest")
+            tag = str(data["tag_name"]) if isinstance(data, dict) else ""
+            # The pinned tag, such as pmd_releases/7.30.0, shows where the version sits in a tag of the project.
+            prefix = part.tag[: len(part.tag) - len(_bare(part.version))] if part.tag.endswith(
+                _bare(part.version)) else ""
+            return tag[len(prefix):] if tag.startswith(prefix) and tag != prefix else None
+        return None
+
+    def _no_fix_note(self, part: tool_parts.Part) -> str:
+        """Says that no source names a fix, and names the newest release past the pin, which may hold one."""
+        semver = part.purl_type in _SEMVER
+        pinned = _bare(part.version)
+        newest = self.newest(part) if part.package else None
+        if not newest or compare(newest.removeprefix("v"), pinned.removeprefix("v"), semver) <= 0:
+            return "No source names a fixed version."
+        released = self.released(part, newest)
+        day = f", released on {released.isoformat()}" if released else ""
+        return (f"No source names a fixed version. The newest release is {newest}{day}, so check its notes for a"
+                " fix.")
+
     # Merging ----------------------------------------------------------------------------------------------------
 
     def _uncovered(self, part: tool_parts.Part, source: str, reason: str) -> None:
@@ -647,7 +705,7 @@ class Advisories:
         elif any(one.fixed_commit for one in group):
             parts.append("A commit after the pinned one fixes it, and no source names a release with the fix.")
         else:
-            parts.append("No source names a fixed version.")
+            parts.append(self._no_fix_note(part))
         known = [cve for cve in cves if catalog and cve in catalog]
         if known:
             parts.append(f"CISA's catalog lists {', '.join(known)} as exploited, since {catalog[known[0]]}.")

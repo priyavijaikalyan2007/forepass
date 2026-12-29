@@ -79,6 +79,11 @@ report says when it will be old enough:
 For a fix's release date, the command reads the part's own registry: Maven
 Central, PyPI, npm, NuGet, the Go module proxy, Hackage, or GitHub's releases.
 
+A record can lag behind its project. On 28 December 2026, no source named a
+fix for CVE-2026-142207, though PyYAML 6.0.5 fixed it. So when no source names
+a fix, the report names the newest release past the pin, from the part's
+registry. Check that release's notes for a fix.
+
 NVD gives each CVE's severity. The global setting `tools_check_nvd_cpe = true`
 also searches NVD by each part's CPE, which is NVD's own name for a product.
 The record holds the CPEs of each part, or `none`. A CPE rarely matches a

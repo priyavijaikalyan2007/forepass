@@ -11,6 +11,7 @@
 # RELATES: [[ForePassToolsAdvisories]] [[ForePassToolsCheck]]
 
 import json
+from dataclasses import replace
 import os
 import urllib.parse
 from datetime import date
@@ -374,3 +375,36 @@ def test_a_service_s_text_keeps_its_quotes_and_loses_its_markup() -> None:
     text = " A `:include` line in a\n  \u201cscanned\u201d repository's <b>.semgrepignore</b> **reads** [x](y)"
     expected = "A ':include' line in a 'scanned' repository's ?b?.semgrepignore?/b? ??reads?? ?x?(y)"
     assert tools_check.plain(text) == expected
+
+
+def _no_fix(part: tool_parts.Part, answers: dict[str, object]) -> str:
+    outcome = tools_check.Outcome()
+    services = _Services(answers)
+    checker = advisories.Advisories(client=services, github=services, outcome=outcome, today=_TODAY)
+    checker.items([advisories.Found(part=part, ids=frozenset({"CVE-2026-142207"}), source="osv", summary="A stall.")],
+                  {}, {})
+    return outcome.items[0].detail
+
+
+def test_with_no_fix_named_the_report_names_the_newest_release_past_the_pin() -> None:
+    # On 28 December 2026, OSV named no fix for CVE-2026-142207, though PyYAML 6.0.5 fixed it.
+    pyyaml = tool_parts.Part(name="pyyaml", used_by=("djlint",), named_in=("x",), package="pkg:pypi/pyyaml@6.0.4")
+    detail = _no_fix(pyyaml, {
+        "https://pypi.org/pypi/pyyaml/json": {"info": {"version": "6.0.5"}},
+        "https://pypi.org/pypi/pyyaml/6.0.5/json": {"urls": [{"upload_time_iso_8601": "2026-12-15T00:31:17Z"}]}})
+    assert detail.endswith("No source names a fixed version. The newest release is 6.0.5, released on 2026-12-15,"
+                           " so check its notes for a fix.")
+    newest = _no_fix(replace(pyyaml, package="pkg:pypi/pyyaml@6.0.5"),
+                     {"https://pypi.org/pypi/pyyaml/json": {"info": {"version": "6.0.5"}}})
+    assert newest.endswith("No source names a fixed version.")
+    unread = _no_fix(pyyaml, {})
+    assert unread.endswith("No source names a fixed version.")
+
+
+def test_the_newest_release_of_a_repository_keeps_the_form_of_its_tag() -> None:
+    detail = _no_fix(_PMD, {f"{advisories.GITHUB}/repos/pmd/pmd/releases/latest": {"tag_name": "pmd_releases/7.31.0"},
+                            f"{advisories.GITHUB}/repos/pmd/pmd/releases/tags/pmd_releases%2F7.31.0":
+                                {"published_at": "2026-12-28T09:51:12Z"}})
+    assert "The newest release is 7.31.0, released on 2026-12-28" in detail
+    other = _no_fix(_PMD, {f"{advisories.GITHUB}/repos/pmd/pmd/releases/latest": {"tag_name": "designer/7.31.0"}})
+    assert other.endswith("No source names a fixed version.")
