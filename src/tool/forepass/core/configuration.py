@@ -1527,7 +1527,7 @@ class Configuration:
 
         The `network` permission is a table that maps a tool identifier to a
         mode, such as `{ dotnet = "restore" }`. Only the per-target file may set
-        it, under the permission rule. A tool with a truthy mode may open the
+        it, under the permission rule. A tool with one of its modes may open the
         network. A tool absent from the table, or set to "none", runs offline.
 
         Args:
@@ -1535,14 +1535,11 @@ class Configuration:
 
         Returns:
             True when the configuration grants that tool the network.
+
+        Raises:
+            ForePassError: If the tool's value is not one of its modes or "none".
         """
-        table = self.raw.get("network")
-        if not isinstance(table, Mapping):
-            return False
-        mode = table.get(tool_id)
-        if isinstance(mode, str):
-            return mode.strip().lower() not in ("", "none", "off")
-        return bool(mode)
+        return bool(self.network_mode(tool_id))
 
     def network_declined(self, tool_id: str) -> bool:
         """Returns whether the per-target configuration names a tool in the network table and grants it nothing.
@@ -1570,16 +1567,19 @@ class Configuration:
         """Returns the mode that the per-target configuration grants a tool, in lower case, or "" for none.
 
         A runner whose grant chooses among sources, such as `nvd = "nvd-feeds"`, reads the mode here. A tool absent
-        from the table, or set to "none" or "off", has no mode. `true` reads as "true".
+        from the table, or set to "none", has no mode.
 
         Args:
             tool_id: The tool identifier to check, such as "nvd".
+
+        Raises:
+            ForePassError: If the tool's value is not one of its modes or "none".
         """
-        if not self.network_granted(tool_id):
-            return ""
         table = self.raw.get("network")
-        mode = table.get(tool_id) if isinstance(table, Mapping) else None
-        return mode.strip().lower() if isinstance(mode, str) else "true"
+        if not isinstance(table, Mapping) or tool_id not in table:
+            return ""
+        mode = _network_value(tool_id, table[tool_id])
+        return "" if mode == NETWORK_NONE else mode
 
     def container_runtime(self) -> str:
         """Returns the container runtime, or the default when unset.
@@ -1811,7 +1811,20 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 
 # The names that the network table grants, each read by one runner. A name outside them is an error, so that a typo
 # or a setting under the [network] header does not leave a tool offline with no word.
-NETWORK_GRANTS = frozenset({"dotnet", "gradle", "maven", "nvd", "osv", "testcontainers", "trufflehog"})
+# Each grant takes only the modes that its documentation names, or "none" (#511). The user chose on 29 December 2026
+# that any other value, such as true, false, or "false", stops the run, so a value cannot open the network by mistake.
+# TruffleHog's mode is the container's network, and only "bridge" is documented.
+NETWORK_MODES = {
+    "dotnet": ("restore",),
+    "gradle": ("resolve",),
+    "maven": ("resolve",),
+    "nvd": ("download", "nvd-feeds", "nvd-api"),
+    "osv": ("download",),
+    "testcontainers": ("pull",),
+    "trufflehog": ("bridge",),
+}
+NETWORK_NONE = "none"
+NETWORK_GRANTS = frozenset(NETWORK_MODES)
 
 
 def _components(value: object) -> tuple[Component, ...]:
@@ -1910,6 +1923,25 @@ def _check_network(value: object) -> None:
             f"The network table names {', '.join(repr(key) for key in unknown)}, which is not a grant. The grants are:"
             f" {', '.join(sorted(NETWORK_GRANTS))}. A setting such as fuzz_minutes belongs above the [network] header."
         )
+    for key, mode in value.items():
+        _network_value(str(key), mode)
+
+
+def _network_value(tool_id: str, mode: object) -> str:
+    """Returns a grant's mode, after it checks that the mode is one that the tool documents, or "none".
+
+    Raises:
+        ForePassError: If the mode is not a string of the tool's modes or "none".
+    """
+    modes = NETWORK_MODES.get(tool_id, ())
+    if isinstance(mode, str) and (mode in modes or mode == NETWORK_NONE):
+        return mode
+    choices = ", ".join(f'"{item}"' for item in (*modes, NETWORK_NONE))
+    shown = f'"{mode}"' if isinstance(mode, str) else repr(mode).lower() if isinstance(mode, bool) else repr(mode)
+    raise ForePassError(
+        f"The network grant {tool_id} = {shown} is not one of its modes. It takes {choices}. The value \"none\" keeps"
+        " the tool offline, as you chose."
+    )
 
 
 def _read_layer(layer: Layer, path: Path) -> Mapping[str, object]:

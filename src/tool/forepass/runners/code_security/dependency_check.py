@@ -65,7 +65,7 @@ API_KEY_ENV = "NVD_API_KEY"
 # The NVD sources that the grant's value chooses. "download", and a grant of true, choose the project's mirror.
 MIRROR_FEED = "https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz"
 NVD_FEED = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz"
-SOURCES = {"download": MIRROR_FEED, "true": MIRROR_FEED, "nvd-feeds": NVD_FEED, "nvd-api": None}
+SOURCES = {"download": MIRROR_FEED, "nvd-feeds": NVD_FEED, "nvd-api": None}
 # The files of Dependency-Check's data folder that a scan needs. The database holds the NVD data and the CISA list.
 DATABASE_FILE = "odc.mv.db"
 DATA_FILES = (DATABASE_FILE, "publishedSuppressions.xml", "publishedSuppressions.xml.properties")
@@ -480,11 +480,6 @@ class DependencyCheckRunner:
                 "Dependency-Check needs the NVD data, which needs the network. Grant it in the target's forepass.toml"
                 ' with [network] nvd = "download". ForePass then downloads the data and scans with no network.',
             ), declined=self._config.network_declined(NETWORK_GRANT))
-        if mode not in SOURCES:
-            return _result(
-                base.RunnerStatus.FAILED,
-                f'The grant nvd = "{mode[:40]}" names no NVD source. Use "download", "nvd-feeds", or "nvd-api".',
-            )
         if mode == "nvd-api" and not self._environ.get(API_KEY_ENV):
             return _result(
                 base.RunnerStatus.SKIPPED,

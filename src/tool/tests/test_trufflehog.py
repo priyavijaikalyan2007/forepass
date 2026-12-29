@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from forepass.core import configuration, output_layout, process, sarif, tool_lock
+from forepass.core.errors import ForePassError
 from forepass.runners import base
 from forepass.runners.secrets import trufflehog, trufflehog_sarif
 
@@ -197,3 +198,24 @@ def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) ->
     argv = _argv_in_mode(tmp_path, mode)
     assert all(flag in argv for flag in ['--no-ignore-tag'])
 
+
+
+def test_the_documented_grant_gives_the_bridge_network_and_verification(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    runner = trufflehog.TruffleHogRunner(
+        lock=_LOCK, config=configuration.Configuration(raw={"network": {"trufflehog": "bridge"}}), command_runner=fake
+    )
+    runner.run(_context(tmp_path))
+    assert fake.argv[fake.argv.index("--network") + 1] == "bridge" and "--no-verification" not in fake.argv
+
+
+@pytest.mark.parametrize("value", ["host", "container:other", "false", True])
+def test_any_other_grant_never_reaches_the_container(tmp_path: Path, value: object) -> None:
+    # The grant was the container's network itself, so "host" would have shared the host's network (#511).
+    fake = _FakeCommandRunner()
+    runner = trufflehog.TruffleHogRunner(
+        lock=_LOCK, config=configuration.Configuration(raw={"network": {"trufflehog": value}}), command_runner=fake
+    )
+    with pytest.raises(ForePassError, match='It takes "bridge", "none"'):
+        runner.run(_context(tmp_path))
+    assert fake.argv == []

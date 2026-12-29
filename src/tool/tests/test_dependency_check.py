@@ -221,11 +221,13 @@ def test_runner_skips_without_the_grant_and_says_how_to_grant_it(tmp_path: Path)
     assert declined.declined and not base.awaits_setting(declined)
 
 
-def test_an_unknown_source_fails_and_names_the_values(tmp_path: Path) -> None:
-    result = _run(tmp_path, _FakeCommandRunner(),
-                  config=configuration.Configuration(raw={"network": {"nvd": "elsewhere"}}))
-    assert result.status is base.RunnerStatus.FAILED
-    assert '"download", "nvd-feeds", or "nvd-api"' in result.message
+def test_an_unknown_source_stops_before_a_command_and_names_the_values(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    with pytest.raises(ForePassError, match='It takes "download", "nvd-feeds", "nvd-api", "none"'):
+        _run(tmp_path, fake, config=configuration.Configuration(raw={"network": {"nvd": "elsewhere"}}))
+    assert fake.calls == []
+    # Each source of the configuration is a source of the runner.
+    assert set(configuration.NETWORK_MODES["nvd"]) == set(dependency_check.SOURCES)
 
 
 def test_the_refresh_sees_only_the_data_and_the_scan_has_no_network(tmp_path: Path) -> None:
@@ -518,9 +520,8 @@ def test_pass_env_passes_a_name_without_its_value() -> None:
 
 
 def test_network_mode_reads_the_grant_value() -> None:
-    config = configuration.Configuration(raw={"network": {"nvd": " NVD-Feeds ", "osv": True, "maven": "none"}})
+    config = configuration.Configuration(raw={"network": {"nvd": "nvd-feeds", "maven": "none"}})
     assert config.network_mode("nvd") == "nvd-feeds"
-    assert config.network_mode("osv") == "true"
     assert config.network_mode("maven") == ""
     assert config.network_mode("absent") == ""
 

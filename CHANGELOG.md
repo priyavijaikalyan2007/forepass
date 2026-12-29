@@ -32,6 +32,8 @@ Created: 2026
 
 ### Fixed
 
+- A network grant takes only its documented modes and `"none"` (#511). Before, any string but "none" or "off" granted the network, so `dotnet = "false"` opened it. TruffleHog passed its value to `--network`, so `"host"` would have shared the host's network. Any other value now stops the run, and the error names the modes.
+
 - ForePass refuses to run as root or in group 0, and stops before it starts a command or writes anything (#510). Before, a root host gave each container `--user 0:0`. The container builder also refuses a given user of 0, a group of 0, or the name root.
 - Each container now runs with `--init`, so a crashed tool ends (#510). The test VM installs `catatonit=0.1.7-1`, Podman's init, and `forepass init` updates an older VM in place.
 

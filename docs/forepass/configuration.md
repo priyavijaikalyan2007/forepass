@@ -938,8 +938,23 @@ folder itself, as before.
 ## The network permission
 
 The `network` setting is a table that maps a tool identifier to a mode. A tool
-with a truthy mode may open the network. Every other tool runs offline, which is
-the default. Only the per-target file may set it.
+with one of its modes may open the network. Every other tool runs offline,
+which is the default. Only the per-target file may set it.
+
+Each tool takes only the modes below, and `"none"`, which keeps it offline as
+your choice. Any other value stops the run before ForePass starts a command,
+and the error names the tool and its modes. So `true`, `false`, `"false"`, and
+`"off"` are all errors, and no value can open the network by mistake.
+
+| Grant | Its modes |
+|---|---|
+| `dotnet` | `"restore"` |
+| `gradle` | `"resolve"` |
+| `maven` | `"resolve"` |
+| `nvd` | `"download"`, `"nvd-feeds"`, `"nvd-api"` |
+| `osv` | `"download"` |
+| `testcontainers` | `"pull"` |
+| `trufflehog` | `"bridge"` |
 
 The table takes seven names: `dotnet`, `gradle`, `maven`, `nvd`, `osv`,
 `testcontainers`, and `trufflehog`. Any other name stops the run with an error, so a typo cannot

@@ -229,6 +229,8 @@ Claude chose the PMD fix of #509 on 29 December 2026. PMD matches a close target
 The user approved the VM package `catatonit=0.1.7-1` on 29 December 2026, for Podman's `--init` (#510). `forepass init` installs a new VM package in place on an older VM.
 
 ForePass refuses to run as root or in group 0 (#510). The VM probe's privileged root container is the one exception, since it is the probe's negative control.
+
+The user chose on 29 December 2026 that a network grant takes only its documented modes and `"none"` (#511). `true`, `false`, and `"off"` are errors.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

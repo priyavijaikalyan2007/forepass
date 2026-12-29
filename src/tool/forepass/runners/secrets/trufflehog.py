@@ -124,12 +124,12 @@ class TruffleHogRunner:
         )
 
     def _network_mode(self) -> str:
-        """Returns the network mode for TruffleHog, or none when not granted."""
-        network_map = self._config.raw.get("network")
-        if not isinstance(network_map, dict):
-            return container.NETWORK_NONE
-        mode = network_map.get(self._TOOL_ID)
-        return mode if isinstance(mode, str) and mode else container.NETWORK_NONE
+        """Returns the network mode for TruffleHog, or none when not granted.
+
+        The configuration accepts only TruffleHog's documented mode, "bridge", so no other network reaches the
+        container (#511).
+        """
+        return self._config.network_mode(self._TOOL_ID) or container.NETWORK_NONE
 
     def _skipped(self, message: str) -> base.RunnerResult:
         """Returns a skipped result with no SARIF."""

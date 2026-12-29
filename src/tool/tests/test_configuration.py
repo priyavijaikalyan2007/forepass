@@ -198,9 +198,41 @@ def test_unconfigured_checks_defaults_to_exit_4() -> None:
     assert configuration.Configuration(raw={"unconfigured_checks": "exit-0"}).unconfigured_checks() == "exit-0"
 
 
-def test_network_boolean_true_is_a_grant() -> None:
-    config = configuration.Configuration(raw={"network": {"dotnet": True}})
-    assert config.network_granted("dotnet") is True
+@pytest.mark.parametrize(("tool", "mode"), [
+    (tool, mode) for tool, modes in configuration.NETWORK_MODES.items() for mode in modes
+])
+def test_each_grant_opens_the_network_with_each_of_its_modes(tool: str, mode: str) -> None:
+    config = configuration.Configuration(raw={"network": {tool: mode}})
+    assert config.network_granted(tool) and config.network_mode(tool) == mode
+    assert not config.network_declined(tool)
+
+
+@pytest.mark.parametrize("tool", sorted(configuration.NETWORK_MODES))
+def test_none_keeps_each_tool_offline_as_the_user_chose(tool: str) -> None:
+    config = configuration.Configuration(raw={"network": {tool: "none"}})
+    assert not config.network_granted(tool) and config.network_mode(tool) == "" and config.network_declined(tool)
+
+
+@pytest.mark.parametrize("tool", sorted(configuration.NETWORK_MODES))
+@pytest.mark.parametrize("value", [True, False, "false", "true", "off", "", "unknown", " none", 1])
+def test_any_other_grant_value_stops_the_run_and_names_the_modes(tool: str, value: object) -> None:
+    # The user chose on 29 December 2026 that a grant takes only its documented modes and "none" (#511).
+    modes = ", ".join(f'"{mode}"' for mode in (*configuration.NETWORK_MODES[tool], "none"))
+    config = configuration.Configuration(raw={"network": {tool: value}})
+    with pytest.raises(ForePassError, match=re.escape(f"The network grant {tool} = ")) as raised:
+        config.network_granted(tool)
+    assert f"It takes {modes}." in str(raised.value)
+    with pytest.raises(ForePassError, match="is not one of its modes"):
+        config.network_declined(tool)
+    with pytest.raises(ForePassError, match="is not one of its modes"):
+        configuration._check_network({tool: value})
+
+
+def test_a_grant_value_that_is_not_a_mode_stops_the_load_and_names_the_file(tmp_path: Path) -> None:
+    _write(tmp_path / "forepass.toml", '[network]\ndotnet = "false"\n')
+    with pytest.raises(ForePassError, match=r'The network grant dotnet = "false" is not one of its modes') as raised:
+        configuration.load(tmp_path)
+    assert "forepass.toml" in str(raised.value)
 
 
 # ---- Loading from files ----
@@ -462,7 +494,9 @@ def test_a_network_name_that_is_not_a_grant_is_an_error(tmp_path: Path) -> None:
 
 
 def test_each_network_grant_loads(tmp_path: Path) -> None:
-    lines = "".join(f'{name} = "download"\n' for name in sorted(configuration.NETWORK_GRANTS))
+    lines = "".join(
+        f'{name} = "{configuration.NETWORK_MODES[name][0]}"\n' for name in sorted(configuration.NETWORK_GRANTS)
+    )
     _write(tmp_path / "forepass.toml", f"[network]\n{lines}")
     loaded = configuration.load(tmp_path)
     assert all(loaded.config.network_granted(name) for name in configuration.NETWORK_GRANTS)
