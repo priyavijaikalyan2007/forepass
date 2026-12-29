@@ -229,7 +229,8 @@ each scan, such as `FOREPASS_CONTAINER_RUNTIME=podman`. When the variable is
 not set, a scan reads the setting `container_runtime`, where a per-target file
 wins over the global file. Each takes `"docker"` or `"podman"`, and any other
 value stops the run. A value in a file is checked even when the variable wins.
-No other setting has a variable.
+
+When a setting has a variable, the variable wins over the files in the same way. Only some settings have a variable.
 
 ## The tenancy model
 

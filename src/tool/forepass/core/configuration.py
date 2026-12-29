@@ -51,8 +51,8 @@ DEFAULT_MIN_TOOL_AGE_DAYS = 7
 DEFAULT_CONTAINER_RUNTIME = "docker"
 _SUPPORTED_CONTAINER_RUNTIMES = ("docker", "podman")
 # The variable that chooses the container runtime for the build scripts and for a scan (#516). It wins over a
-# target's forepass.toml, which wins over the global file. The order is provisional: the user gave it for the case
-# that every setting has a variable, and only this one does. ADDITIONAL.md records the open question.
+# target's forepass.toml, which wins over the global file. The user chose that order on 30 December 2026 for each
+# setting that has a variable. Only some settings have one, and ADDITIONAL.md records the rule.
 CONTAINER_RUNTIME_VARIABLE = "FOREPASS_CONTAINER_RUNTIME"
 
 # The inline suppression modes, from the loosest to the strictest, per decision
