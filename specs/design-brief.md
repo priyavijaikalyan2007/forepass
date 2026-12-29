@@ -714,7 +714,7 @@ Each run writes these files to the output folder:
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
 | `summary.md` | People | Counts by category and severity, the new, existing, changed, and fixed findings, and the active suppressions with the count they removed |
-| `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
+| `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, the tool's message, and a suggested remedy (#514) |
 | `leads.md` | People | Leads from AI exploration that no proof confirms |
 | `not-tested.md` | People and testers | The categories, languages, and assets that the run did not examine |
 | `diff.md` | People | The change from the baseline: each new, existing, changed, and fixed finding |

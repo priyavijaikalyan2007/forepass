@@ -161,7 +161,6 @@ def _assert_no_marker(outcome: code.CodeRunOutcome) -> None:
 # name or a path that the runner checks, or a pass-through of the whole result (#513). A new form needs a review.
 _STDERR_FORMS = [
     re.compile(r"\b_?image_(is_)?missing\((result|fetched|resolve)\.stderr\)"),
-    re.compile(r"marker in (result\.stderr\.lower\(\)|stderr) for marker in _IMAGE_MISSING_MARKERS"),
     re.compile(r"\bbase\.image_missing\(result\.stderr\)"),
     re.compile(r'"no such image" in result\.stderr\.lower\(\) or "unable to find image" in result\.stderr\.lower\(\)'),
     re.compile(r"_NO_EMULATION_MARKER in result\.stderr\.lower\(\)"),
@@ -289,3 +288,15 @@ def test_a_missing_image_starts_no_container_and_names_how_to_get_it(tmp_path: P
     # folders only to know where the Error Prone pass ran.
     own = [result.tool_id for result in outcome.results if result.tool_id in _NO_TOOL and base.incomplete(result)]
     assert own == []
+
+
+@pytest.mark.parametrize(("stderr", "missing"), [
+    ("Unable to find image 'forepass/x:1' locally", True),
+    ("Error: No such image: forepass/x:1", True),
+    ("Error: forepass/x:1: image not known", True),
+    ("manifest unknown", True),
+    ("Error: permission denied", False),
+    ("", False),
+])
+def test_one_reading_tells_a_missing_image_from_any_other_failure(stderr: str, missing: bool) -> None:
+    assert base.image_missing(stderr) is missing

@@ -58,7 +58,6 @@ _CLASSPATH = "spotbugs-classpath.txt"
 _SKIP_FILTER = "spotbugs-skip.xml"
 _INFO_URI = "https://spotbugs.readthedocs.io/en/stable/bugDescriptions.html"
 _TIMEOUT_SECONDS = 3600.0
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _MISSING_CLASSES = "spotbugs-missing-classes"
 # The pattern that SpotBugs' engine reports for a class too big to analyze. It is a gap in the analysis, not a defect.
 _TOO_BIG = "SKIPPED_CLASS_TOO_BIG"
@@ -408,7 +407,7 @@ class SpotBugsRunner:
             return _result(base.RunnerStatus.FAILED, str(error))
 
         if result.exit_code != 0:
-            if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
+            if base.image_missing(result.stderr):
                 return _result(
                     base.RunnerStatus.SKIPPED,
                     "The SpotBugs image is not built. Build it with containers/spotbugs/build.sh.",

@@ -206,7 +206,10 @@ def _level_of(result: dict) -> str:
 
 
 def message_of(result: dict) -> str:
-    """Returns the message text of a result, for a match only. It never leaves the normalizer."""
+    """Returns the message text of a result, for a match and for the agent brief's item (#514).
+
+    The brief masks the text, caps it, and shows it as data in one code span.
+    """
     return _message_of(result)
 
 

@@ -43,14 +43,6 @@ from forepass.runners import base, exclusions, scan_inputs, tool_settings
 from forepass.runners.code_security import hadolint_json
 from forepass.runners.scan_scope import ScanScope
 
-# Markers in a runtime's error output that mean the image was not found.
-_IMAGE_MISSING_MARKERS = (
-    "unable to find image",
-    "no such image",
-    "manifest unknown",
-    "pull access denied",
-    "image not known",
-)
 
 # The names of a Dockerfile, per the language table in
 # specs/research/02-languages.md. A Containerfile is the same format.
@@ -234,4 +226,4 @@ def _forepass_config(target: Path) -> tuple[str, str]:
 def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not found."""
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)

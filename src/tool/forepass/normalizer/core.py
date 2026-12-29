@@ -173,7 +173,7 @@ class MergedFinding:
         category: The taxonomy category of the first categorized member, or None.
         accepted: Whether the accepted-risk register covers every member.
         message: The message of the member of the representative rule, as findings.sarif holds it (#514).
-        help_uri: The address of a member's rule documentation, when its tool gave one (#514).
+        help_uri: The address of the documentation of the representative rule, when its tool gave one (#514).
     """
 
     uri: str
@@ -279,8 +279,11 @@ class NormalizationReport:
                     message=comparison.message_of(
                         next(member for member in members if member.rule_id == rule_ids[0]).result
                     ),
+                    # Only a member of the representative rule gives the link, so that it documents the group's rule.
                     help_uri=next(
-                        (uri for member in members if (uri := sarif_model.help_uri(member.result)) is not None), None
+                        (uri for member in members
+                         if member.rule_id == rule_ids[0] and (uri := sarif_model.help_uri(member.result)) is not None),
+                        None,
                     ),
                 )
             )

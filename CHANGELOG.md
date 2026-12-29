@@ -15,7 +15,7 @@ Created: 2026
 
 ### Added
 
-- The agent brief gives each group a fix from its rule's category, and a link to the rule's page when ForePass knows it (#514). Each item now shows the tool's message, so two issues at one line read apart. The message is one capped line in a code span, with each value that looks like a key masked.
+- The agent brief gives each group a fix for its rule, and a link to the rule's page when ForePass knows it (#514). Each of the 117 rules that ForePass writes has its own fix, and another tool's rule gets the fix of its category. Each item now shows the tool's message, so two issues at one line read apart. The message is one capped line in a code span, with each value that looks like a key masked.
 - A run whose checks all completed, but one of which waits for a setting, exits with status 4 (#518). Examples are a missing network grant and Java code with no build. The new setting `unconfigured_checks = "exit-0"` makes such a run exit 0.
 - A check that you disabled in writing, such as `infer = false` or a grant of "none", does not wait, so it gives no status 4. `not-tested.md` and `report.html` list it under "Checks that your settings disable". `run.json` marks each skip with `declined` or `awaits_setting`.
 - The settings `plpgsql_check = false` and `java_build = false` disable plpgsql_check and the Java build (#518). The Java build's setting also disables each tool that reads class files.

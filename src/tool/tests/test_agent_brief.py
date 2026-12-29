@@ -12,6 +12,9 @@
 
 """Tests for the agent brief writer."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 from forepass.core import sarif
@@ -93,10 +96,14 @@ def test_a_message_is_one_capped_code_span_and_never_markdown() -> None:
 def test_the_documentation_that_the_tool_gave_is_linked_and_an_unsafe_one_is_not() -> None:
     page = "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html"
     good = sarif.Finding(rule_id="bandit.B602", message="m", uri="a.py", start_line=1,
-                         properties=sarif.help_properties(page))
+                         properties=sarif.help_properties(page, "bandit.readthedocs.io"))
     assert f"The rule's documentation: <{page}>" in agent_brief.render(_tool_report("bandit", [good]))
-    for unsafe in ("http://example.invalid/x", "https://example.invalid/a b", "https://x/\"><script>", "javascript:1"):
-        assert sarif.help_properties(unsafe) is None
+    # The host of Bandit's documentation, with no character that would end the link.
+    assert sarif.help_properties("https://bandit.readthedocs.io/a/b.html", "bandit.readthedocs.io") is not None
+    for unsafe in ("http://bandit.readthedocs.io/x", "https://bandit.readthedocs.io/a b", "https://example.invalid/x",
+                   "https://bandit.readthedocs.io/\"><script>", "https://bandit.readthedocs.io.example.invalid/x",
+                   "javascript:1"):
+        assert sarif.help_properties(unsafe, "bandit.readthedocs.io") is None
         bad = sarif.Finding(rule_id="bandit.B602", message="m", uri="a.py", start_line=1,
                             properties={sarif.HELP_URI: unsafe})
         assert "The rule's documentation" not in agent_brief.render(_tool_report("bandit", [bad]))
@@ -152,3 +159,87 @@ def test_a_message_that_holds_a_value_with_the_shape_of_a_key_is_masked() -> Non
     findings = [sarif.Finding(rule_id="bandit.B105", message=f"Possible password {token}.", uri="a.py", start_line=1)]
     text = agent_brief.render(_tool_report("bandit", findings))
     assert token not in text and "Possible password" in text
+
+
+# The prefixes of the rules that ForePass writes itself, as opposed to the rules of a tool that it runs.
+_OWN_PREFIXES = (
+    "forepass.", "cloud-run.", "compose.", "dependabot-coverage.", "freemarker.", "freemarker-template.", "velocity.",
+    "velocity-template.", "jinja.", "nunjucks.", "handlebars.", "ejs-lint.", "java-properties.", "java-services.",
+    "jacoco.", "jazzer.", "pit.", "keycloak-version.", "maven-build.", "plpgsql_check.", "archunit.", "jdeps.",
+    "osv-scanner.", "dependency-check.", "dotnet.analyzer-", "ruff.unsupported-",
+)
+_REPOSITORY = Path(__file__).resolve().parents[3]
+
+
+def _own_rule_ids() -> set[str]:
+    import importlib
+    import pkgutil
+
+    import forepass.runners
+    from forepass.core import safe_yaml
+    from forepass.runners.code_security import architecture, compose_report, template_js
+
+    found: set[str] = set()
+    for path in sorted((_REPOSITORY / "rules" / "opengrep" / "forepass").glob("*.yaml")):
+        found |= {rule["id"] for rule in safe_yaml.load(path.read_text(encoding="utf-8"))["rules"]}
+    for module_info in pkgutil.walk_packages(forepass.runners.__path__, "forepass.runners."):
+        for name, value in vars(importlib.import_module(module_info.name)).items():
+            rule = re.fullmatch(r"_?(RULE|RULE_[A-Z_]+|[A-Z_]+_RULE|[A-Z_]*RULE_ID)", name)
+            if rule and isinstance(value, str) and not value.endswith("."):
+                found.add(value)
+    for page in (_REPOSITORY / "docs" / "forepass").glob("*.md"):
+        found |= set(re.findall(r"^\| `([a-z][a-z0-9_-]*\.[a-z0-9_.-]+)` \|", page.read_text(encoding="utf-8"), re.M))
+    found |= {f"{compose_report.RULE_PREFIX}{rule}" for rule in compose_report._ERROR_TEXT}
+    found |= {f"{tool}.{rule}" for tool in ("archunit", "jdeps")
+              for rule in (architecture.LAYER_RULE, architecture.FORBIDDEN_RULE, architecture.CYCLE_RULE)}
+    for tool in template_js._TOOLS:
+        found.add(f"{tool}.syntax-error")
+    found |= {f"nunjucks.{kind}" for kind in template_js._KINDS}
+    # Opengrep's collect rules give no finding, and a check reads them only to compare searches.
+    return {rule for rule in found if rule.startswith(_OWN_PREFIXES) and not rule.startswith("forepass.collect.")}
+
+
+def test_each_rule_that_forepass_writes_has_its_own_fix() -> None:
+    own = _own_rule_ids()
+    assert len(own) > 100
+    assert sorted(own - set(rule_docs.OWN_REMEDIES)) == []
+    # No entry names a rule that ForePass no longer writes.
+    assert sorted(set(rule_docs.OWN_REMEDIES) - own) == []
+
+
+def _two_tools(first: tuple[str, sarif.Finding], second: tuple[str, sarif.Finding]) -> str:
+    results = [base.RunnerResult(tool_id=tool, status=base.RunnerStatus.RAN, sarif=sarif.build_log(tool, [finding]),
+                                 message="") for tool, finding in (first, second)]
+    return agent_brief.render(normalizer.normalize(results))
+
+
+def test_a_group_of_a_forepass_rule_gives_that_rules_own_fix() -> None:
+    own = sarif.Finding(rule_id="compose.no-resource-limit", message="m", uri="compose.yaml", start_line=2)
+    twin = sarif.Finding(rule_id="kics.memory-not-limited", message="k", uri="compose.yaml", start_line=2)
+    text = _two_tools(("compose", own), ("kics", twin))
+    assert "## compose.no-resource-limit (1)" in text and "[compose, kics]" in text
+    assert f"Fix: {rule_docs.OWN_REMEDIES['compose.no-resource-limit']}" in text
+
+
+def test_a_twin_rules_page_is_never_shown_as_the_page_of_the_groups_rule() -> None:
+    page = "https://docs.docker.com/compose/compose-file/05-services/#ports"
+    first = sarif.Finding(rule_id="dclint.no-unbound-port-interfaces", message="d", uri="compose.yaml", start_line=4)
+    twin = sarif.Finding(rule_id="kics.container-traffic-not-bound-to-host-interface", message="k",
+                         uri="compose.yaml", start_line=4, properties=sarif.help_properties(page, "docs.docker.com"))
+    text = _two_tools(("dclint", first), ("kics", twin))
+    assert "## dclint.no-unbound-port-interfaces (1)" in text and "[dclint, kics]" in text
+    assert page not in text
+
+
+def test_each_fix_follows_the_language_rules(tmp_path: Path) -> None:
+    # The fixes are prose that a reader acts on, so they follow instructions/LANGUAGE.md, as the docs do.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("check_language", _REPOSITORY / "scripts" / "check_language.py")
+    assert spec is not None and spec.loader is not None
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    fixes = [*rule_docs.OWN_REMEDIES.values(), *rule_docs.CATEGORY_REMEDIES.values(), rule_docs.SECRET_REMEDY]
+    page = tmp_path / "fixes.md"
+    page.write_text("# Fixes\n\n" + "".join(f"{fix}\n\n" for fix in fixes), encoding="utf-8")
+    assert checker.check(str(page), None) == []

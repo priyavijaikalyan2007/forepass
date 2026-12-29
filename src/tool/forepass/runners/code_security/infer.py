@@ -65,7 +65,6 @@ _SRC = f"{_WORK}/src"
 _INFO_URI = "https://fbinfer.com/docs/all-issue-types"
 # The time limit of one run. Infer analyzes the whole build at once, and an arm64 host runs it under emulation.
 _TIMEOUT_SECONDS = 4 * 3600.0
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 # The kernel's message when a host has no emulation for an amd64 binary.
 _NO_EMULATION_MARKER = "exec format error"
 _STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
@@ -437,7 +436,7 @@ class InferRunner:
             except process.CommandTimeoutError as error:
                 return _result(base.RunnerStatus.FAILED, str(error))
             if result.exit_code != 0:
-                if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
+                if base.image_missing(result.stderr):
                     hint = "The Infer image is not built. Build it with containers/infer/build.sh."
                     return _result(base.RunnerStatus.SKIPPED, hint)
                 if _NO_EMULATION_MARKER in result.stderr.lower():

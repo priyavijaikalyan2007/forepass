@@ -82,8 +82,6 @@ _ISSUE = "forepass/issue"
 # An ecosystem name is plain, such as Maven or crates.io, so the pattern takes no other text of the tool (#513).
 _DATABASE_FAILED = re.compile(r"could not load db for (?P<ecosystem>[A-Za-z][A-Za-z0-9.:_-]{0,40}) ecosystem")
 _UNPARSED = re.compile(r"Error during extraction: \(extracting as [^)]*\) (?P<path>scan/[^:\n]+): ")
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "pull access denied",
-                          "image not known")
 # The dependency files that osv-scanner 2.7.1 reads in a source scan, from its supported_languages_and_lockfiles.md,
 # with the OSV ecosystem of each.
 ECOSYSTEMS = {
@@ -746,10 +744,9 @@ def _downloaded(cache: Path) -> str:
     return dt.datetime.fromtimestamp(max(times), tz=dt.timezone.utc).strftime("%d %B %Y").lstrip("0")
 
 
-
 def _image_missing(stderr: str) -> bool:
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)
 
 
 def _result(status: base.RunnerStatus, message: str, prepared: Prepared | None = None,

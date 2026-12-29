@@ -90,7 +90,8 @@ A check whose settings are wrong still counts, such as a target build that names
 The option `--force-success` always exits with status 0.
 
 ForePass never copies a tool's own error text or output into a report. A tool
-can quote your code or its settings there. A report names the tool, the step
+can quote your code or its settings there. A finding's message is the one
+exception, as the section "The agent brief" describes. A report names the tool, the step
 that failed, the exit status, and what to do next. Where a strict pattern
 matches, it also names a plain value, such as a Maven goal, a Gradle task, or a
 file and line.
@@ -98,13 +99,18 @@ file and line.
 ## The agent brief
 
 `agent-brief.md` groups the findings by rule, since one rule has one fix. Each
-group has a fix and a list of items. The fix comes from the rule's category, and
-a secret has its own fix. A rule with no category names its tool and rule.
+group has a fix and a list of items. Each rule that ForePass writes has its own
+fix, such as the rules of Compose, Cloud Run, the templates, and Maven builds.
+A secret has one fix, whichever tool found it. A rule of another tool gets the
+fix of its category, and its page gives the detail. A rule with no category
+names its tool and rule.
 
-A group links the rule's own page when ForePass knows it. Bandit, Ruff, PMD,
-and KICS give the page in their output. For ShellCheck, hadolint, Error Prone,
-Infer, and the .NET code analysis rules, ForePass builds the address from the
-rule code. NullAway has no page of its own, so it gets no link.
+A group links its rule's own page when ForePass knows it. Bandit, Ruff, PMD,
+and KICS give the page in their output, and ForePass keeps it only on the
+tool's own documentation host. For ShellCheck, hadolint, Error Prone, Infer,
+and the .NET code analysis rules, ForePass builds the address from the rule
+code. NullAway has no page of its own, so it gets no link. When two tools find
+one issue, the link is that of the rule that names the group.
 
 Each item gives the file, the line, the tools, and the tool's message. Two
 issues at one line are two items, and each message tells them apart. Here is

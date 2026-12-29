@@ -70,7 +70,6 @@ _INFO_URI = "https://pitest.org/quickstart/commandline/"
 _MAIN = "org.pitest.mutationtest.commandline.MutationCoverageReport"
 _WORK = "/work"
 _OUT = "/pit"
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _NO_TESTS_MARKER = "could not run any tests"
 _MAX_LISTED = 4
 _MAX_NAMED = 5
@@ -620,7 +619,7 @@ class PitRunner:
                 run.timed_out = True
                 result = None
         if result is not None and result.exit_code != 0:
-            if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
+            if base.image_missing(result.stderr):
                 hint = "The PIT image is not built. Build it with containers/pit/build.sh."
                 return _result(base.RunnerStatus.SKIPPED, hint)
         log = _read(out / "log.txt")

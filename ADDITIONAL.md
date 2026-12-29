@@ -233,6 +233,10 @@ ForePass refuses to run as root or in group 0 (#510). The VM probe's privileged 
 The user chose on 29 December 2026 that a network grant takes only its documented modes and `"none"` (#511). `true`, `false`, and `"off"` are errors.
 
 A scan never pulls an image, even one pinned by digest (#512). You pull or build each image first, and a missing image leaves its check incomplete, with exit status 3.
+
+The agent brief quotes each finding's message, the one place where a report shows a tool's text (#514). The brief caps the message, masks each value with the shape of a key, and shows it as data in one code span.
+
+Each rule that ForePass writes has its own fix in the agent brief. A test fails when a new rule has none.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

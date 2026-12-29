@@ -61,22 +61,34 @@ class Finding:
 # The result property that holds the address of the rule's own documentation, which the agent brief links (#514).
 HELP_URI = "forepass/help_uri"
 # A documentation address that a report may show: https, with no space, quote, or angle bracket, and no longer than
-# 300 characters. The address comes from a tool's output, so anything else is left out.
-_HELP_URI = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.\-]*(?:/[A-Za-z0-9._~%/#:?=&+\-]*)?")
+# 300 characters. The address comes from a tool's output, so a report shows no other address.
+_HELP_URI = re.compile(r"https://(?P<host>[A-Za-z0-9][A-Za-z0-9.\-]*)(?:/[A-Za-z0-9._~%/#:?=&+\-]*)?")
+# The one host where each tool that names its rule's page documents its rules: Bandit, Ruff, PMD, and KICS for
+# Compose. A report links no address on another host, whatever a result's properties hold.
+HELP_HOSTS = frozenset({"bandit.readthedocs.io", "docs.astral.sh", "docs.pmd-code.org", "docs.docker.com"})
 
 
-def help_properties(url: object) -> dict[str, str] | None:
-    """Returns the result properties that link a rule's documentation, or None for an address that is not safe."""
-    if isinstance(url, str) and len(url) <= 300 and _HELP_URI.fullmatch(url):
-        return {HELP_URI: url}
-    return None
+def help_properties(url: object, host: str) -> dict[str, str] | None:
+    """Returns the result properties that link a rule's documentation, or None for an address that is not safe.
+
+    Args:
+        url: The address that the tool gave.
+        host: The one host where the tool documents its rules, such as "docs.pmd-code.org".
+    """
+    return {HELP_URI: url} if host in HELP_HOSTS and _help_host(url) == host else None
 
 
 def help_uri(result: dict) -> str | None:
     """Returns the documentation address that a SARIF result carries, or None."""
     properties = result.get("properties")
     value = properties.get(HELP_URI) if isinstance(properties, dict) else None
-    return value if help_properties(value) else None
+    return value if isinstance(value, str) and _help_host(value) in HELP_HOSTS else None
+
+
+def _help_host(url: object) -> str | None:
+    """Returns the host of a documentation address that a report may show, or None."""
+    match = _HELP_URI.fullmatch(url) if isinstance(url, str) and len(url) <= 300 else None
+    return match.group("host") if match is not None else None
 
 
 def suppressed_in_source(result: dict) -> bool:

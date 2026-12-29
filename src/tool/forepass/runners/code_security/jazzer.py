@@ -79,7 +79,6 @@ _MAIN = "com.code_intelligence.jazzer.Jazzer"
 _WORK = "/work"
 _OUT = "/out"
 _INPUTS = "/inputs"
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FUZZ_TEST = "Lcom/code_intelligence/jazzer/junit/FuzzTest;"
 _HARNESS = "fuzzerTestOneInput"
 # A plain Java binary name and method name. A name from a crafted class file that is not one, such as one with a
@@ -1037,7 +1036,7 @@ def _error_line(log: str) -> str:
 
 
 def _image_missing(stderr: str) -> bool:
-    return any(marker in stderr.lower() for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(stderr)
 
 
 def _summary(runs: Sequence[TestRun], found: Sequence[sarif.Finding], unplaced: int, unknown: Sequence[str],
