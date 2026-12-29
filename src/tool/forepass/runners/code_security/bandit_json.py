@@ -91,6 +91,8 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
         uri=_strip_prefix(file_path, mount_prefix),
         start_line=_line_number(record),
         level=_LEVEL_BY_SEVERITY.get(severity, "warning"),
+        # Bandit names the page of its test in more_info (#514).
+        properties=sarif.help_properties(record.get("more_info")),
     )
 
 

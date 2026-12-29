@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, output_layout, process, tool_lock
+from forepass.core import configuration, output_layout, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -404,3 +404,11 @@ def test_the_first_close_resource_check_and_the_probe_add_nothing_on_a_thread_po
     result = pmd.to_findings(json.dumps(report), None, honor_in_source=False)
     assert sorted(item.start_line for item in result.findings) == [3, 5, 11]
     assert result.suppressed == 1
+
+
+def test_a_finding_keeps_the_page_of_its_rule() -> None:
+    # PMD names the page of its rule in externalInfoUrl (#514).
+    report = json.loads(_report({"src/main/java/A.java": [_violation("EmptyCatchBlock", "errorprone", 4)]}))
+    result = pmd.to_findings(json.dumps(report), None, honor_in_source=False)
+    assert [item.properties for item in result.findings] == [
+        {sarif.HELP_URI: "https://docs.pmd-code.org/snapshot/pmd_rules_java_errorprone.html#emptycatchblock"}]

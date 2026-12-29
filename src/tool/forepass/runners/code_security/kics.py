@@ -240,6 +240,8 @@ def to_findings(
                     uri=uri,
                     start_line=line if isinstance(line, int) and line > 0 else None,
                     level=level,
+                    # KICS names the documentation of the setting that its query checks in query_url (#514).
+                    properties=sarif.help_properties(query.get("query_url")),
                 )
             )
     unique: dict[tuple, sarif.Finding] = {}

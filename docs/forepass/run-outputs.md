@@ -42,7 +42,7 @@ such as `mutate/all/gradle-dists/`. See
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
 | `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
 | `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
-| `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
+| `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, the tool's message, and a suggested remedy. The section "The agent brief" describes it |
 | `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that wait for a setting, the checks that your settings disable, and the checks with nothing to check |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
 | `report.html` | People | A self-contained HTML view of the run |
@@ -94,6 +94,29 @@ can quote your code or its settings there. A report names the tool, the step
 that failed, the exit status, and what to do next. Where a strict pattern
 matches, it also names a plain value, such as a Maven goal, a Gradle task, or a
 file and line.
+
+## The agent brief
+
+`agent-brief.md` groups the findings by rule, since one rule has one fix. Each
+group has a fix and a list of items. The fix comes from the rule's category, and
+a secret has its own fix. A rule with no category names its tool and rule.
+
+A group links the rule's own page when ForePass knows it. Bandit, Ruff, PMD,
+and KICS give the page in their output. For ShellCheck, hadolint, Error Prone,
+Infer, and the .NET code analysis rules, ForePass builds the address from the
+rule code. NullAway has no page of its own, so it gets no link.
+
+Each item gives the file, the line, the tools, and the tool's message. Two
+issues at one line are two items, and each message tells them apart. Here is
+an item:
+
+```text
+- inj.py:3 (new) [bandit]: `subprocess call with shell=True identified, security issue. (confidence: high)`
+```
+
+The message comes from the tool and the target, so the brief shows it as data.
+It is one line of at most 200 characters, in a code span. A value with the
+shape of a key or a token is masked. `findings.sarif` keeps the whole message.
 
 ## Categories
 

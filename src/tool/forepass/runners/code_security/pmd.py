@@ -403,6 +403,8 @@ def _violations(files: object, category_map: categories.CategoryMap, note_catego
                 uri=uri,
                 start_line=line if isinstance(line, int) and line > 0 else None,
                 level=level,
+                # PMD names the page of its rule in externalInfoUrl (#514).
+                properties=sarif.help_properties(violation.get("externalInfoUrl")),
             )
 
 

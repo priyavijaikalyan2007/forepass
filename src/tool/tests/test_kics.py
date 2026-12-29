@@ -20,7 +20,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from forepass.core import output_layout, process, tool_lock
+from forepass.core import output_layout, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.normalizer import categories
 from forepass.runners import base, scan_scope, suppression_comments, tool_settings
@@ -197,3 +197,14 @@ def test_kics_config_is_never_applied(tmp_path: Path) -> None:
     (tmp_path / "kics.config").write_text('{"exclude-paths": ["a"]}', encoding="utf-8")
     (finding,) = suppression_comments._settings_finding(tmp_path / "kics.config", "kics.config")
     assert "does not apply `exclude-paths`" in finding.message
+
+
+def test_a_finding_keeps_the_documentation_address_of_its_query() -> None:
+    # KICS names the page of the setting that its query checks in query_url (#514).
+    query = _query(_MEMORY, "Memory Not Limited", "MEDIUM", "MissingAttribute", 2, "services.web")
+    query["query_url"] = "https://docs.docker.com/compose/compose-file/compose-file-v3/#resources"
+    findings = kics.to_findings(
+        {"queries": [query]}, source_root=None, note_categories=frozenset(), hardening="required"
+    )
+    assert [item.properties for item in findings] == [
+        {sarif.HELP_URI: "https://docs.docker.com/compose/compose-file/compose-file-v3/#resources"}]

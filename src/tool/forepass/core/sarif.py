@@ -21,6 +21,7 @@ redacted detector result, to keep the fingerprint stable when a line moves.
 
 import dataclasses
 import hashlib
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -55,6 +56,27 @@ class Finding:
     level: str = "warning"
     fingerprint_key: str | None = None
     properties: Mapping[str, object] | None = None
+
+
+# The result property that holds the address of the rule's own documentation, which the agent brief links (#514).
+HELP_URI = "forepass/help_uri"
+# A documentation address that a report may show: https, with no space, quote, or angle bracket, and no longer than
+# 300 characters. The address comes from a tool's output, so anything else is left out.
+_HELP_URI = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.\-]*(?:/[A-Za-z0-9._~%/#:?=&+\-]*)?")
+
+
+def help_properties(url: object) -> dict[str, str] | None:
+    """Returns the result properties that link a rule's documentation, or None for an address that is not safe."""
+    if isinstance(url, str) and len(url) <= 300 and _HELP_URI.fullmatch(url):
+        return {HELP_URI: url}
+    return None
+
+
+def help_uri(result: dict) -> str | None:
+    """Returns the documentation address that a SARIF result carries, or None."""
+    properties = result.get("properties")
+    value = properties.get(HELP_URI) if isinstance(properties, dict) else None
+    return value if help_properties(value) else None
 
 
 def suppressed_in_source(result: dict) -> bool:

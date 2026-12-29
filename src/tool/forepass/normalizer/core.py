@@ -172,6 +172,8 @@ class MergedFinding:
         level: The most severe level among the members.
         category: The taxonomy category of the first categorized member, or None.
         accepted: Whether the accepted-risk register covers every member.
+        message: The message of the member of the representative rule, as findings.sarif holds it (#514).
+        help_uri: The address of a member's rule documentation, when its tool gave one (#514).
     """
 
     uri: str
@@ -183,6 +185,8 @@ class MergedFinding:
     level: str
     category: str | None = None
     accepted: bool = False
+    message: str = ""
+    help_uri: str | None = None
 
 
 @dataclass(frozen=True)
@@ -272,6 +276,12 @@ class NormalizationReport:
                     level=_highest_level(members),
                     category=next((m.category for m in members if m.category is not None), None),
                     accepted=all(member.accepted for member in members),
+                    message=comparison.message_of(
+                        next(member for member in members if member.rule_id == rule_ids[0]).result
+                    ),
+                    help_uri=next(
+                        (uri for member in members if (uri := sarif_model.help_uri(member.result)) is not None), None
+                    ),
                 )
             )
         merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))

@@ -119,6 +119,8 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
         uri=_strip_prefix(file_path, mount_prefix),
         start_line=_line_number(record),
         level="error" if code.startswith(_ERROR_PREFIXES) else "warning",
+        # Ruff names the page of its rule in url (#514).
+        properties=sarif.help_properties(record.get("url")),
     )
 
 
