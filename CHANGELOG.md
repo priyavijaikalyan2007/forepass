@@ -34,6 +34,7 @@ Created: 2026
 
 ### Fixed
 
+- `tools.reviewed.toml` records each advisory of ForePass's own parts that a person reviewed, so a known advisory no longer fails each run of `forepass tools check` (#498). An entry stops applying when its pin changes, when a source names a fix, or after its review date. The report lists each reviewed advisory with its reason, and it names each stale entry. The list holds the five open CVEs of Ubuntu noble's git and one of gitleaks, each with a reason from ForePass's own code.
 - `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
 - When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
 - ForePass and djLint's image pin PyYAML 6.0.5, which fixes CVE-2026-142207 (#496). The user approved the upgrade from 6.0.4.

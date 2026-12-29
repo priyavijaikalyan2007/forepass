@@ -196,7 +196,8 @@ def test_the_report_and_its_data_go_only_to_the_folder_of_out(tmp_path: Path) ->
                                           fetcher=_Launchpad(_published_as_pinned()))
     assert sorted(path.name for path in out.iterdir()) == ["tools-check.json", "tools-check.md"]
     data = json.loads((out / "tools-check.json").read_text(encoding="utf-8"))
-    assert data == {"items": [], "unchecked": [], "uncovered": [], "checked": {"ubuntu": _CHECKED}, "exit_code": 0}
+    assert data == {"items": [], "reviewed": [], "unchecked": [], "uncovered": [], "checked": {"ubuntu": _CHECKED},
+                    "exit_code": 0}
     assert outcome.written == [out / "tools-check.md", out / "tools-check.json"]
 
 

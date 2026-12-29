@@ -1,0 +1,221 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b916f9ab-018a-4254-81b0-5693cd98bb18
+# Created: 2026
+
+# COMPONENT: ForePassToolsReviewed
+# PURPOSE: Reads tools.reviewed.toml, the advisories of ForePass's own parts that a person reviewed, and applies it to
+#   the items of `forepass tools check` (#498).
+# RELATES: [[ForePassToolsCheck]] [[ForePassToolsAdvisories]] [[ForePassToolParts]]
+# FLOW: tools.reviewed.toml -> load() -> apply(outcome) -> reviewed items, lapsed reviews, stale entries
+
+"""The list of reviewed advisories for ForePass's own tools.
+
+An advisory with no fix, or one that does not reach ForePass, fails each run
+of `forepass tools check` until someone records a review of it. An entry
+names the parts, their pinned version, one ID of the advisory, a reason, and
+two dates:
+
+    [[reviewed]]
+    parts = ["git"]
+    version = "1:2.43.0-1ubuntu7.5"
+    advisory = "CVE-2026-113408"
+    reason = "The image has git only so that a target's own Gradle task can read a repository."
+    reviewed = 2026-12-29
+    review_by = 2027-03-29
+
+An entry covers an item when the item's IDs hold its advisory and its parts
+hold each part of the item. It stops applying, and the item counts again, when
+a part's pin is no longer its version, when a source names a fix past the pin,
+or when its review_by date has passed. An entry that covers no item is stale.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from forepass.core import tool_parts
+from forepass.core.errors import ForePassError
+from forepass.tracks.tools_check import ADVISORY_SOURCES, Item, Outcome
+
+FILE_NAME = "tools.reviewed.toml"
+# The kinds of item that an entry can cover.
+_ADVISORY_KINDS = ("advisory", "advisory-unread")
+_KEYS = ("parts", "version", "advisory", "reason", "reviewed", "review_by")
+_ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+$")
+# The sources whose advisories an entry can match. A stale entry counts only when each of them read each part.
+_MATCHING_SOURCES = ("osv", "ghsa", "repository")
+
+
+@dataclass(frozen=True)
+class Review:
+    """One reviewed advisory.
+
+    Attributes:
+        parts: The names of the parts in the record that it covers.
+        version: Their pinned version when the person reviewed it, as the record's package URL gives it.
+        advisory: One ID of the advisory, such as a CVE or a GHSA ID.
+        reason: Why the advisory does not need a change now, as the person verified it.
+        reviewed: The day of the review.
+        review_by: The day by which someone must review it again.
+    """
+
+    parts: tuple[str, ...]
+    version: str
+    advisory: str
+    reason: str
+    reviewed: date
+    review_by: date
+
+
+@dataclass
+class Applied:
+    """What the reviews did to one run.
+
+    Attributes:
+        reviewed: Each item that a review covers, with the review, which no longer counts for the exit status.
+    """
+
+    reviewed: list[tuple[Item, Review]] = field(default_factory=list)
+
+
+def path_beside(lock: Path) -> Path:
+    """Returns the list's path beside tools.lock."""
+    return lock.parent / FILE_NAME
+
+
+def load(path: Path, parts: Sequence[tool_parts.Part]) -> list[Review]:
+    """Reads the list, or returns an empty one when the file does not exist.
+
+    Raises:
+        ForePassError: When the file is not valid TOML, or an entry breaks a rule.
+    """
+    if not path.is_file():
+        return []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise ForePassError(f"ForePass could not read {path.name}: {error}") from error
+    unknown = sorted(set(data) - {"reviewed"})
+    if unknown:
+        raise ForePassError(f"{path.name} has the unknown key {unknown[0]}. It holds only [[reviewed]] entries.")
+    names = {part.name for part in parts}
+    reviews = []
+    for number, entry in enumerate(data.get("reviewed", []), start=1):
+        reviews.append(_review(entry, f"Entry {number} of {path.name}", names))
+    return reviews
+
+
+def _review(entry: object, label: str, names: set[str]) -> Review:
+    if not isinstance(entry, dict):
+        raise ForePassError(f"{label} is not a table.")
+    unknown = sorted(set(entry) - set(_KEYS))
+    missing = [key for key in _KEYS if key not in entry]
+    if unknown or missing:
+        problem = f"the unknown key {unknown[0]}" if unknown else f"no {missing[0]}"
+        raise ForePassError(f"{label} has {problem}. Each entry has {', '.join(_KEYS)}.")
+    parts = entry["parts"]
+    if not isinstance(parts, list) or not parts or not all(isinstance(name, str) for name in parts):
+        raise ForePassError(f"{label} has no list of part names in parts.")
+    strange = [name for name in parts if name not in names]
+    if strange:
+        raise ForePassError(f"{label} names the part {strange[0]}, which tools.parts.toml does not hold.")
+    for key in ("version", "advisory", "reason"):
+        if not isinstance(entry[key], str) or not entry[key].strip():
+            raise ForePassError(f"{label} has no text in {key}.")
+    if not _ID.fullmatch(entry["advisory"]):
+        raise ForePassError(f"{label} has the advisory {entry['advisory']}, which is not an ID such as CVE-2026-1.")
+    for key in ("reviewed", "review_by"):
+        if not isinstance(entry[key], date):
+            raise ForePassError(f"{label} has no date in {key}, such as 2026-12-29.")
+    if entry["review_by"] <= entry["reviewed"]:
+        raise ForePassError(f"{label} has a review_by date that is not after its reviewed date.")
+    return Review(parts=tuple(parts), version=entry["version"], advisory=entry["advisory"],
+                  reason=entry["reason"].strip(), reviewed=entry["reviewed"], review_by=entry["review_by"])
+
+
+def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_parts.Part], sources: Sequence[str],
+          today: date) -> Applied:
+    """Moves each item that a review covers out of the items, and marks each review that no longer applies.
+
+    Args:
+        outcome: The run's outcome, whose items change.
+        reviews: The list's entries.
+        parts: The record's parts, for each part's pinned version.
+        sources: The sources that the run read. A stale entry counts only when each advisory source read each part.
+        today: The day of the run.
+    """
+    versions = {part.name: part.version for part in parts}
+    applied = Applied()
+    used: set[int] = set()
+    kept: list[Item] = []
+    for item in outcome.items:
+        index = _covering(item, reviews)
+        if index is None:
+            partial = _partial(item, reviews)
+            if partial is not None:
+                used.add(partial)
+                missed = sorted(set(item.parts) - set(reviews[partial].parts))
+                item = Item(kind=item.kind, subject=item.subject, parts=item.parts, ids=item.ids, fixed=item.fixed,
+                            detail=f"{item.detail} The review of {reviews[partial].reviewed.isoformat()} does not"
+                                   f" name {', '.join(missed)}, so it does not cover the advisory.")
+            kept.append(item)
+            continue
+        used.add(index)
+        review = reviews[index]
+        lapse = _lapse(item, review, versions, today)
+        if lapse:
+            kept.append(Item(kind=item.kind, subject=item.subject, parts=item.parts, ids=item.ids, fixed=item.fixed,
+                             detail=f"{item.detail} The review of {review.reviewed.isoformat()} no longer applies,"
+                                    f" since {lapse}."))
+        else:
+            applied.reviewed.append((item, review))
+    complete = all(name in sources for name in _MATCHING_SOURCES) and not any(
+        entry.source in ADVISORY_SOURCES for entry in outcome.unchecked)
+    if complete:
+        for index, review in enumerate(reviews):
+            if index not in used:
+                kept.append(Item(
+                    kind="reviewed-stale", subject=f"the review of {review.advisory} for {', '.join(review.parts)}",
+                    detail=f"It covers no advisory of this run, so remove it from {FILE_NAME}.",
+                ))
+    outcome.items = kept
+    return applied
+
+
+def _covering(item: Item, reviews: Sequence[Review]) -> int | None:
+    if item.kind not in _ADVISORY_KINDS or not item.parts:
+        return None
+    for index, review in enumerate(reviews):
+        if review.advisory in item.ids and set(item.parts) <= set(review.parts):
+            return index
+    return None
+
+
+def _partial(item: Item, reviews: Sequence[Review]) -> int | None:
+    """Returns the review of the item's advisory that names some of its parts, but not each one."""
+    if item.kind not in _ADVISORY_KINDS:
+        return None
+    for index, review in enumerate(reviews):
+        if review.advisory in item.ids and set(item.parts) & set(review.parts):
+            return index
+    return None
+
+
+def _lapse(item: Item, review: Review, versions: dict[str, str], today: date) -> str:
+    """Returns why a review no longer applies to an item, or empty when it still does."""
+    moved = [name for name in item.parts if versions.get(name) != review.version]
+    if moved:
+        return f"the pin of {moved[0]} is now {versions.get(moved[0], 'gone')}, not {review.version}"
+    if item.fixed:
+        return f"a source names {item.fixed} as its fix"
+    if today > review.review_by:
+        return f"its review_by date, {review.review_by.isoformat()}, has passed"
+    return ""

@@ -675,7 +675,8 @@ class Advisories:
                 merged[key] = ([group[0].part], item)
         for parts, item in merged.values():
             subject = item.subject if len(parts) == 1 else _subjects(parts)
-            self.outcome.items.append(Item(kind=item.kind, subject=subject, detail=item.detail))
+            self.outcome.items.append(Item(kind=item.kind, subject=subject, detail=item.detail,
+                                           parts=tuple(part.name for part in parts), ids=item.ids, fixed=item.fixed))
 
     def _item(self, group: list[Found], severities: dict[str, str], catalog: dict[str, str] | None) -> Item:
         part = group[0].part
@@ -712,7 +713,8 @@ class Advisories:
         elif catalog is None and cves:
             parts.append("ForePass could not read CISA's catalog of exploited vulnerabilities.")
         kind = "advisory-unread" if unread and not fixed else "advisory"
-        return Item(kind=kind, subject=_subject(part), detail=" ".join(parts))
+        return Item(kind=kind, subject=_subject(part), detail=" ".join(parts), parts=(part.name,), ids=tuple(ids),
+                    fixed=fixed[0] if fixed else "")
 
     def _fix_note(self, part: tool_parts.Part, version: str) -> str:
         released = self.released(part, version)

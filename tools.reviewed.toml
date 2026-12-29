@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 53b5f4e9-847b-4c0a-b3f5-e5da9946da60
+# Created: 2026
+
+# Each advisory of ForePass's own parts that a person reviewed (#498). An entry
+# keeps a known advisory out of the exit status of `forepass tools check`. It
+# stops applying when the part's pin changes, when a source names a fix past
+# the pin, or after its review_by date. Write only a reason that you verified.
+# See docs/forepass/tools-check.md.
+
+[[reviewed]]
+parts = ["git"]
+version = "1:2.43.0-1ubuntu7.5"
+advisory = "CVE-2018-1000021"
+reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+
+[[reviewed]]
+parts = ["git"]
+version = "1:2.43.0-1ubuntu7.5"
+advisory = "CVE-2026-113408"
+reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+
+[[reviewed]]
+parts = ["git"]
+version = "1:2.43.0-1ubuntu7.5"
+advisory = "CVE-2026-114466"
+reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+
+[[reviewed]]
+parts = ["git"]
+version = "1:2.43.0-1ubuntu7.5"
+advisory = "CVE-2026-114467"
+reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+
+[[reviewed]]
+parts = ["git"]
+version = "1:2.43.0-1ubuntu7.5"
+advisory = "CVE-2026-114469"
+reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+
+[[reviewed]]
+parts = ["gitleaks"]
+version = "v8.30.1"
+advisory = "CVE-2026-124039"
+reason = "The CVE is about the file that --report-path writes. ForePass runs gitleaks with --report-path -, so the report goes to stdout, and gitleaks writes no report file. The argv is in src/tool/forepass/runners/secrets/gitleaks.py."
+reviewed = 2026-12-29
+review_by = 2027-03-29

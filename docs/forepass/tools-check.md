@@ -124,6 +124,41 @@ ForePass compares versions in Debian's order, as `dpkg` does. A package can
 have an older build in one pocket and a newer one in another. Only a newer
 build counts.
 
+## Reviewed advisories
+
+Some advisories have no fix yet, and some do not reach ForePass. Each of them
+would fail every run, and a new advisory would hide among them. The file
+`tools.reviewed.toml`, beside `tools.lock`, records each one that a person
+reviewed:
+
+```toml
+[[reviewed]]
+parts = ["gitleaks"]
+version = "v8.30.1"
+advisory = "CVE-2026-124039"
+reason = "ForePass runs gitleaks with --report-path -, so gitleaks writes no report file."
+reviewed = 2026-12-29
+review_by = 2027-03-29
+```
+
+An entry covers an advisory when the advisory's IDs hold its `advisory`, and
+its `parts` name each part of the advisory. The report lists each covered
+advisory under "Reviewed", with the reason, and it does not set the exit
+status.
+
+An entry stops applying, and its advisory counts again, in three cases:
+
+- The part's pin is no longer the entry's `version`.
+- A source names a fix past the pin.
+- Its `review_by` date has passed.
+
+The report says which case applies. An entry that covers no advisory of the
+run is an item of the kind `reviewed-stale`, so that you remove it. This
+counts only when OSV, the GitHub Advisory Database, and the repository source
+each read each part.
+
+Write only a reason that you verified, such as from ForePass's own code.
+
 ## The network
 
 The command contacts no service until you allow it. The global setting
@@ -232,7 +267,7 @@ baseline: what its sources showed when ForePass pinned it.
 | `owner_id`, `repository_id` | The IDs of the owner and the repository | GitHub's API |
 | `note` | Why a field is empty, or where a value written by hand came from | ForePass |
 | `bundles` | For a release, the packages that it holds, such as `net.sourceforge.pmd:*` | A person |
-| `cpe` | The part's CPE in NVD's dictionary, or `none` | A person |
+| `cpe` | The part's CPEs in NVD's dictionary, or `none` | A person |
 | `by_hand` | The fields that a person wrote, such as a license read from the license file | ForePass |
 
 An ID stays the same when a repository is renamed or moved. So a later check

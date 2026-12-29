@@ -34,9 +34,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from forepass.core import configuration, debian_version, http_fetch, test_vm, tool_parts
 from forepass.core.errors import ForePassError
+
+if TYPE_CHECKING:
+    from forepass.tracks.tools_reviewed import Review
 
 # Each source of the command, with the hosts that it reads.
 SOURCES: dict[str, tuple[str, ...]] = {
@@ -88,11 +92,17 @@ class Item:
         kind: The kind, such as "replaced-pin" or "newer-build".
         subject: What it is about, such as "the test VM's package uidmap".
         detail: What the source showed, and what to do.
+        parts: For an advisory, the names of the parts in the record that it names.
+        ids: For an advisory, its IDs, such as the GHSA ID and the CVE.
+        fixed: For an advisory, the least version past the pin that fixes it, or empty.
     """
 
     kind: str
     subject: str
     detail: str
+    parts: tuple[str, ...] = ()
+    ids: tuple[str, ...] = ()
+    fixed: str = ""
 
 
 @dataclass(frozen=True)
@@ -115,6 +125,7 @@ class Outcome:
         checked: How many parts each source checked.
         report: The report, in Markdown.
         written: The files that the run wrote, under --out.
+        reviewed: Each advisory that an entry of tools.reviewed.toml covers, with the entry. It is not an item.
         exit_code: EXIT_FOUND with an item, else EXIT_UNCHECKED with a part not checked, else EXIT_CLEAN.
     """
 
@@ -124,6 +135,7 @@ class Outcome:
     checked: dict[str, int] = field(default_factory=dict)
     report: str = ""
     written: list[Path] = field(default_factory=list)
+    reviewed: list[tuple[Item, Review]] = field(default_factory=list)
     exit_code: int = EXIT_CLEAN
 
 
@@ -169,6 +181,7 @@ def run_tools_check(
     environ: Mapping[str, str] | None = None,
     sleep: Callable[[float], None] | None = None,
     today: date | None = None,
+    reviews: Sequence[Review] | None = None,
 ) -> Outcome:
     """Runs `forepass tools check` and returns what it found.
 
@@ -201,7 +214,12 @@ def run_tools_check(
         frozenset(tools_advisories.DATE_HOSTS) if advisory else frozenset())
     client = fetcher or http_fetch.Fetcher(hosts=hosts)
     if parts is None:
-        parts = tool_parts.load(tool_parts.path_beside(code._find_tools_lock()))
+        lock = code._find_tools_lock()
+        parts = tool_parts.load(tool_parts.path_beside(lock))
+        if reviews is None:
+            from forepass.tracks import tools_reviewed
+
+            reviews = tools_reviewed.load(tools_reviewed.path_beside(lock), parts)
     if "ubuntu" in chosen:
         pins = ubuntu_pins(template or test_vm.files_dir() / "forepass-tests.yaml", parts, outcome)
         _check_ubuntu(client, pins, outcome)
@@ -225,6 +243,10 @@ def run_tools_check(
         severities = checker.nvd_severity(cves) if "nvd" in chosen else {}
         catalog = checker.kev() if "kev" in chosen else None
         checker.items(found, severities, catalog)
+    if advisory and reviews:
+        from forepass.tracks import tools_reviewed
+
+        outcome.reviewed = tools_reviewed.apply(outcome, reviews, parts, chosen, today or date.today()).reviewed
     outcome.report = _report(outcome, chosen, stopped=False)
     return _finish(outcome, out)
 
@@ -403,6 +425,12 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
         lines += [f"ForePass read {hosts}. It checked these: {counts}.", ""]
     lines += ["## What needs a look", ""]
     lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.items] or ["Nothing."]
+    if outcome.reviewed:
+        lines += ["", "## Reviewed", "",
+                  "An entry of tools.reviewed.toml covers each of these, so they do not set the exit status.", ""]
+        lines += [f"- **{item.subject}** ({item.kind}): {item.detail} Reviewed on {review.reviewed.isoformat()}:"
+                  f" {review.reason} Review it again by {review.review_by.isoformat()}."
+                  for item, review in outcome.reviewed]
     lines += ["", "## Not checked", "", "A source failed for these, so they do not count as clean.", ""]
     lines += _grouped(outcome.unchecked) or ["Nothing."]
     if outcome.uncovered:
@@ -443,6 +471,9 @@ def _finish(outcome: Outcome, out: str | None) -> Outcome:
     folder.mkdir(parents=True, exist_ok=True)
     data = {
         "items": [item.__dict__ for item in outcome.items],
+        "reviewed": [{**item.__dict__, "review": {**review.__dict__, "reviewed": review.reviewed.isoformat(),
+                                                  "review_by": review.review_by.isoformat()}}
+                     for item, review in outcome.reviewed],
         "unchecked": [part.__dict__ for part in outcome.unchecked],
         "uncovered": [part.__dict__ for part in outcome.uncovered],
         "checked": outcome.checked,
