@@ -236,7 +236,11 @@ def test_the_command_runs_each_source_and_names_each_host_in_its_report(tmp_path
                                           environ={}, sleep=lambda seconds: None, today=_TODAY)
     assert outcome.exit_code == tools_check.EXIT_FOUND and len(outcome.items) == 2
     assert "## Not covered" in outcome.report and "3 part(s), from repository" not in outcome.report
-    assert "api.osv.dev, api.github.com, services.nvd.nist.gov, www.cisa.gov" in outcome.report
+    named = outcome.report.split("ForePass read ", 1)[1].split(". It checked", 1)[0].split(", ")
+    assert named[:4] == ["api.osv.dev", "api.github.com", "services.nvd.nist.gov", "www.cisa.gov"]
+    # Each host that the run called, such as Maven Central for a fix's date, is one that the report names.
+    called = {urllib.parse.urlsplit(url).hostname for url in services.calls}
+    assert "repo1.maven.org" in called and called <= set(named), called - set(named)
 
 
 @pytest.mark.skipif(os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
@@ -283,7 +287,8 @@ def test_parts_of_one_release_share_an_item_and_a_fix_by_commit_is_named() -> No
     checker = advisories.Advisories(client=_Services(answers), github=_Services({}), outcome=outcome, today=_TODAY)
     checker.items(checker.osv(jars), {"CVE-2026-112046": "MEDIUM"}, {})
     (item,) = outcome.items
-    assert item.subject == "asm, asm-tree 9.11, parts of pit"
+    assert item.subject == "asm, asm-tree 9.11, parts of pit" and item.parts == ("asm", "asm-tree")
+    assert item.fixed_commit and not item.fixed
     assert "Severity medium." in item.detail
     assert "A commit after the pinned one fixes it, and no source names a release with the fix." in item.detail
 
@@ -394,6 +399,11 @@ def test_with_no_fix_named_the_report_names_the_newest_release_past_the_pin() ->
         "https://pypi.org/pypi/pyyaml/6.0.5/json": {"urls": [{"upload_time_iso_8601": "2026-12-15T00:31:17Z"}]}})
     assert detail.endswith("No source names a fixed version. The newest release is 6.0.5, released on 2026-12-15,"
                            " so check its notes for a fix.")
+    outcome = tools_check.Outcome()
+    services = _Services({"https://pypi.org/pypi/pyyaml/json": {"info": {"version": "6.0.5"}}})
+    advisories.Advisories(client=services, github=services, outcome=outcome, today=_TODAY).items(
+        [advisories.Found(part=pyyaml, ids=frozenset({"CVE-2026-142207"}), source="osv", summary="A stall.")], {}, {})
+    assert outcome.items[0].newest == "6.0.5"
     newest = _no_fix(replace(pyyaml, package="pkg:pypi/pyyaml@6.0.5"),
                      {"https://pypi.org/pypi/pyyaml/json": {"info": {"version": "6.0.5"}}})
     assert newest.endswith("No source names a fixed version.")
@@ -408,3 +418,41 @@ def test_the_newest_release_of_a_repository_keeps_the_form_of_its_tag() -> None:
     assert "The newest release is 7.31.0, released on 2026-12-28" in detail
     other = _no_fix(_PMD, {f"{advisories.GITHUB}/repos/pmd/pmd/releases/latest": {"tag_name": "designer/7.31.0"}})
     assert other.endswith("No source names a fixed version.")
+
+
+@pytest.mark.parametrize(("fix", "named"), [
+    # Debian's order: a "+" build follows the pin, and a "~" build comes before it.
+    ("1:2.43.0-1ubuntu7.5+esm1", True), ("1:2.43.0-1ubuntu7.10", True), ("1:2.43.0-1ubuntu7.5~24.04", False),
+])
+def test_an_ubuntu_fix_counts_only_when_it_follows_the_pin_in_debian_s_order(fix: str, named: bool) -> None:
+    git = tool_parts.Part(name="git", used_by=("java-build",), named_in=("x",),
+                          package="pkg:deb/ubuntu/git@1:2.43.0-1ubuntu7.5?distro=noble")
+    outcome = tools_check.Outcome()
+    services = _Services({})
+    checker = advisories.Advisories(client=services, github=services, outcome=outcome, today=_TODAY)
+    checker.items([advisories.Found(part=git, ids=frozenset({"CVE-2026-113408"}), source="osv", summary="X.",
+                                    fixed=(fix,))], {}, {})
+    assert outcome.items[0].fixed == (fix if named else "")
+
+
+@pytest.mark.skipif(os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
+                    reason="Set FOREPASS_NETWORK_TESTS=1 to read the real registries.")
+def test_each_registry_of_the_record_gives_a_newest_release_at_or_past_the_pin() -> None:
+    # One part of each type in the record, read from its real registry. An Ubuntu package has no newest release here,
+    # since the ubuntu source reads Launchpad for newer builds.
+    parts = tool_parts.load(Path(__file__).resolve().parents[3] / tool_parts.FILE_NAME)
+    chosen = {}
+    for part in parts:
+        if part.package and part.purl_type != "deb" and part.purl_type not in chosen:
+            chosen[part.purl_type] = part
+    assert set(chosen) == {"maven", "pypi", "npm", "nuget", "golang", "hackage", "github"}, sorted(chosen)
+    token = os.environ.get("FOREPASS_GITHUB_TOKEN", "")
+    hosts = frozenset(advisories.DATE_HOSTS)
+    checker = advisories.Advisories(client=http_fetch.Fetcher(hosts=hosts), outcome=tools_check.Outcome(),
+                                    github=http_fetch.Fetcher(hosts=hosts, tokens={"api.github.com": token}
+                                                              if token else {}), token=bool(token))
+    for kind, part in chosen.items():
+        newest = checker.newest(part)
+        assert newest, (kind, part.name)
+        pinned = advisories._bare(part.version).removeprefix("v")
+        assert advisories._order_of(part)(newest.removeprefix("v"), pinned) >= 0, (kind, part.name, newest)

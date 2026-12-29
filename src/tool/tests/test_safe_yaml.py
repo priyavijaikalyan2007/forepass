@@ -44,6 +44,25 @@ def test_an_integer_past_python_s_limit_stays_text_and_raises_nothing() -> None:
     assert safe_yaml.load(f"k: {digits}\n") == {"k": digits}
 
 
+@pytest.mark.parametrize("text", [
+    "k: 1" + ":59" * 200 + ".0\n",
+    "k: 2026-02-30\n",
+    "[" * 10_000 + "]" * 10_000 + "\n",
+])
+def test_a_value_that_pyyaml_cannot_build_is_a_yaml_error(text: str) -> None:
+    with pytest.raises((ValueError, OverflowError, RecursionError)):
+        yaml.safe_load(text)
+    with pytest.raises(yaml.YAMLError):
+        safe_yaml.load(text)
+    # The readers of a target's settings treat it as a file that does not parse.
+    assert tool_settings._yaml_mapping(text) is None
+
+
+def test_deep_nesting_is_a_yaml_error_when_composed_too() -> None:
+    with pytest.raises(yaml.YAMLError):
+        safe_yaml.compose_all("[" * 10_000 + "]" * 10_000 + "\n")
+
+
 def test_the_loader_builds_no_python_object() -> None:
     with pytest.raises(yaml.YAMLError):
         safe_yaml.load("!!python/object/apply:os.system ['true']\n")
@@ -54,7 +73,8 @@ def test_a_settings_file_with_an_overlong_integer_is_read_as_text() -> None:
 
 
 def test_each_read_of_yaml_in_forepass_uses_its_own_loader() -> None:
-    direct = re.compile(r"(?<![\w.])yaml\.(safe_load|load|full_load|unsafe_load|compose|compose_all|parse|scan)\("
+    direct = re.compile(r"(?<![\w.])yaml\.(safe_load|safe_load_all|load|load_all|full_load|full_load_all|unsafe_load"
+                        r"|unsafe_load_all|compose|compose_all|parse|scan)\("
                         r"|SafeLoader|CLoader|CSafeLoader")
     found = [f"{path.relative_to(_SOURCE)}:{number}"
              for path in sorted(_SOURCE.rglob("*.py")) if path.name != "safe_yaml.py"

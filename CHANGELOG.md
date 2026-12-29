@@ -11,6 +11,40 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-29
+
+### Added
+
+- `tools.reviewed.toml` records each advisory of ForePass's own parts that a person reviewed, so a known advisory no longer fails each run of `forepass tools check` (#498). An entry stops applying when its pin changes, when a source names a fix, or after its review date. The report lists each reviewed advisory with its reason, and it names each stale entry. The list holds the five open CVEs of Ubuntu noble's git and one of gitleaks, each with a reason from ForePass's own code.
+- `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
+- When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
+
+### Fixed
+
+- The report of `forepass tools check` names each registry that the advisory sources read, for a fix's date and the newest release (#491). Before, it named only each source's own host.
+- `forepass tools check` orders the versions of an Ubuntu package in Debian's order, so a fix such as `1:2.43.0-1ubuntu7.5~24.04` no longer counts as past the pin (#491).
+- A review in `tools.reviewed.toml` also stops applying in two more cases (#498). A source names a commit that fixes the advisory, or a release past the pin appears. The global setting `tools_reviewed_lapse_on_release = false` keeps a review when only a newer release appears.
+- ForePass's YAML loader turns a base-60 float, a date that does not exist, and deep nesting into a YAML error (#496). Before, each raised another error, which stopped the step.
+- ForePass and djLint's image pin PyYAML 6.0.5, which fixes CVE-2026-142207 (#496). The user approved the upgrade from 6.0.4.
+
+## 2026-12-28
+
+### Added
+
+- `forepass tools check` reads advisories for each part of each tool, from OSV, the GitHub Advisory Database, and each part's own repository on GitHub (#491). An advisory that two sources show counts once. Each advisory names its fix and the day that the fix came out, with the seven-day rule. NVD gives each CVE's severity, and CISA's catalog marks each exploited CVE. The global setting `tools_check_nvd_cpe` also searches NVD by each part's CPE, which `tools.parts.toml` now records. The report lists each part that a source has nothing to read for.
+- ForePass pins ASM 9.11.1 in the PIT image, which fixes CVE-2026-112046 (#495). `forepass tools check` found the CVE through OSV, by the commit of ASM's tag.
+- ForePass pins Opengrep 2.2.0, which fixes GHSA-6m8v-5hp8-q8qm (#493). A run of the advisory's proof of concept showed that ForePass was not exposed, since it runs Opengrep with `--x-ignore-semgrepignore-files`. Each 2.2.0 binary matches the digest of its release asset. Its sigstore signature verifies against a certificate for Opengrep's release workflow at the tag's commit. A new image test shows that 2.2.0 still does not read a lambda in a field's initializer in the cross-file mode.
+- `tools.parts.toml` records each part of each tool: 91 parts, as 77 packages and 14 images (#489, #490). Each part has its baseline at pin time: its repository, release tag and commit, license, and GitHub IDs. `scripts/refresh_tool_parts.py` fills the baseline from each part's own registry, `git ls-remote`, and GitHub's API. A test checks that the record holds each pin of each Dockerfile, build script, requirements file, `package.json`, and `tools.lock`, with each shell variable expanded. A value written by hand is marked, with its source in a note, and a new version clears the old baseline. The `ubuntu` source of `forepass tools check` also checks the Ubuntu packages that the images pin.
+- `forepass tools check` reads public services about ForePass's own tools, and reports each pin that needs a look (#488). Its first source is Ubuntu's archive, through Launchpad, for the test VM's package pins. It names a pin that Ubuntu no longer publishes, and a newer build in Updates or Security. The command contacts no service unless the global setting `tools_check_network = true` allows it, and the global setting `github_login` chooses how later sources call GitHub. It writes only to the folder of `--out`.
+- PIT and Jazzer read a Gradle module's own class folders of Groovy, Scala, and Kotlin (#483). PIT runs Spock specs and Kotlin tests, and a Java test that calls a Groovy class of its module finds it. By default PIT mutates the classes of Java files only. It skips each Kotlin or Scala class in the Java folder, where Maven's plugins write them, and the setting `pit_other_languages = true` mutates them.
+- `forepass init` names each pinned package that Ubuntu has replaced, with the build that Ubuntu offers now, and stops the VM (#482). Lima reports the VM as ready even when its setup failed, so ForePass checks the setup's marker itself. A scan checks it too, before it sends anything.
+- Jazzer stops a test VM that its run started when the session fails to open (#481).
+- With `test_vm = true`, `forepass fuzz` runs each fuzz test in ForePass's test VM, as `forepass mutate` does (#481). A fuzz test may start its own containers there. Each step gets the fuzz test's corpus and stored inputs, and brings back the corpus and the new failing inputs.
+
+### Fixed
+
+- ForePass reads each YAML file of a target with a loader of its own, which keeps an overlong integer as text (#496). Before, a planted base-60 integer such as `1:59:59:...` stalled the read, from CVE-2026-142207 in PyYAML 6.0.4. In a 2 MiB Compose file, the stall took 107 seconds. A decimal of more than 4300 digits stopped the step with an error.
+
 ## 2026-12-27
 
 ### Added
@@ -21,24 +55,10 @@ Created: 2026
 - The section `[tenancy]` names the target's tenancy model and tenant column (#473). With the model `column`, the tenant check of row T03-07 names a vector search without the tenant filter that most of the target's searches have. The key `outlier_share` sets how many is most.
 - `forepass code` runs on a slice of the target: the folders and files that the option `--path` or the setting `paths` names (#469). Each tool reads only the slice, and the run drops each finding outside it. Each slice keeps its runs in `code/<SLICE>/` under the output folder, so it compares only with its own last run. The summary and `run.json` name the slice of each run. `--path .` checks the whole target when the setting names a slice.
 - `forepass diff` compares only the paths that both runs covered, when one of them is a code run on a slice (#469). It counts the findings that it omits.
-- `forepass tools check` reads advisories for each part of each tool, from OSV, the GitHub Advisory Database, and each part's own repository on GitHub (#491). An advisory that two sources show counts once. Each advisory names its fix and the day that the fix came out, with the seven-day rule. NVD gives each CVE's severity, and CISA's catalog marks each exploited CVE. The global setting `tools_check_nvd_cpe` also searches NVD by each part's CPE, which `tools.parts.toml` now records. The report lists each part that a source has nothing to read for.
-- ForePass pins ASM 9.11.1 in the PIT image, which fixes CVE-2026-112046 (#495). `forepass tools check` found the CVE through OSV, by the commit of ASM's tag.
-- ForePass pins Opengrep 2.2.0, which fixes GHSA-6m8v-5hp8-q8qm (#493). A run of the advisory's proof of concept showed that ForePass was not exposed, since it runs Opengrep with `--x-ignore-semgrepignore-files`. Each 2.2.0 binary matches the digest of its release asset. Its sigstore signature verifies against a certificate for Opengrep's release workflow at the tag's commit. A new image test shows that 2.2.0 still does not read a lambda in a field's initializer in the cross-file mode.
-- `tools.parts.toml` records each part of each tool: 91 parts, as 77 packages and 14 images (#489, #490). Each part has its baseline at pin time: its repository, release tag and commit, license, and GitHub IDs. `scripts/refresh_tool_parts.py` fills the baseline from each part's own registry, `git ls-remote`, and GitHub's API. A test checks that the record holds each pin of each Dockerfile, build script, requirements file, `package.json`, and `tools.lock`, with each shell variable expanded. A value written by hand is marked, with its source in a note, and a new version clears the old baseline. The `ubuntu` source of `forepass tools check` also checks the Ubuntu packages that the images pin.
-- `forepass tools check` reads public services about ForePass's own tools, and reports each pin that needs a look (#488). Its first source is Ubuntu's archive, through Launchpad, for the test VM's package pins. It names a pin that Ubuntu no longer publishes, and a newer build in Updates or Security. The command contacts no service unless the global setting `tools_check_network = true` allows it, and the global setting `github_login` chooses how later sources call GitHub. It writes only to the folder of `--out`.
-- PIT and Jazzer read a Gradle module's own class folders of Groovy, Scala, and Kotlin (#483). PIT runs Spock specs and Kotlin tests, and a Java test that calls a Groovy class of its module finds it. By default PIT mutates the classes of Java files only. It skips each Kotlin or Scala class in the Java folder, where Maven's plugins write them, and the setting `pit_other_languages = true` mutates them.
-- `forepass init` names each pinned package that Ubuntu has replaced, with the build that Ubuntu offers now, and stops the VM (#482). Lima reports the VM as ready even when its setup failed, so ForePass checks the setup's marker itself. A scan checks it too, before it sends anything.
-- Jazzer stops a test VM that its run started when the session fails to open (#481).
-- With `test_vm = true`, `forepass fuzz` runs each fuzz test in ForePass's test VM, as `forepass mutate` does (#481). A fuzz test may start its own containers there. Each step gets the fuzz test's corpus and stored inputs, and brings back the corpus and the new failing inputs.
 - `forepass mutate` and `forepass fuzz` run PIT and Jazzer on a target that names its own build command (#468). ForePass sets the variable `FOREPASS_TESTS` to `true` for them, and the command compiles the tests and writes the test-scope classpath. With the grant `maven = "resolve"` or `gradle = "resolve"`, ForePass adds the JUnit Platform launcher that the tests lack. PIT reads the `pitest-maven` settings from the module's pom and its parents.
 
 ### Fixed
 
-- `tools.reviewed.toml` records each advisory of ForePass's own parts that a person reviewed, so a known advisory no longer fails each run of `forepass tools check` (#498). An entry stops applying when its pin changes, when a source names a fix, or after its review date. The report lists each reviewed advisory with its reason, and it names each stale entry. The list holds the five open CVEs of Ubuntu noble's git and one of gitleaks, each with a reason from ForePass's own code.
-- `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
-- When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
-- ForePass and djLint's image pin PyYAML 6.0.5, which fixes CVE-2026-142207 (#496). The user approved the upgrade from 6.0.4.
-- ForePass reads each YAML file of a target with a loader of its own, which keeps an overlong integer as text (#496). Before, a planted base-60 integer such as `1:59:59:...` stalled the read, from CVE-2026-142207 in PyYAML 6.0.4. In a 2 MiB Compose file, the stall took 107 seconds. A decimal of more than 4300 digits stopped the step with an error.
 - A ForePass comment also drops the findings of its rule's twins on its line and the line below (#474). Before, it dropped only the rule it names, so another tool's finding of the same issue stayed. A suppression in a configuration file already covered twins.
 - Jazzer reads a target's `jazzer.` parameters from the first `junit-platform.properties` on the classpath, as JUnit does (#468). Before, it read only the test classes folder, so it missed the file of a Gradle build, in `build/resources/test`.
 - When ForePass cannot copy a JUnit jar that the tests need, the summary of the Java build names the jar and Maven's first error (#468). Before, PIT pointed to a log that the run removes.

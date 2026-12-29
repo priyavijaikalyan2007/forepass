@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -142,7 +142,7 @@ def _review(entry: object, label: str, names: set[str]) -> Review:
 
 
 def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_parts.Part], sources: Sequence[str],
-          today: date) -> Applied:
+          today: date, lapse_on_release: bool = True) -> Applied:
     """Moves each item that a review covers out of the items, and marks each review that no longer applies.
 
     Args:
@@ -151,6 +151,7 @@ def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_part
         parts: The record's parts, for each part's pinned version.
         sources: The sources that the run read. A stale entry counts only when each advisory source read each part.
         today: The day of the run.
+        lapse_on_release: Whether a release past the pin ends a review, from tools_reviewed_lapse_on_release.
     """
     versions = {part.name: part.version for part in parts}
     applied = Applied()
@@ -163,18 +164,16 @@ def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_part
             if partial is not None:
                 used.add(partial)
                 missed = sorted(set(item.parts) - set(reviews[partial].parts))
-                item = Item(kind=item.kind, subject=item.subject, parts=item.parts, ids=item.ids, fixed=item.fixed,
-                            detail=f"{item.detail} The review of {reviews[partial].reviewed.isoformat()} does not"
-                                   f" name {', '.join(missed)}, so it does not cover the advisory.")
+                item = replace(item, detail=f"{item.detail} The review of {reviews[partial].reviewed.isoformat()}"
+                                            f" does not name {', '.join(missed)}, so it does not cover the advisory.")
             kept.append(item)
             continue
         used.add(index)
         review = reviews[index]
-        lapse = _lapse(item, review, versions, today)
+        lapse = _lapse(item, review, versions, today, lapse_on_release)
         if lapse:
-            kept.append(Item(kind=item.kind, subject=item.subject, parts=item.parts, ids=item.ids, fixed=item.fixed,
-                             detail=f"{item.detail} The review of {review.reviewed.isoformat()} no longer applies,"
-                                    f" since {lapse}."))
+            kept.append(replace(item, detail=f"{item.detail} The review of {review.reviewed.isoformat()} no longer"
+                                             f" applies, since {lapse}."))
         else:
             applied.reviewed.append((item, review))
     complete = all(name in sources for name in _MATCHING_SOURCES) and not any(
@@ -209,13 +208,17 @@ def _partial(item: Item, reviews: Sequence[Review]) -> int | None:
     return None
 
 
-def _lapse(item: Item, review: Review, versions: dict[str, str], today: date) -> str:
+def _lapse(item: Item, review: Review, versions: dict[str, str], today: date, lapse_on_release: bool) -> str:
     """Returns why a review no longer applies to an item, or empty when it still does."""
     moved = [name for name in item.parts if versions.get(name) != review.version]
     if moved:
         return f"the pin of {moved[0]} is now {versions.get(moved[0], 'gone')}, not {review.version}"
     if item.fixed:
         return f"a source names {item.fixed} as its fix"
+    if item.fixed_commit:
+        return "a commit after the pinned one fixes it"
+    if item.newest and lapse_on_release:
+        return f"a newer release, {item.newest}, may fix it, and tools_reviewed_lapse_on_release is true"
     if today > review.review_by:
         return f"its review_by date, {review.review_by.isoformat()}, has passed"
     return ""

@@ -34,19 +34,19 @@ import re
 import time
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import cmp_to_key
 
-from forepass.core import http_fetch, tool_parts
-from forepass.tracks.tools_check import Item, Outcome, Unchecked, plain
+from forepass.core import debian_version, http_fetch, tool_parts
+from forepass.tracks.tools_check import REGISTRY_HOSTS, Item, Outcome, Unchecked, plain
 
 OSV = "https://api.osv.dev/v1"
 GITHUB = "https://api.github.com"
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-# The hosts that give a release's date, for the seven-day rule.
-DATE_HOSTS = ("repo1.maven.org", "pypi.org", "registry.npmjs.org", "api.nuget.org", "proxy.golang.org",
-              "hackage.haskell.org", "api.launchpad.net", "api.github.com")
+# The hosts that give a release's date and the newest release. tools_check names them in each report.
+DATE_HOSTS = REGISTRY_HOSTS
 # NVD allows 5 requests in 30 seconds with no key.
 NVD_PAUSE = 6.5
 # The most CVEs that NVD gives in one page.
@@ -153,6 +153,14 @@ def in_range(version: str, text: str, order: Callable[[str, str], int] = compare
                 "=": result == 0, None: result == 0}[match.group(1)]:
             return False
     return True
+
+
+def _order_of(part: tool_parts.Part) -> Callable[[str, str], int]:
+    """Returns how the part's ecosystem orders versions: Debian's order for an Ubuntu package, else compare()."""
+    if part.purl_type == "deb":
+        return debian_version.compare
+    semver = part.purl_type in _SEMVER
+    return lambda left, right: compare(left, right, semver)
 
 
 def _bare(version: str) -> str:
@@ -636,17 +644,15 @@ class Advisories:
             return tag[len(prefix):] if tag.startswith(prefix) and tag != prefix else None
         return None
 
-    def _no_fix_note(self, part: tool_parts.Part) -> str:
-        """Says that no source names a fix, and names the newest release past the pin, which may hold one."""
-        semver = part.purl_type in _SEMVER
+    def _newer(self, part: tool_parts.Part) -> tuple[str, str]:
+        """Returns the newest release past the pin, which may hold a fix, and a sentence that names it, or empty."""
         pinned = _bare(part.version)
         newest = self.newest(part) if part.package else None
-        if not newest or compare(newest.removeprefix("v"), pinned.removeprefix("v"), semver) <= 0:
-            return "No source names a fixed version."
+        if not newest or _order_of(part)(newest.removeprefix("v"), pinned.removeprefix("v")) <= 0:
+            return "", ""
         released = self.released(part, newest)
         day = f", released on {released.isoformat()}" if released else ""
-        return (f"No source names a fixed version. The newest release is {newest}{day}, so check its notes for a"
-                " fix.")
+        return newest, f"The newest release is {newest}{day}, so check its notes for a fix."
 
     # Merging ----------------------------------------------------------------------------------------------------
 
@@ -675,8 +681,7 @@ class Advisories:
                 merged[key] = ([group[0].part], item)
         for parts, item in merged.values():
             subject = item.subject if len(parts) == 1 else _subjects(parts)
-            self.outcome.items.append(Item(kind=item.kind, subject=subject, detail=item.detail,
-                                           parts=tuple(part.name for part in parts), ids=item.ids, fixed=item.fixed))
+            self.outcome.items.append(replace(item, subject=subject, parts=tuple(part.name for part in parts)))
 
     def _item(self, group: list[Found], severities: dict[str, str], catalog: dict[str, str] | None) -> Item:
         part = group[0].part
@@ -688,25 +693,28 @@ class Advisories:
         severity = max(levels, key=lambda level: _SEVERITY.get(level, 0)) if levels else "not given"
         summary = next((one.summary for one in group if one.summary), "")
         sources = ", ".join(sorted({one.source for one in group}))
-        semver = part.purl_type in _SEMVER
+        order = _order_of(part)
         # An advisory can fix each line of releases, such as log4j's 2.3.1, 2.12.2, and 2.15.0, so the fix is the
         # least one past the pin.
         pinned = _bare(part.version).removeprefix("v")
         fixed = sorted({version for one in group for version in one.fixed
-                        if compare(version.removeprefix("v"), pinned, semver) > 0},
-                       key=lambda text: _SortKey(text, semver))
+                        if order(version.removeprefix("v"), pinned) > 0}, key=cmp_to_key(order))
         unread = next((one.unread for one in group if one.unread), "")
         text = summary if summary.endswith(".") else f"{summary}."
         parts = [f"{', '.join(ids)}: {text}" if summary else f"{', '.join(ids)}."]
         parts.append(f"Severity {severity}. From {sources}.")
+        fixed_commit = not fixed and any(one.fixed_commit for one in group)
+        newer, newer_note = self._newer(part) if not fixed else ("", "")
         if fixed:
             parts.append(self._fix_note(part, fixed[0]))
         elif unread:
             parts.append(f"Its range, {unread}, is not one that ForePass reads, so check it by hand.")
-        elif any(one.fixed_commit for one in group):
+        elif fixed_commit:
             parts.append("A commit after the pinned one fixes it, and no source names a release with the fix.")
         else:
-            parts.append(self._no_fix_note(part))
+            parts.append("No source names a fixed version.")
+        if newer_note:
+            parts.append(newer_note)
         known = [cve for cve in cves if catalog and cve in catalog]
         if known:
             parts.append(f"CISA's catalog lists {', '.join(known)} as exploited, since {catalog[known[0]]}.")
@@ -714,7 +722,7 @@ class Advisories:
             parts.append("ForePass could not read CISA's catalog of exploited vulnerabilities.")
         kind = "advisory-unread" if unread and not fixed else "advisory"
         return Item(kind=kind, subject=_subject(part), detail=" ".join(parts), parts=(part.name,), ids=tuple(ids),
-                    fixed=fixed[0] if fixed else "")
+                    fixed=fixed[0] if fixed else "", fixed_commit=fixed_commit, newest=newer)
 
     def _fix_note(self, part: tool_parts.Part, version: str) -> str:
         released = self.released(part, version)
@@ -726,14 +734,6 @@ class Advisories:
             return (f"{version} fixes it. It was released on {released.isoformat()}, so the seven-day rule holds it"
                     f" until {ready.isoformat()}.")
         return f"{version} fixes it. It was released on {released.isoformat()}, so it meets the seven-day rule."
-
-
-class _SortKey:
-    def __init__(self, version: str, semver: bool) -> None:
-        self.version, self.semver = version, semver
-
-    def __lt__(self, other: _SortKey) -> bool:
-        return compare(self.version, other.version, self.semver) < 0
 
 
 def _nvd_applies(configurations: Iterable[object], cpe: str, version: str) -> tuple[bool | None, tuple[str, ...]]:
@@ -763,7 +763,7 @@ def _nvd_applies(configurations: Iterable[object], cpe: str, version: str) -> tu
                     hit = True
                     if match.get("versionEndExcluding"):
                         fixed.add(str(match["versionEndExcluding"]))
-    return hit, tuple(sorted(fixed, key=lambda text: _SortKey(text, False)))
+    return hit, tuple(sorted(fixed, key=cmp_to_key(compare)))
 
 
 def _criterion_applies(match: dict[str, object], named: str, update: str, version: str) -> bool | None:

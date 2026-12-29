@@ -93,11 +93,17 @@ def test_a_review_no_longer_applies_when_the_pin_moves_a_fix_appears_or_its_date
          "since the pin of git is now 1:2.43.0-1ubuntu7.6, not 1:2.43.0-1ubuntu7.5."),
         (_apply([_item(fixed="1:2.43.0-1ubuntu7.6")], reviews), "since a source names 1:2.43.0-1ubuntu7.6 as its fix."),
         (_apply([_item()], reviews, today=date(2027, 3, 30)), "since its review_by date, 2027-03-29, has passed."),
+        (_apply([_item(fixed_commit=True)], reviews), "since a commit after the pinned one fixes it."),
+        (_apply([_item(newest="1:2.44.0-1")], reviews),
+         "since a newer release, 1:2.44.0-1, may fix it, and tools_reviewed_lapse_on_release is true."),
     ]
     for (outcome, applied), reason in cases:
         assert applied.reviewed == []
         (item,) = outcome.items
         assert item.detail.endswith(f"The review of 2026-12-29 no longer applies, {reason}"), item.detail
+    # With the setting off, a newer release leaves the review in place.
+    outcome = Outcome(items=[_item(newest="1:2.44.0-1")])
+    assert len(tools_reviewed.apply(outcome, reviews, [_GIT], _ALL, _TODAY, lapse_on_release=False).reviewed) == 1
     # On its review_by date, it still applies.
     assert _apply([_item()], reviews, today=date(2027, 3, 29))[0].items == []
 

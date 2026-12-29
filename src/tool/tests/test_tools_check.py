@@ -228,6 +228,14 @@ def test_only_the_global_file_may_set_the_settings_of_tools_check(tmp_path: Path
     assert configuration.Configuration(raw={}).github_login() == "none"
     with pytest.raises(ForePassError, match="expects"):
         configuration.Configuration(raw={"github_login": "mine"}).github_login()
+    for name, default in (("tools_check_nvd_cpe", False), ("tools_reviewed_lapse_on_release", True)):
+        assert getattr(configuration.Configuration(raw={}), name)() is default
+        assert getattr(configuration.Configuration(raw={name: not default}), name)() is (not default)
+        with pytest.raises(ForePassError, match=f"'{name}' expects true or false"):
+            getattr(configuration.Configuration(raw={name: "yes"}), name)()
+        (target / "forepass.toml").write_text(f"{name} = {str(not default).lower()}\n", encoding="utf-8")
+        with pytest.raises(ForePassError, match="only the global file may set it"):
+            configuration.load(target, global_path=None)
 
 
 def test_github_login_chooses_the_token_and_never_guesses() -> None:
@@ -303,3 +311,12 @@ def test_the_real_archive_reports_a_planted_replaced_pin_and_a_superseded_one(tm
     current = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path))
     assert not [item for item in current.items if item.kind == "replaced-pin"], current.report
     assert current.unchecked == [], current.report
+
+
+def test_with_the_network_off_the_report_names_each_host_that_the_command_would_read(tmp_path: Path) -> None:
+    config = tmp_path / "global.toml"
+    config.write_text("", encoding="utf-8")
+    outcome = tools_check.run_tools_check(global_config=str(config), sources=["osv"])
+    assert outcome.exit_code == tools_check.EXIT_UNCHECKED
+    assert "api.osv.dev, repo1.maven.org, pypi.org" in outcome.report and "hackage.haskell.org" in outcome.report
+    assert tools_check.hosts_of(["ubuntu", "kev"]) == ("api.launchpad.net", "www.cisa.gov")

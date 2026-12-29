@@ -266,6 +266,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     # Whether tools check also searches NVD by each part's CPE, which the user chose on 28 December 2026 as a setting
     # that is off by default (#491).
     "tools_check_nvd_cpe": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
+    "tools_reviewed_lapse_on_release": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -989,6 +990,19 @@ class Configuration:
         value = self.raw.get("tools_check_nvd_cpe", False)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'tools_check_nvd_cpe' expects true or false.")
+        return value
+
+    def tools_reviewed_lapse_on_release(self) -> bool:
+        """Returns whether a review in tools.reviewed.toml stops applying when a release past the pin appears.
+
+        A newer release may hold a fix that no source names yet, as PyYAML 6.0.5 did. It is true by default.
+
+        Raises:
+            ForePassError: If the value is not true or false.
+        """
+        value = self.raw.get("tools_reviewed_lapse_on_release", True)
+        if not isinstance(value, bool):
+            raise ForePassError("The setting 'tools_reviewed_lapse_on_release' expects true or false.")
         return value
 
     def github_login(self) -> str:
@@ -1856,6 +1870,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "tools_check_network": lambda config: config.tools_check_network(),
     "github_login": lambda config: config.github_login(),
     "tools_check_nvd_cpe": lambda config: config.tools_check_nvd_cpe(),
+    "tools_reviewed_lapse_on_release": lambda config: config.tools_reviewed_lapse_on_release(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

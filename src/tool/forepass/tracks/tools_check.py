@@ -51,8 +51,19 @@ SOURCES: dict[str, tuple[str, ...]] = {
     "nvd": ("services.nvd.nist.gov",),
     "kev": ("www.cisa.gov",),
 }
-# The sources that find advisories. With any of them, the command also reads each registry, for a fix's date.
+# The sources that find advisories. With any of them, the command also reads each registry, for a fix's date and
+# for the newest release.
 ADVISORY_SOURCES = ("osv", "ghsa", "repository", "nvd")
+REGISTRY_HOSTS = ("repo1.maven.org", "pypi.org", "registry.npmjs.org", "api.nuget.org", "proxy.golang.org",
+                  "hackage.haskell.org", "api.launchpad.net", "api.github.com")
+
+
+def hosts_of(sources: Sequence[str]) -> tuple[str, ...]:
+    """Returns each host that the sources read, in order, with the registries when a source finds advisories."""
+    hosts = [host for name in sources for host in SOURCES[name]]
+    if any(name in ADVISORY_SOURCES for name in sources):
+        hosts += REGISTRY_HOSTS
+    return tuple(dict.fromkeys(hosts))
 # GitHub's API, which the later sources read, and where a token of github_login goes.
 GITHUB_HOST = "api.github.com"
 TOKEN_VARIABLE = "FOREPASS_GITHUB_TOKEN"
@@ -95,6 +106,8 @@ class Item:
         parts: For an advisory, the names of the parts in the record that it names.
         ids: For an advisory, its IDs, such as the GHSA ID and the CVE.
         fixed: For an advisory, the least version past the pin that fixes it, or empty.
+        fixed_commit: For an advisory with no fixed version, whether a commit after the pinned one fixes it.
+        newest: For an advisory with no fixed version, the newest release past the pin, which may hold a fix.
     """
 
     kind: str
@@ -103,6 +116,8 @@ class Item:
     parts: tuple[str, ...] = ()
     ids: tuple[str, ...] = ()
     fixed: str = ""
+    fixed_commit: bool = False
+    newest: str = ""
 
 
 @dataclass(frozen=True)
@@ -210,8 +225,7 @@ def run_tools_check(
     from forepass.tracks import tools_advisories
 
     advisory = [name for name in chosen if name in ADVISORY_SOURCES]
-    hosts = frozenset(host for name in chosen for host in SOURCES[name]) | (
-        frozenset(tools_advisories.DATE_HOSTS) if advisory else frozenset())
+    hosts = frozenset(hosts_of(chosen))
     client = fetcher or http_fetch.Fetcher(hosts=hosts)
     if parts is None:
         lock = code._find_tools_lock()
@@ -246,7 +260,8 @@ def run_tools_check(
     if advisory and reviews:
         from forepass.tracks import tools_reviewed
 
-        outcome.reviewed = tools_reviewed.apply(outcome, reviews, parts, chosen, today or date.today()).reviewed
+        outcome.reviewed = tools_reviewed.apply(outcome, reviews, parts, chosen, today or date.today(),
+                                                config.tools_reviewed_lapse_on_release()).reviewed
     outcome.report = _report(outcome, chosen, stopped=False)
     return _finish(outcome, out)
 
@@ -411,7 +426,7 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
     since it can hold a host or a reason from the network. The rest is ForePass's own text.
     """
     lines = ["# Tools check", ""]
-    hosts = ", ".join(dict.fromkeys(host for name in sources for host in SOURCES[name]))
+    hosts = ", ".join(hosts_of(sources))
     if stopped:
         lines += [
             "ForePass contacted no service, since the global file does not set `tools_check_network = true`."

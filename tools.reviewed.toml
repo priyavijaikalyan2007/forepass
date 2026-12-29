@@ -15,7 +15,7 @@
 parts = ["git"]
 version = "1:2.43.0-1ubuntu7.5"
 advisory = "CVE-2018-1000021"
-reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reason = "The Java build image has git for two uses (#475). ForePass makes the copy of the target a repository of one commit, and a target's own Gradle task can call git. Each runs in the container as the user, on the same copy. The Gradle build already runs the target's own code there, so a flaw in git gives nothing past what that code has. Ubuntu noble has no fixed build yet."
 reviewed = 2026-12-29
 review_by = 2027-03-29
 
@@ -23,7 +23,7 @@ review_by = 2027-03-29
 parts = ["git"]
 version = "1:2.43.0-1ubuntu7.5"
 advisory = "CVE-2026-113408"
-reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reason = "The Java build image has git for two uses (#475). ForePass makes the copy of the target a repository of one commit, and a target's own Gradle task can call git. Each runs in the container as the user, on the same copy. The Gradle build already runs the target's own code there, so a flaw in git gives nothing past what that code has. Ubuntu noble has no fixed build yet."
 reviewed = 2026-12-29
 review_by = 2027-03-29
 
@@ -31,7 +31,7 @@ review_by = 2027-03-29
 parts = ["git"]
 version = "1:2.43.0-1ubuntu7.5"
 advisory = "CVE-2026-114466"
-reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reason = "The Java build image has git for two uses (#475). ForePass makes the copy of the target a repository of one commit, and a target's own Gradle task can call git. Each runs in the container as the user, on the same copy. The Gradle build already runs the target's own code there, so a flaw in git gives nothing past what that code has. Ubuntu noble has no fixed build yet."
 reviewed = 2026-12-29
 review_by = 2027-03-29
 
@@ -39,7 +39,7 @@ review_by = 2027-03-29
 parts = ["git"]
 version = "1:2.43.0-1ubuntu7.5"
 advisory = "CVE-2026-114467"
-reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reason = "The Java build image has git for two uses (#475). ForePass makes the copy of the target a repository of one commit, and a target's own Gradle task can call git. Each runs in the container as the user, on the same copy. The Gradle build already runs the target's own code there, so a flaw in git gives nothing past what that code has. Ubuntu noble has no fixed build yet."
 reviewed = 2026-12-29
 review_by = 2027-03-29
 
@@ -47,7 +47,7 @@ review_by = 2027-03-29
 parts = ["git"]
 version = "1:2.43.0-1ubuntu7.5"
 advisory = "CVE-2026-114469"
-reason = "The Java build image has git only so that a target's own Gradle task can read the repository of one commit that ForePass makes (#475). That task is the target's own code. It runs in the container as the user, with no network beyond the resolve step that the target's grant allows. A flaw in git gives it nothing that it does not have already. Ubuntu noble has no fixed build yet."
+reason = "The Java build image has git for two uses (#475). ForePass makes the copy of the target a repository of one commit, and a target's own Gradle task can call git. Each runs in the container as the user, on the same copy. The Gradle build already runs the target's own code there, so a flaw in git gives nothing past what that code has. Ubuntu noble has no fixed build yet."
 reviewed = 2026-12-29
 review_by = 2027-03-29
 

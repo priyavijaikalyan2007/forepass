@@ -146,10 +146,14 @@ its `parts` name each part of the advisory. The report lists each covered
 advisory under "Reviewed", with the reason, and it does not set the exit
 status.
 
-An entry stops applying, and its advisory counts again, in three cases:
+An entry stops applying, and its advisory counts again, in these cases:
 
 - The part's pin is no longer the entry's `version`.
 - A source names a fix past the pin.
+- A source names a commit after the pinned one that fixes it.
+- A release past the pin appears, which may hold a fix that no source names
+  yet. The global setting `tools_reviewed_lapse_on_release = false` keeps
+  the entry in this case.
 - Its `review_by` date has passed.
 
 The report says which case applies. An entry that covers no advisory of the
@@ -170,8 +174,14 @@ tools_check_network = true
 
 The command sends only the names, versions, and commits of ForePass's own
 tools, such as `uidmap`. It sends nothing about your code or your machine. Each request names
-the client `forepass-tools-check`, and nothing more. Each source reads only its
-own hosts, over HTTPS, and a redirect to another host stops the request.
+the client `forepass-tools-check`, and nothing more. The command reads only the
+hosts that its report names, over HTTPS, and a redirect to another host stops
+the request.
+
+The advisory sources also read each part's registry, for the date of a fix and
+for the newest release. These hosts are `repo1.maven.org`, `pypi.org`,
+`registry.npmjs.org`, `api.nuget.org`, `proxy.golang.org`,
+`hackage.haskell.org`, `api.launchpad.net`, and `api.github.com`.
 
 Without the setting, the command says which hosts it would read, and it exits
 with status 3.
@@ -230,6 +240,7 @@ per-target `forepass.toml` that sets one fails.
 | `tools_check_network` | `true` or `false` | `false` |
 | `github_login` | `"none"`, `"token"`, or `"current"` | `"none"` |
 | `tools_check_nvd_cpe` | `true` or `false` | `false` |
+| `tools_reviewed_lapse_on_release` | `true` or `false` | `true` |
 
 The option `--global-config` names the global file. See
 [Configuration](configuration.md).
