@@ -227,3 +227,18 @@ def test_a_tool_that_reads_class_files_copies_none_of_its_text(tmp_path: Path, r
     result = runner_class(full_lock(), config, answer, build=_BuiltStage(tmp_path / "work")).run(context)
     assert result.status is base.RunnerStatus.FAILED, result.message
     assert _MARKER not in result.message
+
+
+@pytest.mark.parametrize("stdout", ["{", ""], ids=["broken", "empty"])
+@pytest.mark.parametrize("runner_class", _CLASS_FILE_RUNNERS, ids=lambda item: item.__name__)
+def test_a_tool_that_reads_class_files_and_writes_nothing_readable_did_not_check(
+    tmp_path: Path, runner_class: type, stdout: str
+) -> None:
+    target = tmp_path / "target"
+    (target / "a" / "src" / "main" / "java" / "p").mkdir(parents=True)
+    (target / "a" / "src" / "main" / "java" / "p" / "A.java").write_text("package p;\nclass A {}\n", encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout)
+    config = configuration.Configuration(raw={"architecture": _ARCHITECTURE, "infer": True})
+    result = runner_class(full_lock(), config, _Answer(0, stdout), build=_BuiltStage(tmp_path / "work")).run(context)
+    assert base.incomplete(result), result.message

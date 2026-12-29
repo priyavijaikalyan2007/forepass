@@ -63,6 +63,11 @@ The containers see only the copies and the seed files, never your source. The
 copies live in the run's scratch folder, and ForePass deletes them when the
 step ends.
 
+osv-scanner writes its JSON report on each normal exit, even when it finds
+nothing. With no package, or with no database for any ecosystem, it writes
+nothing, and the run treats that as its answer. Any other output that is not
+its report means that the check did not complete.
+
 ## Which files it reads
 
 ForePass reads each dependency file that osv-scanner 2.7.1 supports, in each

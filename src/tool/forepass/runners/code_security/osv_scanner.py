@@ -580,9 +580,9 @@ class OsvScannerRunner:
             no_packages=result.exit_code == _EXIT_NO_PACKAGES,
         )
         try:
-            # With no package, or no database for each ecosystem, osv-scanner 2.7.1 writes nothing. Checked on the image
-            # on 29 December 2026. Any other exit writes its JSON report, even when it finds nothing.
-            if result.exit_code in (_EXIT_NO_PACKAGES, _EXIT_NO_DATABASE) and not result.stdout.strip():
+            # With no package, osv-scanner 2.7.1 writes nothing. Each other exit writes its JSON report, even with no
+            # database or no finding. Both were checked on the image on 29 December 2026.
+            if result.exit_code == _EXIT_NO_PACKAGES and not result.stdout.strip():
                 found = []
             else:
                 found = findings(result.stdout, root, prepared.scopes, prepared.own, prepared.build_files)

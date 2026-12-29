@@ -259,6 +259,10 @@ and slf4j-api 2.0.20, and checks each one:
 Without the image, the parse is skipped, and the runner's note says how to
 build it.
 
+The parser writes a record for each template that it parses, and a finding for
+each syntax error. A template with neither counts as not checked. With no
+record and no finding at all, the parse did not complete.
+
 ## Comments
 
 A Velocity comment holds a [ForePass comment](configuration.md#the-forepass-comment).

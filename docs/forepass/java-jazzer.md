@@ -98,6 +98,10 @@ language payload can load it. A template injection payload runs a command, so
 it gives an OS command injection finding. The other findings, such as XPath
 injection and remote JNDI lookup, have no row.
 
+When a fuzz test does not start, the summary names the class of the exception
+and of its cause, such as `java.lang.NoSuchMethodError`. It never copies their
+text, which can quote your code or a fuzz input.
+
 ## The steps of each fuzz test
 
 ForePass runs three steps for each fuzz test, each in a hardened container:

@@ -177,7 +177,7 @@ class FreeMarkerParseRunner:
                 f" ?no_esc, so the parse read them as HTML: {', '.join(auto_html[:3])}. The setting"
                 " freemarker_output_format names your application's format."
             )
-        skipped = sorted(set(output.skipped) | (sent - set(output.checked))) + unread
+        skipped = sorted(set(output.skipped) | (sent - output.read())) + unread
         if skipped:
             message += (
                 f" It could not parse {len(skipped)} template(s), which are over 2 MB, not UTF-8, a link, nested"

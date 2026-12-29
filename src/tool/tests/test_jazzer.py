@@ -419,7 +419,11 @@ def test_a_fuzz_test_that_does_not_start_is_a_problem_with_its_cause(tmp_path: P
     result = _run(tmp_path, _Runner(fuzz_log=log, fuzz_exit="1"), _build(tmp_path))
     assert result.status is base.RunnerStatus.FAILED
     assert "Jazzer did not run demo.ParserFuzzTest::parse" in result.message
-    assert "caused by java.lang.NoSuchMethodError" in result.message
+    assert "it stopped with org.junit.platform.commons.JUnitException, caused by java.lang.NoSuchMethodError" in (
+        result.message
+    )
+    # The exceptions' text can quote the target, so it stays out (#513).
+    assert "discovery failed" not in result.message and "a.B.c" not in result.message
 
 
 def test_a_missing_image_skips_with_the_build_hint(tmp_path: Path) -> None:
@@ -507,7 +511,10 @@ def test_a_replay_that_did_not_run_keeps_the_stored_input_and_stops_the_fuzz_tes
     result = _run(tmp_path, runner, _build(tmp_path))
     assert (stored / name).is_file()
     assert len(runner.calls) == 1 and "fixed" not in result.message and "pass now" not in result.message
-    assert "could not replay 1 stored failing input(s)" in result.message and "no fuzz test" in result.message
+    assert "could not replay 1 stored failing input(s)" in result.message
+    # The class of Jazzer's exception is named, and not its text (#513).
+    assert "it stopped with java.lang.IllegalArgumentException" in result.message
+    assert "no fuzz test" not in result.message
     # The fuzz test did not look for its earlier failures, so the comparison does not count them as fixed.
     assert result.unchecked_units == frozenset({"demo.ParserFuzzTest::parse"})
 

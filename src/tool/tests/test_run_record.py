@@ -122,6 +122,9 @@ def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_
     assert "Not checked, 1 unit(s): /core." in text
     assert "## Checks that your settings leave off\n\n- infer: Infer is off." in text
     assert "## Checks with nothing to check\n\n- eslint: No JavaScript." in text
+    # The summary's table says that ruff ran on part of the target, so a reader does not take it as clean.
+    summary = layout.report_path("summary").read_text(encoding="utf-8")
+    assert "| ruff | RAN | no | Ruff ran. |" in summary and "| infer | SKIPPED | off by your settings |" in summary
 
 
 def test_each_output_hash_matches_its_file(tmp_path: Path) -> None:

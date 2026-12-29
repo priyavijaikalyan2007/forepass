@@ -99,7 +99,7 @@ These six sections include related findings, proposed controls, and release prer
 | 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open. Tracked by Feature #319. |
 | 20261221-0004.3 | High | Private diagnostic values stay out of reports and logs. | Open. Reproduced at `7fd39b3`. #513. Claude, 29 December 2026: Pending, fixed by `f41ff64`. A marker in each runner's output and in the Java build logs reaches no file of the run. |
 | 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open. #514. |
-| 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open. At `7fd39b3` no report names a runner's unchecked files. #503. Claude, 29 December 2026: Pending, fixed by `f41ff64`. |
+| 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open. At `7fd39b3` no report names a runner's unchecked files. #503. Claude, 29 December 2026: Open, in part. Since `f41ff64` the reports name each unchecked file and unit. The categories, languages, and assets that a run did not examine wait for #517. |
 | 20261221-0004.5 | Before distribution | The installed wheel completes a scan outside the checkout. | Open. Unchanged at `7fd39b3`. #515. |
 | 20261221-0004.6a | Medium | Status, supported command options, and runtime selection match the documentation. | Open. Unchanged at `7fd39b3`. The status record was refreshed on 29 December 2026. #516. |
 | 20261221-0004.6b | Medium | The shared rule tests cover defective and clean cases and record validation. | Open. Tracked by Feature #301. |
@@ -112,4 +112,4 @@ These six sections include related findings, proposed controls, and release prer
 | 21 December 2026 | `f6fcadf` | Report 0004 assessed the repository and sampled implementations. It did not reverify all earlier findings. |
 | 21 December 2026 | `f6fcadf..cbb421f` | Checked the SpotBugs warning clarification and review records. No implementation changes or verified repairs. |
 | 29 December 2026 | `7fd39b3` | Claude ran the regression case of each row at HEAD and filed #503 to #516. Row 0001.1 is fixed. Rows 0003.3 and 0004.2e are partly covered or tracked elsewhere. Each other row reproduced or is unchanged. No row is verified. |
-| 29 December 2026 | `f41ff64` | Claude fixed rows 0003.3, 0004.1, 0004.3, and 0004.4b in #503 and #513, and set them to Pending. The reviewer marks them Verified. |
+| 29 December 2026 | `f41ff64` | Claude fixed rows 0003.3, 0004.1, and 0004.3 in #503 and #513, and set them to Pending. Row 0004.4b is fixed in part, and #517 holds the rest. The reviewer marks rows Verified. |

@@ -967,7 +967,7 @@ class GradleBuild:
             if line.strip()
         }
         log = java_build.read_inside(logs / build_log)
-        reasons = failure_reasons(log, exports)
+        reasons = failure_reasons(log, exports, self._workdir)
         skipped = sorted(
             {
                 tuple(line.split("\t")[:2])
@@ -1304,7 +1304,7 @@ def gradle_cause(*lines: str) -> str:
     return next((fixed for words, fixed in _GRADLE_CAUSES if any(words in line for line in lines)), "")
 
 
-def failure_reasons(log: str, exports: Sequence[_Export]) -> dict[str, str]:
+def failure_reasons(log: str, exports: Sequence[_Export], workdir: Path | None = None) -> dict[str, str]:
     """Returns, for each project whose compile failed, the first compiler error in its folder, or Gradle's reason."""
     lines = log.splitlines()
     failed: dict[str, int] = {}
@@ -1323,7 +1323,9 @@ def failure_reasons(log: str, exports: Sequence[_Export]) -> dict[str, str]:
         directory = directories.get(project, "")
         error = next((match for match in errors if directory and match["file"].startswith(directory + "/")), None)
         relative = error["file"].removeprefix(_SRC + "/") if error is not None else ""
-        if error is not None and _JAVA_PATH.fullmatch(relative):
+        copy = workdir / "src" / relative if workdir is not None else None
+        named = copy is None or (copy.is_file() and java_build.resolves_inside(copy, workdir))
+        if error is not None and _JAVA_PATH.fullmatch(relative) and named:
             # javac's message can quote the target, so the reason names only the file and the line (#513).
             reasons[project] = f"It did not compile: javac reports an error in {relative} at line {error['line']}."
         else:

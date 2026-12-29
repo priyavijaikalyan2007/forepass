@@ -78,3 +78,8 @@ suppression comment, `# nosec`. The default honors it, and the modes
 `forepass` and `never` ignore it. In every mode, each comment is a finding of
 rule `forepass.suppression-comment`. The [configuration page](configuration.md)
 describes the modes.
+
+## When the check does not complete
+
+Bandit writes its JSON report even when it finds nothing. Any other output, or none,
+means that its check did not complete, so the run exits with status 3.

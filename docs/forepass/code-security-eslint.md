@@ -47,6 +47,11 @@ A finding's rule is the ESLint rule identifier, such as
 `security/detect-child-process` or `no-unsanitized/property`. A rule at the error
 severity becomes an error, and a rule at the warning severity becomes a warning.
 
+ESLint writes a JSON list even when it finds nothing. Any other output means
+that its check did not complete, so the run exits with status 3. A file that
+ESLint could not parse is named in `not-tested.md`, and an earlier finding in
+it is not reported as fixed.
+
 ## Default rules
 
 The config enables the recommended security rules and the no-unsanitized rules.

@@ -236,6 +236,10 @@ containers/freemarker/build.sh
 
 Without the image, the summary says the check skipped, and names the script.
 
+The parser writes a record for each template that it parses, and a finding for
+each syntax error. A template with neither counts as not checked. With no
+record and no finding at all, the parse did not complete.
+
 ## Comments
 
 A FreeMarker comment holds a [ForePass comment](configuration.md#the-forepass-comment).

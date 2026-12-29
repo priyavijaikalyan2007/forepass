@@ -34,6 +34,9 @@ gitleaks is part of the code track, so the same command runs it. Its findings
 join the same reports: `findings.sarif`, `summary.md`, `agent-brief.md`, and
 `report.html`.
 
+gitleaks writes a JSON list even when it finds nothing. Any other output, or none,
+means that its check did not complete, so the run exits with status 3.
+
 ## Rules and quieting noise
 
 A gitleaks rule appears as `secret.<rule>`, such as `secret.private-key`. To

@@ -163,6 +163,9 @@ A script that sets these variables only when they are empty, such as
 container stops itself after 1,700 seconds in all, so it never outlives the
 run. When it exits with an error, the run checks the functions that the schema holds so far. The runner message shows the last lines of its error output.
 
+When the schema command fails, the summary gives its exit status, and not its
+output, which can quote your schema. Run the command yourself to see its error.
+
 ## What the check covers
 
 ForePass checks each PL/pgSQL function and procedure outside the system
@@ -201,6 +204,10 @@ its message without the names in quotes, such as
 A message can hold text from your SQL, such as the message of an exception
 that a schema file raises. ForePass masks each value in it that has the shape
 of a key or a token, so a report holds no secret.
+
+A schema file that did not apply, and a function that plpgsql_check could not
+check, are each a note. The note names a known cause in fixed words, such as "a
+syntax error". It never copies the database's error, which can quote your SQL.
 
 ## Suppression comments
 

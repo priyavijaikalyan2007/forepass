@@ -418,7 +418,7 @@ class Configuration:
             ForePassError: If the value is not a relative path inside the target.
         """
         value = self.raw.get("output_folder")
-        return None if value is None else _relative_prefix("output_folder", value)
+        return None if value is None else _relative_prefix("output_folder", _one_path("output_folder", value))
 
     def unread_settings(self) -> tuple[str, ...]:
         """Returns each setting that a file sets and that no command reads yet."""
@@ -1393,7 +1393,7 @@ class Configuration:
             ForePassError: If the value is not a relative path inside the target.
         """
         value = self.raw.get("sql_schema_order")
-        return None if value is None else _relative_prefix("sql_schema_order", value)
+        return None if value is None else _relative_prefix("sql_schema_order", _one_path("sql_schema_order", value))
 
     def sql_schema_command(self) -> str | None:
         """Returns the shell command that builds the schema in the throwaway database, or None when unset.
@@ -2065,6 +2065,13 @@ def _as_list(key: str, value: object) -> list:
     """Returns the value as a list, or raises a literate error."""
     if not isinstance(value, list):
         raise ForePassError(f"The setting '{key}' expects a list of values.")
+    return value
+
+
+def _one_path(key: str, value: object) -> str:
+    """Returns the value of a setting that names one path, or raises a literate error."""
+    if not isinstance(value, str):
+        raise ForePassError(f'The setting \'{key}\' expects one path inside the target, such as "db/order.txt".')
     return value
 
 

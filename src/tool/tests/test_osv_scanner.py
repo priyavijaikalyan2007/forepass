@@ -425,10 +425,13 @@ def test_no_package_found_is_a_clean_run(tmp_path: Path) -> None:
 
 
 def test_a_scan_that_writes_no_report_on_a_normal_exit_did_not_check(tmp_path: Path) -> None:
-    # Exit 0 always writes the JSON report, so empty output is no clean check (#503).
-    for stdout in ("", "{", '{"results": null}'):
-        result = _run(tmp_path / str(len(stdout)), _FakeCommandRunner(scan=process.CommandResult(0, stdout, "")))
-        assert result.status is base.RunnerStatus.FAILED and "could not read" in result.message
+    # Exits 0 and 127 always write the JSON report, as the image showed, so empty output is no clean check (#503).
+    for code in (0, 127):
+        for stdout in ("", "{", '{"results": null}'):
+            stderr = "could not load db for npm ecosystem" if code == 127 else ""
+            scan = process.CommandResult(code, stdout, stderr)
+            result = _run(tmp_path / f"{code}-{len(stdout)}", _FakeCommandRunner(scan=scan))
+            assert result.status is base.RunnerStatus.FAILED and "could not read" in result.message
 
 
 def test_a_missing_runtime_skips(tmp_path: Path) -> None:

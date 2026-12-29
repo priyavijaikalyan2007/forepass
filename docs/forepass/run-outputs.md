@@ -72,6 +72,10 @@ These skips do not count, so they never give status 3:
   grant. Other examples are `infer = false`, plpgsql_check with no schema
   order, and Java code with no build file and no `java_build_command`.
 
+In `forepass mutate` and `forepass fuzz`, a check that waits for your settings
+counts too, since the command names the one check that you asked for. So
+`forepass mutate` on Java code with no build grant exits with status 3.
+
 A check whose settings are wrong still counts, such as a target build that names
 `java_build_command` and no `java_build_image`.
 

@@ -585,3 +585,30 @@ def test_the_other_class_folders_go_on_pit_s_classpath_and_are_never_mutated(tmp
                                     "/work/src/build/classes/groovy/test", "/work/src/build/classes/groovy/main"]
     mutable = [item for item in runner.calls[0][-1].split() if item.startswith("--mutableCodePaths=")]
     assert mutable == ["--mutableCodePaths=/work/src/target/classes"]
+
+
+def test_mutate_exits_3_when_its_build_waits_for_a_grant_and_0_with_no_java(tmp_path: Path) -> None:
+    from tool_outputs import full_lock
+
+    class _NoCommands:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    def mutate_run(target: Path) -> int:
+        return mutate.run_mutate_track(
+            target=str(target), output_root=str(tmp_path / "out" / target.name), command_runner=_NoCommands(),
+            lock=full_lock(), config=Configuration(raw={}),
+            clock=lambda: dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.UTC),
+        ).exit_code
+
+    # The command asks for PIT's check, so a build that waits for the grant leaves it not done (#503).
+    java = tmp_path / "java"
+    (java / "src" / "main" / "java" / "p").mkdir(parents=True)
+    (java / "pom.xml").write_text("<project><artifactId>a</artifactId></project>\n", encoding="utf-8")
+    (java / "src" / "main" / "java" / "p" / "A.java").write_text("package p;\nclass A {}\n", encoding="utf-8")
+    assert mutate_run(java) == 3
+    # A target with no Java code has nothing for PIT to check.
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    (plain / "README.md").write_text("no java\n", encoding="utf-8")
+    assert mutate_run(plain) == 0

@@ -193,6 +193,10 @@ category:
 | performance | 8, performance and resource use |
 | codestyle, design, documentation | 12, guide conformance |
 
+PMD stops when an entry of `pmd_extra_rules` names a rule that it does not
+know. The message then names the entry that PMD's error mentions. It never
+copies PMD's own text.
+
 ## What PMD reads
 
 PMD reads each `.java` file in the scan scope. It skips a file under a

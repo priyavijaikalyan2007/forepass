@@ -52,6 +52,10 @@ template, and checking it as one gives false errors.
 In a glob, `*` matches within one folder, and `**` matches any number of
 folders. The engines are `jinja`, `nunjucks`, `handlebars`, and `ejs`.
 
+The checker writes a record for each template that it reads. A template with
+no record and no finding counts as not checked, and `not-tested.md` names it.
+With no record at all, the check did not complete.
+
 ## Tags and filters that the application adds
 
 Eleventy and other tools add their own tags and filters, such as a shortcode

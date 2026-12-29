@@ -1017,16 +1017,23 @@ def _seed(committed: Path, corpus: Path, root: Path) -> None:
                 shutil.copy2(path, target)
 
 
-_ERROR_LINE = re.compile(r"(?:ERROR|Exception|Error)\S*:?\s*(?P<text>.*)")
+# The class of an exception, such as org.junit.platform.commons.JUnitException.
+_EXCEPTION_KIND = re.compile(r"\b(?P<kind>(?:[a-z][a-z0-9_]*\.)*[A-Z][A-Za-z0-9_$]*(?:Exception|Error))\b")
 
 
 def _error_line(log: str) -> str:
-    """Returns the first error line of Jazzer's log, and its deepest cause, without a stack frame."""
+    """Names the class of the first exception in Jazzer's log and of its deepest cause, and never their text.
+
+    An exception's text can quote the target or a fuzz input, so no report repeats it (#513).
+    """
     lines = [line.strip() for line in log.splitlines()]
-    first = next((line for line in lines if line and not line.startswith("at ") and _ERROR_LINE.search(line)), "")
-    cause = next((line for line in reversed(lines) if line.startswith("Caused by: ")), "")
-    text = f"{first[:200]}, caused by {cause[len('Caused by: '):][:200]}" if first and cause else first[:200]
-    return masking.mask_secrets(text)
+    first = next((match["kind"] for line in lines if line and not line.startswith("at ")
+                  and (match := _EXCEPTION_KIND.search(line))), "")
+    cause = next((match["kind"] for line in reversed(lines) if line.startswith("Caused by: ")
+                  and (match := _EXCEPTION_KIND.search(line))), "")
+    if first and cause and cause != first:
+        return f"it stopped with {first}, caused by {cause}"
+    return f"it stopped with {first}" if first else ""
 
 
 def _image_missing(stderr: str) -> bool:

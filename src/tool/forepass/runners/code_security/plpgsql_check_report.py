@@ -150,6 +150,27 @@ class SourceFile:
     text: str
 
 
+
+# psql's words for why a schema file stopped, each with the fixed text that a note gives.
+_SCHEMA_ERRORS = (
+    ("syntax error", "a syntax error"),
+    ("does not exist", "a name of an object that does not exist"),
+    ("already exists", "an object that already exists"),
+    ("permission denied", "a statement that the database role may not run"),
+    ("violates", "a row that breaks a constraint"),
+    ("invalid input syntax", "a value that does not fit its type"),
+)
+# plpgsql_check's words for why it could not check a function, each with the fixed text that a note gives.
+_CHECK_ERRORS = (
+    ("no trigger uses this trigger function", "No trigger uses this trigger function, so it has no table to check."),
+    ("does not exist", "It names an object that the schema does not create."),
+)
+
+
+def _known(text: str, known: tuple[tuple[str, str], ...], fallback: str) -> str:
+    """Returns the fixed text for the first known words in a tool's error, or the fallback."""
+    return next((fixed for words, fixed in known if words in text), fallback)
+
 def parse(stdout: str) -> Output:
     """Parses the container output. Lines without a marker are ignored."""
     applied: list[Applied] = []
@@ -256,14 +277,16 @@ def to_findings(
     for result in output.applied:
         if result.exit_code != 0 and 0 < result.index <= len(applied_files):
             uri = applied_files[result.index - 1]
-            reason = result.error or f"psql exited with code {result.exit_code}"
+            reason = result.error or ""
             located = re.match(rf"psql:/scan/{re.escape(uri)}:(\d+):\s*(.*)", reason)
+            # psql's error can quote the schema, so the note names only the kind of error (#513).
+            kind = _known(located.group(2) if located else reason, _SCHEMA_ERRORS, "an error")
             findings.append(
                 sarif.Finding(
                     rule_id=SCHEMA_FILE_FAILED_RULE,
-                    message=mask_secrets(
+                    message=(
                         "The schema file did not apply in the throwaway database, so nothing after its first"
-                        f" error was created or checked: {located.group(2) if located else reason}"
+                        f" error was created or checked. psql reports {kind}. Apply the file with psql to see it."
                     ),
                     uri=uri,
                     start_line=int(located.group(1)) if located else None,
@@ -278,7 +301,9 @@ def to_findings(
             findings.append(
                 sarif.Finding(
                     rule_id=NOT_CHECKED_RULE,
-                    message=mask_secrets(f"plpgsql_check could not check {label}: {error[:_MAX_TEXT]}"),
+                    # PostgreSQL's error can quote the function, so the note names only a known cause (#513).
+                    message=f"plpgsql_check could not check {label}. "
+                    + _known(error, _CHECK_ERRORS, "Run plpgsql_check_function on it to see why."),
                     uri=uri,
                     start_line=body_line,
                     level="note",

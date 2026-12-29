@@ -80,6 +80,12 @@ The setting `note_categories` can keep the compiler's level for two categories. 
 
 Design, style, and naming rules stay off, so they add no noise.
 
+Each project that builds writes a SARIF log, even with no finding. When no log
+parses, the check did not complete. A project whose restore or build failed is
+named as not checked, so an earlier finding in it is not reported as fixed. When
+one log does not parse, the whole target counts as not checked, since a log
+names its project and not its folder.
+
 ## Logic rules
 
 The runner also reports the rules that find a likely logic defect, for

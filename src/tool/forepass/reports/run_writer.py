@@ -134,9 +134,9 @@ def _summary_markdown(
     lines += _accepted_risk_lines(report, inputs)
     lines += _scope_lines(inputs)
     lines += _findings_lines(merged)
-    lines += ["## Runners", "", "| Tool | Status | Note |", "|---|---|---|"]
+    lines += ["## Runners", "", "| Tool | Status | Complete | Note |", "|---|---|---|---|"]
     for result in results:
-        lines.append(f"| {result.tool_id} | {result.status.name} | {_cell(result.message)} |")
+        lines.append(f"| {result.tool_id} | {result.status.name} | {_completeness(result)} | {_cell(result.message)} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -249,6 +249,15 @@ def _finding_location(finding) -> str:
     locations = finding.result.get("locations") or [{}]
     line = locations[0].get("physicalLocation", {}).get("region", {}).get("startLine")
     return f"{finding.uri}:{line}" if isinstance(line, int) else finding.uri
+
+
+def _completeness(result: base.RunnerResult) -> str:
+    """Says whether a runner's check completed, so a runner that ran on part of the target is not read as clean."""
+    if base.incomplete(result):
+        return "no"
+    if result.optional:
+        return "off by your settings"
+    return "nothing to check" if result.no_input else "yes"
 
 
 def _cell(text: str) -> str:

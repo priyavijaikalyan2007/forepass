@@ -43,7 +43,7 @@ on the PostgreSQL version and extensions of the user's own database.
 import re
 from pathlib import Path
 
-from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -444,8 +444,10 @@ class PlpgsqlCheckRunner:
             if exit_code == 0:
                 message += " The schema command succeeded."
             else:
-                detail = masking.mask_secrets(error[-300:])
-                message += f" The schema command exited with code {exit_code}, so the schema may be partial: {detail}"
+                # The command's error can quote the schema, so the message does not repeat it (#513).
+                del error
+                message += (f" The schema command exited with code {exit_code}, so the schema may be partial. Run it"
+                            " yourself to see its error.")
         return message
 
     def _skipped(self, message: str) -> base.RunnerResult:

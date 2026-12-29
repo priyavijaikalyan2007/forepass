@@ -331,3 +331,15 @@ def test_a_template_that_the_checker_never_confirms_is_not_checked(tmp_path: Pat
         _context(tmp_path, target)
     )
     assert silent.status is base.RunnerStatus.FAILED
+
+
+def test_a_template_with_a_syntax_error_and_no_record_of_its_end_was_read(tmp_path: Path) -> None:
+    # The FreeMarker and Velocity parsers report a syntax error in place of their record of a checked template, as
+    # their images showed on 29 December 2026. The finding proves the read, so the template is checked.
+    target = tmp_path / "t"
+    _write(target, {"a.j2": "{{ x }\n"})
+    fake = _FakeCommandRunner(stdout=_lines({"file": "a.j2", "line": 1, "rule": "syntax", "name": "", "message": "m"}))
+    result = jinja.JinjaRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=fake).run(
+        _context(tmp_path, target)
+    )
+    assert result.status is base.RunnerStatus.RAN and result.unchecked_paths == frozenset()

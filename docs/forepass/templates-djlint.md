@@ -39,6 +39,10 @@ unknown filter. The parsers find those. So ForePass runs both, per decision
 D40. When djLint and a parser report one defect at one line, the merged view of
 the run counts it once and names both tools.
 
+djLint's checker writes a record for each template that it reads. A template
+with no record and no finding counts as not checked, and `not-tested.md` names
+it. With no record at all, the check did not complete.
+
 ## Settings
 
 djLint reads its settings from `pyproject.toml` under `[tool.djlint]`, `djlint.toml`, `.djlint.toml`, or `.djlintrc`. It looks in the folder of a template, and in each folder above it, up to the target root. Per decision D36, ForePass keeps the

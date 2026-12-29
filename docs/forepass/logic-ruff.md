@@ -89,3 +89,8 @@ forepass code <FOLDER>
 
 Ruff is part of the code track. Suppress a noisy rule in `forepass.toml`, or
 accept a finding in the [accepted-risk register](accepted-risks.md).
+
+## When the check does not complete
+
+Ruff writes a JSON list even when it finds nothing. Any other output, or none,
+means that its check did not complete, so the run exits with status 3.

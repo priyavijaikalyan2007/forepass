@@ -358,10 +358,12 @@ def test_a_name_and_value_split_at_an_inner_equals_sign_and_never_show_more(text
     assert masking.mask_secrets(text) == shown
 
 
-def test_the_error_text_of_a_schema_file_is_masked() -> None:
+def test_the_error_text_of_a_schema_file_is_not_repeated() -> None:
+    # A masked value could still be private, so the note repeats none of psql's text (#513).
     output = plpgsql_check_report.parse("@@apply\t1\t3\tpsql:/scan/db/001.sql:1: ERROR:  token AKIAZ7Q4KX2M9TPLWR3N\n")
     (finding,) = plpgsql_check_report.to_findings(output, files=[], applied_files=["db/001.sql"])
-    assert "AKIAZ7Q4KX2M9TPLWR3N" not in finding.message and "[masked]" in finding.message
+    assert "AKIAZ7Q4KX2M9TPLWR3N" not in finding.message and "token" not in finding.message
+    assert "psql reports an error." in finding.message
 
 
 def test_the_categories_of_the_rules() -> None:
@@ -386,7 +388,9 @@ def test_a_failed_schema_file_is_a_note_at_its_line() -> None:
     (finding,) = plpgsql_check_report.to_findings(output, files=[], applied_files=["db/001.sql"])
     assert finding.rule_id == plpgsql_check_report.SCHEMA_FILE_FAILED_RULE
     assert (finding.uri, finding.start_line, finding.level) == ("db/001.sql", 4, "note")
-    assert finding.message.endswith('ERROR:  relation "x" does not exist')
+    # psql's error can quote the schema, so the note names its kind and not its text (#513).
+    assert "psql reports a name of an object that does not exist." in finding.message
+    assert '"x"' not in finding.message
 
 
 def test_a_function_that_cannot_be_checked_is_a_note() -> None:
@@ -394,6 +398,7 @@ def test_a_function_that_cannot_be_checked_is_a_note() -> None:
     (finding,) = plpgsql_check_report.to_findings(output, files=[plpgsql_check_report.SourceFile("db/002.sql", _FUNCTIONS_SQL)])
     assert finding.rule_id == plpgsql_check_report.NOT_CHECKED_RULE
     assert finding.level == "note" and finding.uri == "db/002.sql"
+    assert "No trigger uses this trigger function, so it has no table to check." in finding.message
 
 
 def test_an_issue_of_some_trigger_tables_only_is_a_note_and_one_of_all_stays() -> None:
@@ -434,3 +439,8 @@ def test_the_comment_options_and_a_disabling_pragma_are_suppression_comments() -
         ("plpgsql_check", "@plpgsql_check_options", 1, False),
         ("plpgsql_check", "plpgsql_check_pragma", 2, True),
     ]
+
+
+def test_a_list_for_the_schema_order_names_the_one_path_that_it_takes() -> None:
+    with pytest.raises(ForePassError, match="expects one path inside the target"):
+        configuration.Configuration(raw={"sql_schema_order": ["db/001.sql"]}).sql_schema_order()

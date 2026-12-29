@@ -301,11 +301,17 @@ EXIT_INCOMPLETE = 3
 
 
 def _exit_code(
-    report: normalizer.NormalizationReport, results: Sequence[base.RunnerResult], *, force_success: bool
+    report: normalizer.NormalizationReport,
+    results: Sequence[base.RunnerResult],
+    *,
+    force_success: bool,
+    optional_counts: bool = False,
 ) -> int:
     """Returns 1 for a new high finding, else 3 when a required check did not complete, else 0.
 
-    A forced success returns 0 in each case.
+    A forced success returns 0 in each case. With optional_counts, a check that waits for the user's settings counts as
+    not complete too, as in `forepass mutate` and `forepass fuzz`, whose command names the one check that the user
+    wants.
     """
     if force_success:
         return 0
@@ -314,7 +320,9 @@ def _exit_code(
             continue
         if finding.state is normalizer.FindingState.NEW and finding.result.get("level") == _HIGH_LEVEL:
             return 1
-    return EXIT_INCOMPLETE if any(base.incomplete(result) for result in results) else 0
+    if any(base.incomplete(result) or (optional_counts and result.optional) for result in results):
+        return EXIT_INCOMPLETE
+    return 0
 
 
 def _resolve_baseline(

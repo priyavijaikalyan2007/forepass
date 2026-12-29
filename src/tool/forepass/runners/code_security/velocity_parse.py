@@ -173,7 +173,7 @@ class VelocityParseRunner:
                 f" a body: {', '.join(guessed[:5])}. Name a directive with a body and an #end in the setting"
                 " velocity_block_directives."
             )
-        left = sorted(set(output.skipped) | (sent - set(output.checked))) + unread
+        left = sorted(set(output.skipped) | (sent - output.read())) + unread
         if left:
             message += (
                 f" It could not parse {len(left)} template(s), which are over 2 MB, not UTF-8, a link, nested too"

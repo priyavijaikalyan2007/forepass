@@ -773,3 +773,16 @@ def test_the_export_records_each_other_compile_and_each_class_folder() -> None:
     script = gb.EXPORT_SCRIPT
     assert "s.output.classesDirs.files.each" in script and "other-source" in script
     assert "t instanceof AbstractCompile" in script and "org.jetbrains.kotlin.gradle.tasks.KotlinCompileTool" in script
+
+
+def test_a_compile_error_names_its_file_only_when_the_copy_holds_it(tmp_path: Path) -> None:
+    export = gb.parse_export("project\t:a\t/work/src/a\n")
+    log = ("/work/src/a/src/A.java:3: error: cannot find symbol PRIVATE-MARKER-3318\n"
+           "Execution failed for task ':a:compileJava'.\n> Compilation failed; see the compiler output below.\n")
+    # The copy lacks the file, so the reason gives Gradle's cause and names no file (#513).
+    assert gb.failure_reasons(log, [export], tmp_path) == {":a": "It did not compile."}
+    (tmp_path / "src" / "a" / "src").mkdir(parents=True)
+    (tmp_path / "src" / "a" / "src" / "A.java").write_text("class A {}\n", encoding="utf-8")
+    assert gb.failure_reasons(log, [export], tmp_path) == {
+        ":a": "It did not compile: javac reports an error in a/src/A.java at line 3."
+    }

@@ -75,6 +75,13 @@ class Output:
     findings: tuple[dict, ...]
     checked: tuple[str, ...]
     skipped: tuple[str, ...]
+
+    def read(self) -> set[str]:
+        """Returns each template that the checker read: each that it confirms, and each that has a finding.
+
+        A parser reports a syntax error in place of its record of a checked template, so a finding proves a read.
+        """
+        return set(self.checked) | {str(record["file"]) for record in self.findings if "file" in record}
     other: tuple[dict, ...]
 
 
@@ -293,7 +300,7 @@ class TemplateRunner:
         message = (
             f"{self._LABEL} checked {len(output.checked)} template(s) and reported {len(findings)} finding(s)."
         )
-        unconfirmed = {t.path for t in copied} - set(output.checked) - set(output.skipped)
+        unconfirmed = {t.path for t in copied} - output.read() - set(output.skipped)
         unread = sorted(set(output.skipped) | {t.path for t in templates} - {t.path for t in copied} | unconfirmed)
         if unread:
             message += (

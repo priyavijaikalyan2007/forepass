@@ -45,6 +45,10 @@ folders. An entry wins over the extension, so it can also give a file another
 engine. ForePass omits the folders it always omits, such as
 `node_modules`, and the paths of the [scan scope](configuration.md#the-scan-scope).
 
+The checker writes a record for each template that it reads. A template with
+no record and no finding counts as not checked, and `not-tested.md` names it.
+With no record at all, the check did not complete.
+
 ## Tags and filters that the application adds
 
 An application adds its own tags, filters, and tests, such as Ansible's

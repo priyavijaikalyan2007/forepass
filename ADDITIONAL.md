@@ -56,6 +56,8 @@ A skip does not count when the check has nothing to read. A skip also does not c
 Such settings are a network grant, `infer = false`, a schema order for plpgsql_check, and a build for Java code with no build file.
 A check whose settings are wrong still counts. Claude chose this split on 29 December 2026, from the words of #503.
 
+In `forepass mutate` and `forepass fuzz`, a check that waits for the user's settings counts too. The command names the one check that the user asked for.
+
 Each converter tells valid empty output from output that does not parse. Only a tool whose clean output is empty, such as TruffleHog, may write nothing.
 A runner keeps the valid findings of a partial run and names each file that it could not check.
 
