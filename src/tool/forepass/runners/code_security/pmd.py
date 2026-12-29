@@ -146,9 +146,10 @@ EXECUTOR_SUPPRESS_XPATH = (
     "ancestor::*/ModifierList/Annotation[pmd-java:typeIs('java.lang.SuppressWarnings')]"
     "//StringLiteral[@ConstValue='PMD.CloseResource']"
 )
-# An XPath rule that reports the place of each thread pool variable, and of each assignment to one. ForePass drops each violation of the first
-# CloseResource at such a place, reported or hidden, since the second check holds it. No violation of this rule
-# reaches a report. PMD hides one where an annotation hides each rule, and lists it as suppressed, so its place stays.
+# An XPath rule that reports the place of each thread pool variable, and of each assignment to one. ForePass drops each
+# violation of the first CloseResource at such a place, reported or hidden, since the second check holds it. No
+# violation of this rule reaches a report. PMD hides one where an annotation hides each rule, and lists it as
+# suppressed, so its place stays.
 POOL_PROBE_RULE = "ForePassThreadPoolProbe"
 
 # The rule properties that ForePass sets. An empty catch block with a comment explains itself. CloseResource checks
