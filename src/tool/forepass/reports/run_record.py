@@ -173,8 +173,9 @@ def target_identity(target_path: Path) -> dict:
 def same_target(recorded: object, current: Mapping) -> bool:
     """Returns whether an earlier run's target is the target of the current run (#504).
 
-    A run before the identity was recorded matches only on the same resolved folder. When unsure, the answer is
-    no, since a wrong match can hide a new high finding, and a wrong miss only reports a finding as new.
+    A run before the identity was recorded matches on the same resolved folder, of either kind, since it is the
+    same folder. Otherwise, when unsure, the answer is no, since a wrong match can hide a new high finding, and a
+    wrong miss only reports a finding as new.
 
     Args:
         recorded: The "target" mapping of the earlier run.json.
@@ -184,7 +185,7 @@ def same_target(recorded: object, current: Mapping) -> bool:
         return False
     identity = recorded.get("identity")
     if identity is None:
-        return current["identity"]["kind"] == "folder" and recorded.get("path") == current["path"]
+        return recorded.get("path") == current["path"]
     return isinstance(identity, Mapping) and dict(identity) == current["identity"]
 
 

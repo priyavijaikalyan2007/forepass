@@ -206,7 +206,7 @@ On 29 December 2026 the user chose four rules after an outside review of 21 Dece
 Claude chose the details of #504 on 29 December 2026. A wrong match can hide a new high finding, and a wrong miss only reports a finding as new. So each unsure case does not match.
 
 - The remote is `origin`. A repository with no `origin`, or one whose remote is on the local disk, uses its resolved folder.
-- A record from before #504 has no identity. It matches only a folder identity at the same resolved path.
+- A record from before #504 has no identity. It matches a target of either kind at the same resolved path, since it is the same folder. So a repository keeps its history across the upgrade.
 - The baseline is the latest finished run named before the current run. A run whose `run.json` is missing, partial, or says it did not finish is never the baseline.
 - An expired acceptance of a high finding fails each run, until the finding is fixed or accepted again (#508).
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.

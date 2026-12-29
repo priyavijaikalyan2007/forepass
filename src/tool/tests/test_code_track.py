@@ -501,8 +501,11 @@ def test_a_run_never_compares_with_a_run_named_after_it(tmp_path: Path) -> None:
     assert _chosen(back) is None and back.exit_code == 1
 
 
-def test_a_whole_record_from_before_the_marker_is_a_finished_run(tmp_path: Path) -> None:
-    out, target = tmp_path / "out", tmp_path / "t"
+@pytest.mark.parametrize("in_git", [False, True])
+def test_a_whole_record_from_before_the_marker_is_a_finished_run(tmp_path: Path, in_git: bool) -> None:
+    # A repository with an origin keeps its history across the upgrade, since the old record names its folder.
+    out = tmp_path / "out"
+    target = _clone(tmp_path / "repo", "git@example.com:team/app.git") if in_git else tmp_path / "t"
     first = _scan(target, out, _HIGH_OUTPUT, 1)
     path = first.layout.report_path("run")
     record = json.loads(path.read_text(encoding="utf-8"))

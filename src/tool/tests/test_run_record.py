@@ -224,9 +224,12 @@ def test_a_run_before_the_identity_matches_only_its_own_folder(tmp_path: Path) -
     folder = run_record.target_identity(tmp_path)
     assert run_record.same_target({"path": str(tmp_path.resolve()), "git": None}, folder)
     assert not run_record.same_target({"path": str(tmp_path.resolve() / "other"), "git": None}, folder)
-    # A Git identity never matches a record that has none, since the folder alone cannot show the remote.
+    # A repository keeps its history across the upgrade: an old record of the same folder matches a Git identity.
     git = {"path": "/x", "git": None, "identity": {"kind": "git", "remote": "example.com/a", "path": "."}}
-    assert not run_record.same_target({"path": "/x", "git": None}, git)
+    assert run_record.same_target({"path": "/x", "git": None}, git)
+    assert not run_record.same_target({"path": "/y", "git": None}, git)
+    # A new record of the folder kind never matches a Git identity, or the reverse.
+    assert not run_record.same_target({"path": "/x", "git": None, "identity": {"kind": "folder", "path": "/x"}}, git)
     assert not run_record.same_target("not a mapping", folder)
 
 
