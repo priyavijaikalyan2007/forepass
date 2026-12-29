@@ -7,7 +7,8 @@
 
 # The packages of the djLint image, each pinned by exact version and installed
 # with --no-deps, so the image holds exactly this set. Each release is at least
-# seven days old. PyYAML 6.0.5 is newer than seven days, so 6.0.4 stays.
+# seven days old. PyYAML 6.0.5 fixes CVE-2026-142207, and the user approved it
+# on 29 December 2026.
 djlint==1.54.8
 click==8.5.1
 cssbeautifier==2.0.3
@@ -15,6 +16,6 @@ editorconfig==0.17.1
 jsbeautifier==2.0.3
 json5==0.17.3
 pathspec==1.1.1
-pyyaml==6.0.4
+pyyaml==6.0.5
 regex==2026.12.10
 typing-extensions==4.16.0

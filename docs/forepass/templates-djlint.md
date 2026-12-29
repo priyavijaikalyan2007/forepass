@@ -79,8 +79,8 @@ containers/djlint/build.sh
 ```
 
 The base image is pinned by digest, and `requirements.txt` pins every package
-by exact version. PyYAML 6.0.5 is newer than seven days, so the image keeps
-6.0.4. The ForePass wrapper in the image runs djLint through its Python
+by exact version. The image pins PyYAML 6.0.5, which fixes CVE-2026-142207.
+The ForePass wrapper in the image runs djLint through its Python
 interface.
 
 The container runs offline, with a read-only file system, as your user, never

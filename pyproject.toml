@@ -24,7 +24,7 @@ authors = [
 # The runtime dependencies. Each is pinned to an exact version that is at least
 # seven days old. PyYAML (MIT) reads the YAML settings files of a target, such
 # as `.hadolint.yaml` and `.github/actionlint.yaml`, with `yaml.safe_load` only.
-dependencies = ["pyyaml==6.0.4"]
+dependencies = ["pyyaml==6.0.5"]
 
 [project.scripts]
 forepass = "forepass.cli:cli"

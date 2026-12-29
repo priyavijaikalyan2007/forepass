@@ -993,13 +993,13 @@ repository_id = 14648551
 
 [[part]]
 name = "pyyaml"
-package = "pkg:pypi/pyyaml@6.0.4"
+package = "pkg:pypi/pyyaml@6.0.5"
 used_by = ["djlint"]
 named_in = ["containers/djlint/requirements.txt"]
 cpe = ["cpe:2.3:a:pyyaml:pyyaml"]
 repository = "https://github.com/yaml/pyyaml"
-tag = "6.0.4"
-commit = "575f0e87bcc3b95f4df8da4aaddb0bef4e4553fc"
+tag = "6.0.5"
+commit = "49e3d3a50246d84656b8670c10a5256119be9de8"
 license = "MIT"
 declared_license = "MIT"
 owner_id = 69535
