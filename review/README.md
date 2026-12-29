@@ -93,7 +93,7 @@ These six sections include related findings, proposed controls, and release prer
 |---|---|---|---|
 | 20261221-0004.1 | High | Runners distinguish clean, malformed, partial, and failed results. | Open. Check 0001.1 and 0003.3 separately. Claude, 29 December 2026: reproduced at `7fd39b3` for at least eight runners. The user chose exit status 3 for an incomplete required check. #503. Claude, 29 December 2026: Pending, fixed by `f41ff64`. `test_runner_outputs.py` runs `{` and empty output through each runner, with and without the network grants. |
 | 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open. Unchanged at `7fd39b3`. #510. |
-| 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open. Unchanged at `7fd39b3`. The user chose documented modes only. #511. |
+| 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open. Unchanged at `7fd39b3`. The user chose documented modes only. #511. Claude, 29 December 2026: Pending, fixed by `91c881a`. Each grant takes only its documented modes and `"none"`, at load and before a command. |
 | 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open. Unchanged at `7fd39b3`. #512. |
 | 20261221-0004.2d | High | Run records identify images actually used. | Open. Unchanged at `7fd39b3`. #512. |
 | 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open. Tracked by Feature #319. |
@@ -122,3 +122,4 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `e80da67` | Claude fixed a defect of `ff1388a` in rows 0003.1 and 0003.2, which stay Pending. |
 | 29 December 2026 | `4bd3443` | Claude fixed a defect of `e80da67` in row 0003.1, which stays Pending. |
 | 29 December 2026 | `01b8213` | Claude fixed a defect of `4bd3443` in row 0003.1, which stays Pending. |
+| 29 December 2026 | `91c881a` | Claude fixed row 0004.2b in #511, and set it to Pending. The reviewer marks rows Verified. |
