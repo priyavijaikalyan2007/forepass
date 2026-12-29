@@ -33,8 +33,16 @@ setup()
     grep -qxF -- "-m pip install --uploaded-prior-to P7D --editable ${SCRATCH}[dev]" "${FAKE_LOG}"
 }
 
-@test "build.sh fails with status 1 when the pip of .venv cannot check the age of a package" {
+@test "build.sh installs the pinned pip first when the pip of .venv cannot check the age of a package" {
     export FAKE_OLD_PIP=1
+    run "${SCRATCH}/build.sh"
+    [ "$status" -eq 0 ]
+    [ "$(head -n 1 "${FAKE_LOG}")" = "-m pip install --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r ${SCRATCH}/pip.txt" ]
+    grep -qxF -- "-m pip install --uploaded-prior-to P7D --editable ${SCRATCH}[dev]" "${FAKE_LOG}"
+}
+
+@test "build.sh fails with status 1 when the pip of .venv still cannot check the age of a package" {
+    export FAKE_OLD_PIP=1 FAKE_PIP_STAYS_OLD=1
     run "${SCRATCH}/build.sh"
     [ "$status" -eq 1 ]
     [[ "$output" == *"--uploaded-prior-to"* ]]

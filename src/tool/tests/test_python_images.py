@@ -83,6 +83,14 @@ def test_each_requirement_is_pinned_hashed_and_dated(image: str) -> None:
     assert pins and all(match["name"] != "pip" for match in pins)
 
 
+def test_build_sh_and_each_image_install_the_same_pinned_pip() -> None:
+    def pins(path: Path) -> list[tuple[str, str, str]]:
+        return [(match["name"], match["version"], match["hashes"]) for match in _pins(path)]
+
+    want = pins(_CONTAINERS.parent / "pip.txt")
+    assert want and all(pins(_CONTAINERS / image / "pip.txt") == want for image in _PYTHON_IMAGES)
+
+
 @pytest.mark.skipif(os.environ.get("FOREPASS_NETWORK_TESTS") != "1", reason="Set FOREPASS_NETWORK_TESTS=1 to run "
                     "the network tests.")
 @pytest.mark.parametrize("image", _PYTHON_IMAGES)

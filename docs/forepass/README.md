@@ -182,6 +182,11 @@ ForePass is a Python package. The development tools live in a local virtual
 environment. `./build.sh` creates it and installs the package with its dev
 extras. `./build.sh images` builds the self-built tool images.
 
+Each package that `./build.sh` downloads must be at least seven days old. pip
+checks that with `--uploaded-prior-to P7D`, and pip 26.1 is the first to have
+it. So when the pip of `.venv` is older, the script first installs the pip of
+`pip.txt`, pinned by hash.
+
 ```bash
 ./build.sh
 ```

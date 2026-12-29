@@ -17,11 +17,13 @@ import tomllib
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import urlsplit
 
 import pytest
 
 from forepass.core import tool_lock, tool_parts
 from forepass.core.errors import ForePassError
+from forepass.tracks import tools_check, tools_watch
 
 _ROOT = Path(__file__).resolve().parents[3]
 _PARTS = tool_parts.load(_ROOT / tool_parts.FILE_NAME)
@@ -159,7 +161,7 @@ def pins(name: str, text: str) -> list[tuple[str, str]]:
 
 
 def _named_files() -> list[str]:
-    files = ["tools.lock", "pyproject.toml"]
+    files = ["tools.lock", "pyproject.toml", "pip.txt"]
     for folder in sorted((_ROOT / "containers").iterdir()):
         for name in ("Dockerfile", "build.sh", "requirements.txt", "pip.txt", "package.json", "analyzers.props"):
             if (folder / name).is_file():
@@ -359,3 +361,10 @@ def test_a_new_version_resets_the_baseline_even_a_value_written_by_hand(monkeypa
     assert notes[0] == ("demo: the version 1.2.4 does not match the tag v1.2.3, so the script reset the baseline."
                         " Write again each value that was written by hand.")
     assert "GitHub names no SPDX license at v1.2.4" in notes[1]
+
+
+def test_the_watch_may_read_the_host_of_each_part_s_repository() -> None:
+    # The watch asks each repository for its tag, so a host that it may not read leaves the tag unchecked (#319).
+    hosts = {urlsplit(part.repository).hostname for part in _PARTS if part.repository}
+    assert hosts - set(tools_watch.HOSTS) == set()
+    assert hosts - set(tools_check.SOURCES["watch"]) == set()

@@ -254,7 +254,7 @@ The Bandit image of 29 December 2026 held Pygments 2.21.1, which pip took at 6 d
 
 The build scripts read no setting, so the images check a fixed seven days. The setting `min_tool_age_days` applies to the check of a Gradle release. No age exception is in force. The Temurin digest that the user excepted on 20 December 2026 is no longer pinned, and a test keeps it out.
 
-`./build.sh` installs the dev extras with `--uploaded-prior-to P7D` too. They stay unpinned, so the cutoff limits their age and not their versions.
+`./build.sh` installs the dev extras with `--uploaded-prior-to P7D` too. They stay unpinned, so the cutoff limits their age and not their versions. When the pip of `.venv` is older than 26.1, the script first installs the pip of `pip.txt`, pinned by hash. A test keeps that file equal to each image's.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

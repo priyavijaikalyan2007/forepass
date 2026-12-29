@@ -41,7 +41,7 @@ cd forepass
 ./build.sh
 ```
 
-`./build.sh` creates `.venv` and installs the `forepass` package with its dev extras. This step downloads Python packages.
+`./build.sh` creates `.venv` and installs the `forepass` package with its dev extras. This step downloads Python packages. Each one must be at least seven days old, which pip checks with `--uploaded-prior-to P7D`. When the pip of `.venv` is older than 26.1, the script first installs the pip of `pip.txt`, pinned by hash.
 Set `PYTHON` to choose the interpreter.
 
 You can also install the wheel that `./package.sh` builds, such as with `pip install dist/forepass-0.0.1-py3-none-any.whl`.

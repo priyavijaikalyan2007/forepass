@@ -35,7 +35,8 @@ Created: 2026
 
 ### Fixed
 
-- Each Python image now pins every package that it holds, by version and SHA-256 (#319). Its build fails on any file younger than seven days. The images install pip 26.3.1 first, which has `--uploaded-prior-to`, and keep pip's install report. The Bandit image had taken Pygments 2.21.1 at 6 days and 11 hours old. The pinned packages are now parts, so `forepass tools check` watches them. `./build.sh` checks the age of the dev extras too.
+- Each Python image now pins every package that it holds, by version and SHA-256 (#319). Its build fails on any file younger than seven days. The images install pip 26.3.1 first, which has `--uploaded-prior-to`, and keep pip's install report. The Bandit image had taken Pygments 2.21.1 at 6 days and 11 hours old. The pinned packages are now parts, so `forepass tools check` watches them. `./build.sh` checks the age of the dev extras too, and installs the pinned pip first when the pip of `.venv` is older than 26.1.
+- The watch of `forepass tools check` now reads `opendev.org`, so it checks the tag of a part hosted there, such as stevedore (#319).
 - A run no longer lists `min_tool_age_days` under "Settings with no effect", since the check of a Gradle release reads it.
 - The user guide no longer lists `--profile` as a common option (#516). It marks the live, cloud, artifact, explore, and pack commands as planned, and it lists the real options of each command.
 - An installed wheel now scans outside the checkout (#515). The wheel holds `tools.lock`, `tools.parts.toml`, `tools.reviewed.toml`, `config/global.toml`, the Opengrep rules, and `containers/`. ForePass reads them from its installation, or from the root of its own checkout. It never reads them from the working folder, or from any other folder above the installation. The message for a missing self-built image names its build script in the installation. The build backend is pinned to setuptools 84.2.1.

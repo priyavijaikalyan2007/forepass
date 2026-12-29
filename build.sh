@@ -59,9 +59,17 @@ build_package()
         fi
     fi
 
-    # Each package must be at least seven days old, as for the tool images (#319). pip 26.1 or later reads the age.
+    # Each package must be at least seven days old, as for the tool images (#319). pip 26.1 or later reads the age,
+    # so an older pip first installs the pip of pip.txt, pinned by hash, as each Python image does.
     if ! "${venv}/bin/python" -m pip install --help | grep -q -- '--uploaded-prior-to'; then
-        fail 'The pip of .venv has no --uploaded-prior-to, so it cannot check the seven-day rule. Install pip 26.1 or later in .venv, then run ./build.sh again.'
+        log INFO "Installing the pinned pip of pip.txt, which checks the age of each package."
+        if ! "${venv}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --no-deps \
+            --require-hashes -r "${repository_root}/pip.txt"; then
+            fail 'The install of the pinned pip failed. Check the network and the pip output above.'
+        fi
+        if ! "${venv}/bin/python" -m pip install --help | grep -q -- '--uploaded-prior-to'; then
+            fail 'The pip of .venv has no --uploaded-prior-to, so it cannot check the seven-day rule.'
+        fi
     fi
     log INFO "Installing the forepass package with its dev extras, each at least seven days old."
     if ! "${venv}/bin/python" -m pip install --uploaded-prior-to P7D --editable "${repository_root}[dev]"; then

@@ -52,9 +52,10 @@ from forepass.core import http_fetch, tool_parts
 from forepass.tracks.tools_check import Item, Outcome, Unchecked, plain
 
 # The hosts of this source. A registry's token host is fixed here, and never taken from an answer.
-HOSTS = ("api.github.com", "github.com", "gitlab.ow2.org", "registry-1.docker.io", "auth.docker.io", "ghcr.io",
-         "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org", "azuresearch-usnc.nuget.org",
-         "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org", "proxy.golang.org")
+HOSTS = ("api.github.com", "github.com", "gitlab.ow2.org", "opendev.org", "registry-1.docker.io", "auth.docker.io",
+         "ghcr.io", "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org",
+         "azuresearch-usnc.nuget.org", "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org",
+         "proxy.golang.org")
 GITHUB = "https://api.github.com"
 # The media types of an image index and of one manifest, OCI's and Docker's, so a registry answers with the stored
 # manifest, whose digest is the pin's.

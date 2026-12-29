@@ -38,8 +38,11 @@ if [[ "$1" == "-m" && "$2" == "venv" ]]; then
     exit 0
 fi
 if [[ "$*" == "-m pip install --help" ]]; then
-    # A pip of 26.1 or later names the age check. FAKE_OLD_PIP stands for an older pip.
-    [[ -n "${FAKE_OLD_PIP:-}" ]] || printf '  --uploaded-prior-to <datetime>\n'
+    # A pip of 26.1 or later names the age check. FAKE_OLD_PIP stands for an older pip, which the pinned pip of
+    # pip.txt replaces, unless FAKE_PIP_STAYS_OLD says that the install changed nothing.
+    if [[ -z "${FAKE_OLD_PIP:-}" ]] || { [[ -z "${FAKE_PIP_STAYS_OLD:-}" ]] && grep -q 'pip.txt' "${FAKE_LOG}" 2>/dev/null; }; then
+        printf '  --uploaded-prior-to <datetime>\n'
+    fi
     exit 0
 fi
 printf '%s\n' "$*" >> "${FAKE_LOG}"
