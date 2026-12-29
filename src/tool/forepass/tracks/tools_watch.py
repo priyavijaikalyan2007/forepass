@@ -8,7 +8,7 @@
 # COMPONENT: ForePassToolsWatch
 # PURPOSE: The source "watch" of `forepass tools check` (#492): compares each part of tools.parts.toml with its
 #   baseline. It reads each repository's state, license, owner, and tag, each image tag's digest, and each
-#   package's maintainers.
+#   package's maintainers. It reads each notice of deprecation from the registries and the repository (#502).
 # RELATES: [[ForePassToolsCheck]] [[ForePassToolParts]] [[ForePassHttpFetch]]
 # FLOW: parts -> GitHub's API, git's ls-refs, each registry's manifest by HEAD, each registry's maintainers -> items
 # SECURITY: Reads only fixed hosts, over HTTPS. A registry's token comes from that registry's own token host, which
@@ -21,7 +21,14 @@ Each check gives items of one kind:
 
 - `repository-archived`, `repository-inactive`, `repository-moved`,
   `repository-gone`, and `owner-changed`, from GitHub's API, by the
-  repository's ID.
+  repository's ID. An inactive repository is listed, not an item, unless the
+  setting tools_check_inactive is "item", since no push can mean that a tool is
+  complete.
+- `repository-deprecated`, when the repository's description, or the README of
+  an inactive repository, says that the project is deprecated, abandoned, or
+  superseded.
+- `package-deprecated`, when the package's registry marks it so in its own
+  field, such as npm's `deprecated` or Maven's `<relocation>`.
 - `license-changed`, when the default branch now has a definite SPDX license
   that is not the baseline's.
 - `tag-moved` and `tag-gone`, from git's ls-refs on the repository.
@@ -33,6 +40,7 @@ Each check gives items of one kind:
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import urllib.parse
@@ -46,7 +54,7 @@ from forepass.tracks.tools_check import Item, Outcome, Unchecked, plain
 # The hosts of this source. A registry's token host is fixed here, and never taken from an answer.
 HOSTS = ("api.github.com", "github.com", "gitlab.ow2.org", "registry-1.docker.io", "auth.docker.io", "ghcr.io",
          "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org", "azuresearch-usnc.nuget.org",
-         "azuresearch-ussc.nuget.org", "hackage.haskell.org")
+         "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org", "proxy.golang.org")
 GITHUB = "https://api.github.com"
 # The media types of an image index and of one manifest, OCI's and Docker's, so a registry answers with the stored
 # manifest, whose digest is the pin's.
@@ -65,6 +73,75 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$")
 # GitHub's answer for a license that it cannot name.
 _NO_LICENSE = ("", "NOASSERTION", "NONE")
+# A project's own notice that it is deprecated, abandoned, or superseded (#502). Each pattern names the project as
+# its subject, as "This project is no longer maintained" does, or stands alone on its line, as "# Deprecated!"
+# does, so that a deprecated option or a link to an archive does not count. Checked on request, tslint,
+# golang/protobuf, and each README of the record on 29 December 2026.
+_SUBJECT = (r"(this|the)\s+(project|repository|repo|library|package|tool|plugin|module|extension|analy[sz]ers?|"
+            r"linter|action|software|code\s*base)")
+_STATE = (r"(deprecated|unmaintained|abandoned|archived|obsolete|discontinued|superseded|end[- ]of[- ]life|"
+          r"no\s+longer\s+(actively\s+)?(being\s+)?(maintained|developed|supported|updated))")
+_NOTICES = (
+    re.compile(rf"\b{_SUBJECT}\s+(is|has\s+been|was)\s+(now\s+|officially\s+)?{_STATE}", re.IGNORECASE),
+    re.compile(r"^\W*(deprecated|unmaintained|archived|abandoned|discontinued|no\s+longer\s+maintained)\W*$",
+               re.IGNORECASE),
+    re.compile(r"^\W*(deprecat(ed|ion)(\s+(notice|warning))?)\s*[:!]", re.IGNORECASE),
+)
+# A Markdown link, whose text stays, and a bare URL or an HTML tag, which go. A URL holds words such as "archive"
+# that are no notice.
+_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_LINKS = re.compile(r"https?://\S+|<[^>]*>")
+# Markdown's marks of emphasis: an asterisk, a backtick, and an underscore at the edge of a word, not inside a name.
+_EMPHASIS = re.compile(r"[*`]|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
+_INACTIVE_CLASSIFIER = "Development Status :: 7 - Inactive"
+_NOTICE_LIMIT = 300
+
+
+def notice(text: str, names: Sequence[str] = ()) -> str:
+    """Returns the first line of a text that gives the project's own notice of deprecation, or empty.
+
+    Args:
+        text: A repository's description or README.
+        names: The project's own names, such as "tslint", for a notice such as "TSLint is deprecated".
+    """
+    own = [re.compile(rf"\b{re.escape(name)}\s+(is|has\s+been|was)\s+(now\s+|officially\s+)?{_STATE}",
+                      re.IGNORECASE) for name in names if name]
+    for line in text.splitlines():
+        line = re.sub(r"\s+", " ", _EMPHASIS.sub("", _LINKS.sub(" ", _LINK.sub(r"\1", line)))).strip()
+        if line and any(pattern.search(line) for pattern in (*_NOTICES, *own)):
+            return plain(line)[:_NOTICE_LIMIT]
+    return ""
+
+
+def go_deprecation(mod: str) -> str:
+    """Returns the message of a `// Deprecated:` comment of a go.mod file, or empty.
+
+    Go's reference says that the comment is a paragraph that starts with "Deprecated:", just before the module
+    directive or on its line.
+    """
+    lines = mod.splitlines()
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if not re.match(r"module(\s|\(|$)", stripped):
+            continue
+        comments: list[str] = []
+        before = index - 1
+        while before >= 0 and lines[before].strip().startswith("//"):
+            comments.insert(0, lines[before].strip()[2:].strip())
+            before -= 1
+        paragraphs: list[list[str]] = [[]]
+        for comment in comments:
+            if comment:
+                paragraphs[-1].append(comment)
+            else:
+                paragraphs.append([])
+        if "//" in stripped:
+            paragraphs.append([stripped.split("//", 1)[1].strip()])
+        for paragraph in paragraphs:
+            if paragraph and paragraph[0].startswith("Deprecated:"):
+                return " ".join(paragraph).removeprefix("Deprecated:").strip() or "Deprecated."
+        return ""
+    return ""
 
 
 def image_reference(part: tool_parts.Part) -> tuple[str, str, str, str]:
@@ -114,6 +191,7 @@ class Watch:
         outcome: Where the items, the parts not checked, and the parts not covered go.
         today: The day of the run.
         inactive_days: The days with no push after which a repository counts as inactive.
+        inactive: "list" lists an inactive repository that gives no notice, and "item" makes it an item.
     """
 
     client: http_fetch.Fetch
@@ -121,7 +199,9 @@ class Watch:
     outcome: Outcome
     today: date = field(default_factory=date.today)
     inactive_days: int = 365
+    inactive: str = "list"
     _checked: set[str] = field(default_factory=set)
+    _deprecated: dict[str, set[str]] | None = None
 
     def run(self, parts: Sequence[tool_parts.Part]) -> None:
         """Runs each check over the parts."""
@@ -129,6 +209,7 @@ class Watch:
         self.tags(parts)
         self.images(parts)
         self.maintainers(parts)
+        self.notices(parts)
         self.outcome.checked["watch"] = len(self._checked)
 
     def _item(self, kind: str, parts: Sequence[tool_parts.Part], subject: str, detail: str, state: str = "") -> None:
@@ -202,10 +283,25 @@ class Watch:
             day = datetime.fromisoformat(pushed).date()
         except ValueError:
             day = None
-        if day is not None and (self.today - day).days > self.inactive_days and data.get("archived") is not True:
-            self._item("repository-inactive", group, subject,
-                       f"The repository had no push since {day.isoformat()}, which is more than {self.inactive_days}"
-                       " days, as the global setting tools_check_inactive_days allows.")
+        inactive = day is not None and (self.today - day).days > self.inactive_days and data.get("archived") is not True
+        names = (full_name.rsplit("/", 1)[-1], *[part.name for part in group])
+        said, where = notice(str(data.get("description") or ""), names), "description"
+        if not said and inactive:
+            # A search of prose is a heuristic, so the README is read only when the repository is inactive.
+            said, where = self._readme_notice(data, names, subject), "README"
+        if said:
+            self._item("repository-deprecated", group, subject,
+                       f"The project's {where} says: \"{said}\". Check whether it names a successor, and plan to"
+                       " replace the part.", state=said)
+        if inactive and day is not None:
+            text = ("It also gives the notice above." if said else
+                    "Its description and README give no notice that it is deprecated, abandoned, or superseded, so"
+                    " it may be complete.")
+            entry = Item(kind="repository-inactive", subject=subject, parts=tuple(part.name for part in group),
+                         detail=f"The repository had no push since {day.isoformat()}, which is more than"
+                                f" {self.inactive_days} days, as the global setting tools_check_inactive_days"
+                                f" allows. {text}")
+            (self.outcome.items if self.inactive == "item" or said else self.outcome.listed).append(entry)
         license_data = data.get("license")
         spdx = str(license_data.get("spdx_id") or "") if isinstance(license_data, dict) else ""
         for part in group:
@@ -216,6 +312,29 @@ class Watch:
                            f"The default branch of {first.repository} now has the license {plain(spdx)}, and the"
                            f" baseline at the tag {part.tag} was {part.license}. A later release may have the new"
                            " license.", state=plain(spdx))
+
+    def _readme_notice(self, data: dict[str, object], names: Sequence[str], subject: str) -> str:
+        """Returns the notice in a repository's README, or empty when it has none or no README."""
+        try:
+            readme = self.github_get(f"{GITHUB}/repositories/{data.get('id')}/readme")
+        except http_fetch.FetchError as error:
+            if error.status != 404:
+                self._unchecked(f"the README of {subject.removeprefix('the repository of ')}", error)
+            return ""
+        except json.JSONDecodeError as error:
+            self._unchecked(f"the README of {subject.removeprefix('the repository of ')}", error)
+            return ""
+        content = readme.get("content") if isinstance(readme, dict) else None
+        if not isinstance(content, str) or readme.get("encoding") != "base64":
+            self._unchecked(f"the README of {subject.removeprefix('the repository of ')}",
+                            "GitHub's answer held no README in base64")
+            return ""
+        try:
+            text = base64.b64decode(content).decode("utf-8", "replace")
+        except ValueError as error:
+            self._unchecked(f"the README of {subject.removeprefix('the repository of ')}", error)
+            return ""
+        return notice(text, names)
 
     # Tags -------------------------------------------------------------------------------------------------------
 
@@ -331,6 +450,35 @@ class Watch:
                            f"The names that may publish it changed: {change}. A new name can publish a release, so"
                            " review the next upgrade of this part closely.", state=",".join(names))
 
+    # Notices ----------------------------------------------------------------------------------------------------
+
+    def notices(self, parts: Sequence[tool_parts.Part]) -> None:
+        """Reads each registry's own field for a notice that the pinned package is deprecated."""
+        reader = _Notices(self.client)
+        for part in parts:
+            if not part.package or part.purl_type == "github":
+                # A release on GitHub has no registry, and its repository's description and README stand in.
+                continue
+            if part.purl_type not in _NOTICE_TYPES:
+                self._uncovered(part, "the source reads no field of deprecation for this kind of package")
+                continue
+            subject = f"the package {part.name}"
+            try:
+                said = reader.read(part)
+            except (http_fetch.FetchError, json.JSONDecodeError, KeyError, TypeError, ValueError,
+                    AttributeError) as error:
+                self._unchecked(subject, error)
+                continue
+            self._checked.add(part.name)
+            if said:
+                said = plain(said)[:_NOTICE_LIMIT]
+                self._item("package-deprecated", [part], subject,
+                           f"{said} Check what it names as a successor, and plan to replace the part.", state=said)
+
+
+# The kinds of package whose registry has a field of deprecation that this source reads.
+_NOTICE_TYPES = ("npm", "nuget", "maven", "pypi", "golang", "hackage")
+
 
 def maintainers(client: http_fetch.Fetch, part: tool_parts.Part) -> tuple[str, ...]:
     """Returns the sorted names that may publish a package, from its registry.
@@ -367,3 +515,96 @@ def maintainers(client: http_fetch.Fetch, part: tool_parts.Part) -> tuple[str, .
         data = json.loads(client.get(f"https://hackage.haskell.org/package/{path}/maintainers/"))
         names = [str(member.get("username", "")) for member in data.get("members", []) or []]
     return tuple(sorted({name for name in names if _NAME.fullmatch(name.removeprefix("organization:"))}))
+
+
+class _Notices:
+    """Reads each registry's own field for a notice of deprecation of one pinned package."""
+
+    def __init__(self, client: http_fetch.Fetch) -> None:
+        self.client = client
+        self._hackage_list: dict[str, list[str]] | None = None
+
+    def read(self, part: tool_parts.Part) -> str:
+        """Returns the registry's notice for the part's pinned version, or empty.
+
+        Raises:
+            http_fetch.FetchError: If the registry does not answer.
+        """
+        kind, path, version, _ = tool_parts.purl(part.package)
+        path = urllib.parse.unquote(path)
+        return getattr(self, f"_{kind}")(path, version)
+
+    def _npm(self, path: str, version: str) -> str:
+        data = json.loads(self.client.get(f"https://registry.npmjs.org/{path.replace('/', '%2F')}/"
+                                          f"{urllib.parse.quote(version, safe='')}"))
+        said = data.get("deprecated")
+        if said is True or (isinstance(said, str) and said.strip()):
+            return f"npm marks {version} deprecated: {said if isinstance(said, str) else 'with no message'}"
+        return ""
+
+    def _nuget(self, path: str, version: str) -> str:
+        leaf = json.loads(self.client.get(f"https://api.nuget.org/v3/registration5-semver1/{path.lower()}/"
+                                          f"{version.lower()}.json"))
+        entry = str(leaf.get("catalogEntry", ""))
+        if urllib.parse.urlsplit(entry).hostname != "api.nuget.org" or not entry.startswith("https://"):
+            raise http_fetch.FetchError("NuGet's registration named no catalog entry on api.nuget.org")
+        deprecation = json.loads(self.client.get(entry)).get("deprecation")
+        if not isinstance(deprecation, dict):
+            return ""
+        reasons = ", ".join(str(reason) for reason in deprecation.get("reasons", []) or [])
+        alternate = (deprecation.get("alternatePackage") or {}).get("id", "")
+        return (f"NuGet marks {version} deprecated ({reasons or 'no reason'})."
+                + (f" Its alternate package is {alternate}." if alternate else "")
+                + (f" {deprecation['message']}" if deprecation.get("message") else ""))
+
+    def _maven(self, path: str, version: str) -> str:
+        group, artifact = path.split("/", 1)
+        pom = self.client.get(f"https://repo1.maven.org/maven2/{group.replace('.', '/')}/{artifact}/{version}/"
+                              f"{artifact}-{version}.pom", accept="application/xml").decode("utf-8", "replace")
+        # Only the relocation in distributionManagement moves the artifact. maven-shade-plugin has its own
+        # <relocation>, which renames packages inside the jar, as pitest's does.
+        pom = re.sub(r"<!--.*?-->", "", pom, flags=re.DOTALL)
+        management = re.search(r"<distributionManagement>(.*?)</distributionManagement>", pom, re.DOTALL)
+        found = re.search(r"<relocation>(.*?)</relocation>", management.group(1), re.DOTALL) if management else None
+        if not found:
+            return ""
+        fields = {name: value.strip() for name, value in re.findall(r"<(\w+)>([^<]*)</\1>", found.group(1))}
+        target = ":".join(fields.get(name, "") for name in ("groupId", "artifactId", "version") if fields.get(name))
+        return (f"Maven Central relocates {version} to {target or 'another artifact'}."
+                + (f" {fields['message']}" if fields.get("message") else ""))
+
+    def _pypi(self, path: str, version: str) -> str:
+        simple = json.loads(self.client.get(f"https://pypi.org/simple/{path}/",
+                                            accept="application/vnd.pypi.simple.v1+json"))
+        status = simple.get("project-status") or {}
+        said = []
+        if isinstance(status, dict) and status.get("status", "active") != "active":
+            said.append(f"PyPI marks the project {status['status']}"
+                        + (f": {status['reason']}" if status.get("reason") else "."))
+        info = json.loads(self.client.get(f"https://pypi.org/pypi/{path}/{version}/json"))["info"]
+        if info.get("yanked"):
+            said.append(f"PyPI yanked {version}" + (f": {info['yanked_reason']}" if info.get("yanked_reason") else "."))
+        if _INACTIVE_CLASSIFIER in (info.get("classifiers") or []):
+            said.append(f"Its classifiers say {_INACTIVE_CLASSIFIER}.")
+        return " ".join(said)
+
+    def _golang(self, path: str, version: str) -> str:
+        del version
+        escaped = re.sub(r"[A-Z]", lambda match: "!" + match.group(0).lower(), path)
+        latest = str(json.loads(self.client.get(f"https://proxy.golang.org/{escaped}/@latest"))["Version"])
+        mod = self.client.get(f"https://proxy.golang.org/{escaped}/@v/{urllib.parse.quote(latest)}.mod",
+                              accept="text/plain").decode("utf-8", "replace")
+        said = go_deprecation(mod)
+        return f"The go.mod of {latest} says: Deprecated: {said}" if said else ""
+
+    def _hackage(self, path: str, version: str) -> str:
+        del version
+        if self._hackage_list is None:
+            data = json.loads(self.client.get("https://hackage.haskell.org/packages/deprecated"))
+            self._hackage_list = {str(entry.get("deprecated-package", "")): [str(name) for name in
+                                                                         entry.get("in-favour-of", []) or []]
+                             for entry in data}
+        if path not in self._hackage_list:
+            return ""
+        favoured = self._hackage_list[path]
+        return "Hackage marks the package deprecated" + (f" in favour of {', '.join(favoured)}." if favoured else ".")

@@ -268,6 +268,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "tools_check_nvd_cpe": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     "tools_reviewed_lapse_on_release": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     "tools_check_inactive_days": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
+    # Whether an inactive repository with no notice of deprecation is listed or is an item, which the user chose on
+    # 29 December 2026: no push can mean that a tool is complete (#502).
+    "tools_check_inactive": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -1019,6 +1022,20 @@ class Configuration:
             raise ForePassError("The setting 'tools_check_inactive_days' expects a whole number of days from 1 to"
                                 " 3650.")
         return value
+
+    def tools_check_inactive(self) -> str:
+        """Returns what `forepass tools check` does with an inactive repository that gives no notice: "list" or "item".
+
+        "list", the default, lists it without setting the exit status, since no push can mean that a tool is
+        complete, as the user said on 29 December 2026. A notice of deprecation is an item either way.
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        value = self.raw.get("tools_check_inactive", "list")
+        if value not in ("list", "item"):
+            raise ForePassError("The setting 'tools_check_inactive' expects \"list\" or \"item\".")
+        return str(value)
 
     def github_login(self) -> str:
         """Returns how `forepass tools check` calls GitHub: "token", "current", or "none".
@@ -1887,6 +1904,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "tools_check_nvd_cpe": lambda config: config.tools_check_nvd_cpe(),
     "tools_reviewed_lapse_on_release": lambda config: config.tools_reviewed_lapse_on_release(),
     "tools_check_inactive_days": lambda config: config.tools_check_inactive_days(),
+    "tools_check_inactive": lambda config: config.tools_check_inactive(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

@@ -198,7 +198,8 @@ def test_the_report_and_its_data_go_only_to_the_folder_of_out(tmp_path: Path) ->
                                           fetcher=_Launchpad(_published_as_pinned()))
     assert sorted(path.name for path in out.iterdir()) == ["tools-check.json", "tools-check.md"]
     data = json.loads((out / "tools-check.json").read_text(encoding="utf-8"))
-    assert data == {"items": [], "reviewed": [], "unchecked": [], "uncovered": [], "checked": {"ubuntu": _CHECKED},
+    assert data == {"items": [], "listed": [], "reviewed": [], "unchecked": [], "uncovered": [],
+                    "checked": {"ubuntu": _CHECKED},
                     "exit_code": 0}
     assert outcome.written == [out / "tools-check.md", out / "tools-check.json"]
 
@@ -235,6 +236,11 @@ def test_only_the_global_file_may_set_the_settings_of_tools_check(tmp_path: Path
     for bad in (0, 3651, True, "30"):
         with pytest.raises(ForePassError, match="'tools_check_inactive_days' expects a whole number"):
             configuration.Configuration(raw={"tools_check_inactive_days": bad}).tools_check_inactive_days()
+    assert configuration.Configuration(raw={}).tools_check_inactive() == "list"
+    assert configuration.Configuration(raw={"tools_check_inactive": "item"}).tools_check_inactive() == "item"
+    for bad in ("off", True, 1):
+        with pytest.raises(ForePassError, match="'tools_check_inactive' expects"):
+            configuration.Configuration(raw={"tools_check_inactive": bad}).tools_check_inactive()
     (target / "forepass.toml").write_text("tools_check_inactive_days = 30\n", encoding="utf-8")
     with pytest.raises(ForePassError, match="only the global file may set it"):
         configuration.load(target, global_path=None)

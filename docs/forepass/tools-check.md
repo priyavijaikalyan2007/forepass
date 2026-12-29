@@ -35,7 +35,7 @@ file.
 | `repository` | `api.github.com` | The advisories that each part's own repository publishes on GitHub |
 | `nvd` | `services.nvd.nist.gov` | The severity of each CVE that the other sources find |
 | `kev` | `www.cisa.gov` | Whether CISA's catalog lists a CVE as exploited |
-| `watch` | `api.github.com`, `github.com`, `gitlab.ow2.org`, `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `mcr.microsoft.com`, `pypi.org`, `registry.npmjs.org`, `api.nuget.org`, `azuresearch-usnc.nuget.org`, `azuresearch-ussc.nuget.org`, `hackage.haskell.org` | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers |
+| `watch` | `api.github.com`, `github.com`, `gitlab.ow2.org`, `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `mcr.microsoft.com`, `pypi.org`, `registry.npmjs.org`, `api.nuget.org`, `azuresearch-usnc.nuget.org`, `azuresearch-ussc.nuget.org`, `hackage.haskell.org`, `repo1.maven.org`, `proxy.golang.org` | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers. Each notice that a part is deprecated |
 
 Each source runs by default. The option `--source osv` reads that source
 alone. Repeat it to name more.
@@ -133,7 +133,9 @@ The source `watch` compares each part with its baseline in
 | Kind | What changed | From |
 |---|---|---|
 | `repository-archived` | The repository is archived, so its project makes no more fixes | GitHub's API |
-| `repository-inactive` | The repository had no push for more days than `tools_check_inactive_days` allows | GitHub's API |
+| `repository-inactive` | The repository had no push for more days than `tools_check_inactive_days` allows. It is listed, and not an item, unless `tools_check_inactive = "item"` | GitHub's API |
+| `repository-deprecated` | The repository's description, or the README of an inactive repository, says that the project is deprecated, abandoned, or superseded | GitHub's API |
+| `package-deprecated` | The package's registry marks it as deprecated in its own field | The package's registry |
 | `repository-moved` | GitHub names the repository by another name, with the same ID | GitHub's API |
 | `repository-gone` | GitHub has no repository with the ID | GitHub's API |
 | `owner-changed` | Another account or organization owns the repository | GitHub's API |
@@ -147,6 +149,29 @@ GitHub's API reads each repository once, by its ID, so a renamed repository
 still answers. The source reads only GitHub's API for a repository's state. A
 repository on another host, such as OW2's GitLab, is listed under "Not
 covered" for these checks, though its tags are still checked.
+
+No push for a year can mean that a tool is complete, not abandoned. So an
+inactive repository is listed under "Listed", and it does not set the exit
+status. What counts is the project's own notice that it is deprecated,
+abandoned, or superseded. That notice is an item, whatever the activity.
+
+Each registry gives its notice in a field of its own:
+
+| Registry | Field |
+|---|---|
+| npm | `deprecated` on the pinned version |
+| NuGet | `deprecation` in the pinned version's catalog entry, with its alternate package |
+| Maven Central | `<relocation>` in the pinned version's `<distributionManagement>` |
+| PyPI | `project-status` from PEP 792, a yanked pin, and the classifier `Development Status :: 7 - Inactive` |
+| Go | The `// Deprecated:` comment in the newest version's `go.mod` |
+| Hackage | Its list of deprecated packages |
+
+A repository's description is read for a notice too. Its README is read only
+when the repository is inactive, since a search of prose is less certain than
+a registry's field. A line counts when it names the project, as "This project
+is no longer maintained" or "TSLint is deprecated" does. It also counts when it
+stands alone, as "# Deprecated!" does. A link, such as a URL with "archive" in
+it, never counts.
 
 GitHub names no SPDX license for some repositories. Their baseline license was
 written from the license file, so only a definite license from GitHub can
@@ -282,8 +307,10 @@ With `--out`, the command writes two files:
 - `tools-check.md`, the report for people.
 - `tools-check.json`, the same items for tools.
 
-The report has two lists besides its items:
+The report has three lists besides its items:
 
+- **Listed**: something that a setting keeps from setting the exit status,
+  such as an inactive repository with no notice.
 - **Not checked**: a part that a source failed to check, such as when a
   service did not answer. It never counts as clean.
 - **Not covered**: a part that a source has nothing to read for, such as a
@@ -312,6 +339,7 @@ per-target `forepass.toml` that sets one fails.
 | `tools_check_nvd_cpe` | `true` or `false` | `false` |
 | `tools_reviewed_lapse_on_release` | `true` or `false` | `true` |
 | `tools_check_inactive_days` | A whole number of days, from 1 to 3650 | `365` |
+| `tools_check_inactive` | `"list"` or `"item"`, for an inactive repository with no notice | `"list"` |
 
 The option `--global-config` names the global file. See
 [Configuration](configuration.md).

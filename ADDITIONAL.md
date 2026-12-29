@@ -158,7 +158,11 @@ On 29 December 2026 the user chose the rules of the source `watch` of `forepass 
 - A repository is inactive when GitHub's `pushed_at` is more days ago than the global setting `tools_check_inactive_days`, which is 365 by default.
 - A change of maintainers is any name added to or removed from the list of the package's registry. The lists are PyPI's roles, npm's collaborators with write access, NuGet's owners, and Hackage's maintainers. The first list is from 29 December 2026.
 - A tag in an image's reference floats, and a newer build behind it is an item that sets the exit status. A release's tag, in the field `image_tag`, should never move.
-- Each kind of the source is an item that sets the exit status. An entry of `tools.reviewed.toml` can cover one by part and kind, with the state that it reviewed.
+- Each kind of the source is an item that sets the exit status, but for an inactive repository. An entry of `tools.reviewed.toml` can cover one by part and kind, with the state that it reviewed.
+
+Later on 29 December 2026 the user changed the rule for an inactive repository (#502). No activity can mean that a tool is complete, not abandoned. What counts is the project's notice that it is deprecated, abandoned, or superseded. So an inactive repository with no notice is listed, and it does not set the exit status. The global setting `tools_check_inactive = "item"` makes it an item.
+
+A notice is an item whatever the activity. It comes from the registry's own field of deprecation, from the repository's description, or from the README of an inactive repository. A line of prose counts only when it names the project or stands alone.
 
 ## Work tracking
 

@@ -51,10 +51,10 @@ SOURCES: dict[str, tuple[str, ...]] = {
     "nvd": ("services.nvd.nist.gov",),
     "kev": ("www.cisa.gov",),
     # The state of each part against its baseline (#492): its repository, its tag, its image tag, and its
-    # maintainers.
+    # maintainers, and each notice of deprecation (#502).
     "watch": ("api.github.com", "github.com", "gitlab.ow2.org", "registry-1.docker.io", "auth.docker.io", "ghcr.io",
               "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org", "azuresearch-usnc.nuget.org",
-              "azuresearch-ussc.nuget.org", "hackage.haskell.org"),
+              "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org", "proxy.golang.org"),
 }
 # The sources that find advisories. With any of them, the command also reads each registry, for a fix's date and
 # for the newest release.
@@ -143,6 +143,8 @@ class Outcome:
 
     Attributes:
         items: Each thing that needs a look.
+        listed: Each thing that the report lists without setting the exit status, such as an inactive repository
+            that gives no notice of deprecation.
         unchecked: Each part that a source did not check.
         uncovered: Each part that a source has no coverage for, such as an image for OSV. It is not a failure.
         checked: How many parts each source checked.
@@ -153,6 +155,7 @@ class Outcome:
     """
 
     items: list[Item] = field(default_factory=list)
+    listed: list[Item] = field(default_factory=list)
     unchecked: list[Unchecked] = field(default_factory=list)
     uncovered: list[Unchecked] = field(default_factory=list)
     checked: dict[str, int] = field(default_factory=dict)
@@ -223,6 +226,7 @@ def run_tools_check(
     config.tools_check_nvd_cpe()
     config.tools_reviewed_lapse_on_release()
     config.tools_check_inactive_days()
+    config.tools_check_inactive()
     outcome = Outcome()
     if not config.tools_check_network():
         for name in chosen:
@@ -271,7 +275,8 @@ def run_tools_check(
             from forepass.tracks import tools_watch
 
             tools_watch.Watch(client=client, github_get=checker.github_get, outcome=outcome,
-                              today=today or date.today(), inactive_days=config.tools_check_inactive_days()).run(parts)
+                              today=today or date.today(), inactive_days=config.tools_check_inactive_days(),
+                              inactive=config.tools_check_inactive()).run(parts)
     if (advisory or "watch" in chosen) and reviews:
         from forepass.tracks import tools_reviewed
 
@@ -461,6 +466,10 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
         lines += [f"- **{item.subject}** ({item.kind}): {item.detail} Reviewed on {review.reviewed.isoformat()}:"
                   f" {review.reason} Review it again by {review.review_by.isoformat()}."
                   for item, review in outcome.reviewed]
+    if outcome.listed:
+        lines += ["", "## Listed", "",
+                  "These do not set the exit status. A setting, such as tools_check_inactive, decides that.", ""]
+        lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.listed]
     lines += ["", "## Not checked", "", "A source failed for these, so they do not count as clean.", ""]
     lines += _grouped(outcome.unchecked) or ["Nothing."]
     if outcome.uncovered:
@@ -501,6 +510,7 @@ def _finish(outcome: Outcome, out: str | None) -> Outcome:
     folder.mkdir(parents=True, exist_ok=True)
     data = {
         "items": [item.__dict__ for item in outcome.items],
+        "listed": [item.__dict__ for item in outcome.listed],
         "reviewed": [{**item.__dict__, "review": {**review.__dict__, "reviewed": review.reviewed.isoformat(),
                                                   "review_by": review.review_by.isoformat()}}
                      for item, review in outcome.reviewed],

@@ -11,8 +11,10 @@
 #   FOREPASS_NETWORK_TESTS=1.
 # RELATES: [[ForePassToolsWatch]] [[ForePassToolsReviewed]]
 
+import base64
 import json
 import os
+import re
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -47,6 +49,23 @@ def _ls_refs(*lines: str) -> bytes:
     return b"".join(tools_watch.pkt_line(line + "\n") for line in lines) + b"0000"
 
 
+# Each registry's answer for a package that it does not mark as deprecated, in that registry's form.
+_QUIET: tuple[tuple[str, object], ...] = (
+    (r"^https://repo1\.maven\.org/maven2/.+\.pom$", b"<project><artifactId>x</artifactId></project>"),
+    (r"^https://pypi\.org/simple/[^/]+/$", {"name": "x", "project-status": {"status": "active"}}),
+    (r"^https://pypi\.org/pypi/[^/]+/[^/]+/json$",
+     {"info": {"yanked": False, "yanked_reason": None,
+               "classifiers": ["Development Status :: 5 - Production/Stable"]}}),
+    (r"^https://registry\.npmjs\.org/(?!-/)[^/]+/[^/]+$", {"name": "x", "version": "1"}),
+    (r"^https://api\.nuget\.org/v3/registration5-semver1/",
+     {"catalogEntry": "https://api.nuget.org/v3/catalog0/x.json"}),
+    (r"^https://api\.nuget\.org/v3/catalog0/", {"id": "x"}),
+    (r"^https://hackage\.haskell\.org/packages/deprecated$", [{"deprecated-package": "other", "in-favour-of": []}]),
+    (r"^https://proxy\.golang\.org/.+/@latest$", {"Version": "v1.0.0"}),
+    (r"^https://proxy\.golang\.org/.+\.mod$", b"module example.com/x\n\ngo 1.22\n"),
+)
+
+
 class _Services:
     """Answers GET, POST, and HEAD from tables, records each call, and refuses a manifest by GET."""
 
@@ -61,6 +80,8 @@ class _Services:
     def _answer(table: dict[str, object], url: str) -> object:
         value = table.get(url)
         if value is None:
+            value = next((answer for pattern, answer in _QUIET if re.match(pattern, url)), None)
+        if value is None:
             raise http_fetch.FetchError(f"no answer for {url}")
         if isinstance(value, int):
             raise http_fetch.FetchError(f"HTTP {value}", value)
@@ -74,7 +95,10 @@ class _Services:
 
     def post(self, url: str, body: bytes, **kwargs: object) -> bytes:
         self.calls.append(("POST", url, dict(kwargs.get("headers") or {})))
-        return self._answer(self.posts, url)
+        value = self.posts.get(url)
+        if value is None:
+            raise http_fetch.FetchError(f"no answer for {url}")
+        return value
 
     def head(self, url: str, **kwargs: object) -> dict[str, str]:
         self.calls.append(("HEAD", url, dict(kwargs.get("headers") or {})))
@@ -82,11 +106,16 @@ class _Services:
 
 
 def _run(parts: list[tool_parts.Part], services: _Services, repositories: dict[int, object] | None = None,
-         inactive_days: int = 365) -> Outcome:
+         inactive_days: int = 365, readmes: dict[int, object] | None = None, inactive: str = "list") -> Outcome:
     outcome = Outcome()
 
     def github_get(url: str) -> object:
-        value = (repositories or {}).get(int(url.rsplit("/", 1)[-1]))
+        if url.endswith("/readme"):
+            value = (readmes or {}).get(int(url.split("/")[-2]), 404)
+            if isinstance(value, str):
+                return {"encoding": "base64", "content": base64.b64encode(value.encode()).decode()}
+        else:
+            value = (repositories or {}).get(int(url.rsplit("/", 1)[-1]))
         if value is None:
             raise http_fetch.FetchError("no answer")
         if isinstance(value, int):
@@ -94,7 +123,7 @@ def _run(parts: list[tool_parts.Part], services: _Services, repositories: dict[i
         return value
 
     tools_watch.Watch(client=services, github_get=github_get, outcome=outcome, today=_TODAY,
-                      inactive_days=inactive_days).run(parts)
+                      inactive_days=inactive_days, inactive=inactive).run(parts)
     return outcome
 
 
@@ -109,7 +138,6 @@ def test_a_repository_that_matches_its_baseline_gives_nothing() -> None:
 
 @pytest.mark.parametrize(("changes", "kind", "words"), [
     ({"archived": True}, "repository-archived", "is archived"),
-    ({"pushed_at": "2025-12-28T10:00:00Z"}, "repository-inactive", "no push since 2025-12-28"),
     ({"full_name": "elsewhere/lib"}, "repository-moved", "now names the repository elsewhere/lib"),
     ({"full_name": "Demo/lib"}, "repository-moved", "now names the repository Demo/lib"),
     ({"owner": {"id": 8}}, "owner-changed", "has the ID 8, not 7"),
@@ -123,8 +151,131 @@ def test_each_change_of_a_repository_is_an_item(changes: dict[str, object], kind
 
 def test_a_push_inside_the_limit_is_active_and_the_limit_is_a_setting() -> None:
     within = {**_REPOSITORY, "pushed_at": "2025-12-29T10:00:00Z"}
-    assert _run([_LIB], _Services(), {70: within}).items == []
-    assert _kinds(_run([_LIB], _Services(), {70: within}, inactive_days=30)) == ["repository-inactive"]
+    active = _run([_LIB], _Services(), {70: within})
+    assert active.items == [] and active.listed == []
+    assert [item.kind for item in _run([_LIB], _Services(), {70: within}, inactive_days=30).listed] == [
+        "repository-inactive"]
+
+
+def test_an_inactive_repository_with_no_notice_is_listed_unless_the_setting_makes_it_an_item() -> None:
+    # No push can mean that a tool is complete, as the user said on 29 December 2026.
+    old = {**_REPOSITORY, "pushed_at": "2025-12-28T10:00:00Z"}
+    listed = _run([_LIB], _Services(), {70: old}, readmes={70: "# lib\n\nA library. It works.\n"})
+    assert listed.items == [] and listed.unchecked == []
+    assert [item.kind for item in listed.listed] == ["repository-inactive"]
+    assert "no push since 2025-12-28" in listed.listed[0].detail and "may be complete" in listed.listed[0].detail
+    assert _kinds(_run([_LIB], _Services(), {70: old}, inactive="item")) == ["repository-inactive"]
+
+
+def test_an_inactive_repository_s_readme_notice_is_an_item_and_an_active_one_s_readme_is_not_read() -> None:
+    old = {**_REPOSITORY, "pushed_at": "2025-12-28T10:00:00Z"}
+    readme = "# lib\n\n**This project is no longer maintained.** Use [other](https://example.com/archive) instead.\n"
+    outcome = _run([_LIB], _Services(), {70: old}, readmes={70: readme})
+    assert _kinds(outcome) == ["repository-deprecated", "repository-inactive"] and outcome.listed == []
+    deprecated = next(item for item in outcome.items if item.kind == "repository-deprecated")
+    assert deprecated.state == "This project is no longer maintained. Use other instead."
+    assert "README says" in deprecated.detail
+    assert _run([_LIB], _Services(), {70: _REPOSITORY}, readmes={70: readme}).items == []
+
+
+def test_a_description_s_notice_is_an_item_whatever_the_activity() -> None:
+    outcome = _run([_LIB], _Services(), {70: {**_REPOSITORY, "description": "DEPRECATED: use lib2."}})
+    assert _kinds(outcome) == ["repository-deprecated"] and "description says" in outcome.items[0].detail
+
+
+def test_a_readme_that_github_cannot_give_is_not_checked_and_a_missing_one_has_no_notice() -> None:
+    old = {**_REPOSITORY, "pushed_at": "2025-12-28T10:00:00Z"}
+    assert _run([_LIB], _Services(), {70: old}, readmes={70: 404}).unchecked == []
+    failed = _run([_LIB], _Services(), {70: old}, readmes={70: 500})
+    assert [entry.subject for entry in failed.unchecked] == ["the README of lib"]
+
+
+@pytest.mark.parametrize(("line", "names", "found"), [
+    ("# Deprecated!", (), True),
+    (":warning: __TSLint is deprecated.__", ("tslint",), True),
+    ("This repository is archived and no longer accepts new issues.", (), True),
+    ("The library has been superseded by lib2.", (), True),
+    ("This plugin is no longer actively maintained.", (), True),
+    ("DEPRECATION NOTICE: see lib2.", (), True),
+    ("my_tool is deprecated in favor of other_tool.", ("my_tool",), True),
+    # A link to an archive, a deprecated option, another project's end of life, and a branch are no notice.
+    ("- [Write an analyzer](https://docs.microsoft.com/en-us/archive/msdn-magazine/2014/x)", (), False),
+    ("The --fast option is deprecated, so use --quick.", (), False),
+    ("Python 3.8 is end of life, so this tool needs 3.9.", ("tool",), False),
+    ("Deprecated options are listed below.", (), False),
+])
+def test_a_notice_names_the_project_or_stands_alone(line: str, names: tuple[str, ...], found: bool) -> None:
+    assert bool(tools_watch.notice(f"Intro.\n{line}\nMore.", names)) is found
+
+
+@pytest.mark.parametrize(("mod", "message"), [
+    ('// Deprecated: Use the "google.golang.org/protobuf" module instead.\nmodule github.com/golang/protobuf\n',
+     'Use the "google.golang.org/protobuf" module instead.'),
+    ("// A module.\n//\n// Deprecated: use v2.\n// It moved.\nmodule example.com/x\n", "use v2. It moved."),
+    ("module example.com/x // Deprecated: use y.\n", "use y."),
+    ("// This is not Deprecated: here.\nmodule example.com/x\n", ""),
+    ("module example.com/x\n\n// Deprecated: after the module, not a notice.\ngo 1.22\n", ""),
+])
+def test_go_s_deprecation_is_a_paragraph_that_starts_with_its_word(mod: str, message: str) -> None:
+    assert tools_watch.go_deprecation(mod) == message
+
+
+def _package(package: str) -> tool_parts.Part:
+    return tool_parts.Part(name="p", used_by=("t",), named_in=("x",), package=package)
+
+
+@pytest.mark.parametrize(("package", "gets", "words"), [
+    ("pkg:npm/request@2.88.2", {"https://registry.npmjs.org/request/2.88.2":
+                                {"deprecated": "request has been deprecated, see the issue"}},
+     "npm marks 2.88.2 deprecated: request has been deprecated"),
+    ("pkg:nuget/WindowsAzure.Storage@9.3.3", {
+        "https://api.nuget.org/v3/registration5-semver1/windowsazure.storage/9.3.3.json":
+            {"catalogEntry": "https://api.nuget.org/v3/catalog0/data/w.json"},
+        "https://api.nuget.org/v3/catalog0/data/w.json": {"deprecation": {
+            "reasons": ["Legacy"], "message": "It is obsolete.", "alternatePackage": {"id": "Azure.Storage.Common"}}}},
+     "NuGet marks 9.3.3 deprecated (Legacy). Its alternate package is Azure.Storage.Common. It is obsolete."),
+    ("pkg:maven/mysql/mysql-connector-java@8.0.33", {
+        "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.33/mysql-connector-java-8.0.33.pom":
+            b"<project><distributionManagement><relocation><groupId>com.mysql</groupId>"
+            b"<artifactId>mysql-connector-j</artifactId><message>Moved.</message></relocation>"
+            b"</distributionManagement></project>"},
+     "Maven Central relocates 8.0.33 to com.mysql:mysql-connector-j. Moved."),
+    ("pkg:pypi/oldpkg@1.0", {"https://pypi.org/simple/oldpkg/": {"project-status": {"status": "deprecated",
+                                                                                 "reason": "Use newpkg."}}},
+     "PyPI marks the project deprecated: Use newpkg."),
+    ("pkg:pypi/oldpkg@1.0", {"https://pypi.org/pypi/oldpkg/1.0/json": {"info": {
+        "yanked": True, "yanked_reason": "Broken.", "classifiers": ["Development Status :: 7 - Inactive"]}}},
+     "PyPI yanked 1.0: Broken. Its classifiers say Development Status :: 7 - Inactive."),
+    ("pkg:golang/github.com/golang/protobuf@v1.5.0", {
+        "https://proxy.golang.org/github.com/golang/protobuf/@latest": {"Version": "v1.5.4"},
+        "https://proxy.golang.org/github.com/golang/protobuf/@v/v1.5.4.mod":
+            b"// Deprecated: Use google.golang.org/protobuf instead.\nmodule github.com/golang/protobuf\n"},
+     "The go.mod of v1.5.4 says: Deprecated: Use google.golang.org/protobuf instead."),
+    ("pkg:hackage/OldPkg@1.0", {"https://hackage.haskell.org/packages/deprecated":
+                                [{"deprecated-package": "OldPkg", "in-favour-of": ["NewPkg"]}]},
+     "Hackage marks the package deprecated in favour of NewPkg."),
+])
+def test_each_registry_s_own_field_of_deprecation_is_an_item(package: str, gets: dict[str, object],
+                                                             words: str) -> None:
+    outcome = _run([_package(package)], _Services(gets=gets))
+    assert _kinds(outcome) == ["package-deprecated"] and outcome.unchecked == []
+    assert outcome.items[0].detail.startswith(words) and outcome.items[0].state.startswith(words.split(" ")[0])
+
+
+def test_a_package_that_its_registry_does_not_mark_gives_nothing_and_a_failure_is_not_checked() -> None:
+    assert _run([_package("pkg:npm/fine@1.0.0")], _Services()).items == []
+    pom = "https://repo1.maven.org/maven2/org/demo/gone/1.0/gone-1.0.pom"
+    failed = _run([_package("pkg:maven/org.demo/gone@1.0")], _Services(gets={pom: 404}))
+    assert failed.items == [] and [entry.subject for entry in failed.unchecked] == ["the package p"]
+    shaded = "https://repo1.maven.org/maven2/org/demo/shaded/1.0/shaded-1.0.pom"
+    shade = (b"<project><build><plugins><plugin><artifactId>maven-shade-plugin</artifactId><configuration>"
+             b"<relocations><relocation><pattern>org.objectweb.asm</pattern></relocation></relocations>"
+             b"</configuration></plugin></plugins></build><!-- <distributionManagement><relocation><groupId>x"
+             b"</groupId></relocation></distributionManagement> --></project>")
+    assert _run([_package("pkg:maven/org.demo/shaded@1.0")], _Services(gets={shaded: shade})).items == []
+    deb = _run([_package("pkg:deb/ubuntu/git@1:2.43.0-1ubuntu7.5?arch=amd64")], _Services())
+    assert ("p", "the source reads no field of deprecation for this kind of package") in [
+        (entry.subject, entry.reason) for entry in deb.uncovered]
 
 
 def test_a_license_that_github_cannot_name_never_differs_from_one_written_by_hand() -> None:
@@ -299,12 +450,20 @@ def test_the_command_runs_the_source_and_names_its_hosts(tmp_path: Path) -> None
 
     class _GitHub(_Services):
         def get(self, url: str, **kwargs: object) -> bytes:
+            if url.endswith("/readme"):
+                raise http_fetch.FetchError("HTTP 404", 404)
             return json.dumps({**_REPOSITORY, "pushed_at": "2026-10-01T00:00:00Z"}).encode()
 
     outcome = tools_check.run_tools_check(global_config=str(config), sources=["watch"], fetcher=services,
                                           github_fetcher=_GitHub(), parts=[_LIB], environ={}, today=_TODAY)
-    assert _kinds(outcome) == ["repository-inactive"] and outcome.exit_code == tools_check.EXIT_FOUND
-    assert "registry-1.docker.io" in outcome.report and "watch, 1 part(s)" in outcome.report
+    assert outcome.items == [] and outcome.exit_code == tools_check.EXIT_CLEAN
+    assert [item.kind for item in outcome.listed] == ["repository-inactive"] and "## Listed" in outcome.report
+    assert "registry-1.docker.io" in outcome.report and "repo1.maven.org" in outcome.report
+    assert "watch, 1 part(s)" in outcome.report
+    config.write_text(config.read_text(encoding="utf-8") + 'tools_check_inactive = "item"\n', encoding="utf-8")
+    item = tools_check.run_tools_check(global_config=str(config), sources=["watch"], fetcher=services,
+                                       github_fetcher=_GitHub(), parts=[_LIB], environ={}, today=_TODAY)
+    assert _kinds(item) == ["repository-inactive"] and item.exit_code == tools_check.EXIT_FOUND
 
 
 @pytest.mark.skipif(os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
@@ -317,6 +476,13 @@ def test_the_real_services_confirm_the_record_and_find_a_planted_change() -> Non
     planted = [replace(by_name["pitest"], commit=_SHA),
                replace(by_name["eclipse-temurin 25"], image="eclipse-temurin:25-jdk-noble@" + _PIN),
                replace(by_name["pyyaml"], maintainers=by_name["pyyaml"].maintainers[1:])]
+    # Packages that their registries mark as deprecated, each checked by hand on 29 December 2026.
+    deprecated = {"request": "pkg:npm/request@2.88.2", "WindowsAzure.Storage": "pkg:nuget/WindowsAzure.Storage@9.3.3",
+                  "mysql-connector-java": "pkg:maven/mysql/mysql-connector-java@8.0.33",
+                  "golang/protobuf": "pkg:golang/github.com/golang/protobuf@v1.5.4",
+                  "AERN-Basics": "pkg:hackage/AERN-Basics@2011.1.0.1"}
+    planted += [tool_parts.Part(name=name, used_by=("t",), named_in=("x",), package=package)
+                for name, package in deprecated.items()]
     token = os.environ.get("FOREPASS_GITHUB_TOKEN", "")
     hosts = frozenset(tools_watch.HOSTS)
     github = http_fetch.Fetcher(hosts=hosts, tokens={"api.github.com": token} if token else {})
@@ -326,7 +492,7 @@ def test_the_real_services_confirm_the_record_and_find_a_planted_change() -> Non
     assert outcome.unchecked == []
     found = {(item.kind, item.parts) for item in outcome.items}
     planted_changes = {("image-newer-build", ("eclipse-temurin 25",)), ("maintainers-changed", ("pyyaml",)),
-                       ("tag-moved", ("pitest",))}
+                       ("tag-moved", ("pitest",)), *[("package-deprecated", (name,)) for name in deprecated]}
     assert planted_changes <= found, planted_changes - found
 
 

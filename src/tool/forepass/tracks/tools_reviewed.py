@@ -52,9 +52,9 @@ _ADVISORY_KINDS = ("advisory", "advisory-unread")
 # state, such as a new license or digest, which the entry must name.
 WATCH_KINDS = ("repository-archived", "repository-inactive", "repository-moved", "repository-gone", "owner-changed",
                "license-changed", "tag-moved", "tag-gone", "image-newer-build", "image-tag-moved", "image-tag-gone",
-               "maintainers-changed")
+               "maintainers-changed", "repository-deprecated", "package-deprecated")
 _STATEFUL = ("repository-moved", "owner-changed", "license-changed", "tag-moved", "image-newer-build",
-             "image-tag-moved", "maintainers-changed")
+             "image-tag-moved", "maintainers-changed", "repository-deprecated", "package-deprecated")
 _KEYS = ("parts", "version", "reason", "reviewed", "review_by")
 _OPTIONAL = ("advisory", "kind", "state")
 _ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+$")
