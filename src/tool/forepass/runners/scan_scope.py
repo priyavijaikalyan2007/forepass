@@ -193,6 +193,10 @@ class ScanScope:
         """Returns whether the scope leaves out any path beyond the default exclusions."""
         return bool(self.exclude_paths or self.ignored_paths or self.pattern_paths or self.slice_paths)
 
+    def excluded_prefixes(self) -> tuple[str, ...]:
+        """Returns each path prefix out of the scope, from each source, as a run records it."""
+        return self._all_prefixes()
+
     def _all_prefixes(self) -> tuple[str, ...]:
         """Returns every excluded path prefix, from each source."""
         return (*self.exclude_paths, *self.ignored_paths, *self.pattern_paths)

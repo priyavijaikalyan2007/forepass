@@ -28,6 +28,7 @@ from collections.abc import Sequence
 from forepass.core import sarif
 from forepass.normalizer.comparison import ComparedFinding, DiffState, fingerprint_of
 from forepass.normalizer.core import FindingState, NormalizationReport
+from forepass.reports.run_comparison import RunComparison, entry_scope
 
 # The diff.md sections, in order, with the heading word for each state.
 _SECTIONS: tuple[tuple[DiffState, str], ...] = (
@@ -64,8 +65,67 @@ def from_report(report: NormalizationReport) -> list[ComparedFinding]:
     return compared
 
 
+def render_comparison(compared: RunComparison, *, header: Sequence[str] = ()) -> str:
+    """Builds diff.md from a comparison of two runs, as the scan and `forepass diff` both write it (#505).
+
+    Args:
+        compared: The comparison.
+        header: Lines that name the compared runs, shown under the title.
+    """
+    lines = list(header)
+    if compared.not_checked:
+        lines.append(
+            f"Not checked: {len(compared.not_checked)} earlier finding(s), since their runner, or the part of it that"
+            " found them, did not run in the current run. They are not fixed."
+        )
+    if compared.suppressed:
+        lines.append(
+            f"Suppressed: {len(compared.suppressed)} earlier finding(s) are suppressed in the current run, so they"
+            " are not fixed. The section below lists them."
+        )
+    if compared.out_of_scope:
+        lines.append(
+            f"Out of the scope: {len(compared.out_of_scope)} earlier finding(s) lie in a path that the current run"
+            " omitted, so they are not fixed. The section below lists them."
+        )
+    if compared.outside_slice:
+        lines.append(
+            f"Outside a slice: {compared.outside_slice} finding(s) lie in a path that only one of the runs covered."
+            " The diff omits them."
+        )
+    lines += compared.limits
+    entries = compared.new_entries if compared.new_entries is not None else compared.current_entries
+    changed = bool(compared.suppressed or compared.out_of_scope or entries)
+    text = render_markdown(
+        compared.compared, header=lines, newly=compared.newly_accepted(), other_change=changed
+    )
+    extra: list[str] = []
+    if entries:
+        known = compared.new_entries is not None
+        title = "New suppression entries" if known else "Suppression entries of the current run"
+        # A new entry can hide a finding, so each one shows, even when it matches nothing (D27).
+        extra += [f"## {title} ({len(entries)})", ""]
+        extra += [
+            f"- {entry.get('source', 'settings')}: {_suppression_scope(entry)}. It removed {count} finding(s)."
+            for entry, count in entries
+        ]
+        extra.append("")
+    for title, items in (("Suppressed since the baseline", compared.suppressed),
+                         ("Out of the scope since the baseline", compared.out_of_scope)):
+        if items:
+            extra += [f"## {title} ({len(items)})", ""]
+            extra += [_line(_compared(DiffState.UNCHANGED, tool, result, ())) for tool, result in _sorted(items)]
+            extra.append("")
+    return text + ("\n" + "\n".join(extra) if extra else "")
+
+
 def render_markdown(
-    compared: Sequence[ComparedFinding], *, fixed_without_detail: int = 0, header: Sequence[str] = ()
+    compared: Sequence[ComparedFinding],
+    *,
+    fixed_without_detail: int = 0,
+    header: Sequence[str] = (),
+    newly: Sequence[ComparedFinding] | None = None,
+    other_change: bool = False,
 ) -> str:
     """Builds diff.md: a count for each state, then a section for each state.
 
@@ -74,6 +134,8 @@ def render_markdown(
         fixed_without_detail: Fixed findings whose earlier result is unknown,
             because the baseline held only fingerprints.
         header: Lines that name the compared runs, shown under the title.
+        newly: The newly accepted risks, one for each register entry, or None to take each newly accepted finding.
+        other_change: Whether the comparison holds a change that no state shows, such as a new suppression.
 
     Returns:
         The Markdown text.
@@ -88,11 +150,13 @@ def render_markdown(
     for state, word in _SECTIONS:
         count = fixed_count if state is DiffState.ABSENT else len(by_state[state])
         lines.append(f"| {word.lower()} | {count} |")
-    newly = sorted((item for item in compared if item.newly_accepted), key=lambda item: (item.uri, item.rule_id))
+    if newly is None:
+        newly = sorted((item for item in compared if item.newly_accepted), key=lambda item: (item.uri, item.rule_id))
     lines.append(f"| newly accepted | {len(newly)} |")
     lines.append("")
 
-    if not by_state[DiffState.NEW] and not by_state[DiffState.UPDATED] and fixed_count == 0 and not newly:
+    quiet = not by_state[DiffState.NEW] and not by_state[DiffState.UPDATED] and fixed_count == 0 and not newly
+    if quiet and not other_change:
         lines += ["No change from the baseline.", ""]
 
     if newly:
@@ -112,6 +176,17 @@ def render_markdown(
             lines.append(f"- {fixed_without_detail} more fixed finding(s). The baseline did not record their details.")
         lines.append("")
     return "\n".join(lines)
+
+
+def _suppression_scope(entry: object) -> str:
+    """Describes what a suppression entry covers."""
+    return entry_scope(entry) if isinstance(entry, dict) else "an entry"
+
+
+def _sorted(entries: Sequence[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """Sorts findings by file, line, and rule."""
+    return sorted(entries, key=lambda entry: (_location_of(entry[1])[0], _location_of(entry[1])[1] or 0,
+                                              str(entry[1].get("ruleId", ""))))
 
 
 def render_sarif(compared: Sequence[ComparedFinding]) -> str:

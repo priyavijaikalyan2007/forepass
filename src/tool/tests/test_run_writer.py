@@ -19,7 +19,7 @@ from pathlib import Path
 
 from forepass.core import output_layout, sarif, tool_lock
 from forepass.normalizer import core as normalizer
-from forepass.reports import run_record, run_writer
+from forepass.reports import run_comparison, run_record, run_writer
 from forepass.runners import base
 
 
@@ -116,6 +116,11 @@ def _ran(*findings: sarif.Finding) -> base.RunnerResult:
     )
 
 
+def _view(baseline: dict) -> run_comparison.RunView:
+    """The baseline as the scan reads it from the earlier run's files."""
+    return run_comparison.RunView(entries=list(baseline.values()))
+
+
 def _baseline(*findings: sarif.Finding) -> dict:
     log = sarif.build_log("trufflehog", list(findings))
     return {r["partialFingerprints"]["forepass/v1"]: ("trufflehog", r) for r in log["runs"][0]["results"]}
@@ -125,7 +130,9 @@ def test_diff_names_the_file_line_and_rule_of_a_fixed_finding(tmp_path: Path) ->
     layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
     kept, gone = _finding("K1"), _finding("K2", line=4, rule="secret.gcp", uri="b.py")
     results = [_ran(kept)]
-    run_writer.write_run(layout, _report(results, baseline=_baseline(kept, gone)), results, inputs=_inputs(tmp_path))
+    earlier = _baseline(kept, gone)
+    run_writer.write_run(layout, _report(results, baseline=earlier), results, inputs=_inputs(tmp_path),
+                         previous=_view(earlier))
     diff = layout.report_path("diff").read_text(encoding="utf-8")
     assert "## Fixed findings (1)" in diff
     assert "secret.gcp" in diff and "b.py:4" in diff
@@ -134,7 +141,9 @@ def test_diff_names_the_file_line_and_rule_of_a_fixed_finding(tmp_path: Path) ->
 def test_diff_lists_an_updated_finding_with_what_changed(tmp_path: Path) -> None:
     layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
     results = [_ran(_finding("K1", line=9))]
-    run_writer.write_run(layout, _report(results, baseline=_baseline(_finding("K1", line=3))), results, inputs=_inputs(tmp_path))
+    earlier = _baseline(_finding("K1", line=3))
+    run_writer.write_run(layout, _report(results, baseline=earlier), results, inputs=_inputs(tmp_path),
+                         previous=_view(earlier))
     diff = layout.report_path("diff").read_text(encoding="utf-8")
     assert "## Updated findings (1)" in diff
     assert "a.py:9" in diff and "line" in diff
@@ -146,7 +155,9 @@ def test_diff_lists_unchanged_findings(tmp_path: Path) -> None:
     layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
     same = _finding("K1")
     results = [_ran(same)]
-    run_writer.write_run(layout, _report(results, baseline=_baseline(same)), results, inputs=_inputs(tmp_path))
+    earlier = _baseline(same)
+    run_writer.write_run(layout, _report(results, baseline=earlier), results, inputs=_inputs(tmp_path),
+                         previous=_view(earlier))
     diff = layout.report_path("diff").read_text(encoding="utf-8")
     assert "## Unchanged findings (1)" in diff
 

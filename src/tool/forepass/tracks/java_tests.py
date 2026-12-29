@@ -32,7 +32,7 @@ from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import core as normalizer
-from forepass.reports import run_record, run_writer
+from forepass.reports import run_comparison, run_record, run_writer
 from forepass.runners import base, scan_scope
 from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
 from forepass.runners.code_security.pit import Slice
@@ -165,8 +165,12 @@ def run_java_test_track(
         track=track,
         run_slice=run_slice.record(),
         baseline=chosen.record,
+        suppressed=run_comparison.suppressed_records(report, suppressions),
+        suppression_entries=run_comparison.entry_records(
+            resolved_config.suppressions(), resolved_config.suppression_sources
+        ),
     )
-    run_writer.write_run(layout, report, results, inputs=inputs)
+    run_writer.write_run(layout, report, results, inputs=inputs, previous=chosen.view)
     return code.CodeRunOutcome(
         layout=layout,
         results=results,

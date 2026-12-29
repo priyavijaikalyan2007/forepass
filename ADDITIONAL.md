@@ -216,6 +216,11 @@ Any other field, a wrong type, or an empty list of paths stops the run. With no 
 `version` matches the version of the finding's tool in `tools.lock`, and `message` matches a text in the finding's message.
 
 No entry removes the record of a suppression comment or of a tool's ignore file.
+
+Claude chose the details of #505 on 29 December 2026. The scan's `diff.md` and `forepass diff` call one comparison, `compare_runs`, which reads what each run recorded.
+
+An earlier finding that the current run suppressed or left out is not fixed. A fixed issue counts once, whatever tools reported it, and a new accepted risk counts once for each register entry.
+A suppression entry is new when the baseline had no entry with the same fields and source file.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

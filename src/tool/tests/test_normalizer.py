@@ -274,7 +274,7 @@ def test_an_accepted_finding_carries_an_external_suppression() -> None:
             "kind": "external",
             "status": "accepted",
             "justification": "A public test key.",
-            "properties": {"forepass/review_date": "2027-03-01"},
+            "properties": {"forepass/review_date": "2027-03-01", "forepass/register_key": _fp(finding)},
         }
     ]
     assert report.merged()[0].accepted is True

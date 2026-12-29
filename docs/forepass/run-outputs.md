@@ -165,6 +165,9 @@ runner reported can reach it.
 | `scope.findings_out_of_scope` | How many findings the tools reported in a path out of the scope, which the run omitted |
 | `scope.findings_outside_slice` | How many findings the tools reported outside the slice of a code run, which the run omitted |
 | `scope.unmasked_paths` | How many paths out of the scope were past the most that a container can hide, 256. The tools that scan in a container read them, and the run still omitted their findings |
+| `scope.excluded` | Each path prefix out of the scope, from each source. A later comparison reads it to tell a finding that the run omitted from a fixed one |
+| `suppressed` | Each finding that a suppression removed: its `fingerprint`, `rule`, `tool`, `path`, `origin`, and, for an entry, the index of its `entry`. It holds no message text |
+| `suppression_entries` | Each `[[suppressions]]` entry of the run, with its fields and the `source` file that holds it |
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target's repository, or null when the target is in no Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `target.identity` | Which target the run examined, for the choice of a baseline. `kind` is `git` for a repository with an `origin` remote, with `remote` and the target's `path` in the repository. Otherwise `kind` is `folder`, with the resolved `path` |
@@ -252,6 +255,31 @@ A finding of the earlier run is not fixed when the current run did not look
 for it. This happens when its tool was skipped or failed. It also happens when
 the tool could not check one part. A fuzz test that did not start is one
 example. A PIT module that ran out of time is another.
+
+The scan's `diff.md` and `forepass diff` use one comparison, so the same two
+runs give the same `diff.md`. Each reads what the runs recorded in their
+`run.json`. An earlier finding is not fixed in either one when the current run:
+
+- suppressed it, by a suppression entry or a ForePass comment. `diff.md` lists
+  it under "Suppressed since the baseline".
+- omitted it, since its path is out of the current run's scope, such as after
+  you add the path to `exclude_paths`. `diff.md` lists it under "Out of the
+  scope since the baseline".
+
+`diff.md`, `summary.md`, and `report.html` count a fixed issue once, as they
+count a new one, even when two tools reported it. `diff.md` lists each tool's
+result, and `diff.sarif` holds each one. A new accepted risk counts once for
+each register entry, even when its acceptance covers a second tool's result.
+
+A new suppression entry can hide a finding. So `summary.md` and `diff.md` name
+each entry that the baseline did not have, with its source file and what it
+covers. They name it even when it matches nothing, and they count the
+findings that it removed. A run with no baseline names each of its entries.
+
+A run from before 29 December 2026 recorded none of this. Then `diff.md` says
+what the comparison cannot prove. When the current run has no such record, a
+finding that it suppressed or omitted shows as fixed. When the baseline has
+no record of its entries, `diff.md` lists each entry of the current run.
 
 A code run on a slice looked only at its slice. So `forepass diff` compares
 only the paths that both runs covered, from the `slice` of each `run.json`. A

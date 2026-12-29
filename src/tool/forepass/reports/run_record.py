@@ -71,6 +71,9 @@ class RunInputs:
             holds paths, and a mutate or fuzz run's slice holds modules and classes.
         baseline: The baseline that the run compared with: "run_id" and "how", "automatic" or "explicit". An
             explicit baseline has "path" in place of "run_id". None when the run had no baseline.
+        suppressed: Each finding that a suppression removed: its fingerprint, rule, tool, path, origin, and the
+            index of its entry. A later comparison then tells a suppressed finding from a fixed one (#505).
+        suppression_entries: Each suppression entry of the configuration, with its source file.
     """
 
     started_at: dt.datetime
@@ -87,6 +90,8 @@ class RunInputs:
     track: str = "code"
     run_slice: Mapping[str, Sequence[str]] | None = None
     baseline: Mapping[str, str] | None = None
+    suppressed: Sequence[Mapping[str, object]] = ()
+    suppression_entries: Sequence[Mapping[str, object]] = ()
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -121,6 +126,8 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "runners": [_runner(result) for result in results],
         "outputs": _output_hashes(run_dir),
         "baseline": dict(inputs.baseline) if inputs.baseline is not None else None,
+        "suppressed": [dict(item) for item in inputs.suppressed],
+        "suppression_entries": [dict(item) for item in inputs.suppression_entries],
         # The run writer writes run.json last, so the marker says that each report is complete. A later run takes
         # only a finished run as its baseline (#504).
         "finished": True,
@@ -142,6 +149,9 @@ def scope_record(inputs: RunInputs) -> dict:
         "findings_out_of_scope": inputs.out_of_scope,
         "findings_outside_slice": inputs.outside_slice,
         "unmasked_paths": inputs.unmasked,
+        # Each path prefix out of the scope, so a later comparison tells a finding that the run left out from a
+        # fixed one (#505).
+        "excluded": sorted(inputs.scope.excluded_prefixes()),
     }
 
 

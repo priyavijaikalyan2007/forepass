@@ -418,6 +418,9 @@ class Configuration:
     """
 
     raw: Mapping[str, object]
+    # The file of each suppression entry, in the order of the merged list: a global path, or a path relative to the
+    # target root. Empty when the configuration did not come from files (#505).
+    suppression_sources: tuple[str, ...] = ()
 
     def output_folder(self) -> str | None:
         """Returns the configured output folder, relative to the target root, or None when unset.
@@ -1738,7 +1741,13 @@ def load(
         excluded += [str(item) for item in scoped.get("exclude_paths", [])]
         files.append(ConfigFile(Layer.FOLDER, folder / CONFIG_FILE_NAME))
         sources.append(path)
-    return LoadedConfiguration(config=Configuration(raw=merge_layers(layers, sources)), files=tuple(files))
+    entry_sources = tuple(
+        item.path.as_posix()
+        for item, (_layer, mapping) in zip(files, layers, strict=True)
+        for _entry in (mapping.get("suppressions") if isinstance(mapping.get("suppressions"), list) else ())
+    )
+    merged = Configuration(raw=merge_layers(layers, sources), suppression_sources=entry_sources)
+    return LoadedConfiguration(config=merged, files=tuple(files))
 
 
 def load_global(global_path: Path | None) -> Configuration:

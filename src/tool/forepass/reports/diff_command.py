@@ -29,14 +29,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core.errors import ForePassError
-from forepass.normalizer import comparison
 from forepass.normalizer.comparison import ComparedFinding, DiffState
-from forepass.reports import diff_report
-from forepass.runners import scan_scope
+from forepass.reports import diff_report, run_comparison
 
 _FINDINGS_FILE = "findings.sarif"
-_UNCHECKED_FILE = "unchecked.sarif"
-_RECORD_FILE = "run.json"
 
 
 @dataclass(frozen=True)
@@ -87,32 +83,15 @@ def run_diff(*, previous: str, current: str, out: str | None = None) -> DiffOutc
 
     out_dir = _output_folder(out, current_file, previous_label, current_label)
 
-    # Each run carries forward the earlier findings that it did not look for. The previous run's join its findings,
-    # and the current run's are neither present nor fixed, so the diff omits them and counts them.
-    previous_entries = comparison.entries_from_sarif(previous_log) + _carried(previous_file)
-    unchecked = {comparison.fingerprint_of(result) for _tool, result in _carried(current_file)} - {None}
-    kept = [entry for entry in previous_entries if comparison.fingerprint_of(entry[1]) not in unchecked]
-    current_entries = comparison.entries_from_sarif(current_log)
-    # A code run on a slice looked only at its slice. So the diff compares only the paths that both runs covered,
-    # and a finding outside one run's slice is neither fixed nor new (#469).
-    previous_slice, current_slice = _slice_of(previous_file), _slice_of(current_file)
-    in_both = [entry for entry in kept if not current_slice.excludes(scan_scope.uri_of(entry[1]))]
-    current_kept = [entry for entry in current_entries if not previous_slice.excludes(scan_scope.uri_of(entry[1]))]
-    outside = len(kept) - len(in_both) + len(current_entries) - len(current_kept)
-    compared = comparison.compare(in_both, current_kept)
+    # The scan writes its diff.md with the same comparison, so the two agree (#505).
+    compared_runs = run_comparison.compare_runs(
+        run_comparison.view_of_folder(previous_file, previous_log),
+        run_comparison.view_of_folder(current_file, current_log),
+    )
+    compared = compared_runs.compared
     out_dir.mkdir(parents=True, exist_ok=False)
     header = [f"Previous run: {previous_label}", f"Current run: {current_label}"]
-    if unchecked:
-        header.append(
-            f"Not checked: {len(unchecked)} earlier finding(s), since their runner, or the part of it that found them,"
-            " did not run in the current run. The diff omits them."
-        )
-    if outside:
-        header.append(
-            f"Outside a slice: {outside} finding(s) lie in a path that only one of the runs covered. The diff omits"
-            " them."
-        )
-    (out_dir / "diff.md").write_text(diff_report.render_markdown(compared, header=header), encoding="utf-8")
+    (out_dir / "diff.md").write_text(diff_report.render_comparison(compared_runs, header=header), encoding="utf-8")
     (out_dir / "diff.sarif").write_text(diff_report.render_sarif(compared), encoding="utf-8")
     return DiffOutcome(out_dir=out_dir, compared=compared)
 
@@ -126,30 +105,6 @@ def _findings_file(argument: str) -> tuple[Path, str]:
             f"'{argument}' has no {_FINDINGS_FILE}. Name a ForePass run folder or a {_FINDINGS_FILE} file."
         )
     return findings, findings.parent.name
-
-
-def _slice_of(findings: Path) -> scan_scope.ScanScope:
-    """Returns the slice of a code run, from `run.json` beside its findings file, or the whole target."""
-    record = findings.with_name(_RECORD_FILE)
-    if findings.name != _FINDINGS_FILE or not record.is_file() or record.is_symlink():
-        return scan_scope.ScanScope()
-    try:
-        data = json.loads(record.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return scan_scope.ScanScope()
-    found = data.get("slice") if isinstance(data, dict) else None
-    paths = found.get("paths") if isinstance(found, dict) else None
-    if not isinstance(paths, list):
-        return scan_scope.ScanScope()
-    return scan_scope.ScanScope(slice_paths=tuple(str(item).strip("/") for item in paths if str(item).strip("/")))
-
-
-def _carried(findings: Path) -> list[comparison.Entry]:
-    """Returns the earlier findings that a run carried forward, from `unchecked.sarif` beside its findings file."""
-    carried = findings.with_name(_UNCHECKED_FILE)
-    if findings.name != _FINDINGS_FILE or not carried.is_file() or carried.is_symlink():
-        return []
-    return comparison.entries_from_sarif(_read_sarif(carried))
 
 
 def _read_sarif(path: Path) -> dict:

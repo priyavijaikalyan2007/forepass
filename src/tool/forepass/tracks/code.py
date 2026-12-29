@@ -41,7 +41,7 @@ from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
-from forepass.reports import run_record, run_writer
+from forepass.reports import run_comparison, run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.archunit import ArchUnitRunner
@@ -296,8 +296,12 @@ def run_code_track(
         unmasked=scope.unmasked(target_path),
         run_slice=run_slice,
         baseline=chosen.record,
+        suppressed=run_comparison.suppressed_records(report, suppressions),
+        suppression_entries=run_comparison.entry_records(
+            resolved_config.suppressions(), resolved_config.suppression_sources
+        ),
     )
-    run_writer.write_run(layout, report, results, inputs=inputs)
+    run_writer.write_run(layout, report, results, inputs=inputs, previous=chosen.view)
     return CodeRunOutcome(
         layout=layout,
         results=results,
@@ -366,10 +370,12 @@ class Baseline:
     Attributes:
         entries: The earlier findings, by fingerprint.
         record: What run.json records of the choice, or None when the run had no baseline.
+        view: The baseline as `forepass diff` reads it, so the scan's diff.md agrees with it (#505).
     """
 
     entries: dict[str, comparison.Entry]
     record: dict[str, str] | None
+    view: run_comparison.RunView | None = None
 
 
 def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | None, match: RunMatch) -> Baseline:
@@ -384,7 +390,12 @@ def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | N
     if sarif_path.name == FINDINGS_FILE and carried.is_file() and not carried.is_symlink():
         for fingerprint, entry in _entries_from_sarif(carried).items():
             entries.setdefault(fingerprint, entry)
-    return Baseline(entries, record)
+    try:
+        log = json.loads(sarif_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        log = {}
+    view = run_comparison.view_of_folder(sarif_path, log if isinstance(log, dict) else {})
+    return Baseline(entries, record, view)
 
 
 def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:

@@ -32,6 +32,10 @@ Created: 2026
 
 ### Fixed
 
+- The scan's `diff.md` and `forepass diff` now use one comparison, so the same two runs give the same result (#505). Before, after you added a path to `exclude_paths` or a suppression covered a finding, the scan reported no fix and `forepass diff` reported one. Each run now records its suppressed findings and its scope in `run.json`, and both comparisons list such findings apart from the fixed ones.
+- `summary.md` and `diff.md` now name each new suppression entry, with its source file and what it covers, even when it matches nothing (#505). Before, neither named a new entry, and a diff with only a new entry said "No change from the baseline".
+- `summary.md` and `report.html` now count a fixed issue once, as they count a new one, even when two tools reported it (#505). `diff.md` now counts a new accepted risk once for each register entry.
+
 - A suppression entry with a field that ForePass would misread now stops the run when its file loads (#507). Before, a misspelled `rul` matched every rule, and `paths = "vendor/"` matched every path. The error names the file, the entry, and the field. An empty list of paths is now an error too, at every layer.
 - The suppression fields `version` and `message`, which the design brief describes, now narrow an entry (#507). Before, ForePass ignored them, so the entry applied to every version and message.
 - No suppression entry now removes the record of a suppression comment or of a tool's ignore file, in any mode (#507). Before, an entry for `forepass.suppression-comment` removed it.

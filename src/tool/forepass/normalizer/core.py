@@ -218,11 +218,16 @@ class NormalizationReport:
     unchecked_entries: list[comparison.Entry] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
-        """Returns the number of merged findings by state, plus fixed."""
+        """Returns the number of merged findings by state, plus fixed.
+
+        A fixed issue counts once, as a new one does, whatever tools reported it (#505). A fixed finding whose
+        earlier result the baseline did not hold counts as one issue.
+        """
         counts = {state.value: 0 for state in FindingState}
         for finding in self.merged():
             counts[finding.state.value] += 1
-        counts[FindingState.FIXED.value] = len(self.fixed)
+        without_detail = len(self.fixed) - len(self.fixed_entries)
+        counts[FindingState.FIXED.value] = merged_units(self.fixed_entries) + without_detail
         return counts
 
     def suppressed_count(self) -> int:
@@ -266,6 +271,22 @@ class NormalizationReport:
             )
         merged.sort(key=lambda finding: (finding.uri, finding.start_line or 0, finding.rule_id))
         return merged
+
+
+def merged_units(entries: Iterable[comparison.Entry]) -> int:
+    """Counts findings as the merged view does: one issue at one file and line, whatever its tools (#505)."""
+    findings = [
+        NormalizedFinding(
+            tool_name=tool_name,
+            rule_id=str(result.get("ruleId", "")),
+            uri=_uri_of(result),
+            fingerprint=_fingerprint_of(result) or "",
+            state=FindingState.FIXED,
+            result=result,
+        )
+        for tool_name, result in entries
+    ]
+    return len(NormalizationReport(findings=findings, fixed=[], suppressed=[]).merged())
 
 
 def _merged_state(members: Sequence[NormalizedFinding]) -> FindingState:
@@ -515,7 +536,11 @@ def _accepted_suppression(entry: RiskEntry) -> dict:
         "kind": "external",
         "status": "accepted",
         "justification": entry.reason,
-        "properties": {"forepass/review_date": entry.review_date.isoformat()},
+        # The register entry, so a comparison counts one new entry once, whatever tools share it (#505).
+        "properties": {
+            "forepass/review_date": entry.review_date.isoformat(),
+            "forepass/register_key": entry.fingerprint,
+        },
     }
 
 

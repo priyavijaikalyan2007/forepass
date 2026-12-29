@@ -28,7 +28,7 @@ from forepass.core import sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
-from forepass.reports import agent_brief, diff_report, html_report, run_record
+from forepass.reports import agent_brief, diff_report, html_report, run_comparison, run_record
 from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
 
@@ -41,6 +41,7 @@ def write_run(
     results: Sequence[base.RunnerResult],
     *,
     inputs: run_record.RunInputs,
+    previous: run_comparison.RunView | None = None,
 ) -> dict[str, Path]:
     """Writes the report files for one run.
 
@@ -49,21 +50,30 @@ def write_run(
         report: The normalized findings, fixed fingerprints, and suppressions.
         results: The raw results of each runner, used for the not-tested report.
         inputs: The start time, the target, and the pinned tools, for run.json.
+        previous: The baseline, as `forepass diff` would read it, or None for a run with no baseline.
 
     Returns:
         A mapping of the logical report name to the path written.
     """
     layout.ensure_inside(layout.run_dir)
     layout.run_dir.mkdir(parents=True, exist_ok=True)
+    slice_paths = inputs.run_slice.get("paths", ()) if inputs.run_slice is not None else ()
+    current = run_comparison.current_view(
+        report, excluded=inputs.scope.excluded_prefixes(), slice_paths=slice_paths, suppressed=inputs.suppressed,
+        suppression_entries=inputs.suppression_entries,
+    )
+    # With no baseline, each suppression entry is new, so the reports name it (D27).
+    no_baseline = run_comparison.RunView(entries=[], suppression_entries=())
+    compared = run_comparison.compare_runs(previous or no_baseline, current)
 
     written: dict[str, Path] = {}
     written["findings"] = _write(layout, "findings", _findings_sarif(report))
     if report.unchecked_entries:
         written["unchecked"] = _write(layout, "unchecked", _entries_sarif(report.unchecked_entries))
-    written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs))
+    written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs, compared))
     written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
     written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
-    written["diff"] = _write(layout, "diff", _diff_markdown(report))
+    written["diff"] = _write(layout, "diff", diff_report.render_comparison(compared))
     written["report"] = _write(layout, "report", html_report.render(report, results, run_id=layout.run_id))
     # run.json hashes every other file, so it is written last.
     record = run_record.build(inputs, run_id=layout.run_id, run_dir=layout.run_dir, results=results)
@@ -111,11 +121,16 @@ def _entries_sarif(entries: Sequence[tuple[str, dict]]) -> str:
 
 
 def _summary_markdown(
-    report: NormalizationReport, results: Sequence[base.RunnerResult], inputs: run_record.RunInputs
+    report: NormalizationReport,
+    results: Sequence[base.RunnerResult],
+    inputs: run_record.RunInputs,
+    compared: run_comparison.RunComparison,
 ) -> str:
     """Builds the human summary: counts, suppressions, and runner status."""
     merged = report.merged()
     counts = report.counts_by_state()
+    # A fixed issue counts once, as a new one does, whatever tools reported it (#505).
+    counts["fixed"] = compared.fixed_issues()
     levels = _level_counts(merged)
 
     lines = ["# ForePass run summary", "", "## Findings by state", ""]
@@ -140,6 +155,7 @@ def _summary_markdown(
         lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}, by {source}")
     if report.suppressed:
         lines.append("")
+    lines += _entry_lines(compared)
     lines += _accepted_risk_lines(report, inputs)
     lines += _scope_lines(inputs)
     lines += _findings_lines(merged)
@@ -350,18 +366,20 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
     return "\n".join(lines)
 
 
-def _diff_markdown(report: NormalizationReport) -> str:
-    """Builds the diff from the baseline, with each finding by file, line, and rule."""
-    compared = diff_report.from_report(report)
-    without_detail = len(report.fixed) - len(report.fixed_entries)
-    text = diff_report.render_markdown(compared, fixed_without_detail=without_detail)
-    if report.unchecked:
-        # The diff lists no unchecked finding as fixed. It names how many it omitted, and why.
-        text += (
-            f"\n{len(report.unchecked)} earlier finding(s) are not checked, since their runner, or the part of it that"
-            " found them, did not run. They are not fixed, and the next run compares against them.\n"
-        )
-    return text
+def _entry_lines(compared: run_comparison.RunComparison) -> list[str]:
+    """Names each new suppression entry once, with its source file and what it covers, even when it matches nothing."""
+    entries = compared.new_entries if compared.new_entries is not None else compared.current_entries
+    if not entries:
+        return []
+    title = "New suppression entries" if compared.new_entries is not None else "Suppression entries of this run"
+    lines = [f"### {title}", ""]
+    if compared.new_entries is None:
+        lines += ["The baseline did not record its entries, so this run cannot tell which are new.", ""]
+    lines += [
+        f"- {entry.get('source', 'settings')}: {run_comparison.entry_scope(entry)}. It removed {count} finding(s)."
+        for entry, count in entries
+    ]
+    return [*lines, ""]
 
 
 def category_table(merged: Sequence) -> list[str]:
