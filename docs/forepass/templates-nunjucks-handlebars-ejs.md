@@ -97,7 +97,7 @@ ForePass builds the image from `containers/template-js/Dockerfile`:
 containers/template-js/build.sh
 ```
 
-The base image is pinned by digest, and `package-lock.json` pins every package.
+The base image is pinned by digest, and `package-lock.json` pins every package. Each locked version is at least seven days old, and the build runs no package's install script.
 fastq 1.20.5, a dependency of ejs-lint, is newer than seven days, so an
 override keeps 1.20.3.
 

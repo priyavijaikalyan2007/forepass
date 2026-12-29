@@ -7,17 +7,20 @@
 
 # A self-built image for ESLint with the security plugins, a tool chain with no
 # official ForePass image. ForePass checks this Dockerfile in so a user can build
-# the image. The base image is pinned by digest, and every package is pinned by
-# an exact version in package.json. The ForePass flat config lives in the image,
-# so a target cannot disable a security rule through its own config.
+# the image. The base image is pinned by digest. package.json pins the direct
+# packages, and package-lock.json pins every package by version and SHA-512.
+# scripts/lock_npm_packages.sh writes the lock with npm's --before, so each
+# package is at least seven days old (#519). The ForePass flat config lives in
+# the image, so a target cannot disable a security rule through its own config.
 
 FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 # ESLint and the plugins install into /forepass, beside the ForePass config, so
 # the config resolves its plugins and ForePass never touches the target tree.
 WORKDIR /forepass
-COPY package.json ./
-RUN npm install --no-audit --no-fund --omit=dev && npm cache clean --force
+# npm ci installs exactly the locked tree, and --ignore-scripts runs no package's script.
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --omit=dev && npm cache clean --force
 COPY eslint.config.mjs ./
 
 # Run as the non-root user that the Node base image provides. ForePass also sets

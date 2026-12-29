@@ -26,7 +26,9 @@ mounted read-only.
 
 The Dockerfile pins the Node base image by digest, and
 `containers/eslint/package.json` pins ESLint and every plugin by an exact
-version. See `containers/README.md`. If the image is not built, the runner skips
+version. `package-lock.json` pins every package that they need, by version and
+SHA-512. Each locked version is at least seven days old, and the build runs no
+package's install script. See `containers/README.md`. If the image is not built, the runner skips
 with a hint, and the run continues.
 
 ## How it runs

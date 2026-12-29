@@ -14,7 +14,8 @@ FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6
 
 WORKDIR /forepass
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund --omit=dev && npm cache clean --force
+# --ignore-scripts runs no package's script (#519).
+RUN npm ci --ignore-scripts --no-audit --no-fund --omit=dev && npm cache clean --force
 COPY forepass_templates.mjs ./
 USER node
 ENTRYPOINT ["node", "/forepass/forepass_templates.mjs"]

@@ -19,8 +19,14 @@ a container registry, which would turn the local tag into a pinned digest.
 
 Each self-built image has its own folder here, with a `Dockerfile` and a
 `build.sh`. The Dockerfile pins the base image by digest and the tool by an
-exact version. A Node image installs the pinned packages, so no untrusted build
-script runs during the build.
+exact version.
+
+A Node image pins every package by version and SHA-512 in its
+`package-lock.json` (#519). `scripts/lock_npm_packages.sh` writes the lock
+with npm's `--before`, set to seven days ago, so each locked version is at
+least seven days old. The build runs `npm ci --ignore-scripts`, so it installs
+exactly the locked tree, and no package's install script runs. A network test,
+`test_node_images.py`, reads each locked version's time from npm's registry.
 
 A Python image pins every package that it holds, by exact version and SHA-256,
 in its `requirements.txt` (#319). That includes each package that the tool

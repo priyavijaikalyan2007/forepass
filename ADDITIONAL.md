@@ -172,6 +172,10 @@ The same day, the user narrowed "each part" to the parts that a Dockerfile or bu
 
 On 30 December 2026 the user changed that rule for Python (#319). Each Python image pins every package that it holds, by version and hash, and each one is a part. The packages that npm or Ubuntu bring in stay as before.
 
+On 30 December 2026 the user answered "Yes" to a question in #519, whose comment quotes it. The question asked whether to pin the ESLint image's npm packages, and to use the snapshot archives for apt. The other choice was to leave both unpinned. The pin meant a lock file written with npm's `--before`, set to seven days ago, and installed with `npm ci --ignore-scripts`.
+
+So each Node image locks every package by version and SHA-512, and its build runs no package's script. The apt installs read a snapshot of the archive that is at least seven days old. Whether each locked npm package is also a part is a separate question for the user.
+
 `tools.parts.toml` records each part of each tool, beside `tools.lock` (#489, #490). A change that adds or updates a pin in a Dockerfile, a build script, or `tools.lock` updates the record in the same commit. A test fails until it does. Then `scripts/refresh_tool_parts.py` fills the part's baseline from primary sources: the part's own registry, `git ls-remote`, and GitHub's API. When GitHub names no SPDX license, write it from the license file at the tag. Only GitHub's API gives the IDs of a repository and its owner.
 
 On 28 December 2026 the user chose how `forepass tools check` reads NVD (#491). NVD's CVEs reach the check through OSV, which converts them into records with commit ranges, and ForePass asks OSV by each part's recorded commit. ForePass reads NVD itself for the severity of each CVE. A search of NVD by CPE runs as well when the global setting `tools_check_nvd_cpe = true` allows it, which is off by default. It reads the CPEs that a person chose for each part in `tools.parts.toml`, or "none". NVD's search returns CVEs for other versions, so ForePass applies each CVE's own configuration with the CPE matching rules of NIST IR 7696.
