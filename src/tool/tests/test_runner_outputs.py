@@ -18,8 +18,15 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, process
+from forepass.core import configuration, output_layout, process
 from forepass.runners import base
+from forepass.runners.code_security import java_build
+from forepass.runners.code_security.archunit import ArchUnitRunner
+from forepass.runners.code_security.errorprone import ErrorProneRunner
+from forepass.runners.code_security.infer import InferRunner
+from forepass.runners.code_security.jdeps import JdepsRunner
+from forepass.runners.code_security.pmd import PmdRunner
+from forepass.runners.code_security.spotbugs import SpotBugsRunner
 from forepass.tracks import code
 from tool_outputs import full_lock
 
@@ -38,7 +45,8 @@ _NO_TOOL = {
     "velocity-template": "reads Velocity templates itself",
 }
 # The runners that these cases do not reach without the network grants, with the reason. The cases with the grants
-# reach java-build, dotnet, osv-scanner, and dependency-check. Each one's own tests cover a failed tool and its output.
+# reach java-build, dotnet, osv-scanner, and dependency-check. The test of the tools that read class files, at the end
+# of this file, gives each of the others a compiled module. Each one's own tests cover a failed tool and its output.
 _NOT_REACHED = {
     "archunit": "reads class files, so it needs a Java build",
     "errorprone": "runs inside javac, so it needs a Java build",
@@ -178,3 +186,44 @@ def test_a_runner_reads_standard_error_only_in_a_reviewed_form() -> None:
         and not any(form.search(line.strip()) for form in _STDERR_FORMS)
     ]
     assert unreviewed == []
+
+
+class _BuiltStage:
+    """Stands in for a Java build that compiled one module, so the tools that read class files start their tool."""
+
+    def __init__(self, workdir: Path) -> None:
+        classes = workdir / "src" / "a" / "target" / "classes"
+        (classes / "p").mkdir(parents=True)
+        (classes / "p" / "A.class").write_bytes(b"\xca\xfe\xba\xbe")
+        source = workdir / "src" / "a" / "src" / "main" / "java" / "p" / "A.java"
+        source.parent.mkdir(parents=True)
+        source.write_text("package p;\nclass A {}\n", encoding="utf-8")
+        record = ("-d", "/work/src/a/target/classes", "-source", "17", "-target", "17",
+                  "/work/src/a/src/main/java/p/A.java")
+        module = java_build.JavaModule(folder="a", classes=classes, sources=("a/src/main/java",), release="17",
+                                       javac=(record,))
+        self.build = java_build.JavaBuild(path="forepass", status=base.RunnerStatus.RAN, message="built",
+                                          modules=(module,), workdir=workdir)
+
+    def result(self, context: base.RunnerContext) -> java_build.JavaBuild:
+        return self.build
+
+
+_CLASS_FILE_RUNNERS = (ArchUnitRunner, ErrorProneRunner, InferRunner, JdepsRunner, PmdRunner, SpotBugsRunner)
+_ARCHITECTURE = {"layers": ["web", "data"], "components": [{"name": "web", "java": ["p.web.."]},
+                                                            {"name": "data", "java": ["p.data.."]}]}
+
+
+@pytest.mark.parametrize("runner_class", _CLASS_FILE_RUNNERS, ids=lambda item: item.__name__)
+def test_a_tool_that_reads_class_files_copies_none_of_its_text(tmp_path: Path, runner_class: type) -> None:
+    # These runners need a Java build, so the track cases do not reach them. Each starts its tool here (#513).
+    target = tmp_path / "target"
+    (target / "a" / "src" / "main" / "java" / "p").mkdir(parents=True)
+    (target / "a" / "src" / "main" / "java" / "p" / "A.java").write_text("package p;\nclass A {}\n", encoding="utf-8")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    context = base.RunnerContext(target_path=target, layout=layout)
+    config = configuration.Configuration(raw={"architecture": _ARCHITECTURE, "infer": True})
+    answer = _Answer(2, f"out {_MARKER}", f"err {_MARKER}")
+    result = runner_class(full_lock(), config, answer, build=_BuiltStage(tmp_path / "work")).run(context)
+    assert result.status is base.RunnerStatus.FAILED, result.message
+    assert _MARKER not in result.message
