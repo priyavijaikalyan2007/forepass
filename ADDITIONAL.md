@@ -164,6 +164,15 @@ Later on 29 December 2026 the user changed the rule for an inactive repository (
 
 A notice is an item whatever the activity. It comes from the registry's own field of deprecation, from the repository's description, or from the README of an inactive repository. A line of prose counts only when it names the project or stands alone.
 
+On 29 December 2026 the user approved the newer builds of six base images (#500). Each new digest must still meet the seven-day rule. The exception of 20 December 2026 covered one Temurin digest only, so it does not apply. Docker Hub's tag API and MCR's catalog give the time that each tag moved, which is no earlier than the build. ForePass pinned four builds that day:
+
+- `eclipse-temurin:21-jdk-noble` at `sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630`, pushed on 21 December 2026.
+- `python:3.12-slim-bookworm` at `sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2`, pushed on 19 December 2026.
+- `node:22-bookworm-slim` at `sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e`, pushed on 19 December 2026.
+- `debian:bookworm-slim` at `sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c`, pushed on 19 December 2026.
+
+The build of `postgres:17`, pushed on 22 December 2026, and the build of `mcr.microsoft.com/dotnet/sdk:10.0`, changed on 24 December 2026, wait for the rule.
+
 ## Work tracking
 
 For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.

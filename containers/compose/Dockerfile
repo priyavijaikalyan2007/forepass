@@ -10,7 +10,7 @@
 # base image is the one the Bandit image pins. The release binary is pinned by
 # version and by the sha256 that the release publishes beside each binary.
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS fetch
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS fetch
 
 # TARGETARCH is set by the builder. Map it to the pinned binary and checksum.
 # Docker Compose is Apache-2.0, class A. Version v5.8.1 was released on
@@ -37,7 +37,7 @@ with open("/opt/docker-compose", "wb") as out:
 PY
 RUN chmod 0755 /opt/docker-compose && /opt/docker-compose version
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 COPY --from=fetch /opt/docker-compose /usr/local/bin/docker-compose
 

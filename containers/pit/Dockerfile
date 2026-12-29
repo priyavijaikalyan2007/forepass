@@ -26,7 +26,7 @@
 # - jopt-simple 4.9, by Paul Holser's key, 517B94F8D0A46317A28D8AB30DA8A5EC02D11EAD. The key's name and address
 #   match the developer in jopt-simple's POM.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG PITEST_VERSION=1.31.0
 ARG JUNIT5_PLUGIN_VERSION=1.2.3

@@ -15,7 +15,7 @@
 # 259A 5540 7DD6 C002 99E6 607E FFDE 55BE 73A2 D1ED, Jeremy Long's, who created the project. The same key signs
 # the project's artifacts on Maven Central, such as dependency-check-core 13.1.0.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG DEPENDENCY_CHECK_VERSION=13.1.0
 ARG DEPENDENCY_CHECK_SHA256=978733c2db2c55f60638deb2ea35f5dd05873e8417f408493f1e54aa7b4a525d

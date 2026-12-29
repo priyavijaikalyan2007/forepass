@@ -12,7 +12,7 @@
 # The fetch stage uses the Python base image that the Bandit image pins. Python
 # downloads and checks the binary, so no package installs, and no package
 # floats to whatever version the mirror holds on the day of the build.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS fetch
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS fetch
 
 # TARGETARCH is set by the builder. Map it to the pinned asset and checksum.
 ARG TARGETARCH
@@ -35,7 +35,7 @@ with open("/opt/opengrep", "wb") as out:
 PY
 RUN chmod 0755 /opt/opengrep
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 COPY --from=fetch /opt/opengrep /usr/local/bin/opengrep
 

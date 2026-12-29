@@ -22,6 +22,10 @@ Created: 2026
 - `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
 - When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
 
+### Changed
+
+- Four base images use their newer builds, which the user approved (#500): Temurin 21, Python 3.12, Node 22, and Debian bookworm. Each met the seven-day rule. The builds of postgres 17 and the .NET SDK 10.0 wait for the rule.
+
 ### Fixed
 
 - The report of `forepass tools check` names each registry that the advisory sources read, for a fix's date and the newest release (#491). Before, it named only each source's own host.

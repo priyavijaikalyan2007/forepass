@@ -16,7 +16,7 @@
 # The image keeps the whole distribution, so the copy and paste detector of
 # PMD, CPD, can use it for each of its languages later.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG PMD_VERSION=7.30.0
 ARG PMD_SHA256=14fbf34dbcb51e895e27c33898cd6d7e9d028b1cc22ae23a5e8b100f7538446e

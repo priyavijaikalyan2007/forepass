@@ -11,7 +11,7 @@
 # its PGP signature against Daniel Dekany's key from Apache's FreeMarker KEYS
 # file. The parser parses templates and never renders them.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG FREEMARKER_VERSION=2.3.35
 ARG FREEMARKER_SHA256=0fac87dddd78f1223139e8ef88e819c7f483c0a3835cdf5982ad5e4576d1d896

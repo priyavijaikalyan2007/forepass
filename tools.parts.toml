@@ -18,7 +18,7 @@
 
 [[part]]
 name = "eclipse-temurin 21"
-image = "eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138"
+image = "eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630"
 used_by = ["archunit", "dependency-check", "errorprone", "freemarker", "infer", "java-build", "jazzer", "osv-scanner", "pit", "pmd", "spotbugs", "velocity"]
 named_in = ["containers/archunit/Dockerfile", "containers/dependency-check/Dockerfile", "containers/errorprone/Dockerfile", "containers/freemarker/Dockerfile", "containers/infer/Dockerfile", "containers/java-build/Dockerfile", "containers/jazzer/Dockerfile", "containers/osv-scanner/Dockerfile", "containers/pit/Dockerfile", "containers/pmd/Dockerfile", "containers/spotbugs/Dockerfile", "containers/velocity/Dockerfile"]
 
@@ -36,19 +36,19 @@ named_in = ["containers/java-build/Dockerfile"]
 
 [[part]]
 name = "python 3.12"
-image = "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+image = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
 used_by = ["actionlint", "bandit", "compose", "detect-secrets", "djlint", "jinja", "opengrep", "ruff", "shellcheck", "forepass-test"]
 named_in = ["containers/actionlint/Dockerfile", "containers/bandit/Dockerfile", "containers/compose/Dockerfile", "containers/detect-secrets/Dockerfile", "containers/djlint/Dockerfile", "containers/jinja/Dockerfile", "containers/opengrep/Dockerfile", "containers/ruff/Dockerfile", "containers/shellcheck/Dockerfile", "containers/test/Dockerfile"]
 
 [[part]]
 name = "node 22"
-image = "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+image = "node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e"
 used_by = ["eslint", "template-js"]
 named_in = ["containers/eslint/Dockerfile", "containers/template-js/Dockerfile"]
 
 [[part]]
 name = "debian bookworm"
-image = "debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+image = "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c"
 used_by = ["opengrep"]
 named_in = ["containers/opengrep/Dockerfile"]
 

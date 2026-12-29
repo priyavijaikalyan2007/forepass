@@ -11,7 +11,7 @@
 # version and by the sha256 that GitHub records for each release asset, since
 # the release has no checksum file. The actionlint image copies the same binary.
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS fetch
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS fetch
 
 # TARGETARCH is set by the builder. Map it to the pinned asset and checksum.
 # ShellCheck is GPL-3.0, class A. Version v0.12.0 was released on 3 December
@@ -40,7 +40,7 @@ with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as archive:
 PY
 RUN chmod 0755 /opt/shellcheck && /opt/shellcheck --version
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 COPY --from=fetch /opt/shellcheck /usr/local/bin/shellcheck
 

@@ -16,7 +16,7 @@
 # The entrypoint is ForePass's driver, forepass-infer, beside this file. It captures each javac job of the Java
 # build into one results folder, then analyzes them once.
 
-ARG BASE_IMAGE=eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+ARG BASE_IMAGE=eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 FROM ${BASE_IMAGE} AS unpack
 

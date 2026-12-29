@@ -15,7 +15,7 @@
 # release's Sigstore bundle, multiple.intoto.jsonl. The bundle says that the SLSA generator built each binary from
 # google/osv-scanner at refs/tags/v2.7.1, commit 02f96a40691c2d155fdda799af436e111231e365.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG OSV_SCANNER_VERSION=2.7.1
 ARG TARGETARCH

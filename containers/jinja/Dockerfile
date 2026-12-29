@@ -10,7 +10,7 @@
 # dependency, are pinned by exact version, and --no-deps keeps pip from adding
 # any other package. The check compiles templates and never renders them.
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 RUN pip install --no-cache-dir --no-deps --only-binary=:all: jinja2==3.1.6 markupsafe==3.0.4
 COPY forepass_jinja.py /forepass/forepass_jinja.py

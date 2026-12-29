@@ -28,7 +28,7 @@
 # must come from the release key checked in beside this file. That key is the
 # one that signed Maven 3.10.3, and it is in the Apache Maven KEYS file.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 # Ubuntu's git package, pinned by version, from Ubuntu's signed archive. The user approved this version on
 # 24 December 2026. Ubuntu published it on 1 December 2026. Its dependencies, such as git-man, come from the same

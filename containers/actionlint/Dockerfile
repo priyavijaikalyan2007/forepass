@@ -12,7 +12,7 @@
 # holds both. ShellCheck is the same release archive, with the same sha256, as
 # the ShellCheck image, so shell scripts and run: steps get one version.
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS fetch
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS fetch
 
 # TARGETARCH is set by the builder. Map it to the pinned assets and checksums.
 # actionlint is MIT, class A. Version 1.7.12 was released on 30 March 2026. Its
@@ -51,7 +51,7 @@ extract(fetch(f"{base}/shellcheck-v0.12.0.linux.{sc_arch}.tar.xz", sc_sha), "r:x
 PY
 RUN chmod 0755 /opt/actionlint /opt/shellcheck && /opt/actionlint -version && /opt/shellcheck --version
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 # Install pyflakes as a binary wheel pinned by hash, so no build
 # script runs, per the supply-chain rules.

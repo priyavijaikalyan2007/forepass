@@ -10,7 +10,7 @@
 # The base image is the same pinned Python image as the Bandit image. The root
 # scripts need Python, and the published bats/bats image has none.
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 # bats-core v1.14.0, released 21 July 2026, MIT. The release tag is signed.
 # fetch_bats.py verifies the archive against this pinned digest before the build

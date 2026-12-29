@@ -17,7 +17,7 @@
 # Jazzer unpacks its native driver into the JVM's temporary folder and loads it, so the container needs a /tmp that
 # allows programs to run. The runner asks for one for this container only.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG JAZZER_VERSION=0.30.0
 ARG JAZZER_SIGNER=D233B6C6E7EDC0866D486C166054D87C226DFDC2

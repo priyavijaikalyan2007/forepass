@@ -22,7 +22,7 @@
 # That key expired in 2018, yet the signature of April 2025 is still valid in form, and gpg reports it as made by an
 # expired key. Apache Groovy's Gradle settings trust this key for the group com.h3xstream.findsecbugs.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 ARG SPOTBUGS_VERSION=4.10.5
 ARG SPOTBUGS_SHA256=cce3244900cc215ccd9f5a8db29ed9468fc47824faf662f4fad005343d96007e

@@ -20,7 +20,7 @@
 #   - slf4j-api: Ceki Gulcu, the same key that the Velocity image pins.
 # The reader reads class files and runs no code of the target.
 
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 COPY release-keys.asc /tmp/release-keys.asc
 COPY ForePassArchUnit.java /opt/forepass/ForePassArchUnit.java
