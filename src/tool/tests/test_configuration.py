@@ -185,6 +185,14 @@ def test_a_grant_of_none_declines_and_a_missing_grant_does_not() -> None:
     assert configuration.Configuration(raw={}).network_declined("osv") is False
 
 
+@pytest.mark.parametrize("key", ["plpgsql_check", "java_build", "infer", "template_accessibility"])
+def test_a_check_setting_is_true_by_default_and_takes_only_a_boolean(key: str) -> None:
+    assert getattr(configuration.Configuration(raw={}), key)() is True
+    assert getattr(configuration.Configuration(raw={key: False}), key)() is False
+    with pytest.raises(ForePassError, match=key):
+        configuration.merge_layers([(configuration.Layer.TARGET, {key: "no"})])
+
+
 def test_unconfigured_checks_defaults_to_exit_4() -> None:
     assert configuration.Configuration(raw={}).unconfigured_checks() == "exit-4"
     assert configuration.Configuration(raw={"unconfigured_checks": "exit-0"}).unconfigured_checks() == "exit-0"

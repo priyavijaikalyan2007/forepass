@@ -778,3 +778,12 @@ def test_a_build_with_no_grant_waits_for_a_setting_and_a_grant_of_none_turns_it_
     assert off.optional and off.declined and not base.awaits_setting(off)
     tool = base.RunnerResult(tool_id="spotbugs", status=base.RunnerStatus.SKIPPED, sarif=None)
     assert base.from_build(tool, stage.result(context)).declined
+
+
+def test_the_setting_java_build_false_disables_the_build_and_its_tools(tmp_path: Path) -> None:
+    # With the grant set, the written false still wins, and the skip gives no exit status 4 (#518).
+    runtime = FakeRuntime()
+    stage, context = _stage(tmp_path, {**_GRANT, "java_build": False}, runtime)
+    result = jb.JavaBuildRunner(stage).run(context)
+    assert result.declined and not base.awaits_setting(result) and "java_build = false" in result.message
+    assert runtime.calls == []

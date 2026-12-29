@@ -63,7 +63,7 @@ The user chose status 4 and a setting on 29 December 2026. The setting `unconfig
 
 A status 1 comes before 3, and 3 comes before 4. The setting does not change `forepass mutate` or `forepass fuzz`, which keep status 3.
 
-A check that the user disabled in writing does not wait, so it gives no status 4. Examples are `infer = false` and a grant of "none".
+A check that the user disabled in writing does not wait, so it gives no status 4. Examples are `infer = false`, `plpgsql_check = false`, `java_build = false`, and a grant of "none".
 Claude chose this split on 29 December 2026, since the user's rule is that a default respects what the user wrote.
 
 Each converter tells valid empty output from output that does not parse. Only a tool whose clean output is empty, such as TruffleHog, may write nothing.

@@ -131,6 +131,8 @@ This rule stops one global file from widening access to every target.
 | `errorprone_suppressions` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `dependency_check_level` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `plpgsql_check` | Neutral | Global or per-target | The per-target value replaces the global value |
+| `java_build` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `template_accessibility` | Neutral | Global or per-target | The per-target value replaces the global value |
 | `infer_skip` | Neutral | Global or per-target | The lists join |
 | `coverage_minimum` | Neutral | Global or per-target | The per-target value replaces the global value |
@@ -1001,11 +1003,16 @@ The setting `unconfigured_checks` decides this exit status. It takes two values.
 | `"exit-4"` | The default. A check that waits for a setting gives exit status 4 |
 | `"exit-0"` | The run lists such checks in its reports and exits with status 0 |
 
-To leave one check off and keep the strict default, write your choice down. Set
-its grant to `"none"`, such as `osv = "none"`, or disable Infer with
-`infer = false`. ForePass reads a written choice as yours, so that check no
-longer waits. `not-tested.md` lists it under "Checks that your settings
-disable".
+To leave one check off and keep the strict default, write your choice down.
+ForePass reads a written choice as yours, so that check no longer waits.
+`not-tested.md` lists it under "Checks that your settings disable".
+
+| Check | The setting that disables it |
+|---|---|
+| A tool that needs a grant | Its grant set to `"none"`, such as `osv = "none"` |
+| Infer | `infer = false` |
+| plpgsql_check | `plpgsql_check = false` |
+| The Java build, and each tool that reads class files | `java_build = false` |
 
 ```toml
 unconfigured_checks = "exit-4"

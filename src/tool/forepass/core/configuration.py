@@ -219,6 +219,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     "dependency_check_level": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     # Infer runs by default, and `infer = false` skips it (#459).
     "infer": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # Whether plpgsql_check and the Java build run. false is the user's written choice to leave them off (#518).
+    "plpgsql_check": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    "java_build": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "template_accessibility": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
     "infer_skip": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The line coverage limit of the JaCoCo import, row T10-04, a taste check that is off until a limit is set (#460).
@@ -905,6 +908,31 @@ class Configuration:
         value = self.raw.get("infer", True)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'infer' expects true or false.")
+        return value
+
+    def plpgsql_check(self) -> bool:
+        """Returns whether plpgsql_check runs. The default is true. `plpgsql_check = false` leaves it off by the
+        user's choice, so its skip gives no exit status 4 (#518).
+
+        Raises:
+            ForePassError: If the value is not a boolean.
+        """
+        return self._flag("plpgsql_check")
+
+    def java_build(self) -> bool:
+        """Returns whether ForePass builds the Java code. The default is true. `java_build = false` leaves the build,
+        and each tool that reads class files, off by the user's choice, so the skip gives no exit status 4 (#518).
+
+        Raises:
+            ForePassError: If the value is not a boolean.
+        """
+        return self._flag("java_build")
+
+    def _flag(self, key: str) -> bool:
+        """Returns a setting that is true or false, true by default."""
+        value = self.raw.get(key, True)
+        if not isinstance(value, bool):
+            raise ForePassError(f"The setting '{key}' expects true or false.")
         return value
 
     def template_accessibility(self) -> bool:
@@ -1868,8 +1896,12 @@ def _apply(result: dict[str, object], key: str, value: object, strategy: MergeSt
     if strategy is MergeStrategy.REPLACE:
         check = _REPLACE_CHECKS.get(key)
         result[key] = check(key, value) if check is not None else value
+        # A setting that its accessor checks, such as `infer`, fails at load too, before any runner (#518).
+        accessor = _SETTING_CHECKS.get(key)
+        if accessor is not None:
+            accessor(Configuration(raw={key: value}))
     elif strategy is MergeStrategy.APPEND:
-        check = _APPEND_CHECKS.get(key)
+        check = _SETTING_CHECKS.get(key)
         if check is not None:
             check(Configuration(raw={key: value}))
         result[key] = [*_as_list(key, result.get(key, [])), *_as_list(key, value)]
@@ -1902,8 +1934,9 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
 }
 
 
-# The lists that a layer adds still need valid entries, so a bad entry fails at load, before any runner.
-_APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
+# The settings whose accessor checks the value, so a bad value fails at load, before any runner: a list that a layer
+# adds to, and a value that a layer replaces.
+_SETTING_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "template_files": lambda config: config.template_files(),
     "template_tags": lambda config: config.template_tags(),
     "template_filters": lambda config: config.template_filters(),
@@ -1921,6 +1954,8 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "spotbugs_skip": lambda config: config.spotbugs_skip(),
     "errorprone_skip": lambda config: config.errorprone_skip(),
     "infer": lambda config: config.infer(),
+    "plpgsql_check": lambda config: config.plpgsql_check(),
+    "java_build": lambda config: config.java_build(),
     "template_accessibility": lambda config: config.template_accessibility(),
     "infer_skip": lambda config: config.infer_skip(),
     "coverage_minimum": lambda config: config.coverage_minimum(),

@@ -266,11 +266,16 @@ class PlpgsqlCheckRunner:
             base_image = self._config.postgres_image()
             order = self._config.sql_schema_order()
             command = self._config.sql_schema_command()
+            wanted = self._config.plpgsql_check()
         except ForePassError as error:
             return self._failed(f"plpgsql_check did not run: {error}")
 
         scanned = sql_files(target, context.scope)
         defining = plpgsql_files(target, scanned)
+        if not wanted:
+            return base.optional(self._skipped(
+                "plpgsql_check did not run, because the setting plpgsql_check = false skips it."
+            ), declined=True)
         if order and command:
             return self._failed("Set only one of sql_schema_order and sql_schema_command, so the schema is built one way.")
         if not order and not command:

@@ -81,7 +81,8 @@ runner runs, even when no SQL file shows a PL/pgSQL function, since a command
 can create one.
 
 With neither, the runner skips and says so. A target with a PL/pgSQL function
-then exits with status 4, since the check waits for the order. See
+then exits with status 4, since the check waits for the order. To disable
+plpgsql_check and exit 0, set `plpgsql_check = false`. See
 [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting).
 
 ## The order file

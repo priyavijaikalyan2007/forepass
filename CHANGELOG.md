@@ -17,6 +17,7 @@ Created: 2026
 
 - A run whose checks all completed, but one of which waits for a setting, exits with status 4 (#518). Examples are a missing network grant and Java code with no build. The new setting `unconfigured_checks = "exit-0"` makes such a run exit 0.
 - A check that you disabled in writing, such as `infer = false` or a grant of "none", does not wait, so it gives no status 4. `not-tested.md` and `report.html` list it under "Checks that your settings disable". `run.json` marks each skip with `declined` or `awaits_setting`.
+- The settings `plpgsql_check = false` and `java_build = false` disable plpgsql_check and the Java build (#518). The Java build's setting also disables each tool that reads class files.
 
 - The source `watch` of `forepass tools check` reports each notice that a part is deprecated (#502). It reads the field of deprecation of npm, NuGet, Maven Central, PyPI, Go, and Hackage. It reads each repository's description, and the README of an inactive repository. An inactive repository with no notice is now listed, and it does not set the exit status, unless the new global setting `tools_check_inactive` is "item".
 - The source `watch` of `forepass tools check` compares each part with its baseline (#492). It reports an archived, inactive, renamed, or moved repository, a new owner, and a new license on the default branch. It reports a moved tag, a newer build behind a floating image tag, a moved release's image tag, and a change of maintainers. It reads each image digest with HEAD, so no registry counts a pull. The global setting `tools_check_inactive_days` sets when a repository counts as inactive.
@@ -30,6 +31,8 @@ Created: 2026
 - Four base images use their newer builds, which the user approved (#500): Temurin 21, Python 3.12, Node 22, and Debian bookworm. Each met the seven-day rule. The builds of postgres 17 and the .NET SDK 10.0 wait for the rule.
 
 ### Fixed
+
+- A true or false setting with another value, such as `infer = "no"`, now stops the run when its file loads (#518). Before, the value failed only in its runner, after the other runners had run.
 
 - A run whose needed check did not complete now exits with status 3, unless a new high finding gives 1 (#503). Before, it exited with status 0. A skip with nothing to check, or one that waits for your settings, does not count. `not-tested.md` and `report.html` now list each check that did not complete, with each file and unit that it did not read. `run.json` records whether each runner's check completed, and what it did not read.
 - Output that a tool's own format does not allow is no longer a clean result (#503). Before, a tool that wrote only `{`, or nothing, gave zero findings. Bandit, detect-secrets, djLint, ESLint, gitleaks, the Jinja check, Ruff, and the .NET runner did so. These now count as not checked: a template that the checker never confirms, and a file that ESLint could not parse. So do a broken line of TruffleHog's output and a .NET project that did not build. So an earlier finding in them is not reported as fixed.

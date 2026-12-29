@@ -194,6 +194,15 @@ def test_without_an_order_or_a_command_the_runner_skips_and_says_how(tmp_path: P
     assert result.status is base.RunnerStatus.SKIPPED
     assert "Set sql_schema_order or sql_schema_command" in result.message
     assert fake.calls == []
+    assert base.awaits_setting(result)
+
+
+def test_the_setting_plpgsql_check_false_disables_the_check(tmp_path: Path) -> None:
+    # The user's written choice, so the skip gives no exit status 4 (#518), even with a schema order set.
+    fake = _FakeCommandRunner()
+    result = _runner(fake, plpgsql_check=False).run(_context(_target(tmp_path), tmp_path))
+    assert result.status is base.RunnerStatus.SKIPPED and result.declined and not base.awaits_setting(result)
+    assert "plpgsql_check = false" in result.message and fake.calls == []
 
 
 def test_both_an_order_and_a_command_fail(tmp_path: Path) -> None:

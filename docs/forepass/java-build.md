@@ -33,9 +33,9 @@ ForePass takes the first way that applies.
 
 With no build, the tools that read class files skip. The run summary has a
 `java-build` row that names the settings that start the build. The run exits
-with status 4, since those checks wait for a setting. When each grant that your
-project needs is `"none"`, such as `maven = "none"`, the skip is your choice,
-and the run exits with status 0. See [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting).
+with status 4, since those checks wait for a setting. To disable the build and
+exit 0, set `java_build = false`. A grant of `"none"` for each build that your
+project needs, such as `maven = "none"`, does the same. See [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting).
 
 Each way builds a copy of your project in the run's scratch folder, never your
 project itself. ForePass deletes the copy when the run ends, because it holds

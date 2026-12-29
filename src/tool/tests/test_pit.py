@@ -594,10 +594,10 @@ def test_mutate_exits_3_when_its_build_waits_for_a_grant_and_0_with_no_java(tmp_
         def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
             return process.CommandResult(exit_code=1, stdout="", stderr="")
 
-    def mutate_run(target: Path) -> int:
+    def mutate_run(target: Path, raw: dict | None = None) -> int:
         return mutate.run_mutate_track(
             target=str(target), output_root=str(tmp_path / "out" / target.name), command_runner=_NoCommands(),
-            lock=full_lock(), config=Configuration(raw={}),
+            lock=full_lock(), config=Configuration(raw=raw or {}),
             clock=lambda: dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.UTC),
         ).exit_code
 
@@ -607,6 +607,8 @@ def test_mutate_exits_3_when_its_build_waits_for_a_grant_and_0_with_no_java(tmp_
     (java / "pom.xml").write_text("<project><artifactId>a</artifactId></project>\n", encoding="utf-8")
     (java / "src" / "main" / "java" / "p" / "A.java").write_text("package p;\nclass A {}\n", encoding="utf-8")
     assert mutate_run(java) == 3
+    # The setting unconfigured_checks does not relax the command's own check (#518).
+    assert mutate_run(java, {"unconfigured_checks": "exit-0"}) == 3
     # A target with no Java code has nothing for PIT to check.
     plain = tmp_path / "plain"
     plain.mkdir()

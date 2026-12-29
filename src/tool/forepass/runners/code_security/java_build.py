@@ -477,6 +477,14 @@ class JavaBuildStage:
         if command is None and image is None and not poms and not gradle_roots and not _has_java(target, context):
             message = "The target has no Java code, so ForePass did not build it."
             return JavaBuild("none", base.RunnerStatus.SKIPPED, message, no_input=True)
+        if not self.config.java_build():
+            return JavaBuild(
+                "none", base.RunnerStatus.SKIPPED,
+                "ForePass did not build the Java code, because the setting java_build = false skips it. So the tools"
+                " that read class files do not run.",
+                optional=True,
+                declined=True,
+            )
         if (command is None) != (image is None):
             missing = "java_build_image" if image is None else "java_build_command"
             return _none(
