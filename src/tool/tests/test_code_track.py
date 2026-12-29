@@ -746,3 +746,45 @@ def test_a_new_finding_at_the_fail_level_or_above_fails_the_run(level: str, find
     report, results = _level_report(level)
     assert code._exit_code(report, results, force_success=False, finding_level=finding_level) == status
     assert code._exit_code(report, results, force_success=True, finding_level=finding_level) == 0
+
+
+@pytest.mark.parametrize("level", ["high", "medium", "low"])
+def test_the_code_track_hands_its_fail_level_to_the_exit_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, level: str
+) -> None:
+    seen: dict = {}
+    real = code._exit_code
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(code, "_exit_code", spy)
+    code.run_code_track(
+        target=str(tmp_path), finding_level=level, command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    assert seen["finding_level"] == level
+
+
+def test_the_run_record_and_the_summary_name_a_lower_fail_level(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path), finding_level="medium", command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["finding_level"] == "medium"
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "A new error or warning fails this run, since its option is --finding-level medium." in summary
+
+
+def test_the_summary_lists_the_three_failing_levels_of_the_low_level(tmp_path: Path) -> None:
+    outcome = code.run_code_track(
+        target=str(tmp_path), finding_level="low", command_runner=_FakeCommandRunner(""), lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+    summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
+    assert "A new error, warning, or note fails this run, since its option is --finding-level low." in summary

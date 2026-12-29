@@ -85,14 +85,8 @@ from forepass.runners.secrets.trufflehog import TruffleHogRunner
 from forepass.runners.suppression_comments import SuppressionCommentRunner
 
 _HIGH_LEVEL = "error"
-# The levels at which a new finding fails the run, for each value of --finding-level (#516). The design brief's
-# decision O2 names high as the default. ForePass gives each finding a SARIF level: error is high, warning is medium,
-# and note is low.
-FINDING_LEVELS: dict[str, frozenset[str]] = {
-    "high": frozenset({"error"}),
-    "medium": frozenset({"error", "warning"}),
-    "low": frozenset({"error", "warning", "note"}),
-}
+# The levels at which a new finding fails the run, for each value of --finding-level (#516).
+FINDING_LEVELS = run_record.FINDING_LEVELS
 DEFAULT_FINDING_LEVEL = "high"
 
 
@@ -302,6 +296,7 @@ def run_code_track(
         target_path=target_path,
         lock=resolved_lock,
         inline_suppressions=mode,
+        finding_level=finding_level,
         config_files=config_files,
         unread_settings=resolved_config.unread_settings(),
         note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),

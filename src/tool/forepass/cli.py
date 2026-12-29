@@ -235,7 +235,7 @@ def _handle_code(args: argparse.Namespace) -> int:
         print(str(error), file=sys.stderr)
         return 1
 
-    _print_code_outcome(outcome)
+    _print_code_outcome(outcome, _finding_level(args))
     return outcome.exit_code
 
 
@@ -260,7 +260,7 @@ def _handle_mutate(args: argparse.Namespace) -> int:
         print(str(error), file=sys.stderr)
         return 1
 
-    _print_code_outcome(outcome)
+    _print_code_outcome(outcome, _finding_level(args))
     return outcome.exit_code
 
 
@@ -285,7 +285,7 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
         print(str(error), file=sys.stderr)
         return 1
 
-    _print_code_outcome(outcome)
+    _print_code_outcome(outcome, _finding_level(args))
     return outcome.exit_code
 
 
@@ -356,15 +356,20 @@ def _print_progress(name: str) -> None:
     print(f"Running {name} ...", file=sys.stderr, flush=True)
 
 
-def _print_code_outcome(outcome: object) -> None:
-    """Prints a short summary of a code-track run to stdout."""
+def _print_code_outcome(outcome: object, finding_level: str = "high") -> None:
+    """Prints a short summary of a code-track run to stdout, and why it exits with a status other than 0."""
     run_dir = getattr(outcome, "layout").run_dir
     print(f"ForePass wrote the run to {run_dir}")
     for result in getattr(outcome, "results"):
         print(f"  {result.tool_id}: {result.status.name} - {result.message}")
     from forepass.tracks import code  # noqa: PLC0415
 
-    if getattr(outcome, "exit_code") == code.EXIT_INCOMPLETE:
+    if getattr(outcome, "exit_code") == 1:
+        print(
+            f"ForePass exits with status 1: a new finding is at the fail level, {finding_level}, or above, or the"
+            " acceptance of such a finding ended. summary.md lists the findings."
+        )
+    elif getattr(outcome, "exit_code") == code.EXIT_INCOMPLETE:
         print(
             "ForePass exits with status 3: a check that the run needed did not complete, so the run cannot say the"
             " code is clean. not-tested.md names each check and each file that it did not read."

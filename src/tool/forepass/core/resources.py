@@ -45,13 +45,24 @@ def root() -> Path:
     """
     if (BUNDLE / LOCK_NAME).is_file():
         return BUNDLE
-    for folder in Path(__file__).resolve().parents:
-        if (folder / LOCK_NAME).is_file():
-            return folder
+    checkout = _checkout_root()
+    if checkout is not None and (checkout / LOCK_NAME).is_file():
+        return checkout
     raise ForePassError(
         "Could not find tools.lock. ForePass reads it from its installation, or from the ForePass checkout that holds"
         " this module. Reinstall ForePass from a wheel that holds forepass/_bundle."
     )
+
+
+def _checkout_root() -> Path | None:
+    """Returns the repository root when this module sits in a checkout, at src/tool/forepass/core, or None.
+
+    Only that one folder counts. A search of every parent would let an installation inside a target read the
+    target's own tools.lock.
+    """
+    here = Path(__file__).resolve()
+    root = here.parents[4]
+    return root if here.parents[1] == root / "src" / "tool" / "forepass" else None
 
 
 def tools_lock() -> Path:

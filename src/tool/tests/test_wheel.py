@@ -30,10 +30,9 @@ _REPOSITORY = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
-def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Builds the wheel from a copy of the tracked files, so that no build output reaches the checkout."""
-    work = tmp_path_factory.mktemp("wheel")
-    source = work / "source"
+def source(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Copies the files of the working tree, so that no build output reaches the checkout."""
+    source = tmp_path_factory.mktemp("source") / "forepass"
     # The tracked files, and the new ones that git does not ignore, as a build of the working tree reads them.
     tracked = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=_REPOSITORY,
                              capture_output=True, check=True).stdout
@@ -41,6 +40,13 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
         if name and (_REPOSITORY / name).is_file():
             (source / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(_REPOSITORY / name, source / name)
+    return source
+
+
+@pytest.fixture(scope="module")
+def wheel(source: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Builds the wheel from the copy, as pip builds it from a working tree."""
+    work = tmp_path_factory.mktemp("wheel")
     out = work / "out"
     subprocess.run(
         [sys.executable, "-m", "pip", "wheel", "-q", "--no-index", "--no-build-isolation", "--no-deps", "-w", str(out),
@@ -81,6 +87,23 @@ def test_the_wheel_holds_each_file_that_a_scan_reads(wheel: Path) -> None:
     assert not [name for name in names if "__pycache__" in name or name.endswith(".pyc")]
 
 
+def test_a_wheel_built_from_the_sdist_holds_the_same_bundle(source: Path, wheel: Path, tmp_path: Path) -> None:
+    # ./package.sh builds the sdist, then the wheel from it, so MANIFEST.in must carry each bundled file (#515).
+    sdist = tmp_path / "sdist"
+    subprocess.run([sys.executable, "setup.py", "-q", "sdist", "-d", str(sdist)], cwd=source, check=True,
+                   capture_output=True)
+    archive = next(sdist.glob("forepass-*.tar.gz"))
+    out = tmp_path / "out"
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "-q", "--no-index", "--no-build-isolation", "--no-deps",
+                    "-w", str(out), str(archive)], check=True, capture_output=True)
+
+    def bundle(path: Path) -> set[str]:
+        return {name for name in zipfile.ZipFile(path).namelist() if "/_bundle/" in name}
+
+    from_sdist = bundle(next(out.glob("forepass-*.whl")))
+    assert len(from_sdist) > 150 and from_sdist == bundle(wheel)
+
+
 def test_an_installed_wheel_reads_its_own_files_from_outside_any_checkout(installed: Path, tmp_path: Path) -> None:
     done = _python(installed, tmp_path, """
 import forepass
@@ -103,13 +126,14 @@ print(container.missing_image_message("docker", "forepass/pmd:7.30.0-jdk25"))
 
 
 def test_a_tools_lock_in_the_working_folder_never_chooses_the_images(installed: Path, tmp_path: Path) -> None:
-    # A scan runs in the target, so a target's own tools.lock must not stand in for ForePass's (#515).
-    broken = tmp_path / "lib"
-    shutil.copytree(installed, broken)
-    (broken / "forepass" / "_bundle" / "tools.lock").unlink()
+    # A scan runs in the target, so a target's own tools.lock must not stand in for ForePass's (#515). The
+    # installation sits inside the target, as a venv in a project does, so a search of its parents finds the lock.
     target = tmp_path / "target"
     target.mkdir()
     (target / "tools.lock").write_text("[tools]\n", encoding="utf-8")
+    broken = target / ".venv" / "lib" / "python3" / "site-packages"
+    shutil.copytree(installed, broken)
+    (broken / "forepass" / "_bundle" / "tools.lock").unlink()
     done = _python(broken, target, "from forepass.core import resources\nprint(resources.tools_lock())")
     assert done.returncode != 0 and "Could not find tools.lock" in done.stderr
 

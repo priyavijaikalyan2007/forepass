@@ -55,7 +55,7 @@ The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
 | Status | Meaning |
 |---|---|
 | 0 | Each check that the run needed completed, and no new finding is at the fail level, which is high unless `--finding-level` lowers it |
-| 1 | A new finding is at the fail level or above, or an accepted risk of such a finding has expired or was removed. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid, a baseline that ForePass cannot read, and a run as root. The message says which |
+| 1 | A new finding is at the fail level or above, or an accepted risk of such a finding has expired or was removed. The console then names the fail level. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid, a baseline that ForePass cannot read, and a run as root. The message says which |
 | 2 | The command line has an error, or the command is not built yet |
 | 3 | No new high finding, but a check that the run needed did not complete. An example is a tool whose image is not on the machine, since a scan never pulls one |
 | 4 | Each check completed, but a check waits for a setting that your `forepass.toml` does not have |
@@ -186,6 +186,7 @@ runner reported can reach it.
 | `started_at` | The start time of the run, in Coordinated Universal Time |
 | `forepass_version` | The ForePass version that made the run |
 | `inline_suppressions` | The inline suppression mode of the run: `always`, `forepass`, or `never` |
+| `finding_level` | The lowest level of a new finding that fails the run: `high`, `medium`, or `low`. `summary.md` names a level below `high` too |
 | `config_files` | Each configuration file that the run read, widest first. Each entry has a `layer`, `global`, `per-target`, or `per-folder`, and a `path`. A global path is absolute. The others are relative to the target root |
 | `unread_settings` | Each setting that a configuration file set and that no command reads yet, such as `budget`. Such a setting changed nothing |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |

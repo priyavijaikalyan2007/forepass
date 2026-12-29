@@ -146,6 +146,11 @@ def _summary_markdown(
         lines[-1:-1] = [f"- not checked: {len(report.unchecked)}, since their runner or unit did not run"]
     lines += ["## Findings by level", ""]
     lines += [f"- {level}: {levels[level]}" for level in _LEVELS]
+    if inputs.finding_level != "high":
+        # The default fails only on an error, so a lower level says which new findings fail this run (#516).
+        chosen = [level for level in _LEVELS if level in run_record.FINDING_LEVELS[inputs.finding_level]]
+        failing = " or ".join(chosen) if len(chosen) < 3 else f"{', '.join(chosen[:-1])}, or {chosen[-1]}"
+        lines += ["", f"A new {failing} fails this run, since its option is --finding-level {inputs.finding_level}."]
     lines += ["", *category_table(merged)]
     lines += ["", "## Suppressions", ""]
     lines.append(f"Active suppressions removed {report.suppressed_count()} finding(s).")

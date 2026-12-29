@@ -50,6 +50,15 @@ _ORIGIN_SECTION = re.compile(r'^\[\s*remote\s+"origin"\s*\]\s*$')
 _URL_KEY = re.compile(r"^url\s*=\s*(?P<url>.+?)\s*$")
 
 
+# The SARIF levels at which a new finding fails the run, for each value of --finding-level (#516). The design
+# brief's decision O2 names high as the default. Error is high, warning is medium, and note is low.
+FINDING_LEVELS: dict[str, frozenset[str]] = {
+    "high": frozenset({"error"}),
+    "medium": frozenset({"error", "warning"}),
+    "low": frozenset({"error", "warning", "note"}),
+}
+
+
 @dataclass(frozen=True)
 class RunInputs:
     """The facts about a run that the reports alone do not hold.
@@ -76,6 +85,7 @@ class RunInputs:
         suppression_entries: Each suppression entry of the configuration, with its source file.
         images: Each image that the run started: the reference, the image ID, and who started it, "scope" or a
             runner's tool (#512). The pins of tools.lock stay apart, under tools.
+        finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low" (#516).
     """
 
     started_at: dt.datetime
@@ -95,6 +105,7 @@ class RunInputs:
     suppressed: Sequence[Mapping[str, object]] = ()
     suppression_entries: Sequence[Mapping[str, object]] = ()
     images: Sequence[Mapping[str, object]] = ()
+    finding_level: str = "high"
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -116,6 +127,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "started_at": _iso_utc(inputs.started_at),
         "forepass_version": __version__,
         "inline_suppressions": inputs.inline_suppressions,
+        "finding_level": inputs.finding_level,
         "config_files": [{"layer": item.layer.value, "path": item.path.as_posix()} for item in inputs.config_files],
         "unread_settings": list(inputs.unread_settings),
         "note_categories": list(inputs.note_categories),

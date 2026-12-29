@@ -162,6 +162,7 @@ def run_java_test_track(
         target_path=target_path,
         lock=resolved_lock,
         inline_suppressions=mode,
+        finding_level=finding_level,
         config_files=config_files,
         unread_settings=resolved_config.unread_settings(),
         note_categories=tuple(sorted(resolved_config.note_categories(), key=int)),

@@ -219,3 +219,16 @@ def test_the_java_test_track_exits_on_the_fail_level(tmp_path) -> None:
     # The crash is a warning, so only the medium level fails the run with 1. At high, the run exits 3, since the
     # fake build of this test does not complete.
     assert statuses == [code_exit_incomplete(), 1]
+
+
+def test_an_exit_of_1_names_the_fail_level(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from types import SimpleNamespace
+
+    from forepass.tracks import code
+
+    outcome = SimpleNamespace(layout=SimpleNamespace(run_dir=tmp_path), results=[], exit_code=1)
+    monkeypatch.setattr(code, "run_code_track", lambda **_kwargs: outcome)
+    assert cli.main(["code", str(tmp_path), "--force-fail-on-findings", "--finding-level", "low"]) == 1
+    assert "exits with status 1: a new finding is at the fail level, low, or above" in capsys.readouterr().out

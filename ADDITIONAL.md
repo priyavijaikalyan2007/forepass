@@ -242,7 +242,7 @@ ForePass reads `tools.lock` and the files beside it only from its installation o
 
 The user chose on 29 December 2026 that the wheel ships `containers/`, so that you can build a self-built image from an installation. The user approved setuptools 84.2.1 as the pinned build backend.
 
-The user chose on 29 December 2026 that `FOREPASS_CONTAINER_RUNTIME` wins over a target's `forepass.toml`, which wins over the global file (#516). No other setting has a variable.
+`FOREPASS_CONTAINER_RUNTIME` wins over a target's `forepass.toml`, which wins over the global file (#516). This rule is provisional. On 29 December 2026 the user asked whether every setting has a variable, and gave this order if so. No other setting has a variable, and the user has not yet confirmed the rule for this one.
 
 The user chose on 29 December 2026 to build `--finding-level` now. A level other than `high` needs `--force-fail-on-findings`, and that option cannot join `--force-success`.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
