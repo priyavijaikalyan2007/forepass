@@ -105,9 +105,16 @@ shutdown too. Its findings report as `CloseResource`.
 
 The first check skips a type only by its exact name, such as
 `ThreadPoolExecutor`. So a variable of your own subclass of a pool stays in
-the first check, and a shutdown does not clear it. To suppress a thread pool
-finding with an annotation, name `"PMD.CloseResourceExecutor"`, since PMD
-names the rule of the second check so.
+the first check, and a shutdown does not clear it.
+
+The first check also keeps PMD's own list of types that hold no resource, such
+as `StringWriter`, `ByteArrayOutputStream`, and `Stream`. Setting the option
+replaces PMD's list, so ForePass repeats it.
+
+An annotation with `"PMD.CloseResource"` hides a finding of either check. PMD
+reports the second check's hidden finding as suppressed by XPath, and
+ForePass counts it as a `@SuppressWarnings` annotation. The name
+`"PMD.CloseResourceExecutor"` hides a thread pool finding too.
 - An object that a framework owns is not reported. PMD's option
   `allowedResourceMethodPatterns` names methods that return such an object.
   PMD's own list holds the servlet streams and Mockito's mocks. ForePass keeps

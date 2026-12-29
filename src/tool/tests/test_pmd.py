@@ -317,12 +317,17 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     assert values["types"] == "java.lang.AutoCloseable,java.sql.Connection,java.sql.Statement,java.sql.ResultSet"
     # A shutdown counts as a close only for a thread pool, in the second CloseResource (#509).
     assert "closeTargets" not in values
-    assert values["allowedResourceTypes"].split(",") == list(pmd.EXECUTOR_TYPES)
+    # PMD's own allowed types stay, since the property replaces them, and the thread pool types follow.
+    assert values["allowedResourceTypes"].split(",") == [*pmd.PMD_ALLOWED_TYPES, *pmd.EXECUTOR_TYPES]
+    assert "java.io.StringWriter" in pmd.PMD_ALLOWED_TYPES and "java.util.stream.Stream" in pmd.PMD_ALLOWED_TYPES
     pools = next(item for item in default.findall("r:rule", _NS) if item.get("name") == pmd.EXECUTOR_RULE)
     pool_values = {item.get("name"): item.get("value") for item in pools.iter(f"{{{_NS['r']}}}property")}
     assert pool_values["types"] == "java.util.concurrent.ExecutorService"
     assert pool_values["closeTargets"] == "shutdown,shutdownNow"
     assert pool_values["allowedResourceMethodPatterns"] == values["allowedResourceMethodPatterns"]
+    # The second check honors @SuppressWarnings("PMD.CloseResource") too.
+    assert pool_values["violationSuppressXPath"] == pmd.EXECUTOR_SUPPRESS_XPATH
+    assert "'PMD.CloseResource'" in pmd.EXECUTOR_SUPPRESS_XPATH
     methods = values["allowedResourceMethodPatterns"].split(",")
     # PMD's own defaults stay, since the property replaces them, and ForePass's entries follow.
     assert methods == [*pmd.PMD_ALLOWED_METHODS, *pmd.FOREPASS_ALLOWED_METHODS]

@@ -128,6 +128,18 @@ FOREPASS_ALLOWED_METHODS = (
 # shutdown only for a thread pool: a second CloseResource checks the ExecutorService types with these targets, and the
 # first one skips those types.
 CLOSE_TARGETS = ("shutdown", "shutdownNow")
+# PMD's own default for CloseResource's allowedResourceTypes, from CloseResourceRule in pmd-java 7.30.0. These types
+# hold no resource that a close releases. Setting the property replaces PMD's default, so ForePass repeats it.
+PMD_ALLOWED_TYPES = (
+    "java.io.ByteArrayOutputStream",
+    "java.io.ByteArrayInputStream",
+    "java.io.StringWriter",
+    "java.io.CharArrayWriter",
+    "java.util.stream.Stream",
+    "java.util.stream.IntStream",
+    "java.util.stream.LongStream",
+    "java.util.stream.DoubleStream",
+)
 # The thread pool types of java.util.concurrent that the first CloseResource skips. PMD's allowedResourceTypes takes
 # exact class names, so a subclass of one stays in the first check, which can only report it.
 EXECUTOR_TYPES = (
@@ -137,8 +149,16 @@ EXECUTOR_TYPES = (
     "java.util.concurrent.ScheduledThreadPoolExecutor",
     "java.util.concurrent.ForkJoinPool",
 )
-# The name of the second CloseResource in the rule set. Its findings report as CloseResource.
+# The name of the second CloseResource in the rule set. Its findings report as CloseResource. PMD drops a second rule
+# of the same name, so the name differs.
 EXECUTOR_RULE = "CloseResourceExecutor"
+# PMD matches an annotation by the rule's name, so @SuppressWarnings("PMD.CloseResource") would not hide a thread pool
+# finding of the second check. This XPath of PMD's violationSuppressXPath property honors that value too, on the
+# variable, the method, or the class. PMD reports such a violation as suppressed, with the suppression type XPath.
+EXECUTOR_SUPPRESS_XPATH = (
+    "ancestor::*/ModifierList/Annotation[pmd-java:typeIs('java.lang.SuppressWarnings')]"
+    "//StringLiteral[@ConstValue='PMD.CloseResource']"
+)
 
 # The rule properties that ForePass sets. An empty catch block with a comment explains itself. CloseResource checks
 # PMD's default types and skips each method whose result a framework owns.
@@ -146,7 +166,7 @@ RULE_PROPERTIES = {
     "EmptyCatchBlock": {"allowCommentedBlocks": "true"},
     "CloseResource": {
         "types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES),
-        "allowedResourceTypes": ",".join(EXECUTOR_TYPES),
+        "allowedResourceTypes": ",".join((*PMD_ALLOWED_TYPES, *EXECUTOR_TYPES)),
         "allowedResourceMethodPatterns": ",".join((*PMD_ALLOWED_METHODS, *FOREPASS_ALLOWED_METHODS)),
     },
 }
@@ -200,6 +220,7 @@ def rule_set(
                 "types": ",".join(pools),
                 "closeTargets": ",".join(CLOSE_TARGETS),
                 "allowedResourceMethodPatterns": properties[name]["allowedResourceMethodPatterns"],
+                "violationSuppressXPath": EXECUTOR_SUPPRESS_XPATH,
             }
             lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", executor, EXECUTOR_RULE))
     defaults = {name: pmd_category for name, (pmd_category, _row) in categories.PMD_RULES.items()}

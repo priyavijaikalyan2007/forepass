@@ -695,6 +695,10 @@ Two more choices came from the runs:
   shuts down. The real leaks stay, such as 38 Keycloak admin clients that
   tests never close.
 
+  On 29 December 2026, #509 found that PMD matches a close target by name
+  alone, for any type. So a second check now counts a shutdown for
+  `ExecutorService` only, and the first one skips the pool types.
+
   The rule still reports objects that the code stores in a field, returns
   inside a wrapper, or takes from a collection. PMD cannot follow such an
   object. Each finding is a note by default, in category 8.
