@@ -132,9 +132,13 @@ def run_java_test_track(
         build.cleanup()
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
+    chosen = code._resolve_baseline(
+        slice_root, layout.run_id, baseline,
+        code.RunMatch(run_record.target_identity(target_path), track, run_slice.record()),
+    )
     baseline_entries = {
         fingerprint: entry
-        for fingerprint, entry in code._resolve_baseline(slice_root, layout.run_id, baseline).items()
+        for fingerprint, entry in chosen.entries.items()
         if not scope.excludes(scan_scope.uri_of(entry[1]))
     }
     report = normalizer.normalize(
@@ -158,6 +162,7 @@ def run_java_test_track(
         out_of_scope=out_of_scope,
         track=track,
         run_slice=run_slice.record(),
+        baseline=chosen.record,
     )
     run_writer.write_run(layout, report, results, inputs=inputs)
     return code.CodeRunOutcome(

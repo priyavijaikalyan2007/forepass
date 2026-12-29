@@ -166,7 +166,10 @@ runner reported can reach it.
 | `scope.findings_outside_slice` | How many findings the tools reported outside the slice of a code run, which the run omitted |
 | `scope.unmasked_paths` | How many paths out of the scope were past the most that a container can hide, 256. The tools that scan in a container read them, and the run still omitted their findings |
 | `target.path` | The resolved path of the target folder |
-| `target.git` | The commit and the branch of the target, or null when the target is not a Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
+| `target.git` | The commit and the branch of the target's repository, or null when the target is in no Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
+| `target.identity` | Which target the run examined, for the choice of a baseline. `kind` is `git` for a repository with an `origin` remote, with `remote` and the target's `path` in the repository. Otherwise `kind` is `folder`, with the resolved `path` |
+| `baseline` | The baseline that the run compared with: `how` is `automatic`, with its `run_id`, or `explicit`, with its `path`. Null when the run had no baseline |
+| `finished` | True. ForePass writes `run.json` last, in one step, so a folder with no whole `run.json` holds a run that did not finish |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
 | `packages` | The packages that the run installed. The list is empty today, because no runner installs a package |
 | `models` | The language models that the run used. The list is empty today, because no runner uses a model |
@@ -197,7 +200,23 @@ proof.
 ## Compare two runs
 
 ForePass compares each run with a baseline. The baseline is the run that
-`--baseline` names, or the latest earlier run in the same output folder.
+`--baseline` names, or the latest earlier run of the same target in the same
+output folder. Several targets can share one output folder, and each target
+compares only with its own runs. `run.json` names the baseline that the run
+chose.
+
+The same target means the same `origin` remote and the same path in the
+repository. So two clones of one repository share their history, whether the
+remote uses ssh or https. A folder in no Git repository, or one with no `origin`
+remote, is the same target only at the same resolved path. The command and the
+slice must match too.
+
+The automatic baseline is always a finished run named before the current run.
+Two runs in the same second take the suffixes `-2`, `-3`, and so on, and the
+suffix sorts as a number. So run 10 of a second comes after run 9. A folder
+whose run stopped has no whole `run.json`, so it is never the baseline. An
+explicit `--baseline` may name the run of any target, such as another checkout.
+
 `forepass diff` compares two finished runs with no new scan:
 
 ```bash

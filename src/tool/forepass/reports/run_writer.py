@@ -67,14 +67,23 @@ def write_run(
     written["report"] = _write(layout, "report", html_report.render(report, results, run_id=layout.run_id))
     # run.json hashes every other file, so it is written last.
     record = run_record.build(inputs, run_id=layout.run_id, run_dir=layout.run_dir, results=results)
-    written["run"] = _write(layout, "run", record)
+    written["run"] = _write(layout, "run", record, atomic=True)
     return written
 
 
-def _write(layout: OutputLayout, name: str, content: str) -> Path:
-    """Writes one report file inside the guarded run directory."""
+def _write(layout: OutputLayout, name: str, content: str, *, atomic: bool = False) -> Path:
+    """Writes one report file inside the guarded run directory.
+
+    An atomic write renames a whole temporary file into place. run.json marks a finished run, so a later run never
+    reads half of it (#504).
+    """
     path = layout.ensure_inside(layout.report_path(name))
-    path.write_text(content, encoding="utf-8")
+    if not atomic:
+        path.write_text(content, encoding="utf-8")
+        return path
+    partial = layout.ensure_inside(path.with_name(f".{path.name}.partial"))
+    partial.write_text(content, encoding="utf-8")
+    partial.replace(path)
     return path
 
 

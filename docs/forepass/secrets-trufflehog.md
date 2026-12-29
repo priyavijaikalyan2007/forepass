@@ -48,7 +48,9 @@ unless you pass `--out <DIR>`.
 ## The baseline and the diff
 
 ForePass labels each finding against a baseline. By default the baseline is the
-previous run in the output folder, so a second run shows only what is new.
+latest finished run of the same target in the output folder. So a second run
+shows only what is new. See
+[Compare two runs](run-outputs.md#compare-two-runs).
 Pass `--baseline <RUN_OR_FILE>` to compare against a specific run instead.
 
 ## Quieting noise

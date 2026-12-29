@@ -24,6 +24,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +41,13 @@ _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 _REF_PREFIX = "ref: "
 _BRANCH_PREFIX = "refs/heads/"
 _GITDIR_PREFIX = "gitdir: "
+# The form of a Git remote that scp uses, such as git@example.com:team/app.git, with no scheme.
+_SCP_REMOTE = re.compile(r"^(?:[^@/\s]+@)?(?P<host>[A-Za-z0-9.-]+):(?!//)(?P<path>[^\s]+)$")
+# The schemes of a remote on a host. A remote on the local disk names no host, so it gives no remote identity.
+_HOST_SCHEMES = frozenset({"ssh", "git", "http", "https", "git+ssh", "ssh+git"})
+# The section of the Git config that names the origin remote, and its url key.
+_ORIGIN_SECTION = re.compile(r'^\[\s*remote\s+"origin"\s*\]\s*$')
+_URL_KEY = re.compile(r"^url\s*=\s*(?P<url>.+?)\s*$")
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,8 @@ class RunInputs:
         track: The command that made the run, "code", "mutate", or "fuzz".
         run_slice: The slice that the run covered, or None for a code run of the whole target. A code run's slice
             holds paths, and a mutate or fuzz run's slice holds modules and classes.
+        baseline: The baseline that the run compared with: "run_id" and "how", "automatic" or "explicit". An
+            explicit baseline has "path" in place of "run_id". None when the run had no baseline.
     """
 
     started_at: dt.datetime
@@ -76,6 +86,7 @@ class RunInputs:
     unmasked: int = 0
     track: str = "code"
     run_slice: Mapping[str, Sequence[str]] | None = None
+    baseline: Mapping[str, str] | None = None
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -109,6 +120,10 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "models": [],
         "runners": [_runner(result) for result in results],
         "outputs": _output_hashes(run_dir),
+        "baseline": dict(inputs.baseline) if inputs.baseline is not None else None,
+        # The run writer writes run.json last, so the marker says that each report is complete. A later run takes
+        # only a finished run as its baseline (#504).
+        "finished": True,
     }
     if inputs.run_slice is not None:
         record["slice"] = {key: list(values) for key, values in inputs.run_slice.items()}
@@ -131,17 +146,101 @@ def scope_record(inputs: RunInputs) -> dict:
 
 
 def target_identity(target_path: Path) -> dict:
-    """Returns the resolved target path, and its Git commit and branch when present.
+    """Returns the resolved target path, its Git commit and branch when present, and the identity of the target.
+
+    The identity decides which earlier runs are of the same target, as the user chose on 29 December 2026 (#504).
+    In a Git repository with an origin remote, it is the remote and the target's path in the repository, so two
+    clones of one repository share their history. Otherwise it is the resolved folder.
 
     Args:
         target_path: The folder that the run examined.
 
     Returns:
-        A mapping with "path", and "git" as None or a mapping with "commit"
-        and "branch". Either value is None when Git data does not give it.
+        A mapping with "path", "git" as None or a mapping with "commit" and "branch", and "identity". Either value
+        of "git" is None when Git data does not give it. "identity" has "kind", "git" or "folder", and "path", and
+        a Git identity has "remote" too.
     """
     resolved = target_path.resolve()
-    return {"path": str(resolved), "git": _git_identity(resolved)}
+    root = _repository_root(resolved)
+    git = _git_identity(root) if root is not None else None
+    remote = _origin_remote(root) if root is not None else None
+    identity: dict = {"kind": "folder", "path": str(resolved)}
+    if root is not None and remote is not None:
+        identity = {"kind": "git", "remote": remote, "path": resolved.relative_to(root).as_posix()}
+    return {"path": str(resolved), "git": git, "identity": identity}
+
+
+def same_target(recorded: object, current: Mapping) -> bool:
+    """Returns whether an earlier run's target is the target of the current run (#504).
+
+    A run before the identity was recorded matches only on the same resolved folder. When unsure, the answer is
+    no, since a wrong match can hide a new high finding, and a wrong miss only reports a finding as new.
+
+    Args:
+        recorded: The "target" mapping of the earlier run.json.
+        current: The "target" mapping of the current run, from target_identity.
+    """
+    if not isinstance(recorded, Mapping):
+        return False
+    identity = recorded.get("identity")
+    if identity is None:
+        return current["identity"]["kind"] == "folder" and recorded.get("path") == current["path"]
+    return isinstance(identity, Mapping) and dict(identity) == current["identity"]
+
+
+def normalized_remote(url: str) -> str | None:
+    """Returns a remote as its host and path, with no scheme, user, password, port, or ".git", or None.
+
+    The ssh, scp, and https forms of one repository give the same text, and no credential in the remote reaches
+    the record. A remote on the local disk gives None.
+    """
+    text = url.strip()
+    host, path = "", ""
+    scp = _SCP_REMOTE.match(text) if "://" not in text else None
+    if scp is not None:
+        host, path = scp.group("host"), scp.group("path")
+    else:
+        try:
+            parts = urllib.parse.urlsplit(text)
+            if parts.scheme.lower() in _HOST_SCHEMES:
+                host, path = parts.hostname or "", parts.path
+        except ValueError:
+            return None
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[: -len(".git")].rstrip("/")
+    if not host or not path:
+        return None
+    return f"{host.lower()}/{path}"
+
+
+def _repository_root(target: Path) -> Path | None:
+    """Returns the nearest folder at or above the target that holds a .git folder or file, or None."""
+    for folder in (target, *target.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def _origin_remote(root: Path) -> str | None:
+    """Reads the url of the origin remote from the repository's Git config, normalized, or None."""
+    git_dir = _git_dir(root)
+    if git_dir is None:
+        return None
+    try:
+        text = (_common_dir(git_dir) / "config").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    inside = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            inside = bool(_ORIGIN_SECTION.match(stripped))
+            continue
+        url = _URL_KEY.match(stripped) if inside else None
+        if url is not None:
+            return normalized_remote(url.group("url"))
+    return None
 
 
 def _iso_utc(moment: dt.datetime) -> str:

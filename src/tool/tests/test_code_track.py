@@ -436,3 +436,114 @@ def test_a_trufflehog_line_that_is_not_json_keeps_the_findings_and_fixes_none(tm
     broken = _run_full(tmp_path, "{")
     assert broken.report.fixed == [] and broken.report.unchecked != []
     assert broken.exit_code == code.EXIT_INCOMPLETE
+
+
+# ---- The automatic baseline (#504) ----
+
+def _scan(target: Path, out: Path, trufflehog: str, second: int = 0) -> code.CodeRunOutcome:
+    """Scans a target into one shared output folder, with every tool clean but TruffleHog."""
+    target.mkdir(parents=True, exist_ok=True)
+    return code.run_code_track(
+        target=str(target),
+        output_root=str(out),
+        command_runner=RoutingRunner({"trufflehog": trufflehog}),
+        lock=full_lock(),
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 29, 10, 0, second, tzinfo=dt.timezone.utc),
+    )
+
+
+def _chosen(outcome: code.CodeRunOutcome) -> dict | None:
+    return json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))["baseline"]
+
+
+def test_each_target_takes_its_baseline_only_from_its_own_runs(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    first_a = _scan(tmp_path / "a", out, _HIGH_OUTPUT, 1)
+    first_b = _scan(tmp_path / "b", out, _HIGH_OUTPUT, 2)
+    # B's first scan does not compare with A's run, so its finding is new.
+    assert first_a.exit_code == 1 and first_b.exit_code == 1
+    assert _chosen(first_a) is None and _chosen(first_b) is None
+    second_a = _scan(tmp_path / "a", out, _HIGH_OUTPUT, 3)
+    assert second_a.exit_code == 0
+    assert _chosen(second_a) == {"how": "automatic", "run_id": first_a.layout.run_id}
+    # An explicit baseline still compares across targets.
+    explicit = code.run_code_track(
+        target=str(tmp_path / "b"), output_root=str(out), baseline=str(first_a.layout.run_dir),
+        command_runner=RoutingRunner({"trufflehog": _HIGH_OUTPUT}), lock=full_lock(),
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 29, 10, 0, 4, tzinfo=dt.timezone.utc),
+    )
+    assert explicit.exit_code == 0 and _chosen(explicit)["how"] == "explicit"
+
+
+def test_the_run_suffix_sorts_as_a_number(tmp_path: Path) -> None:
+    # Twelve runs in one second. Run 10 compares with run 9, so its finding exists. Run 12 compares with run 11,
+    # which is clean, so its finding is new.
+    out, target = tmp_path / "out", tmp_path / "t"
+    for _run in range(1, 9):
+        _scan(target, out, "")
+    assert _scan(target, out, _HIGH_OUTPUT).layout.run_id.endswith("-9")
+    tenth = _scan(target, out, _HIGH_OUTPUT)
+    assert tenth.layout.run_id.endswith("-10") and _chosen(tenth)["run_id"].endswith("-9")
+    assert tenth.exit_code == 0
+    assert _scan(target, out, "").layout.run_id.endswith("-11")
+    twelfth = _scan(target, out, _HIGH_OUTPUT)
+    assert _chosen(twelfth)["run_id"].endswith("-11") and twelfth.exit_code == 1
+
+
+def test_a_run_never_compares_with_a_run_named_after_it(tmp_path: Path) -> None:
+    # The clock went back, so the earlier name is the current run. It has no earlier run to compare with.
+    out, target = tmp_path / "out", tmp_path / "t"
+    _scan(target, out, _HIGH_OUTPUT, 5)
+    back = _scan(target, out, _HIGH_OUTPUT, 3)
+    assert _chosen(back) is None and back.exit_code == 1
+
+
+def test_a_whole_record_from_before_the_marker_is_a_finished_run(tmp_path: Path) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    first = _scan(target, out, _HIGH_OUTPUT, 1)
+    path = first.layout.report_path("run")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["finished"], record["target"]["identity"], record["baseline"]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    second = _scan(target, out, _HIGH_OUTPUT, 2)
+    assert _chosen(second)["run_id"] == first.layout.run_id and second.exit_code == 0
+
+
+@pytest.mark.parametrize("record", ["none", "half", "unfinished"])
+def test_a_run_that_did_not_finish_is_never_the_baseline(tmp_path: Path, record: str) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    first = _scan(target, out, _HIGH_OUTPUT, 1)
+    whole = first.layout.report_path("run").read_text(encoding="utf-8")
+    # A later folder whose run stopped: no run.json, half of one, or a whole one that says it did not finish.
+    stopped = out / "run-20261229T100002Z"
+    stopped.mkdir()
+    (stopped / "findings.sarif").write_text('{"runs": []}', encoding="utf-8")
+    if record == "half":
+        (stopped / "run.json").write_text(whole[: len(whole) // 2], encoding="utf-8")
+    if record == "unfinished":
+        (stopped / "run.json").write_text(whole.replace('"finished": true', '"finished": false'), encoding="utf-8")
+    third = _scan(target, out, _HIGH_OUTPUT, 3)
+    assert _chosen(third)["run_id"] == first.layout.run_id and third.exit_code == 0
+
+
+def _clone(root: Path, url: str) -> Path:
+    git = root / ".git"
+    (git / "refs" / "heads").mkdir(parents=True)
+    (git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (git / "config").write_text(f'[remote "origin"]\n\turl = {url}\n', encoding="utf-8")
+    (root / "svc" / "api").mkdir(parents=True)
+    (root / "svc" / "web").mkdir(parents=True)
+    return root
+
+
+def test_two_clones_of_one_remote_share_a_baseline_and_two_paths_in_it_do_not(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    ssh = _clone(tmp_path / "ssh", "git@example.com:team/app.git")
+    https = _clone(tmp_path / "https", "https://example.com/team/app")
+    first = _scan(ssh / "svc" / "api", out, _HIGH_OUTPUT, 1)
+    other_path = _scan(https / "svc" / "web", out, _HIGH_OUTPUT, 2)
+    assert other_path.exit_code == 1 and _chosen(other_path) is None
+    same = _scan(https / "svc" / "api", out, _HIGH_OUTPUT, 3)
+    assert same.exit_code == 0 and _chosen(same)["run_id"] == first.layout.run_id

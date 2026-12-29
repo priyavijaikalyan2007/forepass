@@ -30,7 +30,8 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
-from collections.abc import Callable, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -258,9 +259,13 @@ def run_code_track(
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
     # A finding of an earlier run in a path now out of the scope is not fixed,
     # so the comparison leaves it out.
+    run_slice = {"paths": list(slice_paths)} if slice_paths else None
+    chosen = _resolve_baseline(
+        track_root, layout.run_id, baseline, RunMatch(run_record.target_identity(target_path), "code", run_slice)
+    )
     baseline_entries = {
         fingerprint: entry
-        for fingerprint, entry in _resolve_baseline(track_root, layout.run_id, baseline).items()
+        for fingerprint, entry in chosen.entries.items()
         if not scope.excludes(scan_scope.uri_of(entry[1]))
     }
     categories = category_map.opengrep_category_map(_default_rules_dir())
@@ -286,7 +291,8 @@ def run_code_track(
         out_of_scope=out_of_scope,
         outside_slice=outside_slice,
         unmasked=scope.unmasked(target_path),
-        run_slice={"paths": list(slice_paths)} if slice_paths else None,
+        run_slice=run_slice,
+        baseline=chosen.record,
     )
     run_writer.write_run(layout, report, results, inputs=inputs)
     return CodeRunOutcome(
@@ -335,13 +341,39 @@ def _exit_code(
     return 0
 
 
-def _resolve_baseline(
-    output_root: Path, current_run_id: str, explicit: str | None
-) -> dict[str, comparison.Entry]:
-    """Resolves the earlier findings, by fingerprint, from an explicit path or the last run."""
-    sarif_path = _baseline_sarif_path(output_root, current_run_id, explicit)
+@dataclass(frozen=True)
+class RunMatch:
+    """What an earlier run must share with the current run to be its automatic baseline (#504).
+
+    Attributes:
+        target: The current target, from run_record.target_identity.
+        track: The command, "code", "mutate", or "fuzz".
+        run_slice: The slice, as run.json records it, or None for the whole target.
+    """
+
+    target: Mapping
+    track: str
+    run_slice: Mapping[str, Sequence[str]] | None
+
+
+@dataclass(frozen=True)
+class Baseline:
+    """The baseline that a run compares with.
+
+    Attributes:
+        entries: The earlier findings, by fingerprint.
+        record: What run.json records of the choice, or None when the run had no baseline.
+    """
+
+    entries: dict[str, comparison.Entry]
+    record: dict[str, str] | None
+
+
+def _resolve_baseline(output_root: Path, current_run_id: str, explicit: str | None, match: RunMatch) -> Baseline:
+    """Resolves the earlier findings, by fingerprint, from an explicit path or the last run of the same target."""
+    sarif_path, record = _baseline_sarif_path(output_root, current_run_id, explicit, match)
     if sarif_path is None or not sarif_path.is_file():
-        return {}
+        return Baseline({}, None)
     entries = _entries_from_sarif(sarif_path)
     # The earlier run carried forward the findings that it did not look for. They join its baseline, so a finding
     # that a skipped runner omitted is not new when the runner runs again.
@@ -349,27 +381,78 @@ def _resolve_baseline(
     if sarif_path.name == "findings.sarif" and carried.is_file() and not carried.is_symlink():
         for fingerprint, entry in _entries_from_sarif(carried).items():
             entries.setdefault(fingerprint, entry)
-    return entries
+    return Baseline(entries, record)
 
 
-def _baseline_sarif_path(output_root: Path, current_run_id: str, explicit: str | None) -> Path | None:
-    """Returns the findings file to use as the baseline, or None."""
+def _baseline_sarif_path(
+    output_root: Path, current_run_id: str, explicit: str | None, match: RunMatch
+) -> tuple[Path | None, dict[str, str] | None]:
+    """Returns the findings file to use as the baseline and what run.json records of it, or None twice.
+
+    An explicit baseline may be of any target, so a user can compare two checkouts. An automatic one is the latest
+    finished run of the same target, command, and slice.
+    """
     if explicit is not None:
         candidate = Path(explicit).resolve()
-        return candidate / "findings.sarif" if candidate.is_dir() else candidate
-    previous = _latest_previous_run(output_root, current_run_id)
-    return previous / "findings.sarif" if previous is not None else None
+        sarif_path = candidate / "findings.sarif" if candidate.is_dir() else candidate
+        return sarif_path, {"how": "explicit", "path": str(sarif_path)}
+    previous = _latest_previous_run(output_root, current_run_id, match)
+    if previous is None:
+        return None, None
+    return previous / "findings.sarif", {"how": "automatic", "run_id": previous.name}
 
 
-def _latest_previous_run(output_root: Path, current_run_id: str) -> Path | None:
-    """Returns the most recent run directory under the output folder, if any."""
-    if not output_root.is_dir():
+# A run folder's name: the start time to the second, and a suffix from 2 up for a second run in the same second.
+_RUN_NAME = re.compile(r"run-(?P<time>\d{8}T\d{6}Z)(?:-(?P<suffix>[2-9]|[1-9]\d{1,8}))?")
+
+
+def _run_order(name: str) -> tuple[str, int] | None:
+    """Returns the order of a run folder's name: its time, then its suffix as a number, or None for another name."""
+    parsed = _RUN_NAME.fullmatch(name)
+    if parsed is None:
         return None
-    runs = sorted(
-        (path for path in output_root.glob("run-*") if path.is_dir() and path.name != current_run_id),
-        key=lambda path: path.name,
+    return parsed.group("time"), int(parsed.group("suffix") or 1)
+
+
+def _latest_previous_run(output_root: Path, current_run_id: str, match: RunMatch) -> Path | None:
+    """Returns the latest finished run before the current one of the same target, command, and slice, or None.
+
+    The suffix sorts as a number, so run 10 of a second comes after run 9 (#504). A folder whose run did not finish
+    has no run.json, so it is never chosen.
+    """
+    current = _run_order(current_run_id)
+    if current is None or not output_root.is_dir():
+        return None
+    earlier = []
+    for path in output_root.iterdir():
+        order = _run_order(path.name)
+        if order is not None and order < current and path.is_dir() and not path.is_symlink():
+            earlier.append((order, path))
+    for _order, path in sorted(earlier, reverse=True):
+        if _same_run_kind(path / "run.json", match):
+            return path
+    return None
+
+
+def _same_run_kind(record_path: Path, match: RunMatch) -> bool:
+    """Returns whether a run's record shows a finished run of the same target, command, and slice."""
+    if record_path.is_symlink() or not record_path.is_file():
+        return False
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(record, dict):
+        return False
+    # A record before the marker was written last too, with its output hashes, so a whole record is a finished run.
+    if record.get("finished", "outputs" in record) is not True:
+        return False
+    wanted_slice = {key: list(values) for key, values in match.run_slice.items()} if match.run_slice else None
+    return (
+        record.get("track", "code") == match.track
+        and record.get("slice") == wanted_slice
+        and run_record.same_target(record.get("target"), match.target)
     )
-    return runs[-1] if runs else None
 
 
 def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:

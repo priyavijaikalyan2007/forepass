@@ -17,6 +17,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from forepass import __version__
 from forepass.core import output_layout, sarif, tool_lock
 from forepass.normalizer import core as normalizer
@@ -159,7 +161,9 @@ def test_run_json_holds_no_finding_text_or_secret(tmp_path: Path) -> None:
 def test_a_folder_without_git_records_the_path_only(tmp_path: Path) -> None:
     target = _target(tmp_path)
     _, record = _write(tmp_path, target)
-    assert record["target"] == {"path": str(target.resolve()), "git": None}
+    assert record["target"] == {
+        "path": str(target.resolve()), "git": None, "identity": {"kind": "folder", "path": str(target.resolve())},
+    }
 
 
 def _git_dir(target: Path, head: str) -> Path:
@@ -173,10 +177,57 @@ def test_a_repository_on_a_branch_records_the_branch_and_commit(tmp_path: Path) 
     target = _target(tmp_path)
     git = _git_dir(target, "ref: refs/heads/main\n")
     (git / "refs" / "heads" / "main").write_text("a" * 40 + "\n", encoding="utf-8")
+    # With no origin remote, the identity is the folder.
     assert run_record.target_identity(target) == {
         "path": str(target.resolve()),
         "git": {"commit": "a" * 40, "branch": "main"},
+        "identity": {"kind": "folder", "path": str(target.resolve())},
     }
+
+
+def _origin(git: Path, url: str) -> None:
+    (git / "config").write_text(
+        f'[core]\n\tbare = false\n[remote "upstream"]\n\turl = https://example.org/other/app.git\n'
+        f'[remote "origin"]\n\turl = {url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "git@example.com:team/app.git",
+        "ssh://git@example.com:2222/team/app.git",
+        "https://example.com/team/app",
+        "https://user:tok-123secret@EXAMPLE.com/team/app.git/",
+        "git+ssh://example.com/team/app.git",
+    ],
+)
+def test_each_form_of_one_origin_remote_gives_one_identity(tmp_path: Path, url: str) -> None:
+    repo = tmp_path / "clone"
+    (repo / "services" / "api").mkdir(parents=True)
+    _origin(_git_dir(repo, "ref: refs/heads/main\n"), url)
+    target = run_record.target_identity(repo / "services" / "api")
+    # A target in a subfolder finds the repository above it, and names its path in the repository.
+    assert target["identity"] == {"kind": "git", "remote": "example.com/team/app", "path": "services/api"}
+    assert target["git"] == {"commit": None, "branch": "main"}
+    assert "tok-123secret" not in json.dumps(target)
+
+
+@pytest.mark.parametrize("url", ["/srv/git/app.git", "file:///srv/git/app.git", "../app", "https://example.com/"])
+def test_an_origin_with_no_host_or_no_path_gives_a_folder_identity(tmp_path: Path, url: str) -> None:
+    _origin(_git_dir(tmp_path / "repo", "ref: refs/heads/main\n"), url)
+    assert run_record.target_identity(tmp_path / "repo")["identity"]["kind"] == "folder"
+
+
+def test_a_run_before_the_identity_matches_only_its_own_folder(tmp_path: Path) -> None:
+    folder = run_record.target_identity(tmp_path)
+    assert run_record.same_target({"path": str(tmp_path.resolve()), "git": None}, folder)
+    assert not run_record.same_target({"path": str(tmp_path.resolve() / "other"), "git": None}, folder)
+    # A Git identity never matches a record that has none, since the folder alone cannot show the remote.
+    git = {"path": "/x", "git": None, "identity": {"kind": "git", "remote": "example.com/a", "path": "."}}
+    assert not run_record.same_target({"path": "/x", "git": None}, git)
+    assert not run_record.same_target("not a mapping", folder)
 
 
 def test_a_branch_in_packed_refs_is_found(tmp_path: Path) -> None:
