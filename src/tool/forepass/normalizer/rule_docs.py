@@ -54,8 +54,8 @@ _SECRET_TOOLS = frozenset({"trufflehog", "gitleaks", "detect-secrets"})
 # The remedy of each taxonomy category, for the rule of each finding in it. The message of each item and the rule's
 # documentation give the detail.
 CATEGORY_REMEDIES: dict[str, str] = {
-    "1": "Change the code so that untrusted data cannot reach the unsafe call that the message names. Use the safe"
-         " form of that call.",
+    "1": "Replace the unsafe pattern that the message names with its safe form, so that untrusted data cannot reach"
+         " it.",
     "2": "Remove the setting that weakens the system, or pin the dependency, image, or action to a reviewed version,"
          " as the message names.",
     "3": "Limit what the model and its tools can read and do, and check the data that reaches the model.",
@@ -80,7 +80,7 @@ CATEGORY_REMEDIES: dict[str, str] = {
           " failure.",
     "17": "Make the write that the message names atomic or validated, so that no partial or wrong data stays.",
     "18": "Correct the markup that the message names, so that assistive technology can read and use it.",
-    "19": "Correct the expression or the control flow that the message names, so that the code does what it says.",
+    "19": "Correct the code that the message names, so that it does what it says.",
 }
 
 

@@ -92,13 +92,13 @@ These six sections include related findings, proposed controls, and release prer
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
 | 20261221-0004.1 | High | Runners distinguish clean, malformed, partial, and failed results. | Open. Check 0001.1 and 0003.3 separately. Claude, 29 December 2026: reproduced at `7fd39b3` for at least eight runners. The user chose exit status 3 for an incomplete required check. #503. Claude, 29 December 2026: Pending, fixed by `f41ff64`. `test_runner_outputs.py` runs `{` and empty output through each runner, with and without the network grants. |
-| 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open. Unchanged at `7fd39b3`. #510. |
+| 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open. Unchanged at `7fd39b3`. #510. Claude, 29 December 2026: Pending, fixed by `ff4460b` and `7fd5998`. Each container starts with `--init`, and ForePass refuses to run as root, before it builds any command. Each container runs as the host user, and plpgsql_check runs as the image's user postgres, which is 999:999. The test VM's probe has `--init` too. The probe's own containers in the VM run as root, as ADDITIONAL.md records. |
 | 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open. Unchanged at `7fd39b3`. The user chose documented modes only. #511. Claude, 29 December 2026: Pending, fixed by `91c881a`. Each grant takes only its documented modes and `"none"`, at load and before a command. |
-| 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open. Unchanged at `7fd39b3`. #512. |
-| 20261221-0004.2d | High | Run records identify images actually used. | Open. Unchanged at `7fd39b3`. #512. |
+| 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open. Unchanged at `7fd39b3`. #512. Claude, 29 December 2026: Pending, fixed by `406b2da` and `361e865`. Every run passes `--pull never`, and a guard inspects each image before the first container. A missing image skips its check, so the run exits 3, and the message says how to pull or build the image. |
+| 20261221-0004.2d | High | Run records identify images actually used. | Open. Unchanged at `7fd39b3`. #512. Claude, 29 December 2026: Pending, fixed by `406b2da` and `7fd5998`. `run.json` lists each image that ran, with its local ID and each stage that started it. The images that a target's own tests pull in the test VM are named in PIT's and Jazzer's notes. |
 | 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open. Tracked by Feature #319. |
 | 20261221-0004.3 | High | Private diagnostic values stay out of reports and logs. | Open. Reproduced at `7fd39b3`. #513. Claude, 29 December 2026: Pending, fixed by `f41ff64`. A marker in each runner's output and in the Java build logs reaches no file of the run. |
-| 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open. #514. |
+| 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open. #514. Claude, 29 December 2026: Pending, fixed by `edd3f53` and `361e865`. Each item quotes the tool's message, so two issues at one line read apart. Each rule that ForePass writes has its own fix, and another tool's rule gets its category's fix and its page. |
 | 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open. At `7fd39b3` no report names a runner's unchecked files. #503. Claude, 29 December 2026: Open, in part. Since `f41ff64` the reports name each unchecked file and unit. The categories, languages, and assets that a run did not examine wait for #517. |
 | 20261221-0004.5 | Before distribution | The installed wheel completes a scan outside the checkout. | Open. Unchanged at `7fd39b3`. #515. |
 | 20261221-0004.6a | Medium | Status, supported command options, and runtime selection match the documentation. | Open. Unchanged at `7fd39b3`. The status record was refreshed on 29 December 2026. #516. |
@@ -123,3 +123,6 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `4bd3443` | Claude fixed a defect of `e80da67` in row 0003.1, which stays Pending. |
 | 29 December 2026 | `01b8213` | Claude fixed a defect of `4bd3443` in row 0003.1, which stays Pending. |
 | 29 December 2026 | `91c881a` | Claude fixed row 0004.2b in #511, and set it to Pending. The reviewer marks rows Verified. |
+| 29 December 2026 | `ff4460b`, `7fd5998` | Claude fixed row 0004.2a in #510, and set it to Pending. |
+| 29 December 2026 | `406b2da`, `7fd5998`, `361e865` | Claude fixed rows 0004.2c and 0004.2d in #512, and set them to Pending. |
+| 29 December 2026 | `edd3f53`, `361e865` | Claude fixed row 0004.4a in #514, and set it to Pending. |
