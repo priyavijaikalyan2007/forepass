@@ -104,23 +104,29 @@ def test_each_new_suppression_entry_shows_once_with_its_source_even_when_it_matc
     target.mkdir()
     (target / "forepass.toml").write_text("", encoding="utf-8")
     (target / "apps").mkdir()
+    team = tmp_path / "team.toml"
+    team.write_text("", encoding="utf-8")
     first = code.run_code_track(
         target=str(target), output_root=str(out), command_runner=RoutingRunner({"trufflehog": _HIGH}),
-        lock=full_lock(), clock=lambda: dt.datetime(2026, 12, 29, 12, 0, 1, tzinfo=dt.timezone.utc),
+        lock=full_lock(), global_config=str(team),
+        clock=lambda: dt.datetime(2026, 12, 29, 12, 0, 1, tzinfo=dt.timezone.utc),
     )
     (target / "forepass.toml").write_text('[[suppressions]]\nrule = "unrelated.rule"\n', encoding="utf-8")
     (target / "apps" / "forepass.toml").write_text('[[suppressions]]\nrule = "secret.aws"\n', encoding="utf-8")
+    team.write_text('[[suppressions]]\nrule = "team.rule"\ntool = "ruff"\n', encoding="utf-8")
 
     def again(second: int) -> code.CodeRunOutcome:
         return code.run_code_track(
             target=str(target), output_root=str(out), command_runner=RoutingRunner({"trufflehog": _HIGH}),
-            lock=full_lock(), clock=lambda: dt.datetime(2026, 12, 29, 12, 0, second, tzinfo=dt.timezone.utc),
+            lock=full_lock(), global_config=str(team),
+            clock=lambda: dt.datetime(2026, 12, 29, 12, 0, second, tzinfo=dt.timezone.utc),
         )
 
     second = again(2)
     scan, alone = _both(first.layout.run_dir, second.layout.run_dir, tmp_path)
     assert scan == alone
-    assert "## New suppression entries (2)" in scan
+    assert "## New suppression entries (3)" in scan
+    assert f"- {team.resolve().as_posix()}: rule team.rule, tool ruff, every path. It removed 0 finding(s)." in scan
     assert "- forepass.toml: rule unrelated.rule, every path. It removed 0 finding(s)." in scan
     assert "- apps/forepass.toml: rule secret.aws, paths apps. It removed 0 finding(s)." in scan
     summary = second.layout.report_path("summary").read_text(encoding="utf-8")
@@ -130,7 +136,9 @@ def test_each_new_suppression_entry_shows_once_with_its_source_even_when_it_matc
     third = again(3)
     assert "suppression entries" not in third.layout.report_path("diff").read_text(encoding="utf-8")
     record = json.loads(third.layout.report_path("run").read_text(encoding="utf-8"))
-    assert [entry["source"] for entry in record["suppression_entries"]] == ["forepass.toml", "apps/forepass.toml"]
+    assert [entry["source"] for entry in record["suppression_entries"]] == [
+        team.resolve().as_posix(), "forepass.toml", "apps/forepass.toml",
+    ]
 
 
 def test_a_new_entry_that_matches_a_finding_counts_it(tmp_path: Path) -> None:
