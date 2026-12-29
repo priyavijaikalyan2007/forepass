@@ -61,10 +61,10 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
 | 20261221-0001.1 | High | A failed or skipped check cannot count as a repair. | Pending. Fixed by `d31f1f0`, `b2ff5f3`, `1a0b547`, and `f8ede83` (#470). At `7fd39b3` a failed or skipped runner gives zero fixed in both comparisons, and the next clean run counts the fix. The exit status for an incomplete check is #503. |
-| 20261221-0001.2 | High | Each target uses only its own history. | Open. Reproduced at `7fd39b3` on 29 December 2026. #504. |
+| 20261221-0001.2 | High | Each target uses only its own history. | Open. Reproduced at `7fd39b3` on 29 December 2026. #504. Claude, 29 December 2026: Pending, fixed by `5ff88a3`. The identity is the origin remote and the path in the repository, or the resolved folder. `test_each_target_takes_its_baseline_only_from_its_own_runs` runs A, B, then A. `run.json` names the chosen baseline. |
 | 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open. Reproduced at `7fd39b3`. #505. |
 | 20261221-0001.4 | Medium | Valid run IDs resolve and invalid baselines produce an explicit error. | Open. Reproduced at `7fd39b3`. #506. |
-| 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open. Reproduced at `7fd39b3`, both the suffix and the unfinished folder. #504. |
+| 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open. Reproduced at `7fd39b3`, both the suffix and the unfinished folder. #504. Claude, 29 December 2026: Pending, fixed by `5ff88a3`. The suffix sorts as a number. A folder with no whole `run.json`, or one that says it did not finish, is skipped. |
 
 ### [Suppressions and accepted risks](findings-20261221T150155-0002.md)
 
@@ -113,3 +113,4 @@ These six sections include related findings, proposed controls, and release prer
 | 21 December 2026 | `f6fcadf..cbb421f` | Checked the SpotBugs warning clarification and review records. No implementation changes or verified repairs. |
 | 29 December 2026 | `7fd39b3` | Claude ran the regression case of each row at HEAD and filed #503 to #516. Row 0001.1 is fixed. Rows 0003.3 and 0004.2e are partly covered or tracked elsewhere. Each other row reproduced or is unchanged. No row is verified. |
 | 29 December 2026 | `f41ff64` | Claude fixed rows 0003.3, 0004.1, and 0004.3 in #503 and #513, and set them to Pending. Row 0004.4b is fixed in part, and #517 holds the rest. The reviewer marks rows Verified. |
+| 29 December 2026 | `5ff88a3` | Claude fixed rows 0001.2 and 0001.5 in #504, and set them to Pending. The reviewer marks rows Verified. |
