@@ -62,7 +62,7 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 |---|---|---|---|
 | 20261221-0001.1 | High | A failed or skipped check cannot count as a repair. | Pending. Fixed by `d31f1f0`, `b2ff5f3`, `1a0b547`, and `f8ede83` (#470). At `7fd39b3` a failed or skipped runner gives zero fixed in both comparisons, and the next clean run counts the fix. The exit status for an incomplete check is #503. |
 | 20261221-0001.2 | High | Each target uses only its own history. | Open. Reproduced at `7fd39b3` on 29 December 2026. #504. Claude, 29 December 2026: Pending, fixed by `5ff88a3`. The identity is the origin remote and the path in the repository, or the resolved folder. `test_each_target_takes_its_baseline_only_from_its_own_runs` runs A, B, then A. `run.json` names the chosen baseline. |
-| 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open. Reproduced at `7fd39b3`. #505. |
+| 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open. Reproduced at `7fd39b3`. #505. Claude, 29 December 2026: Pending, fixed by `280a085`. Both call `run_comparison.compare_runs`. `test_run_parity.py` scans twice and runs `forepass diff`, for an exclusion, an entry, a comment, a skipped runner, and a slice. Each gives the same `diff.md` and no fix. |
 | 20261221-0001.4 | Medium | Valid run IDs resolve and invalid baselines produce an explicit error. | Open. Reproduced at `7fd39b3`. #506. Claude, 29 December 2026: Pending, fixed by `f0d37e9`. A run identifier, a run folder, and a findings file give one comparison. A missing file, half of a JSON file, `{}`, and an unknown run identifier stop the run before it makes its folder. |
 | 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open. Reproduced at `7fd39b3`, both the suffix and the unfinished folder. #504. Claude, 29 December 2026: Pending, fixed by `5ff88a3`. The suffix sorts as a number. A folder with no whole `run.json`, or one that says it did not finish, is skipped. |
 
@@ -73,9 +73,9 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 | 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open. Reproduced at `7fd39b3`. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. An unknown field, a wrong type, an empty list of paths, or an entry with no rule stops the load at each layer. The error names the file, the entry, and the field. `version` and `message` now narrow an entry. |
 | 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open. Reproduced at `7fd39b3` in both tool orders. #508. |
 | 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open. Reproduced at `7fd39b3` in all three modes. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. No entry removes `forepass.suppression-comment` or `forepass.suppression-file`, in each mode, under a named rule and `"*"`. |
-| 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open. Reproduced at `7fd39b3`. #505. |
+| 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open. Reproduced at `7fd39b3`. #505. Claude, 29 December 2026: Pending, fixed by `280a085`. Each new entry shows once with its source and scope, in the summary and both diffs, with zero and one match. A third run shows none. A baseline with no record says that it cannot tell. |
 | 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. Claude, 29 December 2026: reproduced at `7fd39b3`. The user chose that an expired acceptance of a high finding fails each run. #508. |
-| 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open. Reproduced at `7fd39b3`: one merged issue is new, and two are fixed when both tools return clean. #505. |
+| 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open. Reproduced at `7fd39b3`: one merged issue is new, and two are fixed when both tools return clean. #505. Claude, 29 December 2026: Pending, fixed by `280a085`. A twin pair is one new and one fixed issue in the summary and `report.html`, and `diff.sarif` keeps both results. A shared acceptance is one new register entry in both comparisons. |
 
 ### [PMD and Java](findings-20261221T150253-0003.md)
 
@@ -116,3 +116,4 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `5ff88a3` | Claude fixed rows 0001.2 and 0001.5 in #504, and set them to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `f0d37e9` | Claude fixed row 0001.4 in #506, and set it to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `0dbf14b` | Claude fixed rows 0002.1 and 0002.3 in #507, and set them to Pending. The reviewer marks rows Verified. |
+| 29 December 2026 | `280a085` | Claude fixed rows 0001.3, 0002.4, and 0002.6 in #505, and set them to Pending. The reviewer marks rows Verified. |
