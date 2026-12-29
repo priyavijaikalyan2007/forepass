@@ -64,6 +64,8 @@ class ComparedFinding:
         changes: For an updated finding, the names of the parts that changed.
         newly_accepted: Whether the current run accepts the finding as a risk
             and the earlier run did not.
+        acceptance_ended: Whether the earlier run accepted the finding and the current run does not, since its
+            entry expired or was removed (#508).
     """
 
     state: DiffState
@@ -76,6 +78,7 @@ class ComparedFinding:
     result: dict
     changes: tuple[str, ...] = ()
     newly_accepted: bool = False
+    acceptance_ended: bool = False
 
 
 def entries_from_sarif(log: dict) -> list[Entry]:
@@ -155,8 +158,10 @@ def compare(previous: Iterable[Entry], current: Iterable[Entry]) -> list[Compare
         else:
             changes = changes_between(previous_result, result)
             state = DiffState.UPDATED if changes else DiffState.UNCHANGED
-        newly = sarif.accepted_risk(result) and not (previous_result is not None and sarif.accepted_risk(previous_result))
-        compared.append(_compared(state, tool_name, result, fingerprint, changes, newly))
+        was_accepted = previous_result is not None and sarif.accepted_risk(previous_result)
+        newly = sarif.accepted_risk(result) and not was_accepted
+        ended = was_accepted and not sarif.accepted_risk(result)
+        compared.append(_compared(state, tool_name, result, fingerprint, changes, newly, ended))
 
     for fingerprint, (tool_name, result) in earlier.items():
         if fingerprint not in seen:
@@ -171,6 +176,7 @@ def _compared(
     fingerprint: str | None,
     changes: tuple[str, ...],
     newly_accepted: bool = False,
+    acceptance_ended: bool = False,
 ) -> ComparedFinding:
     """Builds a compared finding with its baselineState set on a copy of the result."""
     return ComparedFinding(
@@ -184,6 +190,7 @@ def _compared(
         result={**result, "baselineState": state.value},
         changes=changes,
         newly_accepted=newly_accepted,
+        acceptance_ended=acceptance_ended,
     )
 
 

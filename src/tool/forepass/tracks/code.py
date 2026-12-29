@@ -326,8 +326,8 @@ def _exit_code(
     optional_counts: bool = False,
     unconfigured_exit: bool = True,
 ) -> int:
-    """Returns 1 for a new high finding, else 3 when a required check did not complete, else 4 when a check waits for
-    a setting, else 0.
+    """Returns 1 for a new high finding or a high finding whose acceptance ended, else 3 when a required check did
+    not complete, else 4 when a check waits for a setting, else 0.
 
     A forced success returns 0 in each case. With optional_counts, a check that the user's settings leave off counts
     as not complete, as in `forepass mutate` and `forepass fuzz`, whose command names the one check that the user
@@ -336,10 +336,13 @@ def _exit_code(
     """
     if force_success:
         return 0
+    # An expired acceptance of a high finding fails each run, as the user chose on 29 December 2026. An acceptance
+    # that the user removed fails the run where it ended, since a later run has no record of it (#508).
+    reopened = set(report.expired_findings) | set(report.acceptance_ended)
     for finding in report.findings:
-        if finding.accepted:
+        if finding.accepted or finding.result.get("level") != _HIGH_LEVEL:
             continue
-        if finding.state is normalizer.FindingState.NEW and finding.result.get("level") == _HIGH_LEVEL:
+        if finding.state is normalizer.FindingState.NEW or finding.fingerprint in reopened:
             return 1
     if any(base.incomplete(result) or (optional_counts and result.optional) for result in results):
         return EXIT_INCOMPLETE

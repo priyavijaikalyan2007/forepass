@@ -624,3 +624,52 @@ def test_a_suppression_with_another_version_keeps_the_finding(tmp_path: Path) ->
     assert _run_full(tmp_path / "old", _HIGH_OUTPUT, raw={"suppressions": [entry]}).exit_code == 1
     pinned = {"rule": "*", "version": full_lock().get("trufflehog").version}
     assert _run_full(tmp_path / "pinned", _HIGH_OUTPUT, raw={"suppressions": [pinned]}).exit_code == 0
+
+
+# ---- An acceptance that ends (#508) ----
+
+def _on(target: Path, out: Path, day: int, hour: int = 10) -> code.CodeRunOutcome:
+    return code.run_code_track(
+        target=str(target), output_root=str(out), command_runner=RoutingRunner({"trufflehog": _HIGH_OUTPUT}),
+        lock=full_lock(), config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, day, hour, 0, 0, tzinfo=dt.timezone.utc),
+    )
+
+
+def _accept(target: Path, fingerprint: str, review: str) -> None:
+    (target / "forepass-risks.toml").write_text(
+        f'[[risk]]\nfingerprint = "{fingerprint}"\nreason = "A public test key."\nreview_date = {review}\n',
+        encoding="utf-8",
+    )
+
+
+def test_an_expired_acceptance_of_a_high_finding_fails_each_run(tmp_path: Path) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    target.mkdir()
+    first = _on(target, out, 8)
+    assert first.exit_code == 1
+    _accept(target, first.report.findings[0].fingerprint, "2026-12-10")
+    assert _on(target, out, 10).exit_code == 0
+    expired = _on(target, out, 11)
+    assert expired.exit_code == 1
+    diff = expired.layout.report_path("diff").read_text(encoding="utf-8")
+    assert "## Acceptance ended (1)" in diff and "No change from the baseline." not in diff
+    # The entry stays expired, so each later run fails until the finding is fixed or accepted again.
+    assert _on(target, out, 12).exit_code == 1
+    _accept(target, first.report.findings[0].fingerprint, "2027-03-01")
+    assert _on(target, out, 13).exit_code == 0
+
+
+def test_a_removed_acceptance_of_a_high_finding_fails_the_run_where_it_ended(tmp_path: Path) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    target.mkdir()
+    first = _on(target, out, 8)
+    _accept(target, first.report.findings[0].fingerprint, "2027-03-01")
+    assert _on(target, out, 9).exit_code == 0
+    (target / "forepass-risks.toml").unlink()
+    removed = _on(target, out, 10)
+    assert removed.exit_code == 1
+    assert "## Acceptance ended (1)" in removed.layout.report_path("diff").read_text(encoding="utf-8")
+    assert "Acceptance ended: 1 finding(s)" in removed.layout.report_path("summary").read_text(encoding="utf-8")
+    # A later run has no record of the acceptance, so the finding is existing, as it was before it was accepted.
+    assert _on(target, out, 11).exit_code == 0

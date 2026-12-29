@@ -504,3 +504,30 @@ def test_no_suppression_entry_removes_the_record_of_a_suppression(rule: str, hon
 def test_a_suppression_entry_with_no_rule_never_widens_to_any_rule() -> None:
     with pytest.raises(ValueError):
         normalizer.suppressions_from_config([{"rul": "unrelated"}])
+
+
+# ---- An acceptance covers only its own occurrence (#508) ----
+
+@pytest.mark.parametrize("compose_first", [True, False])
+def test_an_acceptance_covers_only_the_occurrence_that_it_matches(compose_first: bool) -> None:
+    import datetime as dt
+
+    from forepass.core.risk_register import RiskEntry, RiskRegister
+    from forepass.tracks import code
+
+    def at(rule_id: str, key: str) -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message="m", uri="compose.yaml", start_line=7, level="error",
+                             fingerprint_key=key)
+
+    compose = at("compose.duplicate-published-port", "p80")
+    pair = [_result([compose], tool="compose"),
+            _result([at("dclint.no-duplicate-exported-ports", "p80"), at("dclint.no-duplicate-exported-ports", "p81")],
+                    tool="dclint")]
+    results = pair if compose_first else pair[::-1]
+    entry = RiskEntry(fingerprint=_fp(compose, "compose"), reason="Known.", review_date=dt.date(2027, 1, 1))
+    report = normalizer.normalize(results, risks=RiskRegister((entry,)), run_date=dt.date(2026, 12, 29))
+    # The merged view holds two issues: the accepted pair, and the extra dclint result, which stays active.
+    assert sorted(item.accepted for item in report.merged()) == [False, True]
+    assert sum(not finding.accepted for finding in report.findings) == 1
+    # The extra error still fails a first scan.
+    assert code._exit_code(report, [], force_success=False) == 1

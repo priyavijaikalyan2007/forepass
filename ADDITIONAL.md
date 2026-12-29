@@ -210,6 +210,8 @@ Claude chose the details of #504 on 29 December 2026. A wrong match can hide a n
 - The baseline is the latest finished run named before the current run. A run whose `run.json` is missing, partial, or says it did not finish is never the baseline.
 - An expired acceptance of a high finding fails each run, until the finding is fixed or accepted again (#508).
 
+Claude chose the removal case of #508 on 29 December 2026. A removed acceptance of a high finding fails the run where it ended, since a later run has no record of it. An expired entry stays in the register, so it fails each run.
+
 Claude chose the details of #507 on 29 December 2026. A suppression entry takes the fields rule, tool, version, message, and paths, and rule is required.
 
 Any other field, a wrong type, or an empty list of paths stops the run. With no paths, an entry covers every path.

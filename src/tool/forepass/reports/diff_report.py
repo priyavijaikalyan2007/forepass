@@ -153,11 +153,19 @@ def render_markdown(
     if newly is None:
         newly = sorted((item for item in compared if item.newly_accepted), key=lambda item: (item.uri, item.rule_id))
     lines.append(f"| newly accepted | {len(newly)} |")
+    ended = sorted((item for item in compared if item.acceptance_ended), key=lambda item: (item.uri, item.rule_id))
+    lines.append(f"| acceptance ended | {len(ended)} |")
     lines.append("")
 
     quiet = not by_state[DiffState.NEW] and not by_state[DiffState.UPDATED] and fixed_count == 0 and not newly
-    if quiet and not other_change:
+    if quiet and not ended and not other_change:
         lines += ["No change from the baseline.", ""]
+
+    if ended:
+        # A finding whose acceptance ended is active again, and a high one fails the run (#508).
+        lines += [f"## Acceptance ended ({len(ended)})", ""]
+        lines += [_line(item) for item in ended]
+        lines.append("")
 
     if newly:
         # A new accepted-risk entry is a new way to hide a finding, so the diff names it.

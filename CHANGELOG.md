@@ -32,6 +32,9 @@ Created: 2026
 
 ### Fixed
 
+- An accepted risk now covers only the twin of its own finding, in the order that the merged view pairs them (#508). Before, an entry for one Compose finding also accepted two dclint results at the same line, so the second issue did not fail the run.
+- An expired acceptance of a high finding now fails each run, as the user chose (#508). A removed acceptance fails the run where it ended. `diff.md` lists each finding whose acceptance ended. Before, the run exited 0 and the diff said "No change from the baseline".
+
 - The scan's `diff.md` and `forepass diff` now use one comparison, so the same two runs give the same result (#505). Before, after you added a path to `exclude_paths` or a suppression covered a finding, the scan reported no fix and `forepass diff` reported one. Each run now records its suppressed findings and its scope in `run.json`, and both comparisons list such findings apart from the fixed ones.
 - `summary.md` and `diff.md` now name each new suppression entry, with its source file and what it covers, even when it matches nothing (#505). Before, neither named a new entry, and a diff with only a new entry said "No change from the baseline".
 - `summary.md` and `report.html` now count a fixed issue once, as they count a new one, even when two tools reported it (#505). `diff.md` now counts a new accepted risk once for each register entry.

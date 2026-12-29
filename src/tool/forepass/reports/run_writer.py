@@ -233,12 +233,18 @@ def _accepted_risk_lines(report: NormalizationReport, inputs: run_record.RunInpu
     """
     lines = ["## Accepted risks", ""]
     accepted = report.accepted_risks
-    if not accepted and not report.expired_risks and not report.unmatched_risks:
+    if not accepted and not report.expired_risks and not report.unmatched_risks and not report.acceptance_ended:
         return lines + ["The accepted-risk register covers no finding in this run.", ""]
 
     lines.append(f"The register accepts {len(accepted)} finding(s). An accepted finding does not fail a run.")
     lines.append(f"New entries since the baseline: {len(report.newly_accepted)}.")
     lines.append("")
+    if report.acceptance_ended:
+        lines.append(
+            f"Acceptance ended: {len(report.acceptance_ended)} finding(s) that the baseline accepted are active"
+            " again. A high one fails each run while its entry has expired."
+        )
+        lines.append("")
     if accepted:
         newly = set(report.newly_accepted)
         lines += ["| Rule | Location | Reason | Review date | New |", "|---|---|---|---|---|"]

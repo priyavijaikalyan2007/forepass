@@ -204,6 +204,9 @@ class NormalizationReport:
         unmatched_risks: The accepted-risk entries that match no finding.
         newly_accepted: The fingerprints of the accepted findings that the
             baseline did not accept, which are the new register entries.
+        acceptance_ended: The fingerprints of the present findings that the baseline accepted and this run does
+            not, since their entry expired or the user removed it (#508).
+        expired_findings: The fingerprints of the present findings whose register entry has expired.
     """
 
     findings: list[NormalizedFinding]
@@ -216,6 +219,8 @@ class NormalizationReport:
     newly_accepted: list[str] = field(default_factory=list)
     unchecked: list[str] = field(default_factory=list)
     unchecked_entries: list[comparison.Entry] = field(default_factory=list)
+    acceptance_ended: list[str] = field(default_factory=list)
+    expired_findings: list[str] = field(default_factory=list)
 
     def counts_by_state(self) -> dict[str, int]:
         """Returns the number of merged findings by state, plus fixed.
@@ -451,6 +456,12 @@ def normalize(
 
     findings, shared = _share_acceptance(findings, accepted_risks)
     accepted_risks += shared
+    ended = [
+        finding.fingerprint for finding in findings
+        if not finding.accepted and _accepted_in_baseline(baseline, finding.fingerprint)
+    ]
+    expired_fingerprints = {entry.fingerprint for entry in expired}
+    expired_findings = [finding.fingerprint for finding in findings if finding.fingerprint in expired_fingerprints]
 
     gone = sorted(set(baseline) - seen)
     unchecked = [
@@ -474,6 +485,8 @@ def normalize(
         expired_risks=expired,
         unmatched_risks=unmatched,
         newly_accepted=newly_accepted,
+        acceptance_ended=ended,
+        expired_findings=expired_findings,
     )
 
 
@@ -488,14 +501,19 @@ def _share_acceptance(
     finding of the same tool, or of a merge-only group, is its own issue.
     """
     entries = {finding.fingerprint: entry for finding, entry in accepted}
+    # The n-th result of one tool's rule at a place pairs with the n-th result of its twin, as the merged view pairs
+    # them. So an acceptance covers only its own occurrence, and an extra result of a twin stays active (#508).
+    occurrences = _occurrences(findings)
     by_twin: dict[tuple, tuple[RiskEntry, str]] = {}
     for finding in findings:
         if finding.fingerprint in entries:
-            by_twin.setdefault(_twin_key(finding), (entries[finding.fingerprint], finding.tool_name))
+            key = (*_twin_key(finding), occurrences[id(finding)])
+            by_twin.setdefault(key, (entries[finding.fingerprint], finding.tool_name))
     shared: list[tuple[NormalizedFinding, RiskEntry]] = []
     updated: list[NormalizedFinding] = []
     for finding in findings:
-        entry, tool = by_twin.get(_twin_key(finding), (None, finding.tool_name))
+        key = (*_twin_key(finding), occurrences[id(finding)])
+        entry, tool = by_twin.get(key, (None, finding.tool_name))
         if entry is None or finding.accepted or tool == finding.tool_name:
             updated.append(finding)
             continue
@@ -504,6 +522,17 @@ def _share_acceptance(
         updated.append(twin)
         shared.append((twin, entry))
     return updated, shared
+
+
+def _occurrences(findings: Sequence[NormalizedFinding]) -> dict[int, int]:
+    """Numbers the results of each tool's rule at each place, in order, so the n-th pairs with a twin's n-th."""
+    seen: dict[tuple, int] = {}
+    numbers: dict[int, int] = {}
+    for finding in findings:
+        key = (*_twin_key(finding), finding.tool_name, finding.rule_id)
+        numbers[id(finding)] = seen.get(key, 0)
+        seen[key] = numbers[id(finding)] + 1
+    return numbers
 
 
 def _group_key(finding: NormalizedFinding) -> tuple:
