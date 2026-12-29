@@ -54,6 +54,7 @@ def run_java_test_track(
     output_root: str | None = None,
     baseline: str | None = None,
     force_success: bool = False,
+    finding_level: str = "high",
     inline_suppressions: str | None = None,
     command_runner: process.CommandRunner | None = None,
     lock: tool_lock.ToolLock | None = None,
@@ -72,6 +73,7 @@ def run_java_test_track(
         output_root: The output folder, or None for the default in the target.
         baseline: A baseline run directory or findings file, or None for the last run of the same slice.
         force_success: When true, the run always returns exit code zero.
+        finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low".
         inline_suppressions: The inline suppression mode that the run option asks for, or None.
         command_runner: The subprocess boundary, injected for tests.
         lock: The pinned tools, or None to load tools.lock.
@@ -179,5 +181,6 @@ def run_java_test_track(
         layout=layout,
         results=results,
         report=report,
-        exit_code=code._exit_code(report, results, force_success=force_success, optional_counts=True),
+        exit_code=code._exit_code(report, results, force_success=force_success, optional_counts=True,
+                                  finding_level=finding_level),
     )

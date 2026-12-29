@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from forepass.core import configuration
-from forepass.core.configuration import Layer
+from forepass.core.configuration import Configuration, Layer
 from forepass.core.errors import ForePassError
 
 
@@ -510,3 +510,36 @@ def test_only_the_target_file_may_set_test_vm(tmp_path: Path) -> None:
         configuration.load(tmp_path / "t", global_path=global_file)
     _write(tmp_path / "t" / "forepass.toml", "test_vm = true\n")
     assert configuration.load(tmp_path / "t").config.test_vm() is True
+
+
+# ---- The container runtime (#516) ----
+
+@pytest.mark.parametrize(("raw", "environ", "runtime"), [
+    ({}, {}, "docker"),
+    ({"container_runtime": "podman"}, {}, "podman"),
+    ({}, {"FOREPASS_CONTAINER_RUNTIME": "podman"}, "podman"),
+    # The variable wins over the files, which the build scripts read too.
+    ({"container_runtime": "docker"}, {"FOREPASS_CONTAINER_RUNTIME": "podman"}, "podman"),
+    ({"container_runtime": "podman"}, {"FOREPASS_CONTAINER_RUNTIME": ""}, "podman"),
+])
+def test_the_variable_then_the_setting_then_docker_choose_the_runtime(raw: dict, environ: dict, runtime: str) -> None:
+    assert Configuration(raw=raw, environ=environ).container_runtime() == runtime
+
+
+def test_a_runtime_that_is_not_supported_stops_the_run_from_the_variable_or_a_file() -> None:
+    with pytest.raises(ForePassError, match="FOREPASS_CONTAINER_RUNTIME names the container runtime 'nerdctl'"):
+        Configuration(raw={}, environ={"FOREPASS_CONTAINER_RUNTIME": "nerdctl"}).container_runtime()
+    # A wrong value in a file stops the run even when the variable wins.
+    with pytest.raises(ForePassError, match="'nerdctl' is not supported"):
+        Configuration(raw={"container_runtime": "nerdctl"},
+                      environ={"FOREPASS_CONTAINER_RUNTIME": "docker"}).container_runtime()
+
+
+def test_a_target_file_wins_over_the_global_file_for_the_runtime(tmp_path: Path) -> None:
+    global_file = tmp_path / "global.toml"
+    global_file.write_text('container_runtime = "docker"\n', encoding="utf-8")
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "forepass.toml").write_text('container_runtime = "podman"\n', encoding="utf-8")
+    loaded = configuration.load(target, global_path=global_file)
+    assert loaded.config.container_runtime() == "podman"

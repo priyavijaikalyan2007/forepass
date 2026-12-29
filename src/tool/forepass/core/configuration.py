@@ -50,6 +50,10 @@ DEFAULT_MIN_TOOL_AGE_DAYS = 7
 # The default container runtime. Docker is the default, and Podman is supported.
 DEFAULT_CONTAINER_RUNTIME = "docker"
 _SUPPORTED_CONTAINER_RUNTIMES = ("docker", "podman")
+# The variable that chooses the container runtime for the build scripts and for a scan (#516). It wins over a
+# target's forepass.toml, which wins over the global file, as the user chose on 29 December 2026. No other setting
+# has a variable.
+CONTAINER_RUNTIME_VARIABLE = "FOREPASS_CONTAINER_RUNTIME"
 
 # The inline suppression modes, from the loosest to the strictest, per decision
 # D29. "always" honors each tool's own comments. "forepass" honors only ForePass
@@ -421,6 +425,8 @@ class Configuration:
     # The file of each suppression entry, in the order of the merged list: a global path, or a path relative to the
     # target root. Empty when the configuration did not come from files (#505).
     suppression_sources: tuple[str, ...] = ()
+    # The environment that the run reads, or None for the process's own. A test passes its own.
+    environ: Mapping[str, str] | None = None
 
     def output_folder(self) -> str | None:
         """Returns the configured output folder, relative to the target root, or None when unset.
@@ -1582,20 +1588,29 @@ class Configuration:
         return "" if mode == NETWORK_NONE else mode
 
     def container_runtime(self) -> str:
-        """Returns the container runtime, or the default when unset.
+        """Returns the container runtime: the variable FOREPASS_CONTAINER_RUNTIME, else the setting, else docker.
+
+        The setting's own layers apply first, so a target's forepass.toml wins over the global file (#516).
 
         Raises:
-            ForePassError: If the configured runtime is not supported.
+            ForePassError: If the variable or the setting names a runtime that is not supported.
         """
+        supported = ", ".join(_SUPPORTED_CONTAINER_RUNTIMES)
+        # A file's value is checked even when the variable wins, so that a wrong value never waits in a file.
         value = self.raw.get("container_runtime")
-        if value is None:
-            return DEFAULT_CONTAINER_RUNTIME
-        if value not in _SUPPORTED_CONTAINER_RUNTIMES:
-            supported = ", ".join(_SUPPORTED_CONTAINER_RUNTIMES)
+        if value is not None and value not in _SUPPORTED_CONTAINER_RUNTIMES:
             raise ForePassError(
                 f"The container runtime '{value}' is not supported. Use one of: {supported}."
             )
-        return str(value)
+        variable = (os.environ if self.environ is None else self.environ).get(CONTAINER_RUNTIME_VARIABLE)
+        if variable:
+            if variable not in _SUPPORTED_CONTAINER_RUNTIMES:
+                raise ForePassError(
+                    f"The variable {CONTAINER_RUNTIME_VARIABLE} names the container runtime '{variable}', which is"
+                    f" not supported. Use one of: {supported}."
+                )
+            return variable
+        return DEFAULT_CONTAINER_RUNTIME if value is None else str(value)
 
 
 # The fields of a suppression entry, as the design brief names them: a rule, a tool, the version of the tool, a text

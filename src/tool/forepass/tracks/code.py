@@ -85,6 +85,15 @@ from forepass.runners.secrets.trufflehog import TruffleHogRunner
 from forepass.runners.suppression_comments import SuppressionCommentRunner
 
 _HIGH_LEVEL = "error"
+# The levels at which a new finding fails the run, for each value of --finding-level (#516). The design brief's
+# decision O2 names high as the default. ForePass gives each finding a SARIF level: error is high, warning is medium,
+# and note is low.
+FINDING_LEVELS: dict[str, frozenset[str]] = {
+    "high": frozenset({"error"}),
+    "medium": frozenset({"error", "warning"}),
+    "low": frozenset({"error", "warning", "note"}),
+}
+DEFAULT_FINDING_LEVEL = "high"
 
 
 @dataclass(frozen=True)
@@ -110,6 +119,7 @@ def run_code_track(
     output_root: str | None = None,
     baseline: str | None = None,
     force_success: bool = False,
+    finding_level: str = DEFAULT_FINDING_LEVEL,
     inline_suppressions: str | None = None,
     command_runner: process.CommandRunner | None = None,
     lock: tool_lock.ToolLock | None = None,
@@ -127,6 +137,7 @@ def run_code_track(
         baseline: A baseline run directory or findings file, or None to use the
             latest previous run under the output folder.
         force_success: When true, the run always returns exit code zero.
+        finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low".
         inline_suppressions: The inline suppression mode that the run option
             asks for, or None. It can make the configured mode stricter only.
         command_runner: The subprocess boundary, injected for tests.
@@ -311,7 +322,8 @@ def run_code_track(
         layout=layout,
         results=results,
         report=report,
-        exit_code=_exit_code(report, results, force_success=force_success, unconfigured_exit=unconfigured_exit),
+        exit_code=_exit_code(report, results, force_success=force_success, unconfigured_exit=unconfigured_exit,
+                             finding_level=finding_level),
     )
 
 
@@ -330,9 +342,12 @@ def _exit_code(
     force_success: bool,
     optional_counts: bool = False,
     unconfigured_exit: bool = True,
+    finding_level: str = DEFAULT_FINDING_LEVEL,
 ) -> int:
-    """Returns 1 for a new high finding or a high finding whose acceptance ended, else 3 when a required check did
-    not complete, else 4 when a check waits for a setting, else 0.
+    """Returns 1 for a new finding at the fail level or above, or such a finding whose acceptance ended, else 3 when a
+    required check did not complete, else 4 when a check waits for a setting, else 0.
+
+    The fail level is high by default, and --finding-level lowers it (#516).
 
     A forced success returns 0 in each case. With optional_counts, a check that the user's settings leave off counts
     as not complete, as in `forepass mutate` and `forepass fuzz`, whose command names the one check that the user
@@ -345,7 +360,7 @@ def _exit_code(
     # that the user removed fails the run where it ended, since a later run has no record of it (#508).
     reopened = set(report.expired_findings) | set(report.acceptance_ended)
     for finding in report.findings:
-        if finding.accepted or finding.result.get("level") != _HIGH_LEVEL:
+        if finding.accepted or finding.result.get("level") not in FINDING_LEVELS[finding_level]:
             continue
         if finding.state is normalizer.FindingState.NEW or finding.fingerprint in reopened:
             return 1

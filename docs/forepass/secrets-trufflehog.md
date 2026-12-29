@@ -16,8 +16,8 @@ which ForePass runs in a container from a pinned digest.
 
 ## What you need
 
-- Docker or Podman. The default is Docker. Set `container_runtime` in the
-  configuration to choose Podman.
+- Docker or Podman. The default is Docker. Set `FOREPASS_CONTAINER_RUNTIME`, or
+  the setting `container_runtime`, to choose Podman.
 - A `tools.lock` file that pins TruffleHog. The repository ships one.
 - The TruffleHog image, pinned by its digest in `tools.lock`. A scan never
   pulls an image, so pull it once yourself.

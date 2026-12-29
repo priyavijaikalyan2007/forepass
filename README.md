@@ -29,7 +29,8 @@ ForePass is under construction. The `code` command runs today. The other command
 ### Prerequisites
 
 - Python 3.11 or later.
-- Docker or Podman. Docker is the default. Set `FOREPASS_CONTAINER_RUNTIME=podman` to use Podman.
+- Docker or Podman. Docker is the default. Set `FOREPASS_CONTAINER_RUNTIME=podman` to use Podman for the build scripts and for each scan.
+  The variable wins over the setting `container_runtime` in a `forepass.toml` or the global file.
 - Git, to clone the repository.
 
 ### Install

@@ -241,6 +241,10 @@ Each rule that ForePass writes has its own fix in the agent brief. A test fails 
 ForePass reads `tools.lock` and the files beside it only from its installation or its checkout, never from the working folder (#515). A scan runs in the target, so a target's own lock must not choose the images that scan it.
 
 The user chose on 29 December 2026 that the wheel ships `containers/`, so that you can build a self-built image from an installation. The user approved setuptools 84.2.1 as the pinned build backend.
+
+The user chose on 29 December 2026 that `FOREPASS_CONTAINER_RUNTIME` wins over a target's `forepass.toml`, which wins over the global file (#516). No other setting has a variable.
+
+The user chose on 29 December 2026 to build `--finding-level` now. A level other than `high` needs `--force-fail-on-findings`, and that option cannot join `--force-success`.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

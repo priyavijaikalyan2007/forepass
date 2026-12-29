@@ -722,3 +722,27 @@ def test_the_run_record_names_each_image_id_that_ran_apart_from_the_pins(tmp_pat
     assert images[bandit]["started_by"] == ["bandit"]
     # The pins stay apart, one for each tool of the lock.
     assert len(record["tools"]) == len(lock.tools)
+
+
+# ---- The fail level (#516) ----
+
+def _level_report(level: str) -> tuple:
+    from forepass.core import sarif
+    from forepass.normalizer import core as normalizer_core
+    from forepass.runners import base
+
+    finding = sarif.Finding(rule_id="x.rule", message="m", uri="a.py", start_line=1, level=level)
+    result = base.RunnerResult(tool_id="x", status=base.RunnerStatus.RAN, sarif=sarif.build_log("x", [finding]),
+                               message="")
+    return normalizer_core.normalize([result]), [result]
+
+
+@pytest.mark.parametrize(("level", "finding_level", "status"), [
+    ("error", "high", 1), ("warning", "high", 0), ("note", "high", 0),
+    ("error", "medium", 1), ("warning", "medium", 1), ("note", "medium", 0),
+    ("error", "low", 1), ("warning", "low", 1), ("note", "low", 1),
+])
+def test_a_new_finding_at_the_fail_level_or_above_fails_the_run(level: str, finding_level: str, status: int) -> None:
+    report, results = _level_report(level)
+    assert code._exit_code(report, results, force_success=False, finding_level=finding_level) == status
+    assert code._exit_code(report, results, force_success=True, finding_level=finding_level) == 0

@@ -206,7 +206,7 @@ The command is `forepass`. A Python package supplies the entry point. The root o
 | `forepass code <FOLDER>` | Run the code track against a folder |
 | `forepass mutate <FOLDER> [--module <FOLDER>] [--classes <GLOB>]` | Run mutation tests against a folder, or a slice of it |
 | `forepass fuzz <FOLDER> [--module <FOLDER>] [--classes <GLOB>]` | Run coverage-guided fuzz tests against a folder, or a slice of it |
-| `forepass live <URL> --profile read-only` | Run the live track against a deployed service |
+| `forepass live <URL> --profile read-only` | Run the live track against a deployed service. Planned |
 | `forepass cloud gcp:<PROJECT_OR_ORG>` | Run the cloud track against a cloud account |
 | `forepass artifact <PACKAGE>` | Run the artifact track against a built package |
 | `forepass explore <TARGET> --provider <NAME> --model <ID>` | Run AI exploration against a code folder or a staging URL |
@@ -216,7 +216,7 @@ The command is `forepass`. A Python package supplies the entry point. The root o
 | `forepass diff <PREVIOUS> <CURRENT>` | Compare two runs and report each new, existing, changed, and fixed finding |
 | `forepass init [--cpus N] [--memory GIB] [--disk GIB] [--replace]` | Create ForePass's test VM, where a target's tests may start their own containers |
 
-Common options are `--out <DIR>`, `--baseline <LOCATION>`, and `--profile`. The option `--out` writes reports outside the target. The option `--baseline` names a baseline store location or an earlier run identifier. By default, ForePass writes to one history folder inside the target, `.forepass/history`, and it commits nothing. ForePass checks before each write that the path is inside the output folder.
+Common options are `--out <DIR>` and `--baseline <LOCATION>`. The live track adds `--profile` (#516). The option `--out` writes reports outside the target. The option `--baseline` names a baseline store location or an earlier run identifier. By default, ForePass writes to one history folder inside the target, `.forepass/history`, and it commits nothing. ForePass checks before each write that the path is inside the output folder.
 
 Two options set the exit status. The option `--force-fail-on-findings --finding-level <LEVEL>` fails a run on each new finding at the given level or above. The default level is high. The option `--force-success` always reports a pass. The documentation states the meaning of each exit status.
 

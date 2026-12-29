@@ -141,6 +141,7 @@ This rule stops one global file from widening access to every target.
 | `scan_ignored_files` | Neutral | Global or per-target | A later layer replaces the value |
 | `sql_dialect` | Neutral | Any layer | A later layer replaces the value |
 | `postgres_image` | Neutral | Global or per-target | A later layer replaces the value |
+| `container_runtime` | Neutral | Global or per-target | A later layer replaces the value. The variable `FOREPASS_CONTAINER_RUNTIME` wins over both |
 | `template_files` | Neutral | Global or per-target | The lists join |
 | `template_tags` | Neutral | Global or per-target | The lists join |
 | `template_filters` | Neutral | Global or per-target | The lists join |
@@ -219,6 +220,16 @@ This rule stops one global file from widening access to every target.
 No command reads these settings yet: `baseline_store`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
 `min_tool_age_days`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
+
+## The container runtime
+
+ForePass runs each tool with Docker, unless you choose Podman. The variable
+`FOREPASS_CONTAINER_RUNTIME` chooses the runtime for the build scripts and for
+each scan, such as `FOREPASS_CONTAINER_RUNTIME=podman`. When the variable is
+not set, a scan reads the setting `container_runtime`, where a per-target file
+wins over the global file. Each takes `"docker"` or `"podman"`, and any other
+value stops the run. A value in a file is checked even when the variable wins.
+No other setting has a variable.
 
 ## The tenancy model
 

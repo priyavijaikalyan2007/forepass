@@ -46,6 +46,7 @@ def run_mutate_track(
     output_root: str | None = None,
     baseline: str | None = None,
     force_success: bool = False,
+    finding_level: str = "high",
     inline_suppressions: str | None = None,
     modules: Sequence[str] = (),
     classes: Sequence[str] = (),
@@ -63,6 +64,7 @@ def run_mutate_track(
         output_root: The output folder, or None for the default in the target.
         baseline: A baseline run directory or findings file, or None for the last run of the same slice.
         force_success: When true, the run always returns exit code zero.
+        finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low".
         inline_suppressions: The inline suppression mode that the run option asks for, or None.
         modules: The module folders of the slice, which replace the setting mutate_modules when given.
         classes: The class globs of the slice, which replace the setting mutate_classes when given.
@@ -92,6 +94,7 @@ def run_mutate_track(
         output_root=output_root,
         baseline=baseline,
         force_success=force_success,
+        finding_level=finding_level,
         inline_suppressions=inline_suppressions,
         command_runner=command_runner,
         lock=lock,

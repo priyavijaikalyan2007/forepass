@@ -67,8 +67,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help(sys.stderr)
         return _NOT_IMPLEMENTED_EXIT
+    problem = _exit_option_problem(args)
+    if problem is not None:
+        print(problem, file=sys.stderr)
+        return _NOT_IMPLEMENTED_EXIT
 
     return handler(args)
+
+
+def _exit_option_problem(args: argparse.Namespace) -> str | None:
+    """Returns the error of the options that set the exit status, or None when they agree (#516)."""
+    fail = getattr(args, "force_fail_on_findings", False)
+    level = getattr(args, "finding_level", None)
+    if fail and getattr(args, "force_success", False):
+        return "Use --force-fail-on-findings or --force-success, not both: one fails the run, the other never does."
+    if level not in (None, "high") and not fail:
+        return (
+            f"--finding-level {level} fails the run on more findings than the default, so it needs"
+            " --force-fail-on-findings too."
+        )
+    return None
+
+
+def _finding_level(args: argparse.Namespace) -> str:
+    """Returns the lowest level of a new finding that fails the run, high unless --finding-level lowers it."""
+    return args.finding_level or "high"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,6 +121,19 @@ def build_parser() -> argparse.ArgumentParser:
                 "--force-success",
                 action="store_true",
                 help="Always exit with status zero, even when there is a finding",
+            )
+            subparser.add_argument(
+                "--force-fail-on-findings",
+                action="store_true",
+                help="Fail the run on each new finding at the level of --finding-level or above",
+            )
+            subparser.add_argument(
+                "--finding-level",
+                choices=("high", "medium", "low"),
+                help=(
+                    "The lowest level of a new finding that fails the run: high (the default), medium, or low. "
+                    "A level other than high needs --force-fail-on-findings"
+                ),
             )
             subparser.add_argument(
                 "--global-config",
@@ -189,6 +225,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             output_root=args.out,
             baseline=args.baseline,
             force_success=args.force_success,
+            finding_level=_finding_level(args),
             inline_suppressions=args.allow_inline_suppressions,
             global_config=args.global_config,
             progress=_print_progress,
@@ -212,6 +249,7 @@ def _handle_mutate(args: argparse.Namespace) -> int:
             output_root=args.out,
             baseline=args.baseline,
             force_success=args.force_success,
+            finding_level=_finding_level(args),
             inline_suppressions=args.allow_inline_suppressions,
             modules=args.module,
             classes=args.classes,
@@ -236,6 +274,7 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
             output_root=args.out,
             baseline=args.baseline,
             force_success=args.force_success,
+            finding_level=_finding_level(args),
             inline_suppressions=args.allow_inline_suppressions,
             modules=args.module,
             classes=args.classes,

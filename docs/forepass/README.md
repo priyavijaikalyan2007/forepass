@@ -201,13 +201,31 @@ forepass --version
 forepass code <FOLDER>        # run the code track against a folder, or --path for a slice
 forepass mutate <FOLDER>      # run PIT's mutation tests, or --module and --classes for a slice
 forepass fuzz <FOLDER>        # run Jazzer's fuzz tests, or --module and --classes for a slice
-forepass live <URL> --profile read-only
-forepass cloud gcp:<PROJECT_OR_ORG>
-forepass artifact <PACKAGE>
 forepass diff <PREVIOUS> <CURRENT>
+forepass tools check          # check the pinned tools for advisories and new releases
+forepass init                 # create the test VM, where a target's tests may start containers
 ```
 
-The common options are `--out <DIR>`, `--baseline <LOCATION>`, and `--profile`.
+These commands are planned, and each one exits with status 2 and a message
+for now: `forepass live <URL>`, `forepass cloud`, `forepass artifact`,
+`forepass explore`, and `forepass pack`. The live track's option `--profile`
+is planned with it.
+
+The `code`, `mutate`, and `fuzz` commands take these options:
+
+| Option | What it does |
+|---|---|
+| `--out <DIR>` | Writes the run outside the target, in this folder |
+| `--baseline <LOCATION>` | Compares with this earlier run or findings file |
+| `--global-config <PATH>` | Reads this global file in place of `config/global.toml` |
+| `--allow-inline-suppressions <MODE>` | Honors fewer suppression comments: `forepass` or `never` |
+| `--force-fail-on-findings --finding-level <LEVEL>` | Fails the run on each new finding at `medium` or `low` too. The default level is `high` |
+| `--force-success` | Always exits with status 0 |
+
+A level matches the SARIF level of a finding: `high` is error, `medium` is
+warning, and `low` is note. `--finding-level medium` without
+`--force-fail-on-findings` is a command-line error, and so is
+`--force-fail-on-findings` with `--force-success`.
 
 ForePass runs each tool in a container, as the user that runs ForePass. Each
 container has a read-only root, no Linux capabilities, no new privileges, and
