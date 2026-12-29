@@ -122,10 +122,10 @@ class DotnetRunner:
             ))
 
         if not self._config.network_granted(self._TOOL_ID):
-            return self._skipped(
+            return base.optional(self._skipped(
                 "The .NET runner restores packages, which needs the network, so it is off by "
                 'default. Grant it in the per-target forepass.toml with network = { dotnet = "restore" }.'
-            )
+            ))
 
         workdir = context.layout.run_dir / "scratch" / "dotnet"
         output_root = context.layout.output_root
@@ -187,12 +187,15 @@ class DotnetRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
+        unreadable: list[str] = []
+        logs = sorted(out_dir.glob("*.sarif")) if out_dir.is_dir() else []
         findings = dotnet_sarif.to_findings_from_dir(
             out_dir,
             mount_prefix=self._SRC_TARGET,
             honor_in_source=honor_in_source,
             source_root=target,
             note_categories=self._config.note_categories(),
+            unreadable=unreadable,
         )
         findings += dotnet_suppressions.disabled_notes(target)
 
@@ -201,14 +204,20 @@ class DotnetRunner:
                 "The .NET build did not complete, so the .NET runner could not analyze the target. "
                 "A .NET Framework target does not build on the Linux SDK."
             )
-
+        if len(unreadable) == len(logs) and len(failed_targets) < len(build_targets):
+            # Each project that builds writes a SARIF log, so none that ForePass can read means no check (#503).
+            return base.unreadable(self._TOOL_ID, "The .NET build",
+                                   base.UnreadableOutput("It wrote no SARIF log that ForePass can read."))
+        message = f"The .NET runner reported {len(findings)} finding(s).{_failed_note(failed_targets)}"
+        # A project that did not build was not checked, so its earlier findings are not fixed (#503).
+        unchecked = {_folder_of(relative) for relative in failed_targets}
+        if unreadable:
+            # A log names its project by MSBuild's name, not its folder, so ForePass cannot tell which code it held.
+            message += f" {len(unreadable)} SARIF log(s) did not parse, so ForePass cannot tell which code was checked."
+            unchecked = {"/"}
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        return base.RunnerResult(
-            tool_id=self._TOOL_ID,
-            status=base.RunnerStatus.RAN,
-            sarif=log,
-            message=f"The .NET runner reported {len(findings)} finding(s).{_failed_note(failed_targets)}",
-        )
+        return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+                                 unchecked_paths=frozenset(unchecked))
 
     def _prepare_scratch(self, target: Path, workdir: Path, output_root: Path) -> bool:
         """Copies the target to a writable scratch and makes the build folders.
@@ -290,6 +299,12 @@ def _discover_targets(root: Path, scope: ScanScope | None = None) -> list[str]:
             elif suffix in _PROJECT_SUFFIXES:
                 projects.append(relative)
     return sorted(solutions) if solutions else sorted(projects)
+
+
+def _folder_of(relative: str) -> str:
+    """Returns the folder of a project or solution file, as an unchecked path: "/" for the root."""
+    parent = Path(relative).parent.as_posix()
+    return "/" if parent in ("", ".") else f"{parent}/"
 
 
 def _failed_note(failed_targets: list[str]) -> str:

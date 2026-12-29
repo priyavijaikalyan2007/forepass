@@ -352,7 +352,7 @@ def _ignored_scope(
     except (process.CommandNotFoundError, process.CommandTimeoutError) as error:
         return _unknown(exclude_paths, f"git could not run: {error}")
     if result.exit_code != 0:
-        detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+        detail = f"it exited with status {result.exit_code}"
         return _unknown(exclude_paths, f"git could not list the ignored files: {detail}")
     ignored = tuple(sorted(set(_relative_paths(result.stdout.split("\0")))))
     source = "the .gitignore files mark" if _NO_INDEX_MARKER in result.stderr else "git marks"
@@ -408,7 +408,7 @@ def _with_patterns(
     except (process.CommandNotFoundError, process.CommandTimeoutError) as error:
         return replace(scope, pattern_message=_unapplied(f"git could not run: {error}"))
     if result.exit_code != 0:
-        detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+        detail = f"it exited with status {result.exit_code}"
         return replace(scope, pattern_message=_unapplied(f"git could not match the patterns: {detail}"))
     entries = result.stdout.split("\0")
     if _ALL_MARKER in entries:

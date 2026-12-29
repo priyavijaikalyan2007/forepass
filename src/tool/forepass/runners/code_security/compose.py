@@ -183,7 +183,7 @@ class ComposeRunner:
                 return self._skipped(
                     "The Docker Compose image is not built. Build it with: containers/compose/build.sh"
                 )
-            detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"Docker Compose did not run: {detail}")
 
         # A service without a limit is a note, per D33 and D39, unless both settings ask for its level.

@@ -256,9 +256,17 @@ def test_a_file_that_does_not_parse_is_named_and_a_bad_exit_fails(tmp_path: Path
     assert result.status is base.RunnerStatus.RAN and "could not parse 1 file(s): 'src/A.java'" in result.message
     assert result.unchecked_paths == frozenset({"src/A.java"})
     failed = _run(tmp_path, root, _FakeCommandRunner("", exit_code=2, stderr="Invalid auxiliary classpath"))
-    assert failed.status is base.RunnerStatus.FAILED and "Invalid auxiliary classpath" in failed.message
+    assert failed.status is base.RunnerStatus.FAILED and "Invalid auxiliary classpath" not in failed.message
+    assert "exited with status 2" in failed.message
     unknown_rule = _run(tmp_path, root, _FakeCommandRunner("", exit_code=1, stderr="Unable to find rule 'Foo'"))
-    assert unknown_rule.status is base.RunnerStatus.FAILED and "Unable to find rule" in unknown_rule.message
+    assert unknown_rule.status is base.RunnerStatus.FAILED and "Unable to find rule" not in unknown_rule.message
+    assert "exited with status 1" in unknown_rule.message
+    # An entry of the setting that PMD's error names is named, and none of PMD's own text (#513).
+    stderr = "Unable to find referenced rule SystemPrintn; PRIVATE-MARKER-6607"
+    named = _run(tmp_path, root, _FakeCommandRunner("", exit_code=1, stderr=stderr),
+                 {"pmd_extra_rules": ["bestpractices/SystemPrintn", "design"]})
+    assert "pmd_extra_rules, which PMD may not know: bestpractices/SystemPrintn." in named.message
+    assert "PRIVATE" not in named.message and "referenced" not in named.message
     configuration = [{"rule": "LoosePackageCoupling", "message": "No packages or classes specified"}]
     partial = _run(tmp_path, root, _FakeCommandRunner(_report(configuration=configuration)))
     assert partial.status is base.RunnerStatus.RAN

@@ -138,16 +138,21 @@ class VelocityParseRunner:
             (inputs.source / _INPUT_NAME).unlink(missing_ok=True)
 
         if result.exit_code != 0:
-            stderr = result.stderr.lower()
-            if "no such image" in stderr or "unable to find image" in stderr:
+            if base.image_missing(result.stderr):
                 return _result(
                     base.RunnerStatus.SKIPPED,
                     f"The Velocity parse image is not present. Build it with: containers/{TOOL_ID}/build.sh",
                 )
-            detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return _result(base.RunnerStatus.FAILED, f"The Velocity parse did not run: {detail}")
 
         output = templates.parse(result.stdout)
+        sent = set(paths) - set(unread)
+        if sent and not output.checked and not output.skipped and not output.findings:
+            # The parser writes a record for each template that it reads, so none means it checked nothing (#503). A
+            # template with a finding and no record of its end stays not checked, and its findings stay.
+            return base.unreadable(TOOL_ID, "The Velocity parse",
+                                   base.UnreadableOutput("It wrote no record of a template that it parsed."))
         findings = [
             _syntax_finding(
                 record,
@@ -168,7 +173,7 @@ class VelocityParseRunner:
                 f" a body: {', '.join(guessed[:5])}. Name a directive with a body and an #end in the setting"
                 " velocity_block_directives."
             )
-        left = sorted(set(output.skipped)) + unread
+        left = sorted(set(output.skipped) | (sent - set(output.checked))) + unread
         if left:
             message += (
                 f" It could not parse {len(left)} template(s), which are over 2 MB, not UTF-8, a link, nested too"

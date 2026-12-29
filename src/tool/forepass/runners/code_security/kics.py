@@ -348,14 +348,11 @@ class KicsRunner:
         output = parse(result.stdout)
         report = output.report
         if report is None:
-            lowered = result.stderr.lower()
-            if "no such image" in lowered or "unable to find image" in lowered:
+            if base.image_missing(result.stderr):
                 return self._skipped(
                     f"The KICS image is not present. Pull it with: docker pull {locked.source or locked.digest}"
                 )
-            detail = masking.mask_secrets((output.error or result.stderr).strip()[-200:])
-            detail = detail or f"exit code {result.exit_code}"
-            return self._failed(f"KICS did not run: {detail}")
+            return self._failed(f"KICS did not run: {base.exit_detail(result.exit_code)}, and it wrote no report.")
 
         findings = to_findings(
             report,

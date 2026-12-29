@@ -82,9 +82,13 @@ trufflehog = "bridge"
 
 ## Exit status
 
-By default the run exits with status zero unless there is a finding at the high
-level, which is a verified secret. The option `--force-success` always exits
-with status zero.
+A verified secret is a finding at the high level, so it makes the run exit with
+status 1. [Run outputs](run-outputs.md#exit-status) lists each exit status.
+
+TruffleHog writes one JSON line for each finding, and nothing when it finds
+none. A line that is not JSON names no file. So ForePass keeps the findings of
+the other lines and counts the whole target as not checked. An earlier secret
+is then not reported as fixed.
 
 ## Connection strings with a placeholder
 

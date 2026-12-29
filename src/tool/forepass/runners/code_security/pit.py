@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
 
-from forepass.core import container, masking, process, sarif, test_vm, tool_lock
+from forepass.core import container, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
@@ -411,7 +411,7 @@ class PitRunner:
         build = self._build.result(context)
         if build.path == "none" or build.workdir is None:
             skipped = _result(base.RunnerStatus.SKIPPED, f"PIT did not run, because no Java build ran. {build.message}")
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
         if not build.built_modules:
             return _result(
                 base.RunnerStatus.SKIPPED,
@@ -654,21 +654,20 @@ class PitRunner:
                     " The java-build row says why"
                 )
             else:
-                run.problem = _error_line(log, result.stderr) or f"exit code {result.exit_code}"
+                run.problem = _error_line(log) or base.exit_detail(result.exit_code)
         return run
 
 
-_ERROR_LINE = re.compile(r"(?:PitError|Caused by|Exception in thread)\S*:?\s*(?P<text>.*)")
+_ERROR_KIND = re.compile(r"\b(?P<kind>PitError|[A-Z][A-Za-z0-9]*(?:Exception|Error))\b")
 
 
-def _error_line(log: str, stderr: str) -> str:
-    """Returns the first line of PIT's error, such as its PitError, and not a stack frame."""
-    lines = [line.strip() for line in (log + "\n" + stderr).splitlines() if line.strip()]
-    for line in lines:
-        match = _ERROR_LINE.search(line)
+def _error_line(log: str) -> str:
+    """Returns the kind of PIT's error, such as PitError, and never its text, which can quote the target (#513)."""
+    for line in log.splitlines():
+        match = _ERROR_KIND.search(line)
         if match is not None:
-            return masking.mask_secrets(line[match.start():][:200])
-    return masking.mask_secrets(lines[-1][:200]) if lines else ""
+            return f"PIT stopped with {match.group('kind')}"
+    return ""
 
 
 def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced: int, unknown: Sequence[str],

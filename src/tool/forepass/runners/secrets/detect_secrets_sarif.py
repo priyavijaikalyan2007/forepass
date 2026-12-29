@@ -25,6 +25,7 @@ from pathlib import Path
 
 from forepass.core import sarif
 from forepass.runners.secrets import placeholders
+from forepass.runners import base
 
 _SLUG_PATTERN = re.compile(r"[^a-z0-9]+")
 
@@ -57,16 +58,19 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
 
 
 def _results(stdout: str) -> dict:
-    """Parses the output and returns its results map, or an empty mapping."""
-    text = stdout.strip()
-    if not text:
-        return {}
+    """Parses the output and returns its results map. detect-secrets writes its report even when it finds nothing.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty, is not JSON, or has no map of results (#503).
+    """
     try:
-        document = json.loads(text)
-    except json.JSONDecodeError:
-        return {}
+        document = json.loads(stdout.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
     results = document.get("results") if isinstance(document, dict) else None
-    return results if isinstance(results, dict) else {}
+    if not isinstance(results, dict):
+        raise base.UnreadableOutput("The report has no map of results.")
+    return results
 
 
 def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | None:

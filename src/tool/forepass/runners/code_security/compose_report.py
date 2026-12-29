@@ -36,7 +36,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
-from forepass.core.masking import mask_secrets
 
 RULE_PREFIX = "compose."
 DUPLICATE_PORT_RULE = f"{RULE_PREFIX}duplicate-published-port"
@@ -76,6 +75,24 @@ _ERROR_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"circular|cycle"), "dependency-cycle"),
 )
 _DEFAULT_ERROR_RULE = "invalid-project"
+# ForePass's own text for each rule. Compose's error line can quote a value of the target, such as an interpolated
+# variable, so no report repeats it (#513).
+_ERROR_TEXT = {
+    "undefined-service": "A service depends on a service that the project does not define.",
+    "undefined-network": "A service refers to a network that the project does not define.",
+    "undefined-volume": "A service refers to a volume that the project does not define.",
+    "undefined-secret": "A service refers to a secret that the project does not define.",
+    "undefined-config": "A service refers to a config that the project does not define.",
+    "duplicate-key": "A mapping defines the same key twice.",
+    "duplicate-container-name": "Two services use the same container_name.",
+    "unknown-key": "The project has a key that the Compose specification does not allow.",
+    "yaml-syntax": "A Compose file is not valid YAML.",
+    "invalid-value": "A value has a type or a form that the Compose specification does not allow.",
+    "dependency-cycle": "The services depend on each other in a cycle.",
+    _DEFAULT_ERROR_RULE: "docker compose config rejected the project.",
+}
+# A name or a key path from an error, which ForePass repeats only when it has this plain form.
+_PLAIN_NAME = re.compile(r"^[A-Za-z0-9][\w.-]{0,120}$")
 
 
 @dataclass(frozen=True)
@@ -203,10 +220,16 @@ def _error_finding(result: ProjectResult, sources: list[tuple[str, str]]) -> sar
     message = lines[-1].strip() if lines else f"docker compose config exited with code {result.exit_code}"
     rule = error_rule(message)
     uri, number = _locate_error(message, sources)
-    text = mask_secrets(message.replace("/scan/", "")[:_MAX_TEXT])
+    text = _ERROR_TEXT[rule.removeprefix(RULE_PREFIX)]
+    reference = _UNDEFINED_REFERENCE.search(message)
+    path = _PATH_IN_ERROR.search(message)
+    if reference is not None and all(_PLAIN_NAME.fullmatch(reference.group(key)) for key in ("service", "name")):
+        text += f" The service {reference.group('service')} names {reference.group('name')}."
+    elif path is not None and _PLAIN_NAME.fullmatch(path.group(1)):
+        text += f" The key is {path.group(1)}."
     return sarif.Finding(
         rule_id=rule,
-        message=f"Compose rejects this project: {text}",
+        message=f"Compose rejects this project: {text} Run docker compose config on the project to see its error.",
         uri=uri,
         start_line=number,
         level="error",

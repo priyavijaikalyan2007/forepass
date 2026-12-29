@@ -183,9 +183,11 @@ note counts these modules.
 
 A finding in generated code, such as a class that an annotation processor
 writes, is omitted, and the note counts these findings. A finding in a file
-out of the scan scope is omitted too. A compile error in the pass is named in
-the note. When no module finishes its pass, the run fails, so it never counts
-as a clean result.
+out of the scan scope is omitted too. The note names a compile error in the
+pass by javac's message key, its file, and its line, and a crash by its
+exception's class. A module whose pass crashed, or whose record does not parse,
+counts as not checked. When no module finishes its pass, the run fails, so it
+never counts as a clean result.
 
 javac 21 runs the pass. A module whose release is above 21 compiles with
 javac's default release, and one below 8 compiles at release 8. This holds for

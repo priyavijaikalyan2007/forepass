@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from forepass.core import container, masking, process, sarif, tool_lock
+from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
@@ -153,6 +153,24 @@ _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FAILED_GOAL = re.compile(r"\[ERROR\] Failed to execute goal(?: .*?)? on project (?P<project>[^:\s]+): (?P<reason>.*)")
 _MAX_REASON = 400
+# Maven's own words for why a build stopped, each with the fixed text that a report gives (#513). A log line can
+# quote the target, so no report repeats one.
+_MAVEN_CAUSES = (
+    ("Could not resolve dependencies", "Maven could not resolve its dependencies."),
+    ("Could not transfer artifact", "Maven could not download an artifact."),
+    ("Could not find artifact", "Maven could not find an artifact."),
+    ("Compilation failure", "It did not compile."),
+    ("There are test failures", "Its tests failed."),
+    ("Non-resolvable parent POM", "Maven could not resolve its parent POM."),
+    ("Non-resolvable import POM", "Maven could not resolve an imported POM."),
+    ("Unknown lifecycle phase", "Maven did not know a lifecycle phase that the build names."),
+    ("No plugin found for prefix", "Maven found no plugin for a prefix that the build names."),
+)
+# A Maven coordinate, such as org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile.
+_COORDINATE = r"[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+){1,4}"
+_GOAL = re.compile(rf"Failed to execute goal (?P<goal>{_COORDINATE}) ")
+_PLUGIN = re.compile(rf"Plugin (?P<plugin>{_COORDINATE}) or one of its dependencies could not be resolved")
+_JAVAC_ERROR = re.compile(r"/work/src/(?P<path>[A-Za-z0-9_./$-]+\.java):\[(?P<line>\d+),\d+\]")
 _SKIPPED_REASON = "Maven skipped it, because a module that it depends on did not compile."
 _SUMMARY_LINE = re.compile(r"\.{3,} (?:SUCCESS|FAILURE|SKIPPED)\b")
 _SUMMARY_ENTRY = re.compile(r"^\[\w+\] (?P<name>.*?) \.{2,} (?P<status>SUCCESS|FAILURE|SKIPPED)\b")
@@ -281,6 +299,8 @@ class JavaBuild:
         workdir: The host folder that holds the copy, the classes, and the jars, or None when nothing was built.
             A consumer mounts it at `/work`, and `container_path` gives each path inside that mount.
         no_input: Whether the target has no Java code, so nothing was built and no Java tool has anything to check.
+        optional: Whether the user's settings leave the build off, as when no network grant allows it, so each tool
+            that reads class files is off by the same choice (#503).
         listed: For each Maven project of ForePass's own build whose dependencies Maven listed, and each Java
             project of its Gradle build, its folder and its dependencies, as `JavaModule.dependencies` holds them.
             It covers a project of `pom` packaging, and a module with no Java source, too.
@@ -298,6 +318,7 @@ class JavaBuild:
     modules: tuple[JavaModule, ...] = ()
     workdir: Path | None = None
     no_input: bool = False
+    optional: bool = False
     listed: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     artifacts: tuple[tuple[str, str], ...] = ()
     gradle_read: tuple[str, ...] = ()
@@ -368,8 +389,8 @@ class JavaBuild:
         if self.workdir is None:
             return {}
         found: dict[Path, str] = {}
-        for container, coordinates in self.artifacts:
-            host = host_path(self.workdir, container)
+        for inside, coordinates in self.artifacts:
+            host = host_path(self.workdir, inside)
             if host is not None and host.suffix == ".jar" and resolves_inside(host, self.workdir):
                 found.setdefault(host.resolve(), coordinates)
         return found
@@ -466,21 +487,24 @@ class JavaBuildStage:
         maven = bool(poms) and self.config.network_granted(NETWORK_GRANT)
         gradle = bool(gradle_roots) and self.config.network_granted(gradle_build.NETWORK_GRANT)
         if not poms and not gradle_roots:
-            return _none(
-                base.RunnerStatus.SKIPPED,
+            # The build waits for the user to name the target's own build, so its skip is the user's choice (#503).
+            return JavaBuild(
+                "none", base.RunnerStatus.SKIPPED,
                 "ForePass's own build reads a pom.xml or a Gradle build, and the target has neither. Set"
                 " java_build_command and java_build_image to run the target's own build.",
+                optional=True,
             )
         if not maven and not gradle:
             grants = " and ".join(
                 grant for grant, present in (('maven = "resolve"', poms), ('gradle = "resolve"', gradle_roots))
                 if present
             )
-            return _none(
-                base.RunnerStatus.SKIPPED,
+            return JavaBuild(
+                "none", base.RunnerStatus.SKIPPED,
                 "ForePass did not build the Java code, so the tools that read class files do not run. To build it,"
                 " set java_build_command and java_build_image in the per-target forepass.toml, or grant ForePass's"
                 f" own build with network = {{ {grants.replace(' and ', ', ')} }}.",
+                optional=True,
             )
         ungranted = ""
         if poms and not maven:
@@ -520,12 +544,12 @@ class JavaBuildStage:
         )
         result = self.command_runner.run(argv, timeout=_BUILD_TIMEOUT)
         exit_code = _marker_value(result.stdout, "@@command")
-        log = _tail(workdir / "logs" / "command.log")
         modules = _command_modules(target, workdir, classpath_file, tests=self.tests)
         built = [module for module in modules if module.built]
         code_text = "did not report an exit code" if exit_code is None else f"ended with exit code {exit_code}"
         if not built:
-            detail = f" Its output ends: {log}" if log else ""
+            # The build's output can quote the target, so no report repeats it (#513).
+            detail = " Run the command yourself to see its output."
             return JavaBuild(
                 "command",
                 base.RunnerStatus.FAILED,
@@ -636,7 +660,7 @@ class JavaBuildStage:
                 return resolve
             projects = _effective_projects(effective)
             if not projects:
-                failures.append(f"{pom}: {_failure_line(log) or 'Maven could not read the project'}")
+                failures.append(f"{pom}: {_failure_line(log, target) or 'Maven could not read the project'}")
                 continue
             processors = sorted({coordinate for project in projects for coordinate in project.processors})
             if processors:
@@ -667,14 +691,14 @@ class JavaBuildStage:
                 return built
             reasons = _failure_reasons(build_log)
             skipped = _skipped_projects(build_log)
-            first_error = _failure_line(build_log)
+            first_error = _failure_line(build_log, target)
             for project in projects:
                 folder = _module_folder(workdir, project)
                 text = read_inside((workdir / "src" / folder if folder else workdir / "src") / _OWN_DEPENDENCIES)
                 if text:
                     listed.setdefault(folder, listed_dependencies(text))
                 if project.packaging == "pom" and project.artifact_id in reasons:
-                    parents.append(f"{project.artifact_id}: {reasons[project.artifact_id]}")
+                    parents.append(f"{project.artifact_id}: {reasons[project.artifact_id].rstrip('.')}")
                 if project.name in skipped and project.artifact_id not in reasons:
                     reasons[project.artifact_id] = _SKIPPED_REASON
                 module = _own_module(workdir, project, reasons, first_error) if project.packaging != "pom" else None
@@ -785,7 +809,7 @@ class JavaBuildStage:
         error = _failure_line(log)
         return result, (
             f" ForePass could not copy {', '.join(missing)}, which a tool that runs the tests needs."
-            + (f" Maven says: {error}" if error else "")
+            + (f" {error}" if error else "")
         )
 
     # Shared parts.
@@ -852,7 +876,7 @@ class JavaBuildRunner:
         ran = build.status is base.RunnerStatus.RAN
         log = sarif.build_log(TOOL_ID, [], information_uri=_INFO_URI) if ran else None
         result = base.RunnerResult(tool_id=TOOL_ID, status=build.status, sarif=log, message=build.message)
-        return base.no_input(result) if build.no_input else result
+        return base.from_build(result, build)
 
 
 # The modules of ForePass's own build.
@@ -1208,14 +1232,38 @@ def _classpath(workdir: Path, classpath_file: Path) -> tuple[Path, ...]:
     return tuple(path for path in paths if path is not None and resolves_inside(path, workdir))
 
 
+def maven_cause(line: str, target: Path | None = None) -> str:
+    """Returns fixed text for the cause in a line of Maven's log, or "" when ForePass does not know it (#513).
+
+    The text names only what a strict pattern matches: a Maven coordinate, or a Java file of the target and its line.
+
+    Args:
+        line: One line of Maven's log.
+        target: The target root, so that a Java file is named only when it is the target's own.
+    """
+    compiled = _JAVAC_ERROR.search(line)
+    if compiled is not None:
+        path = compiled["path"]
+        if target is not None and resolves_inside(target / path, target) and (target / path).is_file():
+            return f"It did not compile: javac reports an error in {path} at line {compiled['line']}."
+        return "It did not compile."
+    plugin = _PLUGIN.search(line)
+    if plugin is not None:
+        return f"Maven could not resolve the plugin {plugin['plugin']} or one of its dependencies."
+    for words, text in _MAVEN_CAUSES:
+        if words in line:
+            return text
+    goal = _GOAL.search(line)
+    return f"Maven's goal {goal['goal']} failed." if goal is not None else ""
+
+
 def _failure_reasons(log: Path) -> dict[str, str]:
-    """Returns, for each project that failed, the reason in Maven's log."""
+    """Returns, for each project that failed, fixed text for the reason in Maven's log."""
     reasons: dict[str, str] = {}
     for line in read_inside(log).splitlines():
         match = _FAILED_GOAL.search(line)
         if match:
-            reason = masking.mask_secrets(match.group("reason").strip())[:_MAX_REASON]
-            reasons.setdefault(match.group("project"), reason)
+            reasons.setdefault(match.group("project"), maven_cause(line) or "A Maven goal failed.")
     return reasons
 
 
@@ -1225,7 +1273,8 @@ def _skipped_projects(log: Path) -> set[str]:
     return {entry.group("name").strip() for entry in entries if entry and entry.group("status") == "SKIPPED"}
 
 
-def _failure_line(log: Path) -> str:
+def _failure_line(log: Path, target: Path | None = None) -> str:
+    """Returns fixed text for the first error in Maven's log, or "" when it has none."""
     lines = read_inside(log).splitlines()
     # The reactor summary and the closing lines of a failed build are not the cause, so they are left out.
     errors = [
@@ -1236,7 +1285,10 @@ def _failure_line(log: Path) -> str:
         and not _SUMMARY_LINE.search(line)
         and "BUILD FAILURE" not in line
     ]
-    return masking.mask_secrets(errors[0][8:].strip())[:_MAX_REASON] if errors else ""
+    if not errors:
+        return ""
+    return next((cause for cause in (maven_cause(line, target) for line in errors) if cause),
+                "Maven reported an error. Run the build yourself to see it.")
 
 
 def _own_result(
@@ -1485,8 +1537,6 @@ def _marker_value(stdout: str, marker: str) -> str | None:
     return None
 
 
-def _tail(path: Path) -> str:
-    return masking.mask_secrets(" ".join(read_inside(path)[-600:].split()))
 
 
 def read_inside(path: Path) -> str:

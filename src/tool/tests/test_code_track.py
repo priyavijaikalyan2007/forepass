@@ -21,7 +21,9 @@ import pytest
 
 from forepass.core import configuration, process, tool_lock
 from forepass.core.errors import ForePassError
+from forepass.runners import base
 from forepass.tracks import code
+from tool_outputs import RoutingRunner, full_lock
 
 _LOCK = tool_lock.loads(
     '[tools.trufflehog]\nversion = "3.100.1"\ndigest = "sha256:9c7a"\n'
@@ -48,6 +50,17 @@ def _run(target: Path, stdout: str, *, force_success: bool = False) -> code.Code
         force_success=force_success,
         command_runner=_FakeCommandRunner(stdout),
         lock=_LOCK,
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
+    )
+
+
+def _run_full(target: Path, trufflehog: str, **overrides: str) -> code.CodeRunOutcome:
+    """Runs the track with every tool pinned, each giving its clean output but those that the test names (#503)."""
+    return code.run_code_track(
+        target=str(target),
+        command_runner=RoutingRunner({"trufflehog": trufflehog, **overrides}),
+        lock=full_lock(),
         config=configuration.Configuration(raw={}),
         clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
     )
@@ -97,8 +110,18 @@ def test_force_success_overrides_a_high_finding(tmp_path: Path) -> None:
 
 
 def test_a_clean_scan_passes(tmp_path: Path) -> None:
-    outcome = _run(tmp_path, "")
+    outcome = _run_full(tmp_path, "")
     assert outcome.exit_code == 0
+
+
+def test_a_runner_that_could_not_check_gives_exit_status_3(tmp_path: Path) -> None:
+    # Only TruffleHog is pinned, so each other runner that has input could not run (#503).
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    outcome = _run(tmp_path, "")
+    assert outcome.exit_code == code.EXIT_INCOMPLETE
+    assert "bandit" in outcome.layout.report_path("not_tested").read_text(encoding="utf-8")
+    # A new high finding still gives 1.
+    assert _run(tmp_path, _HIGH_OUTPUT).exit_code == 1
 
 
 def test_progress_is_reported_for_each_runner(tmp_path: Path) -> None:
@@ -163,7 +186,7 @@ def test_the_run_option_cannot_loosen_the_configured_inline_mode(tmp_path: Path)
 
 def test_a_suppression_comment_in_the_target_is_a_category_12_finding(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("x = 1  # nosec\n", encoding="utf-8")
-    outcome = _run(tmp_path, "")
+    outcome = _run_full(tmp_path, "")
     summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
     assert "forepass.suppression-comment" in summary
     assert "| 12 guide conformance | 0 | 1 | 0 | 1 |" in summary
@@ -211,7 +234,7 @@ def test_an_accepted_high_finding_does_not_fail_the_run_until_it_expires(
         f'[[risk]]\nfingerprint = "{fingerprint}"\nreason = "A revoked sample key."\nreview_date = {review}\n',
         encoding="utf-8",
     )
-    outcome = _run(target, _HIGH_OUTPUT)
+    outcome = _run_full(target, _HIGH_OUTPUT)
     assert outcome.exit_code == exit_code
     summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
     assert "## Accepted risks" in summary
@@ -262,11 +285,7 @@ def _opengrep_output(rule_id: str) -> str:
 @pytest.mark.parametrize(("rule_id", "exit_code"), [("deprecated-ioutil-readfile", 0), ("parseint-downcast", 1)])
 def test_a_new_maintainability_error_does_not_fail_the_run(tmp_path: Path, rule_id: str, exit_code: int) -> None:
     # The Go pack marks both rules as an error. The deprecated call is category 6.
-    outcome = code.run_code_track(
-        target=str(tmp_path), command_runner=_FakeCommandRunner(_opengrep_output(rule_id)), lock=_OPENGREP_LOCK,
-        config=configuration.Configuration(raw={}),
-        clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
-    )
+    outcome = _run_full(tmp_path, "", **{"forepass/opengrep": _opengrep_output(rule_id)})
     assert outcome.exit_code == exit_code
 
 
@@ -368,3 +387,17 @@ def test_a_folder_file_that_git_ignores_does_not_stop_the_run(tmp_path: Path) ->
     record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
     assert [item["path"] for item in record["config_files"] if item["layer"] == "per-folder"] == ["apps/forepass.toml"]
     assert record["scope"]["exclude_paths"] == ["apps/gen"]
+
+
+def test_a_trufflehog_line_that_is_not_json_keeps_the_findings_and_fixes_none(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    first = _run_full(tmp_path, _HIGH_OUTPUT)
+    assert len(first.report.findings) == 1
+    # A good line and a bad one: the finding stays, and the run did not complete (#503).
+    mixed = _run_full(tmp_path, _HIGH_OUTPUT + "\n{")
+    assert len(mixed.report.findings) == 1
+    assert any(result.tool_id == "trufflehog" and base.incomplete(result) for result in mixed.results)
+    # Only a bad line: no line names a file, so the earlier finding is not fixed.
+    broken = _run_full(tmp_path, "{")
+    assert broken.report.fixed == [] and broken.report.unchecked != []
+    assert broken.exit_code == code.EXIT_INCOMPLETE

@@ -83,6 +83,8 @@ class RunnerResult:
             target. An earlier finding of the runner in such a file or folder is not fixed.
         no_input: Whether the runner skipped because the target has nothing for it to check, such as no shell script.
             It looked, so its earlier findings are fixed, except in its unchecked paths.
+        optional: Whether the runner skipped because the user's settings leave it off, such as a tool that waits for
+            a network grant. Its earlier findings stay not checked, but the skip does not make the run incomplete.
     """
 
     tool_id: str
@@ -92,6 +94,7 @@ class RunnerResult:
     unchecked_units: frozenset[str] = frozenset()
     unchecked_paths: frozenset[str] = frozenset()
     no_input: bool = False
+    optional: bool = False
 
 
 def no_input(result: RunnerResult, unchecked_paths: frozenset[str] = frozenset()) -> RunnerResult:
@@ -103,6 +106,75 @@ def no_input(result: RunnerResult, unchecked_paths: frozenset[str] = frozenset()
             compile, where an earlier finding stays not checked.
     """
     return dataclasses.replace(result, no_input=True, unchecked_paths=result.unchecked_paths | unchecked_paths)
+
+
+def optional(result: RunnerResult) -> RunnerResult:
+    """Marks a skipped result as one that the user's settings chose, such as Infer, which is off by default."""
+    return dataclasses.replace(result, optional=True)
+
+
+def from_build(result: RunnerResult, build: object) -> RunnerResult:
+    """Marks a tool that needs a build as the build was: with no input, or off by the user's choice (#503).
+
+    Args:
+        result: The tool's result when the build gave it nothing to read.
+        build: The build, with the fields no_input and optional.
+    """
+    if getattr(build, "no_input", False):
+        return no_input(result)
+    return optional(result) if getattr(build, "optional", False) else result
+
+
+def incomplete(result: RunnerResult) -> bool:
+    """Returns whether a runner's check did not complete, which gives a run exit status 3 (#503).
+
+    A runner that failed, or skipped for a reason other than its input or the user's settings, did not complete. So
+    did one that ran but names a file or a unit that it could not check. A tool with no input, or one that a setting
+    leaves off, completed what the user asked for.
+    """
+    if result.unchecked_paths or result.unchecked_units:
+        return True
+    if result.status is RunnerStatus.RAN:
+        return False
+    return not (result.no_input or result.optional)
+
+
+class UnreadableOutput(ForePassError):
+    """Raised by a converter when a tool's output is not in the form that the tool always writes.
+
+    The message is ForePass's own fixed text, such as "not JSON", and never holds the output, which can quote the
+    target's source.
+    """
+
+
+def unreadable(tool_id: str, label: str, error: UnreadableOutput) -> RunnerResult:
+    """Returns the failed result of a runner whose tool wrote output that ForePass could not read."""
+    return RunnerResult(
+        tool_id=tool_id, status=RunnerStatus.FAILED, sarif=None,
+        message=f"{label} wrote output that ForePass could not read: {error} So its check did not complete.",
+    )
+
+
+# What Docker and Podman write when an image is not on the machine.
+IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
+
+
+def image_missing(stderr: str) -> bool:
+    """Returns whether a container command failed because its image is not on the machine.
+
+    It reads the tool's standard error for fixed markers only, so no text of it reaches a report (#513).
+    """
+    lowered = stderr.lower()
+    return any(marker in lowered for marker in IMAGE_MISSING_MARKERS)
+
+
+def exit_detail(exit_code: int) -> str:
+    """Returns the safe description of a failed tool process (#513).
+
+    A tool's standard error and output can quote the target's source or a secret, so no report repeats them. The
+    exit status alone names the failure.
+    """
+    return f"it exited with status {exit_code}"
 
 
 def honors_tool_comments(context: RunnerContext) -> bool:

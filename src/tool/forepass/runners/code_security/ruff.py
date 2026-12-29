@@ -152,14 +152,17 @@ class RuffRunner:
         if result.exit_code != 0:
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The Ruff image is not built. {self._BUILD_HINT}")
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"Ruff did not run: {detail}")
 
-        findings = ruff_json.to_findings(
-            result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
-        )
+        try:
+            findings = ruff_json.to_findings(
+                result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
+            )
+            unparsed = ruff_json.unparsed_paths(result.stdout, self._MOUNT_TARGET)
+        except base.UnreadableOutput as error:
+            return base.unreadable(self._TOOL_ID, "Ruff", error)
         message = f"Ruff reported {len(findings)} logic finding(s)."
-        unparsed = ruff_json.unparsed_paths(result.stdout, self._MOUNT_TARGET)
         if unparsed:
             message += f" Ruff could not parse {len(unparsed)} file(s), so it did not check them."
         if versions:

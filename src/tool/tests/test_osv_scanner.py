@@ -351,7 +351,7 @@ def test_an_unexpected_download_error_fails_with_its_last_line(tmp_path: Path) -
     fake = _FakeCommandRunner(download=download)
     result = _run(tmp_path, fake)
     assert result.status is base.RunnerStatus.FAILED
-    assert "unknown flag" in result.message
+    assert "unknown flag" not in result.message and "exited with status 2" in result.message
     assert len(fake.calls) == 1
 
 
@@ -412,15 +412,23 @@ def test_a_failed_scan_fails(tmp_path: Path) -> None:
     scan = process.CommandResult(exit_code=127, stdout="", stderr="no offline version of the OSV database\n")
     result = _run(tmp_path, _FakeCommandRunner(scan=scan))
     assert result.status is base.RunnerStatus.FAILED
-    assert "no offline version" in result.message
+    assert "no offline version" not in result.message and "exited with status 127" in result.message
 
 
 def test_no_package_found_is_a_clean_run(tmp_path: Path) -> None:
-    scan = process.CommandResult(exit_code=128, stdout='{"results": []}', stderr="No package sources found")
+    # osv-scanner 2.7.1 writes nothing with this exit, as its image showed on 29 December 2026.
+    scan = process.CommandResult(exit_code=128, stdout="", stderr="No package sources found")
     result = _run(tmp_path, _FakeCommandRunner(scan=scan))
     assert result.status is base.RunnerStatus.RAN
     assert _results(result) == []
     assert "found no package" in result.message
+
+
+def test_a_scan_that_writes_no_report_on_a_normal_exit_did_not_check(tmp_path: Path) -> None:
+    # Exit 0 always writes the JSON report, so empty output is no clean check (#503).
+    for stdout in ("", "{", '{"results": null}'):
+        result = _run(tmp_path / str(len(stdout)), _FakeCommandRunner(scan=process.CommandResult(0, stdout, "")))
+        assert result.status is base.RunnerStatus.FAILED and "could not read" in result.message
 
 
 def test_a_missing_runtime_skips(tmp_path: Path) -> None:

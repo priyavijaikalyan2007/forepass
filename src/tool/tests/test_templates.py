@@ -315,3 +315,19 @@ def test_each_template_finding_keys_on_its_line(tmp_path: Path) -> None:
     )
     keys = [run["results"][0]["partialFingerprints"] for run in (result.sarif["runs"][0], again.sarif["runs"][0])]
     assert keys[0] == keys[1]
+
+
+def test_a_template_that_the_checker_never_confirms_is_not_checked(tmp_path: Path) -> None:
+    target = tmp_path / "t"
+    _write(target, {"a.j2": "{{ x }}\n", "b.j2": "{{ y }}\n"})
+    # The checker confirms a.j2 only, so b.j2 is not checked, and an earlier finding in it is not fixed (#503).
+    fake = _FakeCommandRunner(stdout=_lines({"file": "a.j2", "checked": True}))
+    result = jinja.JinjaRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=fake).run(
+        _context(tmp_path, target)
+    )
+    assert result.status is base.RunnerStatus.RAN and result.unchecked_paths == frozenset({"b.j2"})
+    # No record at all means the checker checked nothing.
+    silent = jinja.JinjaRunner(lock=_LOCK, config=Configuration(raw={}), command_runner=_FakeCommandRunner("")).run(
+        _context(tmp_path, target)
+    )
+    assert silent.status is base.RunnerStatus.FAILED

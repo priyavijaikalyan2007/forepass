@@ -48,6 +48,21 @@ Validate each check on public code too, such as a framework's own source and unr
 Do not narrow a tool's default to what the sample repositories show. Start from the default of the tool's authors.
 Remove a false positive only with an entry that an API's contract or source supports, and cite the source. Add a setting for more entries. The user decided this on 21 December 2026.
 
+A run that finds no new high finding, but whose needed check did not complete, exits with status 3 (#503). The user chose this on 29 December 2026, to match `forepass tools check`.
+
+A check did not complete when its tool failed or its output did not parse. It also did not complete when its tool could not read some files, or when its image is missing.
+
+A skip does not count when the check has nothing to read. A skip also does not count when the check waits for the user's settings.
+Such settings are a network grant, `infer = false`, a schema order for plpgsql_check, and a build for Java code with no build file.
+A check whose settings are wrong still counts. Claude chose this split on 29 December 2026, from the words of #503.
+
+Each converter tells valid empty output from output that does not parse. Only a tool whose clean output is empty, such as TruffleHog, may write nothing.
+A runner keeps the valid findings of a partial run and names each file that it could not check.
+
+No report copies a tool's own error text or output, since it can quote the target (#513). A report names the tool, the step that failed, the exit status, and what to do next.
+A report may name a plain value only where a strict pattern matches it. Examples are a Maven goal, a Gradle task, an exception's class, and a file of the target with a line.
+A test plants a private marker in each runner's output and finds it in no file of the run. A source test allows each read of standard error only in a reviewed form.
+
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers

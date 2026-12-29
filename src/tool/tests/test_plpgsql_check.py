@@ -293,9 +293,9 @@ def test_a_failed_start_or_a_missing_extension_fails(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.FAILED
     assert "has no plpgsql_check extension" in result.message
     result = _runner(_FakeCommandRunner("@@fail\tinitdb\tno space\n")).run(_context(target, tmp_path))
-    assert "at the step initdb: no space" in result.message
+    assert "at the step initdb." in result.message and "no space" not in result.message
     result = _runner(_FakeCommandRunner("@@fail\tcheck\tboom\n")).run(_context(target, tmp_path))
-    assert result.message == "plpgsql_check did not finish: boom"
+    assert result.message == "plpgsql_check did not finish its check."
     result = _runner(_FakeCommandRunner("")).run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.FAILED
 

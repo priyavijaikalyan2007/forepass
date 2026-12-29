@@ -91,9 +91,37 @@ def test_run_json_records_empty_package_and_model_lists(tmp_path: Path) -> None:
 def test_run_json_records_the_status_of_each_runner(tmp_path: Path) -> None:
     _, record = _write(tmp_path, _target(tmp_path))
     assert record["runners"] == [
-        {"tool": "trufflehog", "status": "RAN"},
-        {"tool": "bandit", "status": "SKIPPED"},
+        {"tool": "trufflehog", "status": "RAN", "complete": True},
+        {"tool": "bandit", "status": "SKIPPED", "complete": False},
     ]
+
+
+def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_path: Path) -> None:
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    results = [
+        base.RunnerResult(tool_id="ruff", status=base.RunnerStatus.RAN, sarif=None, message="Ruff ran.",
+                          unchecked_paths=frozenset({"src/broken.py"})),
+        base.RunnerResult(tool_id="maven", status=base.RunnerStatus.RAN, sarif=None, message="Maven ran.",
+                          unchecked_units=frozenset({"/core"})),
+        base.optional(base.RunnerResult(tool_id="infer", status=base.RunnerStatus.SKIPPED, sarif=None,
+                                        message="Infer is off.")),
+        base.no_input(base.RunnerResult(tool_id="eslint", status=base.RunnerStatus.SKIPPED, sarif=None,
+                                        message="No JavaScript.")),
+    ]
+    inputs = run_record.RunInputs(started_at=_STARTED, target_path=_target(tmp_path), lock=_LOCK)
+    run_writer.write_run(layout, normalizer.normalize(results), results, inputs=inputs)
+    record = json.loads(layout.report_path("run").read_text(encoding="utf-8"))
+    assert record["runners"] == [
+        {"tool": "ruff", "status": "RAN", "complete": False, "unchecked_paths": ["src/broken.py"]},
+        {"tool": "maven", "status": "RAN", "complete": False, "unchecked_units": ["/core"]},
+        {"tool": "infer", "status": "SKIPPED", "complete": True, "optional": True},
+        {"tool": "eslint", "status": "SKIPPED", "complete": True, "no_input": True},
+    ]
+    text = layout.report_path("not_tested").read_text(encoding="utf-8")
+    assert "Not checked, 1 file or folder(s): src/broken.py." in text
+    assert "Not checked, 1 unit(s): /core." in text
+    assert "## Checks that your settings leave off\n\n- infer: Infer is off." in text
+    assert "## Checks with nothing to check\n\n- eslint: No JavaScript." in text
 
 
 def test_each_output_hash_matches_its_file(tmp_path: Path) -> None:

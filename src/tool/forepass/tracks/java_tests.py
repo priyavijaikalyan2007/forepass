@@ -164,5 +164,5 @@ def run_java_test_track(
         layout=layout,
         results=results,
         report=report,
-        exit_code=code._exit_code(report, force_success=force_success),
+        exit_code=code._exit_code(report, results, force_success=force_success),
     )

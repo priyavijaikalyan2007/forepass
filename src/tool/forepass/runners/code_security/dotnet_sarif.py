@@ -36,6 +36,7 @@ from pathlib import Path
 
 from forepass.core import line_keys, sarif
 from forepass.normalizer import categories
+from forepass.runners import base
 
 _SARIF_LEVELS = {"error", "warning", "note"}
 
@@ -56,6 +57,7 @@ def to_findings_from_dir(
     honor_in_source: bool = True,
     source_root: Path | None = None,
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
+    unreadable: list[str] | None = None,
 ) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
@@ -73,6 +75,7 @@ def to_findings_from_dir(
             line, so the fingerprint survives a line move. None keeps no key.
         note_categories: The categories reported as notes, from the setting
             `note_categories`.
+        unreadable: A list that gets the name of each SARIF file that does not parse (#503).
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -84,11 +87,14 @@ def to_findings_from_dir(
     for path in sorted(directory.glob("*.sarif")):
         try:
             text = path.read_text(encoding="utf-8")
-        except OSError:
+            read = to_findings(
+                text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories
+            )
+        except (OSError, UnicodeDecodeError, base.UnreadableOutput):
+            if unreadable is not None:
+                unreadable.append(path.name)
             continue
-        for finding in to_findings(
-            text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories
-        ):
+        for finding in read:
             key = (finding.rule_id, finding.uri, finding.start_line)
             if key not in seen:
                 seen.add(key)
@@ -116,7 +122,10 @@ def to_findings(
         note_categories: The categories reported as notes.
 
     Returns:
-        The kept findings. Malformed input yields no findings.
+        The kept findings.
+
+    Raises:
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes.
     """
     findings: list[sarif.Finding] = []
     for run in _runs(text):
@@ -132,16 +141,19 @@ def to_findings(
 
 
 def _runs(text: str) -> list:
-    """Parses the SARIF log and returns its runs, or an empty list."""
-    stripped = text.strip()
-    if not stripped:
-        return []
+    """Parses the SARIF log and returns its runs.
+
+    Raises:
+        base.UnreadableOutput: If the log is empty, is not JSON, or has no list of runs (#503).
+    """
     try:
-        log = json.loads(stripped)
-    except json.JSONDecodeError:
-        return []
+        log = json.loads(text.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("A SARIF log of the compiler is not JSON.") from error
     runs = log.get("runs") if isinstance(log, dict) else None
-    return runs if isinstance(runs, list) else []
+    if not isinstance(runs, list):
+        raise base.UnreadableOutput("A SARIF log of the compiler has no list of runs.")
+    return runs
 
 
 def _finding_from_result(

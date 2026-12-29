@@ -227,7 +227,7 @@ class JavaServicesRunner:
         project = load(root, context.scope)
         keycloak_lines = any(line.interface.startswith(_KEYCLOAK_GROUP + ".") for line in project.services)
         if not project.keycloak and not keycloak_lines:
-            return base.RunnerResult(
+            return base.RunnerResult(no_input=True, 
                 tool_id=TOOL_ID,
                 status=base.RunnerStatus.SKIPPED,
                 sarif=None,

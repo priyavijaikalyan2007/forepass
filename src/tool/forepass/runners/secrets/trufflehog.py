@@ -72,18 +72,22 @@ class TruffleHogRunner:
             return self._failed(str(error))
 
         if result.exit_code != 0 and not result.stdout.strip():
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"TruffleHog did not run: {detail}")
 
         findings = trufflehog_sarif.to_findings(
             result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
         )
+        message = f"TruffleHog reported {len(findings)} secret finding(s)."
+        # A line that is not JSON names no file, so the whole target counts as not checked (#503).
+        unreadable = trufflehog_sarif.unreadable_lines(result.stdout)
+        if unreadable:
+            message += (f" {unreadable} line(s) of its output were not JSON, so ForePass cannot tell which files it"
+                        " checked.")
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
-            tool_id=self._TOOL_ID,
-            status=base.RunnerStatus.RAN,
-            sarif=log,
-            message=f"TruffleHog reported {len(findings)} secret finding(s).",
+            tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
+            unchecked_paths=frozenset({"/"}) if unreadable else frozenset(),
         )
 
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:

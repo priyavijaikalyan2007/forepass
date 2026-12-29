@@ -323,6 +323,13 @@ def _print_code_outcome(outcome: object) -> None:
     print(f"ForePass wrote the run to {run_dir}")
     for result in getattr(outcome, "results"):
         print(f"  {result.tool_id}: {result.status.name} - {result.message}")
+    from forepass.tracks import code  # noqa: PLC0415
+
+    if getattr(outcome, "exit_code") == code.EXIT_INCOMPLETE:
+        print(
+            "ForePass exits with status 3: a check that the run needed did not complete, so the run cannot say the"
+            " code is clean. not-tested.md names each check and each file that it did not read."
+        )
 
 
 def _make_not_implemented_handler(command: str) -> Callable[[argparse.Namespace], int]:

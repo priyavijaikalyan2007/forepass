@@ -475,11 +475,11 @@ class DependencyCheckRunner:
             return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
         mode = self._config.network_mode(NETWORK_GRANT)
         if not mode:
-            return _result(
+            return base.optional(_result(
                 base.RunnerStatus.SKIPPED,
                 "Dependency-Check needs the NVD data, which needs the network. Grant it in the target's forepass.toml"
                 ' with [network] nvd = "download". ForePass then downloads the data and scans with no network.',
-            )
+            ))
         if mode not in SOURCES:
             return _result(
                 base.RunnerStatus.FAILED,
@@ -623,7 +623,8 @@ class DependencyCheckRunner:
         report_path = out / _REPORT
         if result.exit_code not in (0, _EXIT_ERRORS) or not report_path.is_file() or report_path.is_symlink():
             return _result(base.RunnerStatus.FAILED,
-                           f"Dependency-Check did not finish: {_last_line(result.stdout + result.stderr)}")
+                           f"Dependency-Check did not finish: {base.exit_detail(result.exit_code)}, or it wrote no"
+                           " report.")
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -764,10 +765,12 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
         names = []
         for path in outcome.unreadable:
             jar = _owner(path, by_path)
-            names.append((jar.uri or jar.coordinates or path) if jar is not None else path.rpartition("/")[2])
+            # A path that is no scanned file is not named, so no other text of the tool reaches the message (#513).
+            if jar is not None and (jar.uri or jar.coordinates):
+                names.append(jar.uri or jar.coordinates)
         message += (
-            f" It could not read {len(outcome.unreadable)} file(s), so it did not check them:"
-            f" {', '.join(sorted(set(names))[:5])}."
+            f" It could not read {len(outcome.unreadable)} file(s), so it did not check them"
+            + (f": {', '.join(sorted(set(names))[:5])}." if names else ".")
         )
     if outcome.modified:
         message += f" The NVD data was last modified on {outcome.modified}, UTC."
@@ -819,10 +822,6 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
         message += f" {len(prepared.skipped)} archive(s) over 256 MB were not read."
     return message
 
-
-def _last_line(text: str) -> str:
-    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("at ")]
-    return lines[-1][:300] if lines else "no message"
 
 
 def _image_missing(stderr: str) -> bool:

@@ -152,7 +152,7 @@ class JdepsRunner:
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             skipped = _result(base.RunnerStatus.SKIPPED, f"jdeps reads class files, and {reason}.")
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
 
         jdk = java_build.newest_jdk(modules)
         folders = "".join(f"{build.container_path(module.classes or Path())}\n" for module in modules)
@@ -185,7 +185,7 @@ class JdepsRunner:
                     base.RunnerStatus.SKIPPED,
                     "The image of ForePass's Java build is not built. Build it with containers/java-build/build.sh.",
                 )
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return _result(base.RunnerStatus.FAILED, f"jdeps did not run: {detail}")
         uses, failed = parse(result.stdout, len(modules))
         if len(failed) == len(modules):

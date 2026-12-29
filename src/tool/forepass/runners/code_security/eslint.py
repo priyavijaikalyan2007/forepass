@@ -91,18 +91,22 @@ class EslintRunner:
         if result.exit_code != 0 and not result.stdout.strip():
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The ESLint image is not built. {self._BUILD_HINT}")
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"ESLint did not run: {detail}")
 
-        findings = eslint_json.to_findings(
-            result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
-        )
+        try:
+            findings = eslint_json.to_findings(
+                result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
+            )
+            unparsed = eslint_json.unparsed_paths(result.stdout, self._MOUNT_TARGET)
+        except base.UnreadableOutput as error:
+            return base.unreadable(self._TOOL_ID, "ESLint", error)
+        message = f"ESLint reported {len(findings)} finding(s)."
+        if unparsed:
+            message += f" ESLint could not parse {len(unparsed)} file(s), so it did not check them."
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
-            tool_id=self._TOOL_ID,
-            status=base.RunnerStatus.RAN,
-            sarif=log,
-            message=f"ESLint reported {len(findings)} finding(s).",
+            tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message, unchecked_paths=unparsed
         )
 
     def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext) -> list[str]:

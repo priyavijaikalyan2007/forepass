@@ -27,6 +27,7 @@ import json
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.runners import base
 
 # ESLint severity maps to the SARIF level. Two is an error, one is a warning.
 _LEVEL_BY_SEVERITY = {2: "error", 1: "warning"}
@@ -43,7 +44,10 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
             line, so the fingerprint survives a line move. None keeps no key.
 
     Returns:
-        The findings parsed from the output. Malformed output yields no findings.
+        The findings parsed from the output.
+
+    Raises:
+        base.UnreadableOutput: If the output is not the JSON array that ESLint always writes.
     """
     results = _results(stdout)
     findings: list[sarif.Finding] = []
@@ -62,15 +66,35 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
 
 
 def _results(stdout: str) -> list:
-    """Parses the output and returns its result array, or an empty list."""
-    text = stdout.strip()
-    if not text:
-        return []
+    """Parses the output as the JSON array of file results, which ESLint writes even when it finds nothing.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty or is not a JSON array (#503).
+    """
     try:
-        document = json.loads(text)
-    except json.JSONDecodeError:
-        return []
-    return document if isinstance(document, list) else []
+        document = json.loads(stdout.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
+    if not isinstance(document, list):
+        raise base.UnreadableOutput("The output is not a JSON array.")
+    return document
+
+
+def unparsed_paths(stdout: str, mount_prefix: str = "/scan") -> frozenset[str]:
+    """Returns the target-relative files that ESLint could not parse: each with a fatal message (#503).
+
+    Raises:
+        base.UnreadableOutput: If the output is not the JSON array that ESLint always writes.
+    """
+    found: set[str] = set()
+    for result in _results(stdout):
+        if not isinstance(result, dict):
+            continue
+        uri = _strip_prefix(str(result.get("filePath") or ""), mount_prefix)
+        messages = result.get("messages") if isinstance(result.get("messages"), list) else []
+        if uri and any(isinstance(message, dict) and message.get("fatal") is True for message in messages):
+            found.add(uri)
+    return frozenset(found)
 
 
 def _finding_from_message(message: dict, uri: str) -> sarif.Finding | None:

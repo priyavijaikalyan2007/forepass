@@ -517,6 +517,27 @@ def test_a_failed_build_with_findings_is_named_in_the_message(tmp_path: Path) ->
     assert result.status is base.RunnerStatus.RAN
     assert result.sarif["runs"][0]["results"]
     assert "did not complete, so the findings cover only the code that compiled" in result.message
+    # The project did not build, so its earlier findings are not fixed (#503).
+    assert result.unchecked_paths == frozenset({"/"}) and base.incomplete(result)
+
+
+def test_a_build_that_writes_no_sarif_log_did_not_check(tmp_path: Path) -> None:
+    # Each project that builds writes a SARIF log, even with no finding, so none is no clean check (#503).
+    for index, text in enumerate(("", "{")):
+        root = tmp_path / str(index)
+        result = _runner(_FakeCommandRunner(sarif_text=text)).run(_context(root, _project_target(root)))
+        assert result.status is base.RunnerStatus.FAILED and "could not read" in result.message
+
+
+def test_one_broken_sarif_log_keeps_the_others_and_checks_nothing_for_sure(tmp_path: Path) -> None:
+    class _TwoLogs(_FakeCommandRunner):
+        def _write_sarif(self, argv: Sequence[str]) -> None:
+            super()._write_sarif(argv)
+            (_work_mount_source(argv) / "out" / "Other.net10.0.sarif").write_text("{", encoding="utf-8")
+
+    result = _runner(_TwoLogs()).run(_context(tmp_path, _project_target(tmp_path)))
+    assert result.status is base.RunnerStatus.RAN and result.sarif["runs"][0]["results"]
+    assert result.unchecked_paths == frozenset({"/"}) and "1 SARIF log(s) did not parse" in result.message
 
 
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:

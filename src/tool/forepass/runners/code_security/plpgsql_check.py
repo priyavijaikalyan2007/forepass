@@ -280,11 +280,13 @@ class PlpgsqlCheckRunner:
                 return base.no_input(self._skipped(
                     "The target has no SQL file that defines a PL/pgSQL function, so plpgsql_check did not run."
                 ))
-            return self._skipped(
+            # plpgsql_check needs the user's schema order and a PostgreSQL image of their choice, so it runs only
+            # once the user sets it up.
+            return base.optional(self._skipped(
                 f"{len(defining)} SQL file(s) define PL/pgSQL functions, but ForePass does not know the order to"
                 " apply the schema in. Set sql_schema_order or sql_schema_command, as the plpgsql_check page of"
                 " the ForePass documentation describes."
-            )
+            ))
         try:
             entries = read_order_file(target, order) if order else []
         except ForePassError as error:
@@ -314,14 +316,15 @@ class PlpgsqlCheckRunner:
             stage, log = output.failure
             if stage == "extension":
                 return self._failed(
-                    f"The image {image} has no plpgsql_check extension. Run {self._BUILD_SCRIPT} {base_image}. {log}"
+                    f"The image {image} has no plpgsql_check extension. Run {self._BUILD_SCRIPT} {base_image}."
                 )
-            detail = masking.mask_secrets(log)
+            # The database's log can quote the target's SQL, so no report repeats it (#513).
+            del log
             if stage == "check":
-                return self._failed(f"plpgsql_check did not finish: {detail}")
-            return self._failed(f"The throwaway database did not start, at the step {stage}: {detail}")
+                return self._failed("plpgsql_check did not finish its check.")
+            return self._failed(f"The throwaway database did not start, at the step {stage}.")
         if not output.checked:
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"plpgsql_check did not run: {detail}")
 
         sources = self._sources(target, entries, scanned)

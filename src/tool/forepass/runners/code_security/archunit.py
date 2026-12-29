@@ -104,7 +104,7 @@ class ArchUnitRunner:
         if build.path == "none" or build.workdir is None or not modules:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             skipped = _result(base.RunnerStatus.SKIPPED, f"ArchUnit reads class files, and {reason}.")
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
 
         folders = [build.container_path(module.classes) for module in modules if module.classes is not None]
         inputs = scan_inputs.write(context.layout, _FOLDERS, "".join(f"{folder}\n" for folder in folders))
@@ -130,12 +130,12 @@ class ArchUnitRunner:
                     base.RunnerStatus.SKIPPED,
                     "The ArchUnit image is not built. Build it with containers/archunit/build.sh.",
                 )
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return _result(base.RunnerStatus.FAILED, f"ArchUnit did not run: {detail}")
         parsed = parse(result.stdout)
         if parsed is None:
-            detail = result.stderr.strip()[-300:] or "no output"
-            return _result(base.RunnerStatus.FAILED, f"ArchUnit wrote no output that ForePass can read: {detail}")
+            return _result(base.RunnerStatus.FAILED, "ArchUnit wrote no output that ForePass can read, so its check did"
+                                                     " not complete.")
         classes, uses = parsed
 
         root = context.target_path.resolve()

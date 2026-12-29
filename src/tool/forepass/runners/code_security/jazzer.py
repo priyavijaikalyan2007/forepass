@@ -523,7 +523,7 @@ class JazzerRunner:
         if build.path == "none" or build.workdir is None:
             message = f"Jazzer did not run, because no Java build ran. {build.message}"
             skipped = _result(base.RunnerStatus.SKIPPED, message)
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
         chosen, unknown = self._chosen(build)
         tests = [
             test

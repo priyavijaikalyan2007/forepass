@@ -314,7 +314,7 @@ class DclintRunner:
                 return self._skipped(
                     f"The dclint image is not present. Pull it with: docker pull {locked.source or locked.digest}"
                 )
-            detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"dclint did not run: {detail}")
 
         enabled = frozenset(name for name, value in config["rules"].items() if value)

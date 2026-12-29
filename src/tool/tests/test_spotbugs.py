@@ -344,9 +344,11 @@ def test_a_bad_exit_or_an_unreadable_log_fails_and_a_missing_image_skips(tmp_pat
     root = _target(tmp_path)
     stage = _FakeStage(tmp_path / "copy" / "scratch" / "java-build")
     crashed = _run(tmp_path, root, _FakeCommandRunner("", exit_code=1, stderr="OutOfMemoryError"), stage=stage)
-    assert crashed.status is base.RunnerStatus.FAILED and "OutOfMemoryError" in crashed.message
+    assert crashed.status is base.RunnerStatus.FAILED and "OutOfMemoryError" not in crashed.message
+    assert "exited with status" in crashed.message
     unreadable = _run(tmp_path, root, _FakeCommandRunner("not json"), stage=stage)
-    assert unreadable.status is base.RunnerStatus.FAILED and "no report that ForePass can read" in unreadable.message
+    assert unreadable.status is base.RunnerStatus.FAILED
+    assert "no SARIF report that ForePass can read" in unreadable.message
     missing = _run(
         tmp_path, root, _FakeCommandRunner("", exit_code=125, stderr="Unable to find image 'x' locally"), stage=stage
     )

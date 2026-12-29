@@ -84,3 +84,16 @@ def test_code_reports_a_missing_global_config_file(tmp_path: Path, capsys: pytes
 
 def test_code_refuses_an_unknown_inline_suppression_mode(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["code", ".", "--allow-inline-suppressions", "sometimes"]) == 2
+
+
+def test_code_returns_status_3_when_a_needed_check_did_not_complete(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from types import SimpleNamespace
+
+    from forepass.tracks import code
+
+    outcome = SimpleNamespace(layout=SimpleNamespace(run_dir=tmp_path), results=[], exit_code=code.EXIT_INCOMPLETE)
+    monkeypatch.setattr(code, "run_code_track", lambda **_kwargs: outcome)
+    assert cli.main(["code", str(tmp_path)]) == 3
+    assert "exits with status 3" in capsys.readouterr().out

@@ -356,7 +356,10 @@ def test_dependencies_take_a_maven_scope_from_their_classpaths() -> None:
 
 def test_what_went_wrong_reads_gradle_s_first_reason() -> None:
     log = "x\n* What went wrong:\nA problem occurred.\n> Could not resolve project ':plugins'.\n\n* Try:\n"
-    assert gb.what_went_wrong(log) == "A problem occurred. Could not resolve project ':plugins'."
+    assert gb.what_went_wrong(log) == "Gradle could not resolve a dependency."
+    # A reason that ForePass does not know is not repeated, since it can quote the target (#513).
+    unknown = "* What went wrong:\nPRIVATE-MARKER-2290\n"
+    assert "PRIVATE" not in gb.what_went_wrong(unknown) and "Run the build yourself" in gb.what_went_wrong(unknown)
     assert gb.what_went_wrong("BUILD SUCCESSFUL\n") == ""
 
 
@@ -383,8 +386,9 @@ def test_the_gradle_build_gives_modules_with_scopes_classpaths_and_reasons(tmp_p
     assert len(app.javac) == 1 and app.javac[0][:2] == ("-d", "/work/src/app/build/classes/java/main")
     assert modules["lib"].built and modules["lib"].release == "11"
     assert not modules["broken"].built
+    # javac's message can quote the target, so the reason names only the file and the line (#513).
     assert modules["broken"].reason == (
-        "broken/src/main/java/demo/Broken.java:4: error: incompatible types: String cannot be converted to int"
+        "It did not compile: javac reports an error in broken/src/main/java/demo/Broken.java at line 4."
     )
     assert modules["newer"].reason == (
         "It asks for Java 27, and the newest JDK of ForePass's build is 25, so it did not compile."
@@ -473,8 +477,8 @@ def test_a_build_that_writes_no_project_names_gradle_s_reason(tmp_path: Path) ->
     stage, context = _stage(tmp_path, _GRANT, FakeGradle(export=False))
     build = stage.result(context)
     assert build.status is base.RunnerStatus.FAILED and build.gradle_read == ()
-    assert "wrote no project: A problem occurred configuring root project 'demo'." in build.message
-    assert "Plugin [id: 'org.example.missing'] was not found" in build.message
+    assert "wrote no project: Gradle did not find a plugin that the build names." in build.message
+    assert "org.example.missing" not in build.message
 
 
 def test_a_build_with_no_wrapper_does_not_run_and_names_the_setting(tmp_path: Path) -> None:
@@ -524,8 +528,8 @@ def test_failed_tasks_give_the_deepest_cause_once_each() -> None:
         "Execution failed for task ':core:jar'.\n"
     )
     assert gb.failed_tasks(log) == [
-        (":core:jar", "A problem occurred starting process 'command 'git''"),
-        (":tests:compileJava", "error: release version 25 not supported"),
+        (":core:jar", "A process that the build starts did not start."),
+        (":tests:compileJava", "The JDK does not support the Java release that the build asks for."),
     ]
 
 
@@ -594,7 +598,7 @@ def test_the_reason_of_an_unresolved_classpath_is_the_first_line_that_gradle_gav
         "@@forepass unresolved :jupiter-tests templates runtime: other\n"
     )
     assert gb.unresolved_reason(log) == (
-        ":jupiter-tests templates compile, Cannot find a Java installation matching: {languageVersion=25}"
+        ":jupiter-tests templates compile, The image holds no JDK that the build asks for"
     )
     assert gb.unresolved_reason("no such line\n") == ""
 

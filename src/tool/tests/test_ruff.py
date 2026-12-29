@@ -106,9 +106,15 @@ def test_a_file_that_does_not_parse_is_counted_not_reported() -> None:
     assert ruff_json.unparsed_paths(_CANNED_OUTPUT) == frozenset({"broken.py"})
 
 
-@pytest.mark.parametrize("stdout", ["", "not json", "{}", "[1, 2]"])
-def test_malformed_output_gives_no_findings(stdout: str) -> None:
-    assert ruff_json.to_findings(stdout) == []
+@pytest.mark.parametrize("stdout", ["", "not json", "{}"])
+def test_output_that_is_not_ruffs_json_array_is_unreadable(stdout: str) -> None:
+    # Ruff writes a JSON array even when it finds nothing, so anything else is not a clean check (#503).
+    with pytest.raises(base.UnreadableOutput):
+        ruff_json.to_findings(stdout)
+
+
+def test_records_that_are_not_objects_give_no_findings() -> None:
+    assert ruff_json.to_findings("[1, 2]") == []
 
 
 def test_run_converts_output_to_sarif(tmp_path: Path) -> None:
@@ -204,7 +210,7 @@ def test_a_nonzero_exit_is_a_failure(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(process.CommandResult(exit_code=2, stdout="", stderr="error: bad option"))
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.FAILED
-    assert "bad option" in result.message
+    assert "bad option" not in result.message and "exited with status" in result.message
 
 
 def test_a_missing_runtime_is_a_skip(tmp_path: Path) -> None:

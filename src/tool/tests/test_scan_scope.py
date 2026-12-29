@@ -31,6 +31,7 @@ from forepass.runners.code_security import bandit, dotnet, eslint, opengrep
 from forepass.runners.scan_scope import ScanScope
 from forepass.runners.secrets import detect_secrets, gitleaks, trufflehog
 from forepass.tracks import code
+from tool_outputs import RoutingRunner, full_lock
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _LOCK = tool_lock.load(_REPO_ROOT / "tools.lock")
@@ -174,7 +175,7 @@ def test_a_git_failure_scans_the_ignored_files_and_says_why(tmp_path: Path) -> N
     scope = scan_scope.resolve(tmp_path, config=_config(), lock=_LOCK, command_runner=recorder)
     assert scope.ignored_state == scan_scope.IGNORED_UNKNOWN
     assert scope.ignored_paths == ()
-    assert "fatal: boom" in scope.message
+    assert "fatal: boom" not in scope.message and "exited with status 128" in scope.message
 
 
 def test_without_the_git_image_the_ignored_files_are_scanned(tmp_path: Path) -> None:
@@ -322,8 +323,8 @@ def _secret_at(path: str) -> str:
 def _run(target: Path, stdout: str, minute: int, **raw: object) -> code.CodeRunOutcome:
     return code.run_code_track(
         target=str(target),
-        command_runner=_Recorder(stdout=stdout),
-        lock=_TRUFFLEHOG_LOCK,
+        command_runner=RoutingRunner({"trufflehog": stdout}),
+        lock=full_lock(),
         config=_config(**raw),
         clock=lambda: dt.datetime(2026, 12, 16, 10, minute, 0, tzinfo=dt.timezone.utc),
     )
@@ -419,7 +420,7 @@ def test_a_git_failure_on_the_patterns_scans_the_paths_and_says_why(tmp_path: Pa
     )
     assert scope.pattern_paths == ()
     assert "scanned the paths that the ForePass patterns name" in scope.pattern_message
-    assert "fatal: boom" in scope.pattern_message
+    assert "fatal: boom" not in scope.pattern_message and "exited with status 128" in scope.pattern_message
 
 
 def test_the_pattern_paths_are_masked_and_filtered(tmp_path: Path) -> None:

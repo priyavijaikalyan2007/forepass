@@ -185,7 +185,7 @@ class SqlfluffRunner:
                 return self._skipped(
                     f"The SQLFluff image is not present. Pull it with: docker pull {locked.source or locked.digest}"
                 )
-            detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"SQLFluff did not run: {detail}")
 
         category_map = categories.CategoryMap()

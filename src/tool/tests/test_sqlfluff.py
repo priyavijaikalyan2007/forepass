@@ -261,7 +261,7 @@ def test_a_bad_exit_is_a_failure(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(stdout="", exit_code=2, stderr="User Error: bad option")
     result = _runner(fake).run(_context(_target(tmp_path), tmp_path))
     assert result.status is base.RunnerStatus.FAILED
-    assert "bad option" in result.message
+    assert "bad option" not in result.message and "exited with status" in result.message
 
 
 def test_the_lock_pins_the_image_by_digest() -> None:

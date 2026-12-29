@@ -124,7 +124,11 @@ def test_the_gradle_build_compiles_the_planted_target_and_error_prone_reads_it(t
         )
         revision = (build.workdir / "src" / "newer" / "build" / "revision.txt").read_text()
         assert len(revision) == 40 and all(char in "0123456789abcdef" for char in revision), revision
-        assert "Broken.java:4: error: incompatible types" in modules["broken"].reason
+        assert "javac reports an error in broken/src/main/java/demo/Broken.java at line 4" in (
+            modules["broken"].reason
+        )
+        # javac's message can quote the code, so the reason names only the file and the line (#513).
+        assert "incompatible types" not in modules["broken"].reason
         jar = build.jar_of("org.yaml:snakeyaml:1.28")
         assert jar is not None and build.coordinates_of(jar) == "org.yaml:snakeyaml:1.28"
         assert modules["app"].javac, "the export script records each javac call"

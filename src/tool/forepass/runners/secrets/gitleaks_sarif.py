@@ -24,6 +24,7 @@ import hashlib
 import json
 
 from forepass.core import sarif
+from forepass.runners import base
 
 
 def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Finding]:
@@ -35,7 +36,10 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
             file path and the fingerprint so the report is target-relative.
 
     Returns:
-        The findings parsed from the output. Malformed output yields no findings.
+        The findings parsed from the output.
+
+    Raises:
+        base.UnreadableOutput: If the output is not the JSON array that gitleaks always writes.
     """
     records = _parse(stdout)
     findings: list[sarif.Finding] = []
@@ -49,15 +53,18 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan") -> list[sarif.Findi
 
 
 def _parse(stdout: str) -> list:
-    """Parses the output as a JSON array, or returns an empty list."""
-    text = stdout.strip()
-    if not text:
-        return []
+    """Parses the output as a JSON array, which gitleaks writes even when it finds nothing.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty or is not a JSON array (#503).
+    """
     try:
-        value = json.loads(text)
-    except json.JSONDecodeError:
-        return []
-    return value if isinstance(value, list) else []
+        value = json.loads(stdout.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
+    if not isinstance(value, list):
+        raise base.UnreadableOutput("The output is not a JSON array.")
+    return value
 
 
 def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | None:

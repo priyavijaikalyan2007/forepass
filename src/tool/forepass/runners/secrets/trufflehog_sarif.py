@@ -38,7 +38,7 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
             password is a placeholder. None keeps each finding.
 
     Returns:
-        The findings parsed from the output. Lines that do not parse are skipped.
+        The findings parsed from the output. A line that does not parse is skipped, and unreadable_lines counts it.
     """
     findings: list[sarif.Finding] = []
     for line in stdout.splitlines():
@@ -52,6 +52,11 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
         if finding is not None:
             findings.append(finding)
     return placeholders.without_placeholder_credentials(findings, source_root)
+
+
+def unreadable_lines(stdout: str) -> int:
+    """Returns how many lines of the output are not a JSON object, which TruffleHog writes for each finding (#503)."""
+    return sum(1 for line in stdout.splitlines() if line.strip() and _parse_line(line.strip()) is None)
 
 
 def _secret_key(detector: str, raw: object) -> str | None:

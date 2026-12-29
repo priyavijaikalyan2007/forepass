@@ -107,7 +107,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         # the record, so a reader sees that nothing was used, not a gap.
         "packages": [],
         "models": [],
-        "runners": [{"tool": result.tool_id, "status": result.status.name} for result in results],
+        "runners": [_runner(result) for result in results],
         "outputs": _output_hashes(run_dir),
     }
     if inputs.run_slice is not None:
@@ -147,6 +147,20 @@ def target_identity(target_path: Path) -> dict:
 def _iso_utc(moment: dt.datetime) -> str:
     """Formats a time in Coordinated Universal Time with a trailing Z."""
     return moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _runner(result: base.RunnerResult) -> dict:
+    """Returns a runner's status, whether its check completed, and what it did not check (#503)."""
+    entry: dict = {"tool": result.tool_id, "status": result.status.name, "complete": not base.incomplete(result)}
+    if result.optional:
+        entry["optional"] = True
+    if result.no_input:
+        entry["no_input"] = True
+    if result.unchecked_paths:
+        entry["unchecked_paths"] = sorted(result.unchecked_paths)
+    if result.unchecked_units:
+        entry["unchecked_units"] = sorted(result.unchecked_units)
+    return entry
 
 
 def _tools(lock: ToolLock) -> list[dict]:

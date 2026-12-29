@@ -106,12 +106,15 @@ class BanditRunner:
         if result.exit_code != 0 and not result.stdout.strip():
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The Bandit image is not built. {self._BUILD_HINT}")
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"Bandit did not run: {detail}")
 
-        findings = bandit_json.to_findings(
-            result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
-        )
+        try:
+            findings = bandit_json.to_findings(
+                result.stdout, mount_prefix=self._MOUNT_TARGET, source_root=context.target_path.resolve()
+            )
+        except base.UnreadableOutput as error:
+            return base.unreadable(self._TOOL_ID, "Bandit", error)
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
             tool_id=self._TOOL_ID,

@@ -43,10 +43,45 @@ such as `mutate/all/gradle-dists/`. See
 | `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
 | `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
-| `not-tested.md` | People and testers | The runners that did not run, with the reason |
+| `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that your settings leave off, and the checks with nothing to check |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
 | `report.html` | People | A self-contained HTML view of the run |
 | `run.json` | Tools and auditors | The run record. The next section describes it |
+
+## Exit status
+
+The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
+
+| Status | Meaning |
+|---|---|
+| 0 | Each check that the run needed completed, and no new finding is at the high level |
+| 1 | A new finding is at the high level, or an accepted risk of a high finding has expired |
+| 2 | The command line has an error, or the command is not built yet |
+| 3 | No new high finding, but a check that the run needed did not complete |
+
+A check did not complete when its tool failed, or when its tool wrote output
+that ForePass could not read. It also did not complete when its tool could not
+read some files, or when its image is not on your machine. A run that exits
+with status 3 cannot say that the code is clean. `not-tested.md` names each
+such check and each file that it did not read.
+
+These skips do not count, so they never give status 3:
+
+- A check with nothing to check, such as ESLint on a target with no JavaScript.
+- A check that waits for your settings, such as a tool that needs a network
+  grant. Other examples are `infer = false`, plpgsql_check with no schema
+  order, and Java code with no build file and no `java_build_command`.
+
+A check whose settings are wrong still counts, such as a target build that names
+`java_build_command` and no `java_build_image`.
+
+The option `--force-success` always exits with status 0.
+
+ForePass never copies a tool's own error text or output into a report. A tool
+can quote your code or its settings there. A report names the tool, the step
+that failed, the exit status, and what to do next. Where a strict pattern
+matches, it also names a plain value, such as a Maven goal, a Gradle task, or a
+file and line.
 
 ## Categories
 
@@ -123,7 +158,7 @@ runner reported can reach it.
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
 | `packages` | The packages that the run installed. The list is empty today, because no runner installs a package |
 | `models` | The language models that the run used. The list is empty today, because no runner uses a model |
-| `runners` | The status of each runner: `RAN`, `SKIPPED`, or `FAILED` |
+| `runners` | Each runner: its status (`RAN`, `SKIPPED`, or `FAILED`), and `complete`, which is false when its check did not complete. A runner that your settings leave off has `optional`, and one with nothing to check has `no_input`. `unchecked_paths` and `unchecked_units` list what it did not read |
 | `outputs` | A sha256 hash of each other file in the run folder, by its path in the folder |
 
 ForePass reads the Git data for `target.git` as files, and it runs no Git

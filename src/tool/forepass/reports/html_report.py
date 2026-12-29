@@ -163,12 +163,30 @@ def _suppressions_section(report: NormalizationReport) -> str:
 
 
 def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
-    """Renders the runners that did not run, with the reason."""
-    not_run = [result for result in results if result.status is not base.RunnerStatus.RAN]
-    if not not_run:
-        return ""
-    items = "".join(
-        f"<li><code>{escape(result.tool_id)}</code> ({escape(result.status.name)}): {escape(result.message)}</li>"
-        for result in not_run
-    )
-    return f"<h2>Not tested</h2><ul>{items}</ul>"
+    """Renders what the run did not check: the checks that did not complete, and the checks that were off (#503)."""
+    incomplete = [result for result in results if base.incomplete(result)]
+    chosen = [result for result in results if result.optional and not base.incomplete(result)]
+    parts: list[str] = []
+    if incomplete:
+        items = "".join(
+            f"<li><code>{escape(result.tool_id)}</code> ({escape(result.status.name)}): {escape(result.message)}"
+            + _unchecked_note(result) + "</li>"
+            for result in incomplete
+        )
+        parts.append(
+            "<h2>Checks that did not complete</h2><p>The run exits with status 3 unless a new high finding gives 1."
+            f" not-tested.md lists each file that a check did not read.</p><ul>{items}</ul>"
+        )
+    if chosen:
+        items = "".join(
+            f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in chosen
+        )
+        parts.append(f"<h2>Checks that your settings leave off</h2><ul>{items}</ul>")
+    return "".join(parts)
+
+
+def _unchecked_note(result: base.RunnerResult) -> str:
+    """Counts the files and units that a check did not read."""
+    counts = [f"{len(items)} {label}(s)" for label, items in (("file or folder", result.unchecked_paths),
+                                                                ("unit", result.unchecked_units)) if items]
+    return f" Not checked: {', '.join(counts)}." if counts else ""

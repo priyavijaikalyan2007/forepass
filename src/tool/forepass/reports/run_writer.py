@@ -277,18 +277,43 @@ def _location(finding) -> str:
     return f"{finding.uri}:{finding.start_line}" if finding.start_line is not None else finding.uri
 
 
-def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
-    """Lists the runners that did not run, with the reason."""
-    lines = ["# What this run did not test", ""]
-    not_run = [result for result in results if result.status is not base.RunnerStatus.RAN]
-    if not not_run:
-        lines += ["Every runner in this run completed.", ""]
-        return "\n".join(lines)
+# The most unchecked files or units that not-tested.md lists for one runner. run.json lists each one.
+_MAX_UNCHECKED = 50
 
-    lines += ["These runners did not produce findings. The report records why.", ""]
-    for result in not_run:
-        lines.append(f"- {result.tool_id} ({result.status.name}): {result.message}")
-    lines.append("")
+
+def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
+    """Lists what the run did not check: each incomplete check with its files and units, and each skip (#503)."""
+    lines = ["# What this run did not test", ""]
+    incomplete = [result for result in results if base.incomplete(result)]
+    chosen = [result for result in results if result.optional and not base.incomplete(result)]
+    no_input = [result for result in results if result.no_input and not base.incomplete(result)]
+    if not incomplete:
+        lines += ["Each check that the run needed completed.", ""]
+    else:
+        lines += [
+            "## Checks that did not complete",
+            "",
+            f"{len(incomplete)} check(s) did not complete, so the run exits with status 3 unless a new high finding"
+            " gives 1. An earlier finding of such a check is not fixed, since the check did not look.",
+            "",
+        ]
+        for result in incomplete:
+            lines.append(f"- {result.tool_id} ({result.status.name}): {result.message}")
+            for label, items in (("file or folder", result.unchecked_paths), ("unit", result.unchecked_units)):
+                if items:
+                    shown = sorted(items)[:_MAX_UNCHECKED]
+                    more = len(items) - len(shown)
+                    names = ", ".join(_cell(item) for item in shown) + (f", and {more} more" if more else "")
+                    lines.append(f"  - Not checked, {len(items)} {label}(s): {names}.")
+        lines.append("")
+    if chosen:
+        lines += ["## Checks that your settings leave off", ""]
+        lines += [f"- {result.tool_id}: {result.message}" for result in chosen]
+        lines.append("")
+    if no_input:
+        lines += ["## Checks with nothing to check", ""]
+        lines += [f"- {result.tool_id}: {result.message}" for result in no_input]
+        lines.append("")
     return "\n".join(lines)
 
 

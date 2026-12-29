@@ -47,7 +47,6 @@ import json
 import os
 import re
 import shutil
-import tomllib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,7 +79,8 @@ _EXIT_NO_DATABASE = 127
 _UNIT = "forepass/unit"
 _ISSUE = "forepass/issue"
 # osv-scanner's stderr line for an ecosystem whose database it could not load, and for a file it could not read.
-_DATABASE_FAILED = re.compile(r"could not load db for (?P<ecosystem>\S+) ecosystem")
+# An ecosystem name is plain, such as Maven or crates.io, so the pattern takes no other text of the tool (#513).
+_DATABASE_FAILED = re.compile(r"could not load db for (?P<ecosystem>[A-Za-z][A-Za-z0-9.:_-]{0,40}) ecosystem")
 _UNPARSED = re.compile(r"Error during extraction: \(extracting as [^)]*\) (?P<path>scan/[^:\n]+): ")
 _IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "pull access denied",
                           "image not known")
@@ -261,10 +261,12 @@ def findings(stdout: str, root: Path, scopes: dict[str, dict[str, str]] | None =
     The same package in two files gives a finding in each.
     """
     try:
-        data = json.loads(stdout or "{}")
-    except json.JSONDecodeError:
-        return []
+        data = json.loads(stdout)
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
     results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        raise base.UnreadableOutput("The output has no list of results.")
     read: list[tuple[str, str | None, list]] = []
     for result in results if isinstance(results, list) else []:
         source = result.get("source", {}).get("path", "") if isinstance(result, dict) else ""
@@ -436,12 +438,12 @@ class OsvScannerRunner:
             message = "The target has no dependency file that osv-scanner reads, so it did not run."
             return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
         if not self._config.network_granted(NETWORK_GRANT):
-            return _result(
+            return base.optional(_result(
                 base.RunnerStatus.SKIPPED,
                 "osv-scanner needs the OSV database, which needs the network once. Grant it in the target's"
                 ' forepass.toml with [network] osv = "download". ForePass then downloads the database and scans with'
                 " no network.",
-            )
+            ))
         layout = context.layout
         cache = layout.ensure_inside(layout.output_root / DATABASE_FOLDER)
         if cache.is_symlink():
@@ -560,7 +562,8 @@ class OsvScannerRunner:
                     return _result(base.RunnerStatus.SKIPPED,
                                    "The osv-scanner image is not built. Build it with containers/osv-scanner/build.sh.")
                 return _result(base.RunnerStatus.FAILED,
-                               f"osv-scanner could not download the OSV database: {_last_line(fetched.stderr)}")
+                               "osv-scanner could not download the OSV database:"
+                               f" {base.exit_detail(fetched.exit_code)}.")
             result = self._command_runner.run(scan, timeout=_TIMEOUT_SECONDS)
         except process.CommandNotFoundError as error:
             return _result(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
@@ -568,14 +571,23 @@ class OsvScannerRunner:
             return _result(base.RunnerStatus.FAILED, str(error))
         not_loaded = _failed_databases(result.stderr)
         if result.exit_code not in expected or (result.exit_code == _EXIT_NO_DATABASE and not not_loaded):
-            return _result(base.RunnerStatus.FAILED, f"osv-scanner did not finish: {_last_line(result.stderr)}")
+            return _result(base.RunnerStatus.FAILED,
+                           f"osv-scanner did not finish: {base.exit_detail(result.exit_code)}.")
         outcome = Outcome(
             not_loaded=tuple(sorted(not_loaded)),
             stale=tuple(sorted(not_refreshed - not_loaded)),
             unparsed=tuple(sorted({match["path"][len("scan/"):] for match in _UNPARSED.finditer(result.stderr)})),
             no_packages=result.exit_code == _EXIT_NO_PACKAGES,
         )
-        found = findings(result.stdout, root, prepared.scopes, prepared.own, prepared.build_files)
+        try:
+            # With no package, or no database for each ecosystem, osv-scanner 2.7.1 writes nothing. Checked on the image
+            # on 29 December 2026. Any other exit writes its JSON report, even when it finds nothing.
+            if result.exit_code in (_EXIT_NO_PACKAGES, _EXIT_NO_DATABASE) and not result.stdout.strip():
+                found = []
+            else:
+                found = findings(result.stdout, root, prepared.scopes, prepared.own, prepared.build_files)
+        except base.UnreadableOutput as error:
+            return base.unreadable(TOOL_ID, "osv-scanner", error)
         return _result(base.RunnerStatus.RAN, _summary(prepared, found, cache, outcome), prepared, found, outcome)
 
     def _argv(self, image: str, folder: Path, cache: Path, *, download: bool) -> list[str]:
@@ -662,10 +674,10 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], cache: Path, ou
     if outcome.stale:
         message += f" It could not refresh the database of {', '.join(outcome.stale)}, so it used its earlier copy."
     if outcome.unparsed:
-        message += (
-            f" It could not read {len(outcome.unparsed)} file(s), so it did not check them:"
-            f" {', '.join(outcome.unparsed[:5])}."
-        )
+        # The message names only a file that ForePass copied, so no other text of the tool reaches it (#513).
+        named = [path for path in outcome.unparsed if path in prepared.files]
+        message += f" It could not read {len(outcome.unparsed)} file(s), so it did not check them"
+        message += f": {', '.join(named[:5])}." if named else "."
     if prepared.resolved:
         names = ", ".join(folder or "the root module" for folder in prepared.resolved[:5])
         message += (
@@ -733,10 +745,6 @@ def _downloaded(cache: Path) -> str:
         return ""
     return dt.datetime.fromtimestamp(max(times), tz=dt.timezone.utc).strftime("%d %B %Y").lstrip("0")
 
-
-def _last_line(stderr: str) -> str:
-    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
-    return lines[-1][:300] if lines else "no message"
 
 
 def _image_missing(stderr: str) -> bool:

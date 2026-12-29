@@ -291,12 +291,22 @@ def run_code_track(
         layout=layout,
         results=results,
         report=report,
-        exit_code=_exit_code(report, force_success=force_success),
+        exit_code=_exit_code(report, results, force_success=force_success),
     )
 
 
-def _exit_code(report: normalizer.NormalizationReport, *, force_success: bool) -> int:
-    """Returns one when a new high finding is present, unless success is forced."""
+# The exit status of a run whose findings need no look, but one of whose required checks did not complete, as the user
+# chose on 29 December 2026 (#503). It matches `forepass tools check`.
+EXIT_INCOMPLETE = 3
+
+
+def _exit_code(
+    report: normalizer.NormalizationReport, results: Sequence[base.RunnerResult], *, force_success: bool
+) -> int:
+    """Returns 1 for a new high finding, else 3 when a required check did not complete, else 0.
+
+    A forced success returns 0 in each case.
+    """
     if force_success:
         return 0
     for finding in report.findings:
@@ -304,7 +314,7 @@ def _exit_code(report: normalizer.NormalizationReport, *, force_success: bool) -
             continue
         if finding.state is normalizer.FindingState.NEW and finding.result.get("level") == _HIGH_LEVEL:
             return 1
-    return 0
+    return EXIT_INCOMPLETE if any(base.incomplete(result) for result in results) else 0
 
 
 def _resolve_baseline(

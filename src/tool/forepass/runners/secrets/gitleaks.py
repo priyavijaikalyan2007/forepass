@@ -88,10 +88,13 @@ class GitleaksRunner:
             return self._failed(str(error))
 
         if result.exit_code != 0 and not result.stdout.strip():
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"gitleaks did not run: {detail}")
 
-        findings = gitleaks_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        try:
+            findings = gitleaks_sarif.to_findings(result.stdout, mount_prefix=self._MOUNT_TARGET)
+        except base.UnreadableOutput as error:
+            return base.unreadable(self._TOOL_ID, "gitleaks", error)
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(
             tool_id=self._TOOL_ID,

@@ -26,6 +26,7 @@ import re
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.runners import base
 
 RULE_PREFIX = "ruff."
 
@@ -81,11 +82,17 @@ def unparsed_paths(stdout: str, mount_prefix: str = "/scan") -> frozenset[str]:
 
 
 def _records(stdout: str) -> list[dict]:
-    """Parses the output and returns its records, or an empty list."""
+    """Parses the output as the JSON array that Ruff writes even when it finds nothing.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty or is not a JSON array (#503).
+    """
     try:
-        value = json.loads(stdout.strip() or "[]")
-    except json.JSONDecodeError:
-        return []
+        value = json.loads(stdout.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
+    if not isinstance(value, list):
+        raise base.UnreadableOutput("The output is not a JSON array.")
     return [record for record in value if isinstance(record, dict)] if isinstance(value, list) else []
 
 

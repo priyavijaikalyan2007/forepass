@@ -312,7 +312,7 @@ def test_a_missing_runtime_skips(tmp_path: Path) -> None:
 def test_a_fatal_scan_fails(tmp_path: Path) -> None:
     result = _run(tmp_path, _FakeCommandRunner(scan_exit=13, scan_log="[ERROR] One or more fatal errors occurred\n"))
     assert result.status is base.RunnerStatus.FAILED
-    assert "fatal errors" in result.message
+    assert "fatal errors" not in result.message and "exited with status 13" in result.message
 
 
 def test_findings_name_the_module_pom_the_line_the_fix_and_the_score(tmp_path: Path) -> None:

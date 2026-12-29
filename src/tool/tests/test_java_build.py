@@ -60,6 +60,10 @@ def _project(artifact: str, folder: str, packaging: str = "jar", processor: bool
     )
 
 
+# A private value that a log can hold. No report repeats a log, so no message holds it (#513).
+_MARKER = "PRIVATE-MARKER-4410"
+
+
 class FakeRuntime:
     """Acts out each container call on the host folder that the call mounts at /work."""
 
@@ -97,7 +101,7 @@ class FakeRuntime:
         if "@@command" in script:
             return self._command(host, argv)
         if ":copy " in script and not self.copies:
-            (host / "logs" / "launcher.log").write_text("[ERROR] Could not transfer artifact from central\n")
+            (host / "logs" / "launcher.log").write_text(f"[ERROR] Could not transfer artifact from central {_MARKER}\n")
             return process.CommandResult(1, "", "")
         for artifact in re.findall(r"-Dartifact='([^']+)'", script):
             if ":copy " in script:
@@ -124,9 +128,10 @@ class FakeRuntime:
                     continue
                 if module == self.fail:
                     line = (
-                        "[ERROR] Plugin org.example:p:1 or one of its dependencies could not be resolved"
+                        f"[ERROR] Plugin org.example:p:1 or one of its dependencies could not be resolved: {_MARKER}"
                         if self.plugin_error
                         else f"[ERROR] Failed to execute goal on project {module}: Could not resolve dependencies"
+                        f" for {_MARKER}"
                     )
                     summary = f"[ERROR] {module} ........ FAILURE [  0.1 s]"
                     (host / "logs" / f"build-{index}.log").write_text(f"{summary}\n{line}\n[ERROR] BUILD FAILURE\n")
@@ -245,7 +250,8 @@ def test_a_module_that_fails_keeps_maven_s_reason(tmp_path: Path) -> None:
     build = stage.result(context)
     failed = [module for module in build.modules if not module.built]
     assert [module.folder for module in failed] == ["impl"]
-    assert failed[0].reason == "Could not resolve dependencies"
+    assert failed[0].reason == "Maven could not resolve its dependencies."
+    assert _MARKER not in build.message and _MARKER not in failed[0].reason
     assert "1 module(s) did not compile" in build.message and "private repository" in build.message
 
 
@@ -374,7 +380,7 @@ def test_a_launcher_that_does_not_copy_is_named_with_maven_s_error(tmp_path: Pat
     stage, context = _stage(tmp_path, raw, FakeRuntime(copies=False))
     build = dataclasses.replace(stage, tests=True).result(context)
     assert "could not copy org.junit.platform:junit-platform-launcher:1.11.4" in build.message
-    assert "Maven says: Could not transfer artifact from central" in build.message
+    assert "Maven could not download an artifact." in build.message and _MARKER not in build.message
 
 
 def test_the_code_track_tells_the_target_build_that_it_needs_no_tests(tmp_path: Path) -> None:
@@ -483,7 +489,8 @@ def test_a_plugin_that_does_not_resolve_gives_the_first_error(tmp_path: Path) ->
     stage, context = _stage(tmp_path, _GRANT, FakeRuntime(fail="impl", plugin_error=True))
     build = stage.result(context)
     failed = next(module for module in build.modules if not module.built)
-    assert failed.reason == "Plugin org.example:p:1 or one of its dependencies could not be resolved"
+    assert failed.reason == "Maven could not resolve the plugin org.example:p:1 or one of its dependencies."
+    assert _MARKER not in failed.reason
 
 
 def test_the_maven_config_setting_drops_the_mvn_files_of_the_copy(tmp_path: Path) -> None:
@@ -599,7 +606,7 @@ def test_files_that_target_code_links_outside_the_work_folder_are_not_read(tmp_p
     (workdir / "src" / "impl" / "forepass-classpath.txt.forepass").write_text("/work/deps/x.jar\n")
     (workdir / "deps").mkdir()
     (workdir / "deps" / "x.jar").symlink_to(secret)
-    assert jb._tail(workdir / "logs" / "command.log") == ""
+    assert jb.read_inside(workdir / "logs" / "command.log") == ""
     assert jb.read_inside(workdir / "logs" / "plain.log") == "plain"
     modules = jb._command_modules(tmp_path / "target", workdir, "forepass-classpath.txt")
     assert [(module.folder, module.built, module.classpath) for module in modules] == []
@@ -640,7 +647,8 @@ def test_a_failed_parent_pom_and_the_skip_setting_are_named(tmp_path: Path) -> N
     runtime.run = run
     stage, context = _stage(tmp_path, _GRANT, runtime)
     build = stage.result(context)
-    assert "The parent pom(s) failed first: parent: boom." in build.message
+    assert "The parent pom(s) failed first: parent: Maven's goal x:y:1:apply failed. " in build.message
+    assert "boom" not in build.message
     assert "java_build_skip_plugins = true" in build.message
 
 
@@ -730,3 +738,30 @@ def test_a_run_over_all_modules_uses_the_newest_jdk_that_one_needs() -> None:
     # A module newer than every JDK gives the newest one.
     assert jb.newest_jdk([module("27")]) == 25
     assert jb.jdk_env(25) == {"JAVA_HOME": "/opt/java/jdk25"} and jb.jdk_env(21) == {"JAVA_HOME": "/opt/java/openjdk"}
+
+
+def test_a_maven_cause_names_only_a_coordinate_or_a_file_of_the_target(tmp_path: Path) -> None:
+    (tmp_path / "api" / "src").mkdir(parents=True)
+    (tmp_path / "api" / "src" / "A.java").write_text("class A {}\n")
+    javac = f"[ERROR] /work/src/api/src/A.java:[3,9] cannot find symbol {_MARKER}"
+    assert jb.maven_cause(javac, tmp_path) == "It did not compile: javac reports an error in api/src/A.java at line 3."
+    # A file that the target lacks is not named.
+    assert jb.maven_cause(javac.replace("A.java", f"{_MARKER}.java"), tmp_path) == "It did not compile."
+    goal = f"[ERROR] Failed to execute goal org.ex:p:1.0:run (x) on project api: {_MARKER} went wrong"
+    assert jb.maven_cause(goal) == "Maven's goal org.ex:p:1.0:run failed."
+    assert jb.maven_cause(f"[ERROR] {_MARKER}") == ""
+
+
+@pytest.mark.parametrize(
+    ("raw", "optional"),
+    [({}, True), ({"java_build_command": "mvn -o compile"}, False), ({"java_build_image": "my-build:21"}, False)],
+)
+def test_a_build_that_waits_for_the_user_is_optional_and_a_half_set_one_is_not(
+    tmp_path: Path, raw: dict, optional: bool
+) -> None:
+    # A build with no grant waits for the user, so the run does not count it as incomplete. A build that names only
+    # its command or only its image is set up wrongly, so it does (#503).
+    stage, context = _stage(tmp_path, raw, FakeRuntime())
+    result = jb.JavaBuildRunner(stage).run(context)
+    assert result.status is base.RunnerStatus.SKIPPED and result.optional is optional
+    assert base.incomplete(result) is not optional

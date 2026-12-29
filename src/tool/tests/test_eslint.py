@@ -104,11 +104,16 @@ def test_converter_parses_the_results_array() -> None:
     assert by_rule["no-unsanitized/property"].start_line == 4
 
 
-def test_converter_drops_a_fatal_parse_error() -> None:
+def test_a_fatal_parse_error_is_no_finding_and_its_file_is_not_checked(tmp_path: Path) -> None:
     findings = eslint_json.to_findings(_CANNED_OUTPUT)
     # The null-ruleId parse error is not a security finding.
     assert all(f.rule_id for f in findings)
     assert len(findings) == 2
+    # ESLint did not check a file that it could not parse, so an earlier finding in it is not fixed (#503).
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=1, stdout=_CANNED_OUTPUT, stderr=""))
+    result = _runner(fake).run(_context(tmp_path))
+    assert result.unchecked_paths == eslint_json.unparsed_paths(_CANNED_OUTPUT) != frozenset()
+    assert "could not parse 1 file(s)" in result.message
 
 
 def test_converter_never_reads_the_source_field() -> None:

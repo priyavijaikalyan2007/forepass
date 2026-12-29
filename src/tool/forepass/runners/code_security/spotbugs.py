@@ -359,7 +359,7 @@ class SpotBugsRunner:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             skipped = _result(base.RunnerStatus.SKIPPED, f"SpotBugs reads class files, and {reason}.")
             # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
         patterns = known_patterns()
         unknown = [entry for entry in skip if entry not in SPOTBUGS_CATEGORY_NAMES and entry not in patterns]
         if unknown:
@@ -413,15 +413,15 @@ class SpotBugsRunner:
                     base.RunnerStatus.SKIPPED,
                     "The SpotBugs image is not built. Build it with containers/spotbugs/build.sh.",
                 )
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return _result(base.RunnerStatus.FAILED, f"SpotBugs did not run: {detail}")
 
         root = context.target_path.resolve()
         folders = tuple((folder, module.classes) for module in modules for folder in module.sources)
         report = to_findings(result.stdout, root, folders, context.scope, self._config.note_categories())
         if not report.readable:
-            detail = result.stderr.strip()[-300:] or "no SARIF on standard output"
-            return _result(base.RunnerStatus.FAILED, f"SpotBugs wrote no report that ForePass can read: {detail}")
+            return _result(base.RunnerStatus.FAILED, "SpotBugs wrote no SARIF report that ForePass can read, so its"
+                                                     " check did not complete.")
         message = _summary(report, len(modules), threshold, effort, skip)
         failed = [module for module in build.modules if not module.built]
         if failed:

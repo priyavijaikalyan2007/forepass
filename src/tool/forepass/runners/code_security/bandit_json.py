@@ -27,6 +27,7 @@ import json
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
+from forepass.runners import base
 
 # Bandit severity maps to the SARIF level.
 _LEVEL_BY_SEVERITY = {"HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
@@ -60,16 +61,19 @@ def to_findings(stdout: str, *, mount_prefix: str = "/scan", source_root: Path |
 
 
 def _results(stdout: str) -> list:
-    """Parses the output and returns its results list, or an empty list."""
-    text = stdout.strip()
-    if not text:
-        return []
+    """Parses the output and returns its results list. Bandit writes its report even when it finds nothing.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty, is not JSON, or has no list of results (#503).
+    """
     try:
-        document = json.loads(text)
-    except json.JSONDecodeError:
-        return []
+        document = json.loads(stdout.strip())
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("The output is not JSON.") from error
     results = document.get("results") if isinstance(document, dict) else None
-    return results if isinstance(results, list) else []
+    if not isinstance(results, list):
+        raise base.UnreadableOutput("The report has no list of results.")
+    return results
 
 
 def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | None:

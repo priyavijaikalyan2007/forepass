@@ -57,7 +57,6 @@ _TIMEOUT_SECONDS = 3600.0
 # PMD resolves the platform's own types from a JDK of the image, and warns when the classpath does not name it. A run
 # over a module of Java 22 to 25 uses JDK 25 (#476).
 _JRT = "lib/jrt-fs.jar"
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 # PMD's exit codes: 0 with no violation, 4 with violations, and 5 when a file did not parse. Other codes mean PMD
 # did not run, such as 1 for an error and 2 for a bad command line.
 _REPORTED_EXITS = (0, 4, 5)
@@ -195,6 +194,14 @@ def rule_set(
         lines.append("  </rule>")
     lines.append("</ruleset>")
     return "\n".join(lines) + "\n"
+
+
+def _rejected_rules(stderr: str, extra: tuple[str, ...] | list[str]) -> list[str]:
+    """Returns each entry of pmd_extra_rules whose rule or category PMD's error names.
+
+    The result holds only the user's own entries, so no text of PMD's error reaches a report (#513).
+    """
+    return [entry for entry in extra if (entry.rpartition("/")[2] or entry) in stderr]
 
 
 def _rule_line(ref: str, properties: dict[str, str] | None) -> str:
@@ -399,13 +406,17 @@ class PmdRunner:
             return _result(base.RunnerStatus.FAILED, str(error))
 
         if result.exit_code not in _REPORTED_EXITS:
-            stderr = result.stderr.lower()
-            if any(marker in stderr for marker in _IMAGE_MISSING_MARKERS):
+            if base.image_missing(result.stderr):
                 return _result(
                     base.RunnerStatus.SKIPPED, "The PMD image is not built. Build it with containers/pmd/build.sh."
                 )
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
-            return _result(base.RunnerStatus.FAILED, f"PMD did not run: {detail}")
+            detail = base.exit_detail(result.exit_code)
+            message = f"PMD did not run: {detail}."
+            rejected = _rejected_rules(result.stderr, extra)
+            if rejected:
+                message += (f" Its error names {len(rejected)} entry(s) of the setting pmd_extra_rules, which PMD"
+                            f" may not know: {', '.join(rejected)}.")
+            return _result(base.RunnerStatus.FAILED, message)
 
         report = to_findings(
             result.stdout,
@@ -414,7 +425,7 @@ class PmdRunner:
             note_categories=self._config.note_categories(),
         )
         if not report.readable:
-            detail = result.stderr.strip()[-300:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return _result(base.RunnerStatus.FAILED, f"PMD wrote no report that ForePass can read: {detail}")
         rules = len(categories.PMD_RULES)
         message = (

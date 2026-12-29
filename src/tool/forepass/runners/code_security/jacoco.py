@@ -210,8 +210,10 @@ class JaCoCoRunner:
                 " others."
             )
             if missing:
+                # A report that the setting names and the target lacks is a check that did not complete.
                 message += f" The setting names {len(missing)} report(s) that do not exist, such as {missing[0]}."
-            return _result(base.RunnerStatus.SKIPPED, message)
+                return _result(base.RunnerStatus.SKIPPED, message)
+            return base.no_input(_result(base.RunnerStatus.SKIPPED, message))
 
         reports: list[Coverage] = []
         unreadable: list[str] = []

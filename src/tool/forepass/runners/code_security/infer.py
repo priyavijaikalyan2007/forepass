@@ -219,9 +219,11 @@ def to_findings(
     """
     report = Report()
     try:
-        items = json.loads(report_json) if report_json.strip() else []
-    except json.JSONDecodeError:
-        items = []
+        items = json.loads(report_json)
+    except json.JSONDecodeError as error:
+        raise base.UnreadableOutput("Its report.json is not JSON.") from error
+    if not isinstance(items, list):
+        raise base.UnreadableOutput("Its report.json is not a JSON array.")
     category_map = categories.CategoryMap()
     seen: set[tuple[str, str, int, str]] = set()
     for item in items if isinstance(items, list) else []:
@@ -358,10 +360,10 @@ class InferRunner:
         except ForePassError as error:
             return _result(base.RunnerStatus.SKIPPED, f"Infer did not run: {error}")
         if not on:
-            return _result(
+            return base.optional(_result(
                 base.RunnerStatus.SKIPPED,
                 "Infer did not run, because the setting infer = false skips it.",
-            )
+            ))
         unknown = [name for name in skip if name not in categories.INFER_ROWS]
         if unknown:
             return _result(
@@ -377,7 +379,7 @@ class InferRunner:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             skipped = _result(base.RunnerStatus.SKIPPED, f"Infer captures javac calls, and {reason}.")
             # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
 
         analyzed = tuple(dict.fromkeys(folder for module in modules for folder in errorprone.analyzed_folders(module)))
         jobs: list[Job] = []
@@ -444,7 +446,7 @@ class InferRunner:
                         " emulation in the container engine, or set infer = false."
                     )
                     return _result(base.RunnerStatus.SKIPPED, hint)
-                detail = masking.mask_secrets(result.stderr.strip()[:300]) or f"exit code {result.exit_code}"
+                detail = base.exit_detail(result.exit_code)
                 return _result(base.RunnerStatus.FAILED, f"Infer did not run: {detail}")
             failed = sorted(
                 {f"/{job.module.folder}" for index, job in enumerate(jobs)
@@ -452,7 +454,6 @@ class InferRunner:
             )
             analyze_status = _read(jobs_dir / "analyze.status").strip()
             report_json = _read(jobs_dir / "infer-out" / "report.json")
-            analyze_log = _read(jobs_dir / "analyze.log")
         finally:
             shutil.rmtree(jobs_dir, ignore_errors=True)
             with contextlib.suppress(OSError):
@@ -460,10 +461,14 @@ class InferRunner:
 
         modules_read = {f"/{job.module.folder}" for job in jobs}
         if analyze_status != "0" or not report_json.strip():
-            detail = masking.mask_secrets(_STRING_LITERAL.sub('"[string]"', analyze_log.strip()[-300:]))
-            return _result(base.RunnerStatus.FAILED, f"Infer's analysis did not finish: {detail or 'no report'}")
-        report = to_findings(report_json, analyzed, context.target_path.resolve(), base.honors_tool_comments(context),
-                             context.scope, self._config.note_categories())
+            # Infer's log can quote the target's source, so no report repeats it (#513).
+            state = f"its analysis exited with status {analyze_status}" if analyze_status else "it wrote no report"
+            return _result(base.RunnerStatus.FAILED, f"Infer's analysis did not finish: {state}.")
+        try:
+            report = to_findings(report_json, analyzed, context.target_path.resolve(),
+                                 base.honors_tool_comments(context), context.scope, self._config.note_categories())
+        except base.UnreadableOutput as error:
+            return base.unreadable(TOOL_ID, "Infer", error)
         report.failed_captures = failed
         # A module that did not compile, or that Infer could not capture, was not read, so its findings are not fixed.
         unread = build.unbuilt_paths | frozenset(

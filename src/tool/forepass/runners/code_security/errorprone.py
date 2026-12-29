@@ -111,6 +111,10 @@ _TARGET_CHECK = re.compile(r"-Xep:(?P<name>[A-Za-z][A-Za-z0-9_.]*)(?::(?P<level>
 _TARGET_NULLAWAY = re.compile(r"-XepOpt:NullAway:(?P<key>AnnotatedPackages|OnlyNullMarked)=(?P<value>\S*)")
 _PACKAGE_NAME = re.compile(r"^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$")
 _CHECK_NAME = re.compile(r"^\[(?P<check>[A-Za-z][A-Za-z0-9_]*)\] ")
+# The class of an exception, such as java.lang.IllegalStateException, and a javac message key, such as
+# compiler.err.cant.resolve.location.
+_EXCEPTION_KIND = re.compile(r"\b(?P<kind>(?:[a-z][a-z0-9_]*\.)*[A-Z][A-Za-z0-9_$]*(?:Exception|Error|Throwable))\b")
+_JAVAC_KEY = re.compile(r"compiler\.err\.[a-z0-9_.]+")
 _STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 
 # JSpecify's marker, and any annotation named Nullable, which NullAway honors from any package.
@@ -435,18 +439,23 @@ def to_findings(
             report.unread.append(name)
             continue
         if status.startswith("crash"):
-            report.crashes[name] = masking.mask_secrets(_mask_literals(status.removeprefix("crash").strip()))[:300]
+            # The exception's text can quote the target, so the report names only its class (#513).
+            kind = _EXCEPTION_KIND.search(status.removeprefix("crash"))
+            report.crashes[name] = f"it stopped with {kind['kind']}" if kind else "it stopped with an error"
         for raw in _read(folder / "diagnostics.jsonl").splitlines():
             try:
                 item = json.loads(raw)
             except json.JSONDecodeError:
+                # A broken line can hide a diagnostic, so the module counts as not read (#503).
+                if name not in report.unread:
+                    report.unread.append(name)
                 continue
             if not isinstance(item, dict):
                 continue
             code = str(item.get("code") or "")
             message = str(item.get("message") or "")
             if item.get("kind") == "ERROR" and code not in _ERROR_PRONE_CODES:
-                report.compile_errors.setdefault(name, _clean(message.splitlines()[0] if message else code))
+                report.compile_errors.setdefault(name, _compile_error(code, item))
                 continue
             rule_id = _rule_id(code, message)
             if rule_id is None:
@@ -520,6 +529,16 @@ def _message(rule_id: str, message: str) -> str:
     if rule_id.startswith(RULE_PREFIX):
         return f"{text}. Error Prone check {rule_id.removeprefix(RULE_PREFIX)}."
     return f"{text}. javac lint {rule_id.removeprefix('javac.')}."
+
+
+def _compile_error(code: str, item: dict) -> str:
+    """Names javac's error by its message key, its file, and its line, since its text can quote the target (#513)."""
+    text = f"javac error {code}" if _JAVAC_KEY.fullmatch(code) else "a javac error"
+    uri = _target_path(str(item.get("file") or ""))
+    line = item.get("line")
+    if uri is not None and isinstance(line, int) and line > 0:
+        text += f" in {uri} at line {line}"
+    return text
 
 
 def _clean(text: str) -> str:
@@ -622,7 +641,7 @@ class ErrorProneRunner:
             reason = "no Java build ran" if build.path == "none" else "the Java build compiled no module"
             skipped = _result(base.RunnerStatus.SKIPPED, f"Error Prone runs inside javac, and {reason}.")
             # A target with no Java code has nothing for the tool, so its earlier findings are fixed.
-            return base.no_input(skipped) if build.no_input else skipped
+            return base.from_build(skipped, build)
         unknown = [name for name in skip if name not in known_checks() and name not in (NULLAWAY, DEPRECATION)]
         if unknown:
             return _result(
@@ -702,7 +721,7 @@ class ErrorProneRunner:
                             "The Error Prone image is not built. Build it with containers/errorprone/build.sh.",
                         )
                     # The first lines name the exception, and the stack after them names only the driver's frames.
-                    detail = masking.mask_secrets(result.stderr.strip()[:300]) or f"exit code {result.exit_code}"
+                    detail = base.exit_detail(result.exit_code)
                     return _result(base.RunnerStatus.FAILED, f"Error Prone did not run: {detail}")
             root = context.target_path.resolve()
             report = to_findings(list(zip(jobs, folders)), analyzed, root, context.scope,
@@ -726,8 +745,10 @@ class ErrorProneRunner:
             # No module finished its pass, so zero findings would say that the code is clean when it was not read.
             status = base.RunnerStatus.FAILED
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
+        # A module whose pass stopped or left no readable record was not checked, so its findings are not fixed (#503).
+        unread = frozenset(path for job in jobs if f"/{job.module.folder}" in stopped for path in job.module.paths)
         return base.RunnerResult(tool_id=TOOL_ID, status=status, sarif=log, message=message,
-                                 unchecked_paths=build.unbuilt_paths)
+                                 unchecked_paths=build.unbuilt_paths | unread)
 
 
 def _summary(

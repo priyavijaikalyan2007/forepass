@@ -272,15 +272,19 @@ class TemplateRunner:
                 (inputs.source / input_name).unlink(missing_ok=True)
 
         if result.exit_code != 0:
-            stderr = result.stderr.lower()
-            if "no such image" in stderr or "unable to find image" in stderr:
+            if base.image_missing(result.stderr):
                 return self._skipped(
                     f"The {self._LABEL} image is not present. Build it with: containers/{self._TOOL_ID}/build.sh"
                 )
-            detail = result.stderr.strip()[-200:] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"{self._LABEL} did not run: {detail}")
 
         output = parse(result.stdout)
+        if copied and not output.checked and not output.skipped and not output.findings:
+            # The checker writes a record for each template that it reads, so none means it checked nothing (#503). A
+            # template with a finding and no record of its end stays not checked, and its findings stay.
+            return base.unreadable(self._TOOL_ID, self._LABEL,
+                                   base.UnreadableOutput("It wrote no record of a template that it checked."))
         pairs = self._findings(output, {template.path: template.engine for template in copied})
         # A key from the text of the flagged line keeps a finding's fingerprint when lines move above it.
         keyed = line_keys.with_line_keys([finding for _, finding in pairs], target)
@@ -289,7 +293,8 @@ class TemplateRunner:
         message = (
             f"{self._LABEL} checked {len(output.checked)} template(s) and reported {len(findings)} finding(s)."
         )
-        unread = sorted(set(output.skipped) | {t.path for t in templates} - {t.path for t in copied})
+        unconfirmed = {t.path for t in copied} - set(output.checked) - set(output.skipped)
+        unread = sorted(set(output.skipped) | {t.path for t in templates} - {t.path for t in copied} | unconfirmed)
         if unread:
             message += (
                 f" It could not read {len(unread)} file(s), because the file is too large or is not UTF-8:"

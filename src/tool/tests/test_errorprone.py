@@ -333,12 +333,14 @@ def test_each_module_becomes_a_job_from_its_record_or_its_source_folders(tmp_pat
 def test_compile_errors_crashes_and_a_pass_that_read_nothing_are_named(tmp_path: Path) -> None:
     error = _diagnostic("compiler.err.cant.resolve", "/work/src/a/src/main/java/p/A.java", 2,
                         'cannot find symbol "Zq7MarkerSecret92key"', "ERROR")
-    runner = _FakeCommandRunner([[error], []], ["errors", "crash java.lang.IllegalStateException: boom"])
+    runner = _FakeCommandRunner([[error], []], ["errors", "crash java.lang.IllegalStateException: Zq7Marker boom"])
     result = _run(tmp_path, runner)
     assert result.status is base.RunnerStatus.RAN
-    assert "compile errors in 1 module(s)" in result.message and "/a: cannot find symbol" in result.message
-    assert "failed in 1 module(s): /b: java.lang.IllegalStateException: boom" in result.message
-    assert "Zq7Marker" not in result.message
+    # Neither javac's text nor the exception's reaches the report, since each can quote the target (#513).
+    assert "compile errors in 1 module(s)" in result.message
+    assert "/a: javac error compiler.err.cant.resolve in a/src/main/java/p/A.java at line 2" in result.message
+    assert "failed in 1 module(s): /b: it stopped with java.lang.IllegalStateException" in result.message
+    assert "Zq7Marker" not in result.message and "boom" not in result.message
     nothing = _run(tmp_path / "n", _FakeCommandRunner([], ["crash x", ""]))
     assert nothing.status is base.RunnerStatus.FAILED
     assert "wrote no status for 1 job(s)" in nothing.message
@@ -393,7 +395,8 @@ def test_no_build_a_missing_image_and_a_bad_exit_are_reported(tmp_path: Path) ->
     missing = _run(tmp_path / "m", _FakeCommandRunner(exit_code=125, stderr="Unable to find image"))
     assert missing.status is base.RunnerStatus.SKIPPED and "containers/errorprone/build.sh" in missing.message
     bad = _run(tmp_path / "b", _FakeCommandRunner(exit_code=1, stderr="java.lang.OutOfMemoryError"))
-    assert bad.status is base.RunnerStatus.FAILED and "OutOfMemoryError" in bad.message
+    assert bad.status is base.RunnerStatus.FAILED and "OutOfMemoryError" not in bad.message
+    assert "exited with status" in bad.message
 
 
 def test_the_note_categories_and_the_scope_apply(tmp_path: Path) -> None:
@@ -482,3 +485,25 @@ def test_jobs_of_java_21_and_older_share_one_container_on_jdk_21(tmp_path: Path)
     result = _run(tmp_path, runner)
     assert len(runner.calls) == 1 and "JAVA_HOME=/opt/java/openjdk" in runner.calls[0]
     assert "on JDK 25" not in result.message
+
+
+def test_a_module_with_a_broken_diagnostic_line_or_a_crash_is_not_checked(tmp_path: Path) -> None:
+    class _Broken(_FakeCommandRunner):
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            done = super().run(args, timeout=timeout)
+            jobs_dir = Path(next(item.split(":")[0] for item in args if item.endswith(":/jobs:rw")))
+            with (jobs_dir / "0" / "diagnostics.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write('{"kind": "WARN\n')
+            return done
+
+    def roots(result: base.RunnerResult) -> set[str]:
+        return {path.split("/")[0] for path in result.unchecked_paths}
+
+    clean = roots(_run(tmp_path / "clean", _FakeCommandRunner([[], []], ["ok", "ok"])))
+    # One line of the first module's record is unreadable, so its earlier findings do not count as fixed.
+    broken = _run(tmp_path / "broken", _Broken([[], []], ["ok", "ok"]))
+    assert broken.status is base.RunnerStatus.RAN
+    assert roots(broken) - clean == {"a"}
+    # The second module's pass crashed, so it is not checked either.
+    crashed = _run(tmp_path / "crashed", _FakeCommandRunner([[], []], ["ok", "crash java.lang.IllegalStateException"]))
+    assert roots(crashed) - clean == {"b"}

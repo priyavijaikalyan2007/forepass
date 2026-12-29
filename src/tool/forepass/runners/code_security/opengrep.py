@@ -101,7 +101,7 @@ class OpengrepRunner:
         if not findings and not _looks_like_sarif(result.stdout):
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The Opengrep image is not built. {self._BUILD_HINT}")
-            detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+            detail = base.exit_detail(result.exit_code)
             return self._failed(f"Opengrep did not run: {detail}")
 
         # The collector rules of row T03-07 find each vector search. Their results stay out of the report, and the

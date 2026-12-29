@@ -64,7 +64,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from forepass.core import container, masking, process
+from forepass.core import container, process
 from forepass.core.configuration import Configuration
 from forepass.core.output_layout import OutputLayout
 from forepass.runners import base, exclusions
@@ -133,8 +133,36 @@ _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 # The classpaths that a module's classpath joins, in order: those of the main and the test source sets.
 _CLASSPATHS = (("main", "compile"), ("main", "runtime"), ("test", "compile"), ("test", "runtime"))
 _FAILED_TASK = re.compile(r"Execution failed for task '(?P<task>[^']+)'")
+_UNKNOWN_CAUSE = "Gradle gave a cause that ForePass does not know. Run the build yourself to see it."
+# A Gradle task or project path, such as :api:compileJava, which a report may name.
+_GRADLE_PATH = re.compile(r":?[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*|:")
+# Gradle's own words for why a build stopped, each with the fixed text that a report gives (#513). A log line can
+# quote the target, so no report repeats one. The more specific words come first, since the first that a reason holds
+# names it.
+_GRADLE_CAUSES = (
+    ("] was not found", "Gradle did not find a plugin that the build names."),
+    ("error: release version", "The JDK does not support the Java release that the build asks for."),
+    ("Compilation failed", "It did not compile."),
+    ("Compiler initialization failed", "The Java compiler did not start."),
+    ("Cannot find a Java installation matching", "The image holds no JDK that the build asks for."),
+    ("A problem occurred starting process", "A process that the build starts did not start."),
+    ("Could not resolve all", "Gradle could not resolve its dependencies."),
+    ("Could not resolve", "Gradle could not resolve a dependency."),
+    ("Could not find", "Gradle could not find an artifact or a method that the build names."),
+    ("Could not GET", "Gradle could not download an artifact."),
+    ("Could not download", "Gradle could not download an artifact."),
+    ("A problem occurred evaluating", "Gradle could not evaluate a build script."),
+    ("A problem occurred configuring", "Gradle could not configure a project."),
+    ("Could not compile build file", "Gradle could not compile a build script."),
+    ("Could not compile settings file", "Gradle could not compile the settings script."),
+    ("not found in root project", "Gradle did not find a task that the command names."),
+    ("Unsupported class file major version", "Gradle does not support the JDK of the build."),
+    ("There were failing tests", "Its tests failed."),
+    ("Execution failed for task", "A Gradle task failed."),
+)
 # A compile task of the Groovy, Scala, or Kotlin plugin, such as :app:compileTestGroovy.
 _OTHER_COMPILE = re.compile(r":compile\w*(Groovy|Scala|Kotlin)$")
+_JAVA_PATH = re.compile(r"[A-Za-z0-9_$-]+(?:/[A-Za-z0-9_.$-]+)*\.java")
 _COMPILER_ERROR = re.compile(r"^\s*(?P<file>/work/src/\S+?\.java):(?P<line>\d+): error: (?P<message>.*)$")
 _DAY = 86400
 
@@ -640,8 +668,9 @@ def wanted(build: Path, setting: str | None) -> Wanted:
     if match is None:
         return Wanted(
             None,
-            f"Its wrapper names no Gradle release that ForePass can read, in {masking.mask_secrets(url[:160])!r}."
-            " The setting java_build_gradle_version names one.",
+            # The URL can hold a user name and a password, so the message does not repeat it (#513).
+            "The distributionUrl of its wrapper names no Gradle release that ForePass can read. The setting"
+            " java_build_gradle_version names one.",
         )
     pinned = properties.get("distributionSha256Sum", "").strip().lower()
     sha256 = pinned if match["kind"] == "bin" and _SHA256.fullmatch(pinned) else None
@@ -825,8 +854,8 @@ class GradleBuild:
                 outcome.stop = self._missing()
                 return False
             outcome.notes.append(
-                "ForePass could not make the copy a git repository, so a Gradle task that calls git can fail:"
-                f" {_last_line(result.stderr)}"
+                "ForePass could not make the copy a git repository, so a Gradle task that calls git can fail. git"
+                f" exited with status {result.exit_code}."
             )
         return True
 
@@ -861,8 +890,8 @@ class GradleBuild:
                     return _MISSING_IMAGE
                 return self._remember(
                     version,
-                    f"ForePass could not download Gradle {version} from services.gradle.org:"
-                    f" {_last_line(result.stderr)}",
+                    f"ForePass could not download Gradle {version} from services.gradle.org. The download exited"
+                    f" with status {result.exit_code}.",
                 )
         result = self._run(
             [container.Mount(source=cache, target="/dists", read_only=True)],
@@ -1263,9 +1292,16 @@ def failed_tasks(log: str) -> list[tuple[str, str]]:
                 break
             text = item.strip()
             causes.append(text.removeprefix("> ").strip() if text.startswith(">") else text)
-        cause = next((item for item in reversed(causes) if item), "no cause given")
-        found.append((match["task"], masking.mask_secrets(cause)[:200]))
+        if _GRADLE_PATH.fullmatch(match["task"]) is None:
+            continue
+        cause = gradle_cause(*causes) or _UNKNOWN_CAUSE
+        found.append((match["task"], cause))
     return found
+
+
+def gradle_cause(*lines: str) -> str:
+    """Returns fixed text for the most specific cause in lines of Gradle's log, or "" for none it knows (#513)."""
+    return next((fixed for words, fixed in _GRADLE_CAUSES if any(words in line for line in lines)), "")
 
 
 def failure_reasons(log: str, exports: Sequence[_Export]) -> dict[str, str]:
@@ -1286,15 +1322,12 @@ def failure_reasons(log: str, exports: Sequence[_Export]) -> dict[str, str]:
     for project, index in failed.items():
         directory = directories.get(project, "")
         error = next((match for match in errors if directory and match["file"].startswith(directory + "/")), None)
-        if error is not None:
-            text = f"{error['file'].removeprefix(_SRC + '/')}:{error['line']}: error: {error['message'].strip()}"
+        relative = error["file"].removeprefix(_SRC + "/") if error is not None else ""
+        if error is not None and _JAVA_PATH.fullmatch(relative):
+            # javac's message can quote the target, so the reason names only the file and the line (#513).
+            reasons[project] = f"It did not compile: javac reports an error in {relative} at line {error['line']}."
         else:
-            text = next(
-                (line.strip().removeprefix("> ").strip() for line in lines[index + 1 : index + 6]
-                 if line.strip().startswith(">")),
-                "Gradle could not compile it.",
-            )
-        reasons[project] = masking.mask_secrets(text)[:_MAX_REASON]
+            reasons[project] = gradle_cause(*lines[index + 1 : index + 6]) or "Gradle could not compile it."
     return reasons
 
 
@@ -1308,8 +1341,8 @@ def what_went_wrong(log: str) -> str:
         for item in lines[index + 1 : index + 8]:
             if not item.strip() or item.startswith("* "):
                 break
-            parts.append(item.strip().removeprefix("> ").strip())
-        return masking.mask_secrets(" ".join(parts))[:_MAX_REASON]
+            parts.append(item)
+        return gradle_cause(*parts) or _UNKNOWN_CAUSE
     return ""
 
 
@@ -1358,9 +1391,7 @@ def unresolved_reason(log: str) -> str:
     if match is None:
         return ""
     path, name, kind, message = match.groups()
-    return masking.mask_secrets(f"{path} {name} {kind}, {message.strip().rstrip('.')}"[:300])
-
-
-def _last_line(text: str) -> str:
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return masking.mask_secrets(lines[-1][:300]) if lines else "no reason given"
+    if not all(_GRADLE_PATH.fullmatch(part) for part in (path, name, kind)):
+        return ""
+    cause = gradle_cause(message) or "Gradle gave a cause that ForePass does not know"
+    return f"{path} {name} {kind}, {cause.rstrip('.')}"

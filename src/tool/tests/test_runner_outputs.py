@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 9e65e42e-8556-485e-ad30-ebfb60b1b52a
+# Created: 2026
+
+# COMPONENT: ForePassRunnerOutputTests
+# PURPOSE: Checks each runner of the code track against output that it cannot read and a process that fails. An
+#   unreadable or empty answer never counts as a clean check (#503), and no text of a failed tool reaches a file of
+#   the run (#513). Rows 0004.1 and 0004.3 of review/README.md.
+# RELATES: [[ForePassRunnerBase]] [[ForePassCodeTrack]]
+
+import datetime as dt
+import re
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from forepass.core import configuration, process
+from forepass.runners import base
+from forepass.tracks import code
+from tool_outputs import full_lock
+
+# The runners that read the target's own files, or a report that the target holds, and start no tool. Each reason
+# says why the cases do not apply.
+_NO_TOOL = {
+    "cloud-run": "reads Cloud Run service files itself",
+    "dependabot-coverage": "reads the Dependabot file itself",
+    "forepass": "reads suppression comments itself",
+    "freemarker-template": "reads FreeMarker templates itself",
+    "jacoco": "reads JaCoCo reports that the target holds",
+    "java-properties": "reads properties files itself",
+    "java-services": "reads services files and Java sources itself",
+    "keycloak-version": "reads Maven files and Dockerfiles itself",
+    "maven-build": "reads Maven files itself",
+    "velocity-template": "reads Velocity templates itself",
+}
+# The runners that these cases do not reach without the network grants, with the reason. The cases with the grants
+# reach java-build, dotnet, osv-scanner, and dependency-check. Each one's own tests cover a failed tool and its output.
+_NOT_REACHED = {
+    "archunit": "reads class files, so it needs a Java build",
+    "errorprone": "runs inside javac, so it needs a Java build",
+    "infer": "captures javac calls, so it needs a Java build",
+    "java-build": "needs the network grant maven or gradle",
+    "jdeps": "reads class files, so it needs a Java build",
+    "spotbugs": "reads class files, so it needs a Java build",
+    "dependency-check": "needs the network grant nvd",
+    "dotnet": "needs a .NET project and the network grant dotnet",
+    "osv-scanner": "needs the network grant osv",
+}
+# The runners whose tool writes nothing when it finds nothing, so empty output is a clean answer.
+_EMPTY_IS_CLEAN = {"trufflehog": "writes one JSON line for each finding, and none when it finds none"}
+_MARKER = "PRIVATE-MARKER-7731"
+
+
+def _target(root: Path) -> Path:
+    """Writes a target with input for each runner."""
+    files = {
+        "a.py": "import os\nos.system(input())\n",
+        "b.js": "eval(x)\n",
+        "c.sh": "#!/bin/sh\necho $1\n",
+        "Dockerfile": "FROM scratch\n",
+        "compose.yaml": "services:\n  web:\n    image: nginx\n",
+        ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n",
+        "order.txt": "q.sql\n",
+        "q.sql": "CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END $$;\n",
+        "templates/t.j2": "{{ x }}\n",
+        "templates/t.njk": "{{ x }}\n",
+        "templates/t.html": "{% if x %}<p>{{ x }}</p>{% endif %}\n",
+        "templates/t.ftl": "${x}\n",
+        "templates/t.vm": "$x\n",
+        "pom.xml": "<project><modelVersion>4.0.0</modelVersion><groupId>d</groupId><artifactId>a</artifactId>"
+                   "<version>1</version></project>\n",
+        "src/main/java/d/A.java": "package d;\npublic class A { }\n",
+        "app/App.csproj": '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework>'
+                          "</PropertyGroup></Project>\n",
+        "package-lock.json": '{"name": "x", "lockfileVersion": 3, "packages": {}}\n',
+    }
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+class _Answer:
+    """Answers each tool command with one fixed result, and the scope's git commands with nothing."""
+
+    def __init__(self, exit_code: int, stdout: str, stderr: str = "") -> None:
+        self.result = process.CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        if any("git " in arg or "ls-files" in arg for arg in args):
+            return process.CommandResult(exit_code=0, stdout="", stderr="")
+        if args and args[0] in ("docker", "podman") and len(args) > 1 and args[1] == "image":
+            # An image inspection, such as plpgsql_check's, finds the image.
+            return process.CommandResult(exit_code=0, stdout="sha256:" + "a" * 64, stderr="")
+        return self.result
+
+
+# The network grants that let the runners that need the network reach their tool.
+_GRANTS = {"network": {"maven": "resolve", "dotnet": "restore", "osv": "download", "nvd": "download"}}
+
+
+def _run(root: Path, answer: _Answer, granted: bool = False) -> code.CodeRunOutcome:
+    raw: dict = {"sql_schema_order": "order.txt", "infer": True, **(_GRANTS if granted else {})}
+    config = configuration.Configuration(raw=raw)
+    return code.run_code_track(target=str(_target(root)), command_runner=answer, lock=full_lock(), config=config,
+                               clock=lambda: dt.datetime(2026, 12, 29, 10, 0, 0, tzinfo=dt.timezone.utc))
+
+
+@pytest.mark.parametrize("granted", [False, True])
+@pytest.mark.parametrize(("label", "stdout"), [("a broken document", "{"), ("no output", "")])
+def test_output_that_a_runner_cannot_read_is_never_a_clean_check(
+    tmp_path: Path, label: str, stdout: str, granted: bool
+) -> None:
+    outcome = _run(tmp_path, _Answer(0, stdout), granted=granted)
+    clean = [result.tool_id for result in outcome.results
+             if result.tool_id not in _NO_TOOL and not base.incomplete(result)
+             and not result.optional and not result.no_input
+             and not (stdout == "" and result.tool_id in _EMPTY_IS_CLEAN)]
+    assert clean == [], f"{label} counted as a clean check"
+    assert outcome.exit_code == code.EXIT_INCOMPLETE
+
+
+def test_no_text_of_a_failed_tool_reaches_a_file_of_the_run(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _Answer(2, f"out {_MARKER}", f"err {_MARKER}"))
+    # Each runner of the track either started its tool here or is exempt with a reason.
+    reached = {result.tool_id for result in outcome.results if result.status is not base.RunnerStatus.SKIPPED}
+    assert {result.tool_id for result in outcome.results} - reached - set(_NO_TOOL) - set(_NOT_REACHED) == set()
+    assert reached & set(_NOT_REACHED) == set()
+    _assert_no_marker(outcome)
+
+
+def test_with_the_network_grants_no_text_of_a_failed_tool_reaches_a_file_either(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _Answer(2, f"out {_MARKER}", f"err {_MARKER}"), granted=True)
+    # Each runner that the grants turn on now runs, or skips for a reason that is no choice of the user's.
+    reached = {result.tool_id for result in outcome.results if not (result.optional or result.no_input)}
+    assert {"java-build", "dotnet", "osv-scanner", "dependency-check"} <= reached
+    _assert_no_marker(outcome)
+
+
+def _assert_no_marker(outcome: code.CodeRunOutcome) -> None:
+    leaks = sorted(path.relative_to(outcome.layout.run_dir).as_posix() for path in outcome.layout.run_dir.rglob("*")
+                   if path.is_file() and _MARKER in path.read_text(encoding="utf-8", errors="replace"))
+    assert leaks == []
+    assert all(_MARKER not in result.message for result in outcome.results)
+
+
+# The forms in which a runner may read a tool's standard error: a fixed marker, a pattern that captures only a plain
+# name or a path that the runner checks, or a pass-through of the whole result (#513). A new form needs a review.
+_STDERR_FORMS = [
+    re.compile(r"\b_?image_(is_)?missing\((result|fetched|resolve)\.stderr\)"),
+    re.compile(r"marker in (result\.stderr\.lower\(\)|stderr) for marker in _IMAGE_MISSING_MARKERS"),
+    re.compile(r"\bbase\.image_missing\(result\.stderr\)"),
+    re.compile(r'"no such image" in result\.stderr\.lower\(\) or "unable to find image" in result\.stderr\.lower\(\)'),
+    re.compile(r"_NO_EMULATION_MARKER in result\.stderr\.lower\(\)"),
+    re.compile(r"_NO_INDEX_MARKER in result\.stderr"),
+    re.compile(r"_rejected_rules\(result\.stderr, extra\)"),
+    re.compile(r"_failed_databases\((result|fetched)\.stderr\)"),
+    re.compile(r"_(UNPARSED|ANALYSIS_FAILED)\.finditer\(result\.std(err|out \+ result\.stderr)\)"),
+    re.compile(r"^for line in result\.stderr:$"),
+    re.compile(r"\[line for line in result\.stderr if not _WARNING\.search\(line\) and line\.strip\(\)\]"),
+    re.compile(r"process\.CommandResult\(\w+\.exit_code, \w+\.stdout, \w+\.stderr\)"),
+]
+
+
+def test_a_runner_reads_standard_error_only_in_a_reviewed_form() -> None:
+    root = Path(__file__).resolve().parents[1] / "forepass"
+    unreviewed = [
+        f"{path.relative_to(root)}:{number}: {line.strip()}"
+        for folder in ("runners", "tracks")
+        for path in sorted((root / folder).rglob("*.py"))
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+        if ".stderr" in line and not line.strip().startswith("#")
+        and not any(form.search(line.strip()) for form in _STDERR_FORMS)
+    ]
+    assert unreviewed == []

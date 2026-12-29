@@ -180,7 +180,7 @@ def test_a_target_whose_only_file_kics_skips_still_runs(tmp_path: Path) -> None:
 def test_a_kics_error_fails_the_run(tmp_path: Path) -> None:
     result = _run(tmp_path, _FakeCommandRunner(stdout="@@exit\t126\nfailed to load queries"))
     assert result.status is base.RunnerStatus.FAILED
-    assert "failed to load queries" in result.message
+    assert "failed to load queries" not in result.message and "wrote no report" in result.message
 
 
 def test_a_kics_comment_is_a_suppression() -> None:

@@ -357,8 +357,9 @@ def test_a_failed_module_names_pits_error_and_not_a_stack_frame(tmp_path: Path) 
         "\tat org.pitest.util.Unchecked.translateCheckedException(Unchecked.java:20)",
     ])
     result = _run(tmp_path, _Runner("", log, exit_code=1), _build(tmp_path))
-    assert "PIT did not finish the root module: Exception in thread" in result.message
-    assert "Unchecked.java" not in result.message
+    # The kind of PIT's error names the failure. Its text can quote the target, so no report repeats it (#513).
+    assert "PIT did not finish the root module: PIT stopped with PitError" in result.message
+    assert "Unchecked.java" not in result.message and "minion exited abnormally" not in result.message
 
 
 def test_each_java_suppression_becomes_a_finding_with_its_tool_label() -> None:

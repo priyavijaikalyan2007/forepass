@@ -247,8 +247,12 @@ The setting skips these plugins:
 | `remoteresources.skip` | Maven Remote Resources |
 | `animal.sniffer.skip` | Animal Sniffer |
 
-A module that does not compile is skipped by the tools, and the summary gives
-Maven's reason. Two common reasons:
+The tools skip a module that does not compile. The summary gives the cause in
+fixed words, such as "Maven could not resolve its dependencies."
+A log line can quote your code or a repository's address with its password, so
+the summary never copies one. For a compile error, it names the file and the
+line that javac reports. Run the build yourself to read the whole log. Common
+causes:
 
 - A dependency from a private repository. ForePass's build has no
   credentials, so it cannot sign in to one. Your own build, with an image that
@@ -504,10 +508,12 @@ A finding of a dependency names the project's `build.gradle` or
 `build.gradle.kts`. A project with no build file of its own names the nearest
 build file or settings file above it.
 
-The tools skip a project that does not compile. The summary gives its first
-compiler error, and the failed tasks that Gradle reports. If Gradle cannot
-configure the build, such as for a plugin that does not resolve, no project is
-read. The summary then gives Gradle's reason.
+The tools skip a project that does not compile. The summary names the file and
+the line of its first compiler error, and the failed tasks that Gradle reports.
+If Gradle cannot configure the build, such as for a plugin that does not
+resolve, no project is read. The summary then gives Gradle's cause in fixed
+words, such as "Gradle did not find a plugin that the build names." It never
+copies Gradle's own text, which can quote your build.
 
 ## Links in the build
 

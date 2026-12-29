@@ -179,7 +179,7 @@ class ActionlintRunner:
             if result.exit_code not in _SUCCESS_EXITS or not actionlint_json.is_json_list(result.stdout):
                 if _image_is_missing(result.stderr):
                     return self._skipped(f"The actionlint image is not built. {self._BUILD_HINT}")
-                detail = result.stderr.strip()[:200] or f"exit code {result.exit_code}"
+                detail = base.exit_detail(result.exit_code)
                 return self._failed(f"actionlint did not run: {detail}")
             findings += actionlint_json.to_findings(
                 result.stdout,

@@ -262,7 +262,7 @@ def test_a_nonzero_exit_is_a_failure(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(stdout="", exit_code=1, stderr="hadolint: invalid option")
     result = _runner(fake).run(_context(_target(tmp_path), tmp_path))
     assert result.status is base.RunnerStatus.FAILED
-    assert "invalid option" in result.message
+    assert "invalid option" not in result.message and "exited with status" in result.message
 
 
 def test_a_missing_runtime_is_a_skip(tmp_path: Path) -> None:
