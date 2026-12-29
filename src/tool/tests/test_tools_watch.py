@@ -324,6 +324,30 @@ def test_the_real_services_confirm_the_record_and_find_a_planted_change() -> Non
     tools_watch.Watch(client=http_fetch.Fetcher(hosts=hosts), github_get=lambda url: json.loads(github.get(url)),
                       outcome=outcome).run(planted)
     assert outcome.unchecked == []
-    assert sorted((item.kind, item.parts) for item in outcome.items) >= [
-        ("image-newer-build", ("eclipse-temurin 25",)), ("maintainers-changed", ("pyyaml",)),
-        ("tag-moved", ("pitest",))]
+    found = {(item.kind, item.parts) for item in outcome.items}
+    planted_changes = {("image-newer-build", ("eclipse-temurin 25",)), ("maintainers-changed", ("pyyaml",)),
+                       ("tag-moved", ("pitest",))}
+    assert planted_changes <= found, planted_changes - found
+
+
+def test_a_repository_s_item_covers_the_parts_of_one_pin() -> None:
+    # Two pins of one repository, such as commons-lang3 3.18.0 and 3.20.0, give one item each, since an entry of
+    # tools.reviewed.toml names one version.
+    old = replace(_LIB, name="lib 1.1", package="pkg:maven/org.demo/lib@1.1", tag="v1.1")
+    services = _Services(posts={_LIB_REFS: _ls_refs(f"{_SHA} refs/tags/v1.2", f"{_SHA} refs/tags/v1.1")})
+    outcome = _run([_LIB, old], services, {70: {**_REPOSITORY, "archived": True}})
+    assert sorted(item.parts for item in outcome.items) == [("lib",), ("lib 1.1",)]
+
+
+def test_the_command_s_hosts_for_the_source_are_the_module_s_hosts() -> None:
+    assert tools_check.SOURCES["watch"] == tools_watch.HOSTS
+
+
+def test_an_answer_of_github_that_does_not_parse_is_not_checked() -> None:
+    outcome = Outcome()
+
+    def github_get(url: str) -> object:
+        raise json.JSONDecodeError("bad", "x", 0)
+
+    tools_watch.Watch(client=_Services(), github_get=github_get, outcome=outcome, today=_TODAY).repositories([_LIB])
+    assert outcome.items == [] and len(outcome.unchecked) == 1

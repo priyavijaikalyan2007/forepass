@@ -35,7 +35,7 @@ file.
 | `repository` | `api.github.com` | The advisories that each part's own repository publishes on GitHub |
 | `nvd` | `services.nvd.nist.gov` | The severity of each CVE that the other sources find |
 | `kev` | `www.cisa.gov` | Whether CISA's catalog lists a CVE as exploited |
-| `watch` | GitHub, git, the image registries, and the package registries | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers |
+| `watch` | `api.github.com`, `github.com`, `gitlab.ow2.org`, `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `mcr.microsoft.com`, `pypi.org`, `registry.npmjs.org`, `api.nuget.org`, `azuresearch-usnc.nuget.org`, `azuresearch-ussc.nuget.org`, `hackage.haskell.org` | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers |
 
 Each source runs by default. The option `--source osv` reads that source
 alone. Repeat it to name more.
@@ -164,10 +164,15 @@ counts a GET of a manifest as a pull, and not a HEAD, so the check spends none
 of your pulls. It never reads an image's layers. A registry's token comes from
 that registry's own token host, which ForePass names.
 
+A HEAD request gives no build date, so check that a newer build meets the
+seven-day rule before ForePass pins it.
+
 A new name among the maintainers can publish a release. ForePass's exact pins
 keep a new release out until ForePass upgrades, so the item asks for a closer
 look at the next upgrade. The first list in the record is from 29 December
-2026, not from pin time.
+2026, not from pin time. To accept a new list, clear the part's `maintainers`
+and run the refresh script, which writes the list of the day. A new version of
+a part clears its list, so the refresh writes the list of the new version.
 
 ## Reviewed advisories
 

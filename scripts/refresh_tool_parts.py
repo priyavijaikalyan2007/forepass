@@ -281,7 +281,8 @@ def refresh(part: tool_parts.Part, client: http_fetch.Fetch, github: http_fetch.
         # The version changed, so the baseline of the old version no longer holds, even a value written by hand.
         notes.append(f"{part.name}: the version {part.version} does not match the tag {part.tag}, so the script"
                      " reset the baseline. Write again each value that was written by hand.")
-        part = replace(part, tag="", commit="", license="", declared_license="",
+        # The maintainers of the new version are its new baseline, as the person who reviews the upgrade sees them.
+        part = replace(part, tag="", commit="", license="", declared_license="", maintainers=(),
                        by_hand=tuple(name for name in part.by_hand if name not in ("license", "declared_license")))
     repository, license_name = declared(client, part)
     changes: dict[str, object] = {}

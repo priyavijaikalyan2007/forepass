@@ -158,6 +158,9 @@ class Watch:
             subject = f"the repository of {', '.join(part.name for part in group)}"
             try:
                 data = self.github_get(f"{GITHUB}/repositories/{repository_id}")
+            except json.JSONDecodeError as error:
+                self._unchecked(subject, f"GitHub's answer did not parse: {error}")
+                continue
             except http_fetch.FetchError as error:
                 if error.status == 404:
                     self._item("repository-gone", group, subject,
@@ -171,7 +174,12 @@ class Watch:
                 self._unchecked(subject, "GitHub's answer was not an object")
                 continue
             self._checked.update(part.name for part in group)
-            self._repository(group, subject, data)
+            # One item for each pin, so that an entry of tools.reviewed.toml, which names one version, can cover it.
+            pins: dict[str, list[tool_parts.Part]] = {}
+            for part in group:
+                pins.setdefault(part.version, []).append(part)
+            for same in pins.values():
+                self._repository(same, f"the repository of {', '.join(part.name for part in same)}", data)
 
     def _repository(self, group: list[tool_parts.Part], subject: str, data: dict[str, object]) -> None:
         first = group[0]
@@ -285,7 +293,8 @@ class Watch:
             if part.floats:
                 self._item("image-newer-build", [part], subject,
                            f"The tag {tag} now names the build {digest}, and ForePass pins {pinned}. Its owner moves"
-                           " the tag to each new build, which often holds security fixes, so pin the new build.",
+                           " the tag to each new build, which often holds security fixes. A HEAD request gives no"
+                           " build date, so check that the build meets the seven-day rule before ForePass pins it.",
                            state=digest)
             else:
                 self._item("image-tag-moved", [part], subject,

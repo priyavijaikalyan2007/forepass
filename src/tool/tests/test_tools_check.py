@@ -230,6 +230,14 @@ def test_only_the_global_file_may_set_the_settings_of_tools_check(tmp_path: Path
     assert configuration.Configuration(raw={}).github_login() == "none"
     with pytest.raises(ForePassError, match="expects"):
         configuration.Configuration(raw={"github_login": "mine"}).github_login()
+    assert configuration.Configuration(raw={}).tools_check_inactive_days() == 365
+    assert configuration.Configuration(raw={"tools_check_inactive_days": 30}).tools_check_inactive_days() == 30
+    for bad in (0, 3651, True, "30"):
+        with pytest.raises(ForePassError, match="'tools_check_inactive_days' expects a whole number"):
+            configuration.Configuration(raw={"tools_check_inactive_days": bad}).tools_check_inactive_days()
+    (target / "forepass.toml").write_text("tools_check_inactive_days = 30\n", encoding="utf-8")
+    with pytest.raises(ForePassError, match="only the global file may set it"):
+        configuration.load(target, global_path=None)
     for name, default in (("tools_check_nvd_cpe", False), ("tools_reviewed_lapse_on_release", True)):
         assert getattr(configuration.Configuration(raw={}), name)() is default
         assert getattr(configuration.Configuration(raw={name: not default}), name)() is (not default)

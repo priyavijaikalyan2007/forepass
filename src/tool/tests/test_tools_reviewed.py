@@ -175,7 +175,7 @@ def test_the_report_and_its_data_name_each_reviewed_advisory(tmp_path: Path) -> 
 def test_the_real_list_matches_the_real_record() -> None:
     parts = tool_parts.load(_ROOT / tool_parts.FILE_NAME)
     reviews = tools_reviewed.load(_ROOT / tools_reviewed.FILE_NAME, parts)
-    versions = {part.name: part.version for part in parts}
+    versions = {part.name: tools_reviewed.pin(part) for part in parts}
     for review in reviews:
         assert all(versions[name] == review.version for name in review.parts), review
         assert len(review.reason) > 40, review
