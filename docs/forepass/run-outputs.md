@@ -124,6 +124,10 @@ The message comes from the tool and the target, so the brief shows it as data.
 It is one line of at most 200 characters, in a code span. A value with the
 shape of a key or a token is masked. `findings.sarif` keeps the whole message.
 
+In `findings.sarif`, a result of Bandit, Ruff, PMD, or KICS can carry its
+rule's page in the property `forepass/help_uri`. ForePass keeps that page only
+on the tool's own documentation host.
+
 ## Categories
 
 ForePass gives each finding the category of its rule, from the 19 categories of
