@@ -164,6 +164,8 @@ def run_code_track(
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = _output_root(target_path, output_root, resolved_config)
     track_root = root / SLICE_FOLDER / slice_key(slice_paths) if slice_paths else root
+    # An explicit baseline that ForePass cannot read stops the run before it writes anything (#506).
+    explicit = explicit_baseline(baseline, (track_root, root)) if baseline is not None else None
     now = (clock or _utc_now)()
     layout = output_layout.new_run(track_root, now)
 
@@ -261,7 +263,7 @@ def run_code_track(
     # so the comparison leaves it out.
     run_slice = {"paths": list(slice_paths)} if slice_paths else None
     chosen = _resolve_baseline(
-        track_root, layout.run_id, baseline, RunMatch(run_record.target_identity(target_path), "code", run_slice)
+        track_root, layout.run_id, explicit, RunMatch(run_record.target_identity(target_path), "code", run_slice)
     )
     baseline_entries = {
         fingerprint: entry
@@ -369,7 +371,7 @@ class Baseline:
     record: dict[str, str] | None
 
 
-def _resolve_baseline(output_root: Path, current_run_id: str, explicit: str | None, match: RunMatch) -> Baseline:
+def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | None, match: RunMatch) -> Baseline:
     """Resolves the earlier findings, by fingerprint, from an explicit path or the last run of the same target."""
     sarif_path, record = _baseline_sarif_path(output_root, current_run_id, explicit, match)
     if sarif_path is None or not sarif_path.is_file():
@@ -378,29 +380,65 @@ def _resolve_baseline(output_root: Path, current_run_id: str, explicit: str | No
     # The earlier run carried forward the findings that it did not look for. They join its baseline, so a finding
     # that a skipped runner omitted is not new when the runner runs again.
     carried = sarif_path.with_name("unchecked.sarif")
-    if sarif_path.name == "findings.sarif" and carried.is_file() and not carried.is_symlink():
+    if sarif_path.name == FINDINGS_FILE and carried.is_file() and not carried.is_symlink():
         for fingerprint, entry in _entries_from_sarif(carried).items():
             entries.setdefault(fingerprint, entry)
     return Baseline(entries, record)
 
 
+def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
+    """Returns the findings file that `--baseline` names, after it reads the file whole (#506).
+
+    The value is a run identifier, such as run-20261229T100000Z, of a run in one of the folders. Otherwise it is a
+    run folder or a findings file. An explicit baseline may be of any target, so a user can compare two checkouts.
+
+    Args:
+        value: The value of `--baseline`.
+        run_folders: The folders that hold the runs of the command, most specific first.
+
+    Raises:
+        ForePassError: If the value names no findings file, or one that is not a whole SARIF log.
+    """
+    named = None
+    if _run_order(value) is not None:
+        runs = [folder / value for folder in run_folders]
+        named = next((run for run in runs if run.is_dir() and not run.is_symlink()), None)
+    candidate = named if named is not None else Path(value).resolve()
+    sarif_path = candidate / FINDINGS_FILE if candidate.is_dir() else candidate
+    if not sarif_path.is_file():
+        raise ForePassError(
+            f"The baseline '{value}' names no run of the output folder, no run folder, and no {FINDINGS_FILE} file."
+            " Name a run identifier, such as run-20261229T100000Z, a run folder, or a findings file."
+        )
+    try:
+        log = json.loads(sarif_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ForePassError(
+            f"The baseline '{value}' is not a whole JSON file, so ForePass cannot compare with it."
+        ) from error
+    if not isinstance(log, dict) or not isinstance(log.get("runs"), list):
+        raise ForePassError(f"The baseline '{value}' is not a SARIF log: it has no list of runs.")
+    return sarif_path
+
+
 def _baseline_sarif_path(
-    output_root: Path, current_run_id: str, explicit: str | None, match: RunMatch
+    output_root: Path, current_run_id: str, explicit: Path | None, match: RunMatch
 ) -> tuple[Path | None, dict[str, str] | None]:
     """Returns the findings file to use as the baseline and what run.json records of it, or None twice.
 
-    An explicit baseline may be of any target, so a user can compare two checkouts. An automatic one is the latest
+    An explicit baseline, which explicit_baseline has read, may be of any target. An automatic one is the latest
     finished run of the same target, command, and slice.
     """
     if explicit is not None:
-        candidate = Path(explicit).resolve()
-        sarif_path = candidate / "findings.sarif" if candidate.is_dir() else candidate
-        return sarif_path, {"how": "explicit", "path": str(sarif_path)}
+        return explicit, {"how": "explicit", "path": str(explicit)}
     previous = _latest_previous_run(output_root, current_run_id, match)
     if previous is None:
         return None, None
-    return previous / "findings.sarif", {"how": "automatic", "run_id": previous.name}
+    return previous / FINDINGS_FILE, {"how": "automatic", "run_id": previous.name}
 
+
+# The findings file of a run folder.
+FINDINGS_FILE = "findings.sarif"
 
 # A run folder's name: the start time to the second, and a suffix from 2 up for a second run in the same second.
 _RUN_NAME = re.compile(r"run-(?P<time>\d{8}T\d{6}Z)(?:-(?P<suffix>[2-9]|[1-9]\d{1,8}))?")

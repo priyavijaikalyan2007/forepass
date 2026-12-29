@@ -55,7 +55,7 @@ The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
 | Status | Meaning |
 |---|---|
 | 0 | Each check that the run needed completed, and no new finding is at the high level |
-| 1 | A new finding is at the high level, or an accepted risk of a high finding has expired |
+| 1 | A new finding is at the high level, or an accepted risk of a high finding has expired. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid and a baseline that ForePass cannot read. The message says which |
 | 2 | The command line has an error, or the command is not built yet |
 | 3 | No new high finding, but a check that the run needed did not complete |
 | 4 | Each check completed, but a check waits for a setting that your `forepass.toml` does not have |
@@ -216,6 +216,13 @@ Two runs in the same second take the suffixes `-2`, `-3`, and so on, and the
 suffix sorts as a number. So run 10 of a second comes after run 9. A folder
 whose run stopped has no whole `run.json`, so it is never the baseline. An
 explicit `--baseline` may name the run of any target, such as another checkout.
+
+`--baseline` takes a run identifier, a run folder, or a `findings.sarif` file.
+A run identifier, such as `run-20261229T100000Z`, names a run of the output
+folder. Each of the three gives the same comparison. A value that names no
+findings file, or a file that is not a whole SARIF log, stops the run before it
+writes anything. The error names the value. A SARIF log with no runs is valid,
+and every finding is then new.
 
 `forepass diff` compares two finished runs with no new scan:
 

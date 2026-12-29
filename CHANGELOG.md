@@ -32,6 +32,8 @@ Created: 2026
 
 ### Fixed
 
+- An explicit `--baseline` that ForePass cannot read now stops the run before it writes anything, and the error names the value (#506). Before, a missing file, half of a JSON file, or an empty JSON object became an empty baseline, so each finding was new. `--baseline` now takes a run identifier of the output folder, as the design brief says.
+- The exit status table now says that a run that stopped on an error exits with status 1 (#506). The code did this before, and the table did not say so.
 - Each target now takes its automatic baseline only from its own finished runs (#504). Before, the first scan of a second target in a shared output folder compared with the first target's run. Its high finding was then "existing", and the run exited 0. The same target means the same `origin` remote and path in the repository, or the same folder outside Git.
 - The suffix of a run folder now sorts as a number in the choice of a baseline, so run 10 comes after run 9 (#504). A folder whose run did not finish is never the baseline. `run.json` records the target's identity, the baseline that the run chose, and that the run finished.
 - A true or false setting with another value, such as `infer = "no"`, now stops the run when its file loads (#518). Before, the value failed only in its runner, after the other runners had run.

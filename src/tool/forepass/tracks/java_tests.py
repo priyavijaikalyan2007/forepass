@@ -106,6 +106,7 @@ def run_java_test_track(
     if not track_root.resolve().is_relative_to(root.resolve()):
         raise ForePassError(f"The {track} folder of the output folder resolves outside it.")
     slice_root = track_root / run_slice.key
+    explicit = code.explicit_baseline(baseline, (slice_root,)) if baseline is not None else None
     now = (clock or code._utc_now)()
     layout = output_layout.new_run(slice_root, now)
 
@@ -133,7 +134,7 @@ def run_java_test_track(
 
     suppressions = normalizer.suppressions_from_config(resolved_config.suppressions())
     chosen = code._resolve_baseline(
-        slice_root, layout.run_id, baseline,
+        slice_root, layout.run_id, explicit,
         code.RunMatch(run_record.target_identity(target_path), track, run_slice.record()),
     )
     baseline_entries = {

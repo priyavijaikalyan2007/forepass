@@ -14,6 +14,7 @@
 
 import datetime as dt
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -547,3 +548,55 @@ def test_two_clones_of_one_remote_share_a_baseline_and_two_paths_in_it_do_not(tm
     assert other_path.exit_code == 1 and _chosen(other_path) is None
     same = _scan(https / "svc" / "api", out, _HIGH_OUTPUT, 3)
     assert same.exit_code == 0 and _chosen(same)["run_id"] == first.layout.run_id
+
+
+# ---- An explicit baseline (#506) ----
+
+def _with_baseline(target: Path, out: Path, baseline: str, second: int) -> code.CodeRunOutcome:
+    return code.run_code_track(
+        target=str(target), output_root=str(out), baseline=baseline,
+        command_runner=RoutingRunner({"trufflehog": _HIGH_OUTPUT}), lock=full_lock(),
+        config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 29, 11, 0, second, tzinfo=dt.timezone.utc),
+    )
+
+
+def test_a_run_identifier_a_run_folder_and_a_findings_file_give_one_comparison(tmp_path: Path) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    first = _scan(target, out, _HIGH_OUTPUT, 1)
+    run_dir = first.layout.run_dir
+    for second, value in enumerate([first.layout.run_id, str(run_dir), str(run_dir / "findings.sarif")], start=1):
+        outcome = _with_baseline(target, out, value, second)
+        assert outcome.exit_code == 0 and outcome.report.counts_by_state()["existing"] == 1
+        assert _chosen(outcome) == {"how": "explicit", "path": str((run_dir / "findings.sarif").resolve())}
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [("missing.sarif", None), ("half.sarif", '{"runs": [{"tool"'), ("empty.sarif", "{}"),
+     ("run-20261229T235959Z", None)],
+)
+def test_a_baseline_that_forepass_cannot_read_stops_the_run_and_names_it(
+    tmp_path: Path, name: str, content: str | None
+) -> None:
+    out, target = tmp_path / "out", tmp_path / "t"
+    _scan(target, out, _HIGH_OUTPUT, 1)
+    path = tmp_path / name
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    value = name if name.startswith("run-") else str(path)
+    before = sorted(out.iterdir())
+    with pytest.raises(ForePassError, match=re.escape(f"The baseline '{value}'")):
+        _with_baseline(target, out, value, 2)
+    # The run stopped before it made its folder.
+    assert sorted(out.iterdir()) == before
+
+
+def test_a_valid_empty_baseline_and_a_first_scan_stay_apart(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.sarif"
+    empty.write_text('{"version": "2.1.0", "runs": []}', encoding="utf-8")
+    (tmp_path / "t").mkdir()
+    compared = _with_baseline(tmp_path / "t", tmp_path / "out", str(empty), 1)
+    assert compared.exit_code == 1 and _chosen(compared) == {"how": "explicit", "path": str(empty.resolve())}
+    first = _scan(tmp_path / "u", tmp_path / "out2", _HIGH_OUTPUT, 1)
+    assert first.exit_code == 1 and _chosen(first) is None
