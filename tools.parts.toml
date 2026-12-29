@@ -809,7 +809,7 @@ name = "bandit"
 package = "pkg:pypi/bandit@1.9.4"
 used_by = ["bandit"]
 main_of = "bandit"
-named_in = ["containers/bandit/Dockerfile"]
+named_in = ["containers/bandit/requirements.txt"]
 cpe = ["none"]
 repository = "https://github.com/PyCQA/bandit"
 tag = "1.9.4"
@@ -825,7 +825,7 @@ name = "detect-secrets"
 package = "pkg:pypi/detect-secrets@1.5.0"
 used_by = ["detect-secrets"]
 main_of = "detect-secrets"
-named_in = ["containers/detect-secrets/Dockerfile"]
+named_in = ["containers/detect-secrets/requirements.txt"]
 cpe = ["none"]
 repository = "https://github.com/Yelp/detect-secrets"
 tag = "v1.5.0"
@@ -841,7 +841,7 @@ name = "ruff"
 package = "pkg:pypi/ruff@0.17.6"
 used_by = ["ruff"]
 main_of = "ruff"
-named_in = ["containers/ruff/Dockerfile"]
+named_in = ["containers/ruff/requirements.txt"]
 cpe = ["none"]
 repository = "https://github.com/astral-sh/ruff"
 tag = "0.17.6"
@@ -857,7 +857,7 @@ name = "jinja2"
 package = "pkg:pypi/jinja2@3.1.6"
 used_by = ["jinja"]
 main_of = "jinja"
-named_in = ["containers/jinja/Dockerfile"]
+named_in = ["containers/jinja/requirements.txt"]
 cpe = ["cpe:2.3:a:palletsprojects:jinja"]
 repository = "https://github.com/pallets/jinja"
 tag = "3.1.6"
@@ -872,7 +872,7 @@ maintainers = ["organization:pallets"]
 name = "markupsafe"
 package = "pkg:pypi/markupsafe@3.0.4"
 used_by = ["jinja"]
-named_in = ["containers/jinja/Dockerfile"]
+named_in = ["containers/jinja/requirements.txt"]
 cpe = ["none"]
 repository = "https://github.com/pallets/markupsafe"
 tag = "3.0.4"
@@ -1017,8 +1017,8 @@ maintainers = ["cpburnz"]
 [[part]]
 name = "pyyaml"
 package = "pkg:pypi/pyyaml@6.0.5"
-used_by = ["djlint", "forepass"]
-named_in = ["containers/djlint/requirements.txt", "pyproject.toml"]
+used_by = ["bandit", "detect-secrets", "djlint", "forepass"]
+named_in = ["containers/bandit/requirements.txt", "containers/detect-secrets/requirements.txt", "containers/djlint/requirements.txt", "pyproject.toml"]
 cpe = ["cpe:2.3:a:pyyaml:pyyaml"]
 repository = "https://github.com/yaml/pyyaml"
 tag = "6.0.5"
@@ -1245,3 +1245,172 @@ repository_id = 57153744
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
 maintainers = ["jpihrt"]
+
+[[part]]
+name = "pip"
+package = "pkg:pypi/pip@26.3.1"
+used_by = ["actionlint", "bandit", "detect-secrets", "djlint", "jinja", "ruff"]
+named_in = ["containers/actionlint/pip.txt", "containers/bandit/pip.txt", "containers/detect-secrets/pip.txt", "containers/djlint/pip.txt", "containers/jinja/pip.txt", "containers/ruff/pip.txt"]
+cpe = ["cpe:2.3:a:pypa:pip", "cpe:2.3:a:pip-installer:pip"]
+repository = "https://github.com/pypa/pip"
+tag = "26.3.1"
+commit = "b95c41a579e8dd1cbe06fd2ecd290599acd77d08"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 647025
+repository_id = 1446467
+maintainers = ["acsbidoul", "dstufft", "ichard26", "notatallshaw", "pf_moore", "pradyunsg", "uranusjr", "xafer"]
+
+[[part]]
+name = "markdown-it-py"
+package = "pkg:pypi/markdown-it-py@4.4.0"
+used_by = ["bandit"]
+named_in = ["containers/bandit/requirements.txt"]
+cpe = ["cpe:2.3:a:executablebooks:markdown-it-py"]
+repository = "https://github.com/executablebooks/markdown-it-py"
+tag = "v4.4.0"
+commit = "08b742a244a729969f627d749039567b9f5789ed"
+license = "MIT"
+declared_license = "MIT License"
+owner_id = 57655115
+repository_id = 249956697
+maintainers = ["cjsewell"]
+
+[[part]]
+name = "mdurl"
+package = "pkg:pypi/mdurl@0.1.2"
+used_by = ["bandit"]
+named_in = ["containers/bandit/requirements.txt"]
+cpe = ["none"]
+repository = "https://github.com/executablebooks/mdurl"
+tag = "0.1.2"
+commit = "596bf1c8752de45fa576a52c315d6d8cc5bb1a4e"
+license = "MIT"
+declared_license = "MIT License"
+owner_id = 57655115
+repository_id = 387293763
+note = "The license was written from the license file at the tag, which is MIT, since GitHub's API names none."
+by_hand = ["license"]
+maintainers = ["hukkin"]
+
+[[part]]
+name = "pygments"
+package = "pkg:pypi/pygments@2.21.1"
+used_by = ["bandit"]
+named_in = ["containers/bandit/requirements.txt"]
+cpe = ["cpe:2.3:a:pygments:pygments"]
+repository = "https://github.com/pygments/pygments"
+tag = "2.21.1"
+commit = "64507438bea2cfa7407900a05c14b18310549f2e"
+license = "BSD-2-Clause"
+declared_license = "BSD-2-Clause"
+owner_id = 50935516
+repository_id = 205564111
+maintainers = ["Anteru", "gbrandl", "mitsuhiko"]
+
+[[part]]
+name = "rich"
+package = "pkg:pypi/rich@15.0.0"
+used_by = ["bandit"]
+named_in = ["containers/bandit/requirements.txt"]
+cpe = ["none"]
+repository = "https://github.com/Textualize/rich"
+tag = "v15.0.0"
+commit = "6ac483cbea39cab124dfd3483bba70ffafb71050"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 93378883
+repository_id = 220809393
+maintainers = ["willmcgugan"]
+
+[[part]]
+name = "stevedore"
+package = "pkg:pypi/stevedore@5.10.0"
+used_by = ["bandit"]
+named_in = ["containers/bandit/requirements.txt"]
+cpe = ["none"]
+repository = "https://opendev.org/openstack/stevedore"
+tag = "5.10.0"
+commit = "c9f616a6d47e1751c9f54a16d6e2be1f866d5320"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+note = "The repository is on opendev.org, whose API ForePass does not read, so the record has no IDs. PyPI names no repository, and OpenStack hosts its projects on opendev.org, so the repository was written by hand. The license was written from the license file at the tag, which is Apache-2.0."
+by_hand = ["repository", "license"]
+maintainers = ["openstackci"]
+
+[[part]]
+name = "certifi"
+package = "pkg:pypi/certifi@2026.11.20"
+used_by = ["detect-secrets"]
+named_in = ["containers/detect-secrets/requirements.txt"]
+cpe = ["cpe:2.3:a:certifi:certifi"]
+repository = "https://github.com/certifi/python-certifi"
+tag = "2026.11.20"
+commit = "bf6a4859116b0cba96673893e394298bbe529b1f"
+license = "MPL-2.0"
+declared_license = "MPL-2.0"
+owner_id = 7292629
+repository_id = 3060959
+note = "The license was written from the license file at the tag, which names MPL-2.0 for the certificate bundle, since GitHub's API names none."
+by_hand = ["license"]
+maintainers = ["Lukasa", "organization:certifi"]
+
+[[part]]
+name = "charset-normalizer"
+package = "pkg:pypi/charset-normalizer@3.5.3"
+used_by = ["detect-secrets"]
+named_in = ["containers/detect-secrets/requirements.txt"]
+cpe = ["none"]
+repository = "https://github.com/jawah/charset_normalizer"
+tag = "3.5.3"
+commit = "0b45fe26ec06006533c4b038fe239a01957e9d71"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 139072305
+repository_id = 200259335
+maintainers = ["Ousret"]
+
+[[part]]
+name = "idna"
+package = "pkg:pypi/idna@3.22"
+used_by = ["detect-secrets"]
+named_in = ["containers/detect-secrets/requirements.txt"]
+cpe = ["none"]
+repository = "https://github.com/kjd/idna"
+tag = "v3.22"
+commit = "cb49ceaf1293768c75fb9489befcafaaa327d89a"
+license = "BSD-3-Clause"
+declared_license = "BSD-3-Clause"
+owner_id = 34589
+repository_id = 10323585
+maintainers = ["kjd"]
+
+[[part]]
+name = "requests"
+package = "pkg:pypi/requests@2.34.2"
+used_by = ["detect-secrets"]
+named_in = ["containers/detect-secrets/requirements.txt"]
+cpe = ["cpe:2.3:a:python:requests", "cpe:2.3:a:python-requests:requests"]
+repository = "https://github.com/psf/requests"
+tag = "v2.34.2"
+commit = "6e83187b8feb273ed4c6cdab5efd8d54901dfab3"
+license = "Apache-2.0"
+declared_license = "Apache-2.0"
+owner_id = 50630501
+repository_id = 1362490
+maintainers = ["Lukasa", "graffatcolmingov", "nateprewitt"]
+
+[[part]]
+name = "urllib3"
+package = "pkg:pypi/urllib3@2.8.1"
+used_by = ["detect-secrets"]
+named_in = ["containers/detect-secrets/requirements.txt"]
+cpe = ["cpe:2.3:a:python:urllib3", "cpe:2.3:a:urllib3:urllib3"]
+repository = "https://github.com/urllib3/urllib3"
+tag = "2.8.1"
+commit = "2cb4be9effbdb919d95b20b7142d71826f5d103b"
+license = "MIT"
+declared_license = "MIT"
+owner_id = 26825299
+repository_id = 2410676
+maintainers = ["SethMichaelLarson", "illia-v", "shazow"]

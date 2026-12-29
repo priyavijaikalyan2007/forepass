@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 574db7e1-da1b-4756-9e16-3389d5f1db27
+# Created: 2026
+#
+# Every package of the detect-secrets image, pinned by version and hash, with the
+# newest upload time of its wheels (#319). pip installs each with --no-deps, so
+# the image holds exactly this set, and with --uploaded-prior-to P7D.
+# detect-secrets 1.5.0: 1 wheel(s), the newest uploaded 2024-05-06 17:46 UTC.
+detect-secrets==1.5.0 \
+    --hash=sha256:e24e7b9b5a35048c313e983f76c4bd09dad89f045ff059e354f9943bf45aa060
+# certifi 2026.11.20: 1 wheel(s), the newest uploaded 2026-11-20 23:37 UTC.
+certifi==2026.11.20 \
+    --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+# charset-normalizer 3.5.3: 5 wheel(s), the newest uploaded 2026-11-23 02:46 UTC.
+charset-normalizer==3.5.3 \
+    --hash=sha256:26c6ad87bb79628954b52f8f7b9e18ab5cd9667546712ded9689fb7677e630d6 \
+    --hash=sha256:70f65dd0c2ed79ea2d9776096e9c7d25e398c2c03eb31877753598d201d91784 \
+    --hash=sha256:96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132 \
+    --hash=sha256:d4e7ecaa25f0dae672ac783c2e5aa9054a62e011749d64ff47b887af360a3e82 \
+    --hash=sha256:e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6
+# idna 3.22: 1 wheel(s), the newest uploaded 2026-12-10 23:00 UTC.
+idna==3.22 \
+    --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+# PyYAML 6.0.5: 2 wheel(s), the newest uploaded 2026-12-15 00:31 UTC.
+PyYAML==6.0.5 \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:aabd838ca752102019b47c6306198daae637831f1baa181ffbeb6d4f14ac612d
+# requests 2.34.2: 1 wheel(s), the newest uploaded 2026-05-14 19:25 UTC.
+requests==2.34.2 \
+    --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+# urllib3 2.8.1: 1 wheel(s), the newest uploaded 2026-12-15 06:58 UTC.
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435

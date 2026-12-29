@@ -359,10 +359,13 @@ part is a package or an image that a tool is made of:
   reads each target's YAML with PyYAML, so its advisories matter as much as a
   tool's.
 
-A package that pip, npm, or Ubuntu brings in is not a part, so the command
-does not check it. For example, the bandit image's Dockerfile names bandit
-alone, and pip installs six more packages. The record holds bandit, and not
-the six.
+Each Python image pins every package that it holds, with its hash, in its
+`requirements.txt`, and the pip that installs them in its `pip.txt`. So each
+one is a part, and the command checks it. For example, the bandit image holds
+bandit and the six packages that bandit needs, and the record holds all seven.
+
+A package that npm or Ubuntu brings in is not a part, so the command does not
+check it.
 
 Each part names its package by a package URL, such as
 `pkg:maven/org.pitest/pitest@1.31.0`. Beside it, the record holds the part's

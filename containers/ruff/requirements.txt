@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: b19b0377-37af-40b0-a285-452f205d3bf7
+# Created: 2026
+#
+# Every package of the Ruff image, pinned by version and hash, with the
+# newest upload time of its wheels (#319). pip installs each with --no-deps, so
+# the image holds exactly this set, and with --uploaded-prior-to P7D.
+# ruff 0.17.6: 2 wheel(s), the newest uploaded 2026-11-19 15:56 UTC.
+ruff==0.17.6 \
+    --hash=sha256:435241c61af5909a022f76219d3d1bf24730dc1bf0acabb5ddf4b569ab3cbb30 \
+    --hash=sha256:aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4

@@ -19,9 +19,26 @@ a container registry, which would turn the local tag into a pinned digest.
 
 Each self-built image has its own folder here, with a `Dockerfile` and a
 `build.sh`. The Dockerfile pins the base image by digest and the tool by an
-exact version. A Python image installs binary wheels only, and a Node image
-installs the pinned packages, so no untrusted build script runs during the
-build.
+exact version. A Node image installs the pinned packages, so no untrusted build
+script runs during the build.
+
+A Python image pins every package that it holds, by exact version and SHA-256,
+in its `requirements.txt` (#319). That includes each package that the tool
+needs, such as the six that Bandit needs. pip installs binary wheels only, with
+`--no-deps`, so the image holds exactly that set. The base image's pip has no
+age check, so it first installs the pinned pip of `pip.txt`. That pip then
+downloads every package with `--uploaded-prior-to P7D`, so the build fails on
+any file younger than seven days.
+
+Each Python image keeps pip's install report in
+`/usr/local/share/forepass-pip-report.json`, and the build time in
+`/usr/local/share/forepass-pip-cutoff.txt`. A comment above each pin records
+the newest upload time of its wheels. `scripts/pin_python_wheels.py` writes the
+pins from PyPI, and it refuses a wheel younger than seven days.
+
+pip skips the age check when an index gives no upload time. PyPI gives one for
+every file. A network test, `test_python_images.py`, reads each pinned file's
+upload time from PyPI itself, so a gap there shows too.
 
 The .NET image is different. It pins the analyzers by version and fetches them
 from NuGet during the build, so the build needs the network once. The build then

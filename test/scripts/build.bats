@@ -30,7 +30,15 @@ setup()
     run "${SCRATCH}/build.sh"
     [ "$status" -eq 0 ]
     [ -x "${SCRATCH}/.venv/bin/python" ]
-    grep -qxF -- "-m pip install --editable ${SCRATCH}[dev]" "${FAKE_LOG}"
+    grep -qxF -- "-m pip install --uploaded-prior-to P7D --editable ${SCRATCH}[dev]" "${FAKE_LOG}"
+}
+
+@test "build.sh fails with status 1 when the pip of .venv cannot check the age of a package" {
+    export FAKE_OLD_PIP=1
+    run "${SCRATCH}/build.sh"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"--uploaded-prior-to"* ]]
+    ! grep -qF -- "--editable" "${FAKE_LOG}"
 }
 
 @test "build.sh fails with status 1 when Python is older than 3.11" {

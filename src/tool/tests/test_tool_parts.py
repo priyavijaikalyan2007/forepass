@@ -161,7 +161,7 @@ def pins(name: str, text: str) -> list[tuple[str, str]]:
 def _named_files() -> list[str]:
     files = ["tools.lock", "pyproject.toml"]
     for folder in sorted((_ROOT / "containers").iterdir()):
-        for name in ("Dockerfile", "build.sh", "requirements.txt", "package.json", "analyzers.props"):
+        for name in ("Dockerfile", "build.sh", "requirements.txt", "pip.txt", "package.json", "analyzers.props"):
             if (folder / name).is_file():
                 files.append(f"containers/{folder.name}/{name}")
         # A helper that fetches a part could pin its version too.

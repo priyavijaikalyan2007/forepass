@@ -59,8 +59,12 @@ build_package()
         fi
     fi
 
-    log INFO "Installing the forepass package with its dev extras."
-    if ! "${venv}/bin/python" -m pip install --editable "${repository_root}[dev]"; then
+    # Each package must be at least seven days old, as for the tool images (#319). pip 26.1 or later reads the age.
+    if ! "${venv}/bin/python" -m pip install --help | grep -q -- '--uploaded-prior-to'; then
+        fail 'The pip of .venv has no --uploaded-prior-to, so it cannot check the seven-day rule. Install pip 26.1 or later in .venv, then run ./build.sh again.'
+    fi
+    log INFO "Installing the forepass package with its dev extras, each at least seven days old."
+    if ! "${venv}/bin/python" -m pip install --uploaded-prior-to P7D --editable "${repository_root}[dev]"; then
         fail 'The package install failed. Check the network and the pip output above.'
     fi
 }

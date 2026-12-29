@@ -37,6 +37,11 @@ if [[ "$1" == "-m" && "$2" == "venv" ]]; then
     cp "$0" "$3/bin/python"
     exit 0
 fi
+if [[ "$*" == "-m pip install --help" ]]; then
+    # A pip of 26.1 or later names the age check. FAKE_OLD_PIP stands for an older pip.
+    [[ -n "${FAKE_OLD_PIP:-}" ]] || printf '  --uploaded-prior-to <datetime>\n'
+    exit 0
+fi
 printf '%s\n' "$*" >> "${FAKE_LOG}"
 exit "${FAKE_STATUS:-0}"
 EOF

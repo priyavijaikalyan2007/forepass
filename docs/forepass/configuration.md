@@ -211,15 +211,18 @@ This rule stops one global file from widening access to every target.
 | `java_build_image` | Permission | Per-target only | A later layer replaces the value |
 | `budget` | Limit | Global or per-target | The per-target value replaces the global value |
 | `request_rate` | Limit (ceiling) | Global or per-target | The run uses the lowest value any layer sets |
-| `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets |
+| `min_tool_age_days` | Limit (floor) | Any layer | The run uses the highest value any layer sets. The check of a Gradle release reads it |
 | `inline_suppressions` | Limit | Global or per-target | The per-target value replaces the global value |
 | `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
 | `compose_hardening` | Limit | Global or per-target | The per-target value replaces the global value |
 | `unconfigured_checks` | Limit | Global or per-target | The per-target value replaces the global value |
 
+`min_tool_age_days` sets the age that a Gradle release's signature needs, from
+7 days by default. The build scripts of the images read no setting, so each
+Python image checks a fixed seven days, with pip's `--uploaded-prior-to P7D`.
+
 No command reads these settings yet: `baseline_store`, `profiles`,
-`providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
-`min_tool_age_days`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
+`providers`, `install_consent`, `test_tenants`, `budget`, and `request_rate`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
 
 ## The container runtime
 

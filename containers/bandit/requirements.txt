@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 85d3c716-82f5-44a8-afaa-c7bd576e26a9
+# Created: 2026
+#
+# Every package of the Bandit image, pinned by version and hash, with the
+# newest upload time of its wheels (#319). pip installs each with --no-deps, so
+# the image holds exactly this set, and with --uploaded-prior-to P7D.
+# bandit 1.9.4: 1 wheel(s), the newest uploaded 2026-02-25 06:44 UTC.
+bandit==1.9.4 \
+    --hash=sha256:f89ffa663767f5a0585ea075f01020207e966a9c0f2b9ef56a57c7963a3f6f8e
+# markdown-it-py 4.4.0: 1 wheel(s), the newest uploaded 2026-12-16 14:30 UTC.
+markdown-it-py==4.4.0 \
+    --hash=sha256:54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad
+# mdurl 0.1.2: 1 wheel(s), the newest uploaded 2022-08-14 12:40 UTC.
+mdurl==0.1.2 \
+    --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+# Pygments 2.21.1: 1 wheel(s), the newest uploaded 2026-12-22 15:21 UTC.
+Pygments==2.21.1 \
+    --hash=sha256:25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6
+# PyYAML 6.0.5: 2 wheel(s), the newest uploaded 2026-12-15 00:31 UTC.
+PyYAML==6.0.5 \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:aabd838ca752102019b47c6306198daae637831f1baa181ffbeb6d4f14ac612d
+# rich 15.0.0: 1 wheel(s), the newest uploaded 2026-04-12 08:24 UTC.
+rich==15.0.0 \
+    --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb
+# stevedore 5.10.0: 1 wheel(s), the newest uploaded 2026-11-12 11:47 UTC.
+stevedore==5.10.0 \
+    --hash=sha256:47c48dc09e75933106c1bba0a7690eef3b5acecdb807df6d47cc40b2532fa927

@@ -4,18 +4,44 @@
 # Repository: forepass
 # File GUID: a7b40595-c694-480e-a114-4bd3af5b39b4
 # Created: 2026
-
-# The packages of the djLint image, each pinned by exact version and installed
-# with --no-deps, so the image holds exactly this set. Each release is at least
-# seven days old. PyYAML 6.0.5 fixes CVE-2026-142207, and the user approved it
-# on 29 December 2026.
-djlint==1.54.8
-click==8.5.1
-cssbeautifier==2.0.3
-editorconfig==0.17.1
-jsbeautifier==2.0.3
-json5==0.17.3
-pathspec==1.1.1
-pyyaml==6.0.5
-regex==2026.12.10
-typing-extensions==4.16.0
+#
+# PyYAML 6.0.5 fixes CVE-2026-142207, and the user approved it on 29 December
+# 2026.
+#
+# Every package of the djLint image, pinned by version and hash, with the
+# newest upload time of its wheels (#319). pip installs each with --no-deps, so
+# the image holds exactly this set, and with --uploaded-prior-to P7D.
+# djlint 1.54.8: 3 wheel(s), the newest uploaded 2026-12-08 23:33 UTC.
+djlint==1.54.8 \
+    --hash=sha256:20fa6e6006e4f1e1ba03bcb250f63017456708d18fb9a54e6c248afe1384483e \
+    --hash=sha256:5ef4665abd504e3191c306da268eb22ab8fa99fad9ad929a35a622c3fa84b774 \
+    --hash=sha256:ddaf61387a6d87d3d195e9799f5d2701f4432b1ee2c8631389e79118c2463454
+# click 8.5.1: 1 wheel(s), the newest uploaded 2026-11-06 17:36 UTC.
+click==8.5.1 \
+    --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+# cssbeautifier 2.0.3: 1 wheel(s), the newest uploaded 2026-06-30 15:41 UTC.
+cssbeautifier==2.0.3 \
+    --hash=sha256:14650d9c8a47adcb80a7697a866a3921fe0332ef74a92e1039d09086aa0c5001
+# EditorConfig 0.17.1: 1 wheel(s), the newest uploaded 2025-06-09 08:21 UTC.
+EditorConfig==0.17.1 \
+    --hash=sha256:1eda9c2c0db8c16dbd50111b710572a5e6de934e39772de1959d41f64fc17c82
+# jsbeautifier 2.0.3: 1 wheel(s), the newest uploaded 2026-06-30 15:41 UTC.
+jsbeautifier==2.0.3 \
+    --hash=sha256:f0190e279a2cdb827556ada63f41c9c63c11f8116ee06e264b24aa50311cbee3
+# json5 0.17.3: 1 wheel(s), the newest uploaded 2026-10-09 21:19 UTC.
+json5==0.17.3 \
+    --hash=sha256:2c8b22a893c35cd6a3c5ccbf1dd1c7d02c25dc1b5897fea658f9bf08c2e05f9a
+# pathspec 1.1.1: 1 wheel(s), the newest uploaded 2026-04-27 01:46 UTC.
+pathspec==1.1.1 \
+    --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+# PyYAML 6.0.5: 2 wheel(s), the newest uploaded 2026-12-15 00:31 UTC.
+PyYAML==6.0.5 \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:aabd838ca752102019b47c6306198daae637831f1baa181ffbeb6d4f14ac612d
+# regex 2026.12.10: 2 wheel(s), the newest uploaded 2026-12-10 19:43 UTC.
+regex==2026.12.10 \
+    --hash=sha256:dd1e49a1e6739678cf4769f1976e6795171313747e0210308da7a722b570b04b \
+    --hash=sha256:f6ee3537d1c2ab18c1baceff86e6cfba15e5ab0b724aa6dd1d231828a2889108
+# typing-extensions 4.16.0: 1 wheel(s), the newest uploaded 2026-07-02 08:40 UTC.
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8

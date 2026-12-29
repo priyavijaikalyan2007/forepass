@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4d48826b-0ed1-491d-967e-294264b526d4
+# Created: 2026
+#
+# Every package of the Jinja image, pinned by version and hash, with the
+# newest upload time of its wheels (#319). pip installs each with --no-deps, so
+# the image holds exactly this set, and with --uploaded-prior-to P7D.
+# Jinja2 3.1.6: 1 wheel(s), the newest uploaded 2025-03-05 20:05 UTC.
+Jinja2==3.1.6 \
+    --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
+# MarkupSafe 3.0.4: 2 wheel(s), the newest uploaded 2026-10-02 23:04 UTC.
+MarkupSafe==3.0.4 \
+    --hash=sha256:6a45c3d514f2436064db00d7fc8778d888f0236ebfed649b53d13a59e69ad51b \
+    --hash=sha256:8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581

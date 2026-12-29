@@ -469,6 +469,11 @@ def test_unread_settings_names_each_set_setting_that_no_command_reads() -> None:
     assert config.unread_settings() == ("budget", "profiles")
 
 
+def test_min_tool_age_days_is_read_so_a_run_does_not_call_it_without_effect() -> None:
+    # The check of a Gradle release reads it (#319).
+    assert configuration.Configuration(raw={"min_tool_age_days": 14}).unread_settings() == ()
+
+
 def test_a_folder_out_of_the_scope_is_not_read(tmp_path: Path) -> None:
     # A vendored project that git ignores can hold its own per-target file.
     _write(tmp_path / "third_party" / "lib" / "forepass.toml", 'profiles = ["web"]\n')

@@ -54,7 +54,7 @@ HOSTS = frozenset({
 })
 _CENTRAL = "https://repo1.maven.org/maven2"
 _POM = "{http://maven.apache.org/POM/4.0.0}"
-_GIT_HOSTS = ("github.com", "gitlab.ow2.org", "gitbox.apache.org", "gitlab.com", "codeberg.org")
+_GIT_HOSTS = ("github.com", "gitlab.ow2.org", "gitbox.apache.org", "gitlab.com", "codeberg.org", "opendev.org")
 _MAX_PARENTS = 4
 
 

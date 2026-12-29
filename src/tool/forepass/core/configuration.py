@@ -333,7 +333,6 @@ _NOT_READ_YET: frozenset[str] = frozenset(
         "test_tenants",
         "budget",
         "request_rate",
-        "min_tool_age_days",
     }
 )
 

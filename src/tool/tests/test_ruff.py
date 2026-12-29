@@ -229,7 +229,8 @@ def test_each_ruff_finding_is_category_19() -> None:
 
 def test_the_image_pins_the_locked_version() -> None:
     root = Path(__file__).resolve().parents[3]
-    dockerfile = (root / "containers" / "ruff" / "Dockerfile").read_text(encoding="utf-8")
+    # The image's requirements pin Ruff by version and hash (#319).
+    requirements = (root / "containers" / "ruff" / "requirements.txt").read_text(encoding="utf-8")
     lock = tool_lock.load(root / "tools.lock").get("ruff")
-    assert f"ruff=={lock.version}" in dockerfile
+    assert f"ruff=={lock.version} \\" in requirements
     assert f'tag="{lock.source}"' in (root / "containers" / "ruff" / "build.sh").read_text(encoding="utf-8")

@@ -170,6 +170,8 @@ Second, the setting `github_login` chooses how it calls GitHub. The value `"toke
 
 The same day, the user narrowed "each part" to the parts that a Dockerfile or build script names. An example is the PIT image's base image and its 12 jars. The packages that pip, npm, or Ubuntu bring in are not checked. The user also chose to leave those packages unpinned, so a rebuild of an image can install other versions of them.
 
+On 30 December 2026 the user changed that rule for Python (#319). Each Python image pins every package that it holds, by version and hash, and each one is a part. The packages that npm or Ubuntu bring in stay as before.
+
 `tools.parts.toml` records each part of each tool, beside `tools.lock` (#489, #490). A change that adds or updates a pin in a Dockerfile, a build script, or `tools.lock` updates the record in the same commit. A test fails until it does. Then `scripts/refresh_tool_parts.py` fills the part's baseline from primary sources: the part's own registry, `git ls-remote`, and GitHub's API. When GitHub names no SPDX license, write it from the license file at the tag. Only GitHub's API gives the IDs of a repository and its owner.
 
 On 28 December 2026 the user chose how `forepass tools check` reads NVD (#491). NVD's CVEs reach the check through OSV, which converts them into records with commit ranges, and ForePass asks OSV by each part's recorded commit. ForePass reads NVD itself for the severity of each CVE. A search of NVD by CPE runs as well when the global setting `tools_check_nvd_cpe = true` allows it, which is off by default. It reads the CPEs that a person chose for each part in `tools.parts.toml`, or "none". NVD's search returns CVEs for other versions, so ForePass applies each CVE's own configuration with the CPE matching rules of NIST IR 7696.
@@ -245,6 +247,14 @@ The user chose on 29 December 2026 that the wheel ships `containers/`, so that y
 When a setting has an environment variable, the variable wins over a target's `forepass.toml`, which wins over the global file (#516). The user chose this on 30 December 2026. A setting gets a variable only when one is added for it, so not every setting has one. `FOREPASS_CONTAINER_RUNTIME` is the first.
 
 The user chose on 29 December 2026 to build `--finding-level` now. A level other than `high` needs `--force-fail-on-findings`, and that option cannot join `--force-success`.
+
+Each Python image installs with `--uploaded-prior-to P7D`, so its build fails on any file younger than seven days (#319). The user approved pip 26.3.1 on 30 December 2026 for that check. The base image's pip 25.0.1 installs only that pip, by hash, and the new pip then checks every package, itself too.
+
+The Bandit image of 29 December 2026 held Pygments 2.21.1, which pip took at 6 days and 11 hours old. The user chose on 30 December 2026 to keep that version, since it now meets the rule.
+
+The build scripts read no setting, so the images check a fixed seven days. The setting `min_tool_age_days` applies to the check of a Gradle release. No age exception is in force. The Temurin digest that the user excepted on 20 December 2026 is no longer pinned, and a test keeps it out.
+
+`./build.sh` installs the dev extras with `--uploaded-prior-to P7D` too. They stay unpinned, so the cutoff limits their age and not their versions.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

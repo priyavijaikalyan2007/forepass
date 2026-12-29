@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 42d91540-7f90-4f76-b34b-7bb1ddc58abd
+# Created: 2026
+#
+# The pip that installs this image's packages, pinned by hash (#319). The base
+# image's pip 25.0.1 has no --uploaded-prior-to, so it installs this pip first.
+# The user approved pip 26.3.1 on 30 December 2026. pip is MIT.
+# pip 26.3.1: 1 wheel(s), the newest uploaded 2026-12-10 06:47 UTC.
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb

@@ -15,10 +15,12 @@
 
 A part is a package or an image that a tool is made of. For a tool that runs
 an upstream image, the parts are the image and the tool's own package. For a
-self-built image, the parts are what its Dockerfile and build script name: a
-base image, jars, and Python, npm, NuGet, or Ubuntu packages. The user chose
-on 28 December 2026 that a package that pip, npm, or Ubuntu brings in is not a
-part.
+self-built image, the parts are what its Dockerfile, build script, and
+requirement files name: a base image, jars, and Python, npm, NuGet, or Ubuntu
+packages. The user chose on 28 December 2026 that a package that npm or Ubuntu
+brings in is not a part. A Python image pins every package that it holds, each
+with its hash, so each one is a part, as the user chose on 30 December 2026
+(#319).
 
 Each part names its package by a package URL (purl), or its image by a
 reference with a digest. Its baseline records what its source showed at pin
