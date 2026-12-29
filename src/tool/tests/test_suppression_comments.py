@@ -396,3 +396,39 @@ def test_a_forepass_comment_in_xml_takes_its_reason_without_dashes(
 )
 def test_xml_files_are_known_by_their_suffix(name: str, xml: bool) -> None:
     assert name.lower().endswith(suppression_comments.XML_SUFFIXES) is xml
+
+
+# ---- Java tokens, comments, and strings (#509) ----
+
+_REVIEWED_JAVA = [
+    "class A {",
+    "    @SuppressWarnings",
+    '    ("PMD.UnusedPrivateMethod")',
+    "    private void unused() {}",
+    '    // @SuppressWarnings("unused")',
+    '    String note() { return "// NOPMD"; }',
+    "    int real() { return 1; } // NOPMD - a reviewed case",
+    '    String block() { return """',
+    "        // NOPMD in a text block",
+    '        @SuppressWarnings("all")""";',
+    "    }",
+    "    char quote() { return '\"'; } // a comment after a quote",
+    "    /* @DoNotMutate */ int kept() { return 2; }",
+    "}",
+]
+
+
+def test_a_java_annotation_counts_in_code_and_a_marker_only_in_a_comment() -> None:
+    hits = [(hit.marker, hit.line) for hit in suppression_comments.scan_lines(_REVIEWED_JAVA, java=True)]
+    # The annotation whose "(" is on the next line counts on its own line. The commented annotation, the NOPMD in a
+    # string and in a text block, and the annotation in a comment do not. The real trailing NOPMD does.
+    assert hits == [("@SuppressWarnings", 2), ("NOPMD", 7)]
+
+
+def test_a_java_annotation_on_one_line_and_its_reason_still_count() -> None:
+    lines = ['@SuppressWarnings("PMD.Unused") // a reason in words', "void a() {}"]
+    hits = suppression_comments.scan_lines(lines, java=True)
+    assert [(hit.marker, hit.line, hit.has_reason) for hit in hits] == [("@SuppressWarnings", 1, True)]
+    # A ")" in a value does not end the annotation early.
+    lines = ['@SuppressWarnings({"unused", "PMD.x)y"})', "void b() {}"]
+    assert [hit.marker for hit in suppression_comments.scan_lines(lines, java=True)] == ["@SuppressWarnings"]

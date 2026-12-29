@@ -223,6 +223,8 @@ Claude chose the details of #505 on 29 December 2026. The scan's `diff.md` and `
 
 An earlier finding that the current run suppressed or left out is not fixed. A fixed issue counts once, whatever tools reported it, and a new accepted risk counts once for each register entry.
 A suppression entry is new when the baseline had no entry with the same fields and source file.
+
+Claude chose the PMD fix of #509 on 29 December 2026. PMD matches a close target by name alone, so ForePass runs CloseResource twice, and counts a shutdown only for `ExecutorService`.
 - A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
 
 The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.

@@ -32,6 +32,9 @@ Created: 2026
 
 ### Fixed
 
+- PMD's CloseResource now counts `shutdown()` and `shutdownNow()` as a close only for a thread pool (#509). Before, a `shutdown()` of any class hid an unclosed stream, since PMD matches the method by its name alone. A second CloseResource check, `CloseResourceExecutor`, now checks `ExecutorService` with those methods.
+- The suppression scan now reads a `.java` file's comments and strings across lines (#509). It finds a `@SuppressWarnings` whose `(` is on the next line. It no longer counts an annotation in a comment or a `// NOPMD` inside a string.
+
 - An accepted risk now covers only the twin of its own finding, in the order that the merged view pairs them (#508). Before, an entry for one Compose finding also accepted two dclint results at the same line, so the second issue did not fail the run.
 - An expired acceptance of a high finding now fails each run, as the user chose (#508). A removed acceptance fails the run where it ended. `diff.md` lists each finding whose acceptance ended. Before, the run exited 0 and the diff said "No change from the baseline".
 

@@ -181,6 +181,8 @@ _NOPMD = re.compile(r"(?://|/\*).*?\b(?P<marker>NOPMD)\b(?P<rest>.*)")
 # "serial", and "fallthrough" for the rules that they name, per its JavaAnnotationSuppressor. The javac pass of
 # Error Prone, NullAway, and javac's deprecation lint honors the values below.
 _SUPPRESS_WARNINGS = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\s*\(")
+# The name alone. Its "(" can follow on a later line, which javac and PMD accept (#509).
+_SUPPRESS_WARNINGS_NAME = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
 _JAVA_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _PMD_SUPPRESS_VALUES = frozenset({"PMD", "all", "unused", "serial", "fallthrough"})
 # Error Prone honors "all" and each name of a check, NullAway its own names, and javac its deprecation lint names,
@@ -267,10 +269,14 @@ def scan_lines(
     hits: list[CommentHit] = []
     # A file that imports SpotBugs' own SuppressWarnings uses that one where it writes @SuppressWarnings.
     spotbugs_import = java and any(_SPOTBUGS_IMPORT.match(line) for line in lines)
-    for index, line in enumerate(lines):
+    # In Java, a marker counts only in a comment, and an annotation only in code, as PMD and javac read them (#509).
+    # Each view keeps each line's length, so a position in one is the same position in the others.
+    commented, code = _java_views(lines) if java else (list(lines), list(lines))
+    for index, raw in enumerate(lines):
         number = index + 1
-        hits.extend(_line_hits(line, number, xml, java))
-        attribute = _SUPPRESS_MESSAGE.search(line)
+        line = code[index]
+        hits.extend(_line_hits(commented[index], number, xml, java, code_line=line))
+        attribute = _SUPPRESS_MESSAGE.search(raw) if not java else None
         if attribute is not None:
             window = " ".join(lines[index:index + 1 + _ATTRIBUTE_LOOKAHEAD])
             window = window[: _attribute_end(window, attribute.start())]
@@ -291,9 +297,10 @@ def scan_lines(
             reason = _infer_lint(lines, index, lint.end())
             if reason is not None:
                 hits.append(CommentHit("infer", "@SuppressLint", number, reason))
-        annotation = _SUPPRESS_WARNINGS.search(line) if java else None
-        if annotation is not None:
-            hit = _pmd_annotation(lines, index, annotation.end(), javac_pass)
+        annotation = _SUPPRESS_WARNINGS_NAME.search(line) if java else None
+        opening = _opening_parenthesis(code, index, annotation.end()) if annotation is not None else None
+        if opening is not None:
+            hit = _pmd_annotation(lines, opening[0], opening[1], javac_pass, code, commented)
             if hit is not None:
                 # PMD honors these values, and javac honors "serial" and "fallthrough". So the label is Java, not
                 # one tool.
@@ -345,21 +352,91 @@ def _infer_lint(lines: Sequence[str], index: int, start: int) -> bool | None:
     return bool(separator) and _has_words(reason)
 
 
-def _pmd_annotation(lines: Sequence[str], index: int, start: int, javac_pass: bool = True) -> bool | None:
-    """Reads a @SuppressWarnings annotation that starts on a line, after its "(".
+def _java_views(lines: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Returns two views of Java lines: one with the text of each string blank, and one with comments blank too.
+
+    A string, a text block, and a character literal keep their quotes, and a comment keeps nothing in the second
+    view. Each view keeps each line and its length, so a position in one is the same position in the others.
+    """
+    text = "\n".join(lines)
+    commented, code = list(text), list(text)
+    index, size = 0, len(text)
+
+    def blank(start: int, end: int, views: tuple[list[str], ...]) -> None:
+        for position in range(start, min(end, size)):
+            if text[position] != "\n":
+                for view in views:
+                    view[position] = " "
+
+    while index < size:
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            blank(index, end, (code,))
+            index = end
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = size if end < 0 else end + 2
+            blank(index, end, (code,))
+            index = end
+        elif text.startswith('"""', index):
+            end = index + 3
+            while end < size and not text.startswith('"""', end):
+                end += 2 if text[end] == "\\" else 1
+            blank(index + 3, end, (commented, code))
+            index = end + 3
+        elif text[index] in "\"'":
+            quote, end = text[index], index + 1
+            while end < size and text[end] not in (quote, "\n"):
+                end += 2 if text[end] == "\\" else 1
+            blank(index + 1, end, (commented, code))
+            index = end + 1
+        else:
+            index += 1
+    return "".join(commented).split("\n"), "".join(code).split("\n")
+
+
+def _opening_parenthesis(code: Sequence[str], index: int, start: int) -> tuple[int, int] | None:
+    """Returns the line and the position after an annotation's "(", which may sit on a later line, or None."""
+    for row in range(index, min(len(code), index + 1 + _ATTRIBUTE_LOOKAHEAD)):
+        rest = code[row][start:] if row == index else code[row]
+        stripped = rest.lstrip()
+        if not stripped:
+            continue
+        if not stripped.startswith("("):
+            return None
+        offset = (start if row == index else 0) + len(rest) - len(stripped)
+        return row, offset + 1
+    return None
+
+
+def _pmd_annotation(
+    lines: Sequence[str],
+    index: int,
+    start: int,
+    javac_pass: bool = True,
+    code: Sequence[str] | None = None,
+    commented: Sequence[str] | None = None,
+) -> bool | None:
+    """Reads a @SuppressWarnings annotation after its "(", which starts on the line of the index.
 
     Returns whether a trailing comment after the annotation gives a reason, or None when neither PMD nor the javac
-    pass honors any of its values.
+    pass honors any of its values. The code view finds the ")" outside each string, and the commented view finds the
+    trailing comment.
     """
     window = "\n".join([lines[index][start:], *lines[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
-    end = window.find(")")
+    code = code if code is not None else lines
+    commented = commented if commented is not None else lines
+    code_window = "\n".join([code[index][start:], *code[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
+    comment_window = "\n".join([commented[index][start:], *commented[index + 1:index + 1 + _ATTRIBUTE_LOOKAHEAD]])
+    end = code_window.find(")")
     values = [match.group(1) for match in _JAVA_STRING.finditer(window[: end if end >= 0 else len(window)])]
     if not any(
         value in _PMD_SUPPRESS_VALUES or value.startswith("PMD.") or (javac_pass and value in _JAVAC_PASS_VALUES)
         for value in values
     ):
         return None
-    after = window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
+    after = comment_window[end + 1:].split("\n", 1)[0] if end >= 0 else ""
     _, separator, reason = after.partition("//")
     return bool(separator) and _has_words(reason)
 
@@ -527,8 +604,13 @@ def _join(keys: Sequence[str]) -> str:
     return ", ".join(quoted[:-1]) + f", and {quoted[-1]}"
 
 
-def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) -> Iterator[CommentHit]:
-    """Yields the comment hits on one line, except a SuppressMessage attribute."""
+def _line_hits(
+    line: str, number: int, xml: bool = False, java: bool = False, code_line: str | None = None
+) -> Iterator[CommentHit]:
+    """Yields the comment hits on one line, except a SuppressMessage attribute.
+
+    In Java, an annotation, such as PIT's @DoNotMutate, counts only in the code view, with no comment or string.
+    """
     forepass = _FOREPASS.search(line)
     if forepass is not None:
         rule, reason = _split_rule_and_reason(forepass.group("rest"), xml)
@@ -559,7 +641,7 @@ def _line_hits(line: str, number: int, xml: bool = False, java: bool = False) ->
     ):
         if tool in ("pmd", "infer", "pit") and not java:
             continue
-        match = pattern.search(line)
+        match = (pattern.search(code_line) if tool == "pit" and code_line is not None else pattern.search(line))
         if match is not None:
             marker = re.sub(r"\s+", " ", match.group("marker"))
             if tool == "dotnet":

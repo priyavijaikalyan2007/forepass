@@ -116,6 +116,44 @@ def test_the_pmd_image_reports_planted_defects(tmp_path: Path) -> None:
     assert design.status is base.RunnerStatus.RAN and "LoosePackageCoupling" in design.message
 
 
+# The fixture of review row 0003.2 (#509): an annotation whose "(" is on the next line, an annotation in a comment,
+# and a NOPMD marker in a string.
+_SUPPRESSED_JAVA = (
+    "package p;\n"
+    "public class S {\n"
+    "    @SuppressWarnings\n"
+    "    (\"PMD.UnusedPrivateMethod\")\n"
+    "    private void unused() {}\n"
+    "    // @SuppressWarnings(\"unused\")\n"
+    "    String note() { return \"// NOPMD\"; }\n"
+    "}\n"
+)
+
+
+@pytest.mark.parametrize("mode", ["always", "forepass", "never"])
+def test_pmd_and_the_suppression_scan_agree_on_a_java_annotation(tmp_path: Path, mode: str) -> None:
+    from forepass.runners import suppression_comments
+
+    target = tmp_path / "t"
+    (target / "src/main/java/p").mkdir(parents=True)
+    (target / "src/main/java/p/S.java").write_text(_SUPPRESSED_JAVA, encoding="utf-8")
+    context = base.RunnerContext(
+        target_path=target, layout=output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1"),
+        scope=scan_scope.ScanScope(), inline_suppressions=mode,
+    )
+    result = pmd.PmdRunner(_LOCK, Configuration(raw={}), process.SubprocessRunner()).run(context)
+    assert result.status is base.RunnerStatus.RAN, result.message
+    unused = [item for item in result.sarif["runs"][0]["results"] if item["ruleId"].endswith(".UnusedPrivateMethod")]
+    if mode == "always":
+        # PMD honors the annotation, so the run reports no violation and counts one honored suppression.
+        assert unused == [] and "honored 1 violation(s)" in result.message
+    else:
+        assert len(unused) == 1 and "a @SuppressWarnings annotation" in unused[0]["message"]["text"]
+    # The suppression scan finds the one real annotation, on its own line, and neither example.
+    hits = suppression_comments.scan_lines(_SUPPRESSED_JAVA.splitlines(), java=True)
+    assert [(hit.marker, hit.line) for hit in hits] == [("@SuppressWarnings", 3)]
+
+
 # Each error rule's true case carries "// TRUE <rule>". Each other method is a near miss that must not fire. A
 # "// WARNING <rule>" line is a case that a rule reports as a warning, because the code can work: an immutable object,
 # or two kinds of list that equals compares by their elements.
@@ -392,8 +430,13 @@ _OWNED_CASES = (
     "import jakarta.ws.rs.client.Client;\n"
     "import jakarta.ws.rs.client.ClientBuilder;\n"
     "import jakarta.ws.rs.core.Response;\n"
+    "import java.io.FileInputStream;\n"
+    "import java.io.IOException;\n"
     "import java.util.concurrent.ExecutorService;\n"
     "import java.util.concurrent.Executors;\n"
+    "import java.util.concurrent.LinkedBlockingQueue;\n"
+    "import java.util.concurrent.ThreadPoolExecutor;\n"
+    "import java.util.concurrent.TimeUnit;\n"
     "import org.keycloak.authentication.AuthenticationFlowContext;\n"
     "import org.keycloak.models.KeycloakSession;\n"
     "import org.keycloak.models.KeycloakSessionFactory;\n"
@@ -432,6 +475,39 @@ _OWNED_CASES = (
     "        ExecutorService pool = Executors.newFixedThreadPool(2);\n"
     "        try { pool.submit(() -> 1); } finally { pool.shutdown(); }\n"
     "    }\n"
+    "    void typedPool() {\n"
+    "        ThreadPoolExecutor pool =\n"
+    "            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());\n"
+    "        try { pool.submit(() -> 1); } finally { pool.shutdownNow(); }\n"
+    "    }\n"
+    # The four cases of review row 0003.1, and the shutdownNow() case (#509). A shutdown() that only sets a flag
+    # does not close the stream that the handle owns.
+    "    void handleShutdown() throws IOException {\n"
+    "        Handle handle = new Handle(\"a\"); // TRUE CloseResource\n"
+    "        try { handle.use(); } finally { handle.shutdown(); }\n"
+    "    }\n"
+    "    void handleShutdownNow() throws IOException {\n"
+    "        Handle handle = new Handle(\"a\"); // TRUE CloseResource\n"
+    "        try { handle.use(); } finally { handle.shutdownNow(); }\n"
+    "    }\n"
+    "    void handleNeither() throws IOException {\n"
+    "        Handle handle = new Handle(\"a\"); // TRUE CloseResource\n"
+    "        handle.use();\n"
+    "    }\n"
+    "    void handleClosed() throws IOException {\n"
+    "        Handle handle = new Handle(\"a\");\n"
+    "        try { handle.use(); } finally { handle.close(); }\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "class Handle implements AutoCloseable {\n"
+    "    private final FileInputStream in;\n"
+    "    private boolean open = true;\n"
+    "    Handle(String path) throws IOException { in = new FileInputStream(path); }\n"
+    "    void use() { open = open && true; }\n"
+    "    void shutdown() { open = false; }\n"
+    "    void shutdownNow() { open = false; }\n"
+    "    @Override public void close() throws IOException { in.close(); }\n"
     "}\n"
 )
 

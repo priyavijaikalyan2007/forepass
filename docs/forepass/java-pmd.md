@@ -68,8 +68,8 @@ ForePass sets properties of two rules:
 
 - `EmptyCatchBlock` accepts a catch block that holds a comment. The comment
   explains why the block is empty.
-- `CloseResource` counts a shutdown as a close, and skips objects that a
-  framework owns. See [Unclosed resources](#unclosed-resources).
+- `CloseResource` counts a shutdown of a thread pool as a close, and skips
+  objects that a framework owns. See [Unclosed resources](#unclosed-resources).
 
 ## Unclosed resources
 
@@ -91,10 +91,23 @@ are `AutoCloseable` but not `Closeable`, such as `ExecutorService` and
 
 ForePass changes two things, and each comes from an API's own contract:
 
-- A shutdown counts as a close. The Javadoc of `ExecutorService` in Java 21
-  says: "An unused ExecutorService should be shut down to allow reclamation of
-  its resources." So `shutdown()` and `shutdownNow()` release a pool, as
-  `close()` does.
+- A shutdown of a thread pool counts as a close. The Javadoc of
+  `ExecutorService` in Java 21 says: "An unused ExecutorService should be shut
+  down to allow reclamation of its resources." So `shutdown()` and
+  `shutdownNow()` release a pool, as `close()` does.
+
+PMD matches such a method by its name alone, whatever the type. So a
+`shutdown()` of another class, which may only set a flag, would hide an
+unclosed stream. ForePass runs `CloseResource` twice. The first check skips
+the thread pool types of `java.util.concurrent` and counts only `close()`. The
+second check, `CloseResourceExecutor`, checks `ExecutorService` and counts a
+shutdown too. Its findings report as `CloseResource`.
+
+The first check skips a type only by its exact name, such as
+`ThreadPoolExecutor`. So a variable of your own subclass of a pool stays in
+the first check, and a shutdown does not clear it. To suppress a thread pool
+finding with an annotation, name `"PMD.CloseResourceExecutor"`, since PMD
+names the rule of the second check so.
 - An object that a framework owns is not reported. PMD's option
   `allowedResourceMethodPatterns` names methods that return such an object.
   PMD's own list holds the servlet streams and Mockito's mocks. ForePass keeps
@@ -246,7 +259,12 @@ suppressed violation, and its message says which form hid it.
 In every mode, each such comment and annotation in a `.java` file is a
 finding of rule `forepass.suppression-comment`. javac honors `"serial"`
 and `"fallthrough"` for its own warnings, so that finding calls the
-annotation a Java suppression, not a PMD one. A trailing `//` comment after the annotation is its reason. See
+annotation a Java suppression, not a PMD one. A trailing `//` comment after the annotation is its reason.
+
+ForePass reads a `.java` file as Java does. An annotation counts only in code,
+even when its `(` is on the next line. A `NOPMD` marker counts only in a
+comment. So an annotation in a comment, and a `// NOPMD` inside a string or a
+text block, are not suppressions. See
 [Configuration](configuration.md).
 
 A ForePass comment works too:

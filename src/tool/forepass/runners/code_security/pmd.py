@@ -121,18 +121,32 @@ FOREPASS_ALLOWED_METHODS = (
     "javax.ws.rs.core.Response.ResponseBuilder#build()",
 )
 
-# The methods that release a resource besides close(). The Javadoc of java.util.concurrent.ExecutorService in Java 21
-# says: "An unused ExecutorService should be shut down to allow reclamation of its resources." PMD matches a close
-# method by its name, on the resource variable.
+# The methods that release a thread pool besides close(). The Javadoc of java.util.concurrent.ExecutorService in Java
+# 21 says: "An unused ExecutorService should be shut down to allow reclamation of its resources." PMD 7.30.0 matches a
+# close target by the method's name alone, in CloseResourceRule.isCloseTargetMethodCall, whatever the type. So a
+# shutdown() of another class, which may only set a flag, would hide an unclosed stream (#509). ForePass counts a
+# shutdown only for a thread pool: a second CloseResource checks the ExecutorService types with these targets, and the
+# first one skips those types.
 CLOSE_TARGETS = ("shutdown", "shutdownNow")
+# The thread pool types of java.util.concurrent that the first CloseResource skips. PMD's allowedResourceTypes takes
+# exact class names, so a subclass of one stays in the first check, which can only report it.
+EXECUTOR_TYPES = (
+    "java.util.concurrent.ExecutorService",
+    "java.util.concurrent.ScheduledExecutorService",
+    "java.util.concurrent.ThreadPoolExecutor",
+    "java.util.concurrent.ScheduledThreadPoolExecutor",
+    "java.util.concurrent.ForkJoinPool",
+)
+# The name of the second CloseResource in the rule set. Its findings report as CloseResource.
+EXECUTOR_RULE = "CloseResourceExecutor"
 
 # The rule properties that ForePass sets. An empty catch block with a comment explains itself. CloseResource checks
-# PMD's default types, counts a shutdown as a close, and skips each method whose result a framework owns.
+# PMD's default types and skips each method whose result a framework owns.
 RULE_PROPERTIES = {
     "EmptyCatchBlock": {"allowCommentedBlocks": "true"},
     "CloseResource": {
         "types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES),
-        "closeTargets": ",".join(CLOSE_TARGETS),
+        "allowedResourceTypes": ",".join(EXECUTOR_TYPES),
         "allowedResourceMethodPatterns": ",".join((*PMD_ALLOWED_METHODS, *FOREPASS_ALLOWED_METHODS)),
     },
 }
@@ -180,6 +194,14 @@ def rule_set(
     ]
     for name, (pmd_category, _row) in sorted(categories.PMD_RULES.items()):
         lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", properties.get(name)))
+        pools = _executor_types(close_resource_types)
+        if name == "CloseResource" and pools:
+            executor = {
+                "types": ",".join(pools),
+                "closeTargets": ",".join(CLOSE_TARGETS),
+                "allowedResourceMethodPatterns": properties[name]["allowedResourceMethodPatterns"],
+            }
+            lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", executor, EXECUTOR_RULE))
     defaults = {name: pmd_category for name, (pmd_category, _row) in categories.PMD_RULES.items()}
     for entry in extra:
         pmd_category, _, name = entry.partition("/")
@@ -196,6 +218,18 @@ def rule_set(
     return "\n".join(lines) + "\n"
 
 
+def _executor_types(close_resource_types: tuple[str, ...] | None) -> tuple[str, ...]:
+    """Returns the thread pool types that the second CloseResource checks, within the types of the user's setting.
+
+    Every thread pool is an AutoCloseable, so the default types and a setting that holds AutoCloseable or
+    ExecutorService check each one. A setting that names other types only checks no thread pool.
+    """
+    types = close_resource_types if close_resource_types is not None else configuration.PMD_CLOSE_RESOURCE_TYPES
+    if "java.lang.AutoCloseable" in types or EXECUTOR_TYPES[0] in types:
+        return (EXECUTOR_TYPES[0],)
+    return tuple(name for name in types if name in EXECUTOR_TYPES)
+
+
 def _rejected_rules(stderr: str, extra: tuple[str, ...] | list[str]) -> list[str]:
     """Returns each entry of pmd_extra_rules whose rule or category PMD's error names.
 
@@ -204,13 +238,14 @@ def _rejected_rules(stderr: str, extra: tuple[str, ...] | list[str]) -> list[str
     return [entry for entry in extra if (entry.rpartition("/")[2] or entry) in stderr]
 
 
-def _rule_line(ref: str, properties: dict[str, str] | None) -> str:
+def _rule_line(ref: str, properties: dict[str, str] | None, name: str | None = None) -> str:
+    named = f" name={quoteattr(name)}" if name else ""
     if not properties:
-        return f"  <rule ref={quoteattr(ref)}/>"
+        return f"  <rule ref={quoteattr(ref)}{named}/>"
     values = "".join(
         f"<property name={quoteattr(key)} value={quoteattr(value)}/>" for key, value in sorted(properties.items())
     )
-    return f"  <rule ref={quoteattr(ref)}><properties>{values}</properties></rule>"
+    return f"  <rule ref={quoteattr(ref)}{named}><properties>{values}</properties></rule>"
 
 
 def java_files(root: Path, scope: scan_scope.ScanScope) -> tuple[list[str], int]:
@@ -282,6 +317,8 @@ def _violations(files: object, category_map: categories.CategoryMap, note_catego
         uri = str(record.get("filename", "")).removeprefix(_MOUNT + "/").lstrip("/")
         for violation in _records(record.get("violations")):
             name = str(violation.get("rule", ""))
+            # The thread pool check is one more instance of CloseResource, so its findings are CloseResource's.
+            name = "CloseResource" if name == EXECUTOR_RULE else name
             pmd_category = _category_of(violation)
             if not uri or not name or pmd_category is None:
                 continue

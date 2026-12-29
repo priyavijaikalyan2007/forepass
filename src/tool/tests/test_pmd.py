@@ -154,7 +154,8 @@ def test_the_rule_set_names_each_default_rule_with_its_properties_and_the_extra_
     ]
     catch = next(rule for rule in root.findall("r:rule", _NS) if rule.get("ref", "").endswith("/EmptyCatchBlock"))
     assert catch.find("r:properties/r:property", _NS).get("value") == "true"
-    assert len(ET.fromstring(pmd.rule_set()).findall("r:rule", _NS)) == 63
+    # Each default rule, and the second CloseResource for thread pools (#509).
+    assert len(ET.fromstring(pmd.rule_set()).findall("r:rule", _NS)) == 64
 
 
 def test_pmd_reads_the_java_files_of_the_scope_without_resource_fixtures(tmp_path: Path) -> None:
@@ -310,10 +311,18 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     assert Configuration(raw={}).pmd_close_resource_types() == configuration.PMD_CLOSE_RESOURCE_TYPES
     assert configuration.PMD_CLOSE_RESOURCE_TYPES[0] == "java.lang.AutoCloseable"
     default = ET.fromstring(pmd.rule_set())
-    rule = next(item for item in default.findall("r:rule", _NS) if item.get("ref", "").endswith("/CloseResource"))
+    rule = next(item for item in default.findall("r:rule", _NS)
+                if item.get("ref", "").endswith("/CloseResource") and item.get("name") is None)
     values = {item.get("name"): item.get("value") for item in rule.iter(f"{{{_NS['r']}}}property")}
     assert values["types"] == "java.lang.AutoCloseable,java.sql.Connection,java.sql.Statement,java.sql.ResultSet"
-    assert values["closeTargets"] == "shutdown,shutdownNow"
+    # A shutdown counts as a close only for a thread pool, in the second CloseResource (#509).
+    assert "closeTargets" not in values
+    assert values["allowedResourceTypes"].split(",") == list(pmd.EXECUTOR_TYPES)
+    pools = next(item for item in default.findall("r:rule", _NS) if item.get("name") == pmd.EXECUTOR_RULE)
+    pool_values = {item.get("name"): item.get("value") for item in pools.iter(f"{{{_NS['r']}}}property")}
+    assert pool_values["types"] == "java.util.concurrent.ExecutorService"
+    assert pool_values["closeTargets"] == "shutdown,shutdownNow"
+    assert pool_values["allowedResourceMethodPatterns"] == values["allowedResourceMethodPatterns"]
     methods = values["allowedResourceMethodPatterns"].split(",")
     # PMD's own defaults stay, since the property replaces them, and ForePass's entries follow.
     assert methods == [*pmd.PMD_ALLOWED_METHODS, *pmd.FOREPASS_ALLOWED_METHODS]
@@ -321,7 +330,10 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     assert "org.mockito.Mockito#mock(_*)" in methods
     assert all(configuration._PMD_METHOD_PATTERN.fullmatch(item) for item in methods)
     narrow = Configuration(raw={"pmd_close_resource_types": ["java.io.Closeable"]})
-    assert '<property name="types" value="java.io.Closeable"/>' in pmd.rule_set((), narrow.pmd_close_resource_types())
+    narrowed = pmd.rule_set((), narrow.pmd_close_resource_types())
+    assert '<property name="types" value="java.io.Closeable"/>' in narrowed
+    # A setting that names no thread pool type checks no thread pool.
+    assert pmd.EXECUTOR_RULE not in narrowed
     for bad in ([], ["java.io.Closeable,java.sql.Connection"], ["a b"], [1], "java.io.Closeable\"/>"):
         with pytest.raises(ForePassError, match="pmd_close_resource_types"):
             Configuration(raw={"pmd_close_resource_types": bad}).pmd_close_resource_types()
