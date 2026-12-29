@@ -173,6 +173,15 @@ On 29 December 2026 the user approved the newer builds of six base images (#500)
 
 The build of `postgres:17`, pushed on 22 December 2026, and the build of `mcr.microsoft.com/dotnet/sdk:10.0`, changed on 24 December 2026, wait for the rule.
 
+On 29 December 2026 the user chose four rules after an outside review of 21 December 2026, whose findings `review/README.md` tracks:
+
+- A required check that did not complete gives exit status 3, as in `forepass tools check` (#503). A new high finding still gives 1. A tool that a setting leaves off, or that has no input, does not count.
+- When ForePass picks a baseline itself, the same target means the same git remote and path in the repository (#504). A folder that is not in git falls back to its resolved path.
+- An expired acceptance of a high finding fails each run, until the finding is fixed or accepted again (#508).
+- A network grant accepts only each tool's documented modes and "none" (#511). Any other value stops the run.
+
+The provenance rule settles a fifth: each image runs with `--pull never` (#512). A missing image stops its runner with the command that pulls or builds it.
+
 ## Work tracking
 
 For a Codex review, start with the [review tracker](review/README.md). Check relevant prior findings and changes since the recorded commit.

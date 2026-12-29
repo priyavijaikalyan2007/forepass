@@ -60,30 +60,30 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0001.1 | High | A failed or skipped check cannot count as a repair. | Open |
-| 20261221-0001.2 | High | Each target uses only its own history. | Open |
-| 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open |
-| 20261221-0001.4 | Medium | Valid run IDs resolve and invalid baselines produce an explicit error. | Open |
-| 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open |
+| 20261221-0001.1 | High | A failed or skipped check cannot count as a repair. | Pending. Fixed by `d31f1f0`, `b2ff5f3`, `1a0b547`, and `f8ede83` (#470). At `7fd39b3` a failed or skipped runner gives zero fixed in both comparisons, and the next clean run counts the fix. The exit status for an incomplete check is #503. |
+| 20261221-0001.2 | High | Each target uses only its own history. | Open. Reproduced at `7fd39b3` on 29 December 2026. #504. |
+| 20261221-0001.3 | High | Both comparisons agree after scope changes. | Open. Reproduced at `7fd39b3`. #505. |
+| 20261221-0001.4 | Medium | Valid run IDs resolve and invalid baselines produce an explicit error. | Open. Reproduced at `7fd39b3`. #506. |
+| 20261221-0001.5 | Medium | Selection uses the latest completed run, including suffixes 9 and 10. | Open. Reproduced at `7fd39b3`, both the suffix and the unfinished folder. #504. |
 
 ### [Suppressions and accepted risks](findings-20261221T150155-0002.md)
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open |
-| 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open |
-| 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open |
-| 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open |
-| 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. |
-| 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open |
+| 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open. Reproduced at `7fd39b3`. #507. |
+| 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open. Reproduced at `7fd39b3` in both tool orders. #508. |
+| 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open. Reproduced at `7fd39b3` in all three modes. #507. |
+| 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open. Reproduced at `7fd39b3`. #505. |
+| 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. Claude, 29 December 2026: reproduced at `7fd39b3`. The user chose that an expired acceptance of a high finding fails each run. #508. |
+| 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open. Reproduced at `7fd39b3`: one merged issue is new, and two are fixed when both tools return clean. #505. |
 
 ### [PMD and Java](findings-20261221T150253-0003.md)
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0003.1 | High | Unrelated methods cannot hide an unclosed stream. | Open |
-| 20261221-0003.2 | Medium | Java annotation detection agrees with PMD. | Open |
-| 20261221-0003.3 | High | An unparsed file cannot count as repaired. | Open |
+| 20261221-0003.1 | High | Unrelated methods cannot hide an unclosed stream. | Open. The setting is unchanged at `7fd39b3`. #509. |
+| 20261221-0003.2 | Medium | Java annotation detection agrees with PMD. | Open. Reproduced at `7fd39b3`. #509. |
+| 20261221-0003.3 | High | An unparsed file cannot count as repaired. | Open, in part. Since #470 an unparsed file is not fixed. At `7fd39b3` no report names the unchecked files. #503. |
 
 ### [Repository-wide review](findings-20261221T222155-0004.md)
 
@@ -91,18 +91,18 @@ These six sections include related findings, proposed controls, and release prer
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0004.1 | High | Runners distinguish clean, malformed, partial, and failed results. | Open. Check 0001.1 and 0003.3 separately. |
-| 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open |
-| 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open |
-| 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open |
-| 20261221-0004.2d | High | Run records identify images actually used. | Open |
-| 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open |
-| 20261221-0004.3 | High | Private diagnostic values stay out of reports and logs. | Open |
-| 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open |
-| 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open |
-| 20261221-0004.5 | Before distribution | The installed wheel completes a scan outside the checkout. | Open |
-| 20261221-0004.6a | Medium | Status, supported command options, and runtime selection match the documentation. | Open |
-| 20261221-0004.6b | Medium | The shared rule tests cover defective and clean cases and record validation. | Open |
+| 20261221-0004.1 | High | Runners distinguish clean, malformed, partial, and failed results. | Open. Check 0001.1 and 0003.3 separately. Claude, 29 December 2026: reproduced at `7fd39b3` for at least eight runners. The user chose exit status 3 for an incomplete required check. #503. |
+| 20261221-0004.2a | High | Containers use a nonroot identity and an init process. | Open. Unchanged at `7fd39b3`. #510. |
+| 20261221-0004.2b | High | Only explicit, valid network grants allow access. | Open. Unchanged at `7fd39b3`. The user chose documented modes only. #511. |
+| 20261221-0004.2c | High | Missing images cannot trigger an unapproved pull. | Open. Unchanged at `7fd39b3`. #512. |
+| 20261221-0004.2d | High | Run records identify images actually used. | Open. Unchanged at `7fd39b3`. #512. |
+| 20261221-0004.2e | High | Image preparation verifies dependency ages and records exceptions. | Open. Tracked by Feature #319. |
+| 20261221-0004.3 | High | Private diagnostic values stay out of reports and logs. | Open. Reproduced at `7fd39b3`. #513. |
+| 20261221-0004.4a | Medium | The agent brief distinguishes affected items and gives remedies. | Open. #514. |
+| 20261221-0004.4b | Medium | Reports identify unexamined scope and partial coverage. | Open. At `7fd39b3` no report names a runner's unchecked files. #503. |
+| 20261221-0004.5 | Before distribution | The installed wheel completes a scan outside the checkout. | Open. Unchanged at `7fd39b3`. #515. |
+| 20261221-0004.6a | Medium | Status, supported command options, and runtime selection match the documentation. | Open. Unchanged at `7fd39b3`. The status record was refreshed on 29 December 2026. #516. |
+| 20261221-0004.6b | Medium | The shared rule tests cover defective and clean cases and record validation. | Open. Tracked by Feature #301. |
 
 ## Review log
 
@@ -111,3 +111,4 @@ These six sections include related findings, proposed controls, and release prer
 | 21 December 2026 | `e83f6fa` | Reports 0001–0003 recorded 14 findings. Each report includes its original cases. |
 | 21 December 2026 | `f6fcadf` | Report 0004 assessed the repository and sampled implementations. It did not reverify all earlier findings. |
 | 21 December 2026 | `f6fcadf..cbb421f` | Checked the SpotBugs warning clarification and review records. No implementation changes or verified repairs. |
+| 29 December 2026 | `7fd39b3` | Claude ran the regression case of each row at HEAD and filed #503 to #516. Row 0001.1 is fixed. Rows 0003.3 and 0004.2e are partly covered or tracked elsewhere. Each other row reproduced or is unchanged. No row is verified. |
