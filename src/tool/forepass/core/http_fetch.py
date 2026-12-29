@@ -35,19 +35,34 @@ DEFAULT_TIMEOUT = 60.0
 
 
 class FetchError(ForePassError):
-    """Raised when a fetch fails, is refused, or passes a limit."""
+    """Raised when a fetch fails, is refused, or passes a limit.
+
+    Attributes:
+        status: The HTTP status of the answer, such as 404, or None when no answer came.
+    """
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class Fetch(Protocol):
     """What a source of `forepass tools check` calls to read a document."""
 
-    def get(self, url: str, *, max_bytes: int = DEFAULT_MAX_BYTES, accept: str = "application/json") -> bytes:
+    def get(self, url: str, *, max_bytes: int = DEFAULT_MAX_BYTES, accept: str = "application/json",
+            headers: Mapping[str, str] | None = None) -> bytes:
         """Returns the body of a GET request."""
         ...
 
     def post(self, url: str, body: bytes, *, max_bytes: int = DEFAULT_MAX_BYTES,
-             content_type: str = "application/json") -> bytes:
+             content_type: str = "application/json", accept: str = "application/json",
+             headers: Mapping[str, str] | None = None) -> bytes:
         """Returns the body of a POST request."""
+        ...
+
+    def head(self, url: str, *, accept: str = "application/json",
+             headers: Mapping[str, str] | None = None) -> dict[str, str]:
+        """Returns the headers of a HEAD request, with lower-case names."""
         ...
 
 
@@ -76,26 +91,41 @@ class Fetcher:
     timeout: float = DEFAULT_TIMEOUT
     tokens: Mapping[str, str] = field(default_factory=dict)
 
-    def get(self, url: str, *, max_bytes: int = DEFAULT_MAX_BYTES, accept: str = "application/json") -> bytes:
-        """Returns the body of a GET request.
+    def get(self, url: str, *, max_bytes: int = DEFAULT_MAX_BYTES, accept: str = "application/json",
+            headers: Mapping[str, str] | None = None) -> bytes:
+        """Returns the body of a GET request. Each of headers goes to this request's host only.
 
         Raises:
             FetchError: If the host is not allowed, the request fails, or the body passes max_bytes.
         """
-        return self._send(urllib.request.Request(url, method="GET"), max_bytes, accept)
+        return self._send(urllib.request.Request(url, method="GET"), max_bytes, accept, headers)[0]
 
     def post(self, url: str, body: bytes, *, max_bytes: int = DEFAULT_MAX_BYTES,
-             content_type: str = "application/json") -> bytes:
-        """Returns the body of a POST request.
+             content_type: str = "application/json", accept: str = "application/json",
+             headers: Mapping[str, str] | None = None) -> bytes:
+        """Returns the body of a POST request. Each of headers goes to this request's host only.
 
         Raises:
             FetchError: If the host is not allowed, the request fails, or the body passes max_bytes.
         """
         request = urllib.request.Request(url, data=body, method="POST")
         request.add_header("Content-Type", content_type)
-        return self._send(request, max_bytes, "application/json")
+        return self._send(request, max_bytes, accept, headers)[0]
 
-    def _send(self, request: urllib.request.Request, max_bytes: int, accept: str) -> bytes:
+    def head(self, url: str, *, accept: str = "application/json",
+             headers: Mapping[str, str] | None = None) -> dict[str, str]:
+        """Returns the headers of a HEAD request, with lower-case names. A HEAD request reads no body.
+
+        A registry counts a GET of an image's manifest as a pull, and not a HEAD, so ForePass reads a digest with
+        HEAD.
+
+        Raises:
+            FetchError: If the host is not allowed or the request fails.
+        """
+        return self._send(urllib.request.Request(url, method="HEAD"), 0, accept, headers)[1]
+
+    def _send(self, request: urllib.request.Request, max_bytes: int, accept: str,
+              headers: Mapping[str, str] | None = None) -> tuple[bytes, dict[str, str]]:
         parts = urllib.parse.urlsplit(request.full_url)
         host = parts.hostname or ""
         if parts.scheme != "https" or host not in self.hosts:
@@ -107,15 +137,18 @@ class Fetcher:
         if token:
             # An unredirected header stays off a request that a redirect makes.
             request.add_unredirected_header("Authorization", f"Bearer {token}")
+        for name, value in (headers or {}).items():
+            request.add_unredirected_header(name, value)
         opener = urllib.request.build_opener(_SameHost())
         try:
             with opener.open(request, timeout=self.timeout) as response:
-                data = response.read(max_bytes + 1)
+                data = response.read(max_bytes + 1) if request.get_method() != "HEAD" else b""
+                answer = {name.lower(): value for name, value in response.headers.items()}
         except urllib.error.HTTPError as error:
-            raise FetchError(f"{host} answered HTTP {error.code} for {parts.path}.") from error
+            raise FetchError(f"{host} answered HTTP {error.code} for {parts.path}.", error.code) from error
         except (urllib.error.URLError, OSError, ValueError) as error:
             reason = getattr(error, "reason", error)
             raise FetchError(f"ForePass could not reach {host}: {reason}.") from error
-        if len(data) > max_bytes:
+        if len(data) > max_bytes and request.get_method() != "HEAD":
             raise FetchError(f"{host} sent more than {max_bytes} bytes for {parts.path}, so ForePass stopped.")
-        return data
+        return data, answer

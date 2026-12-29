@@ -218,7 +218,7 @@ class Advisories:
 
     # GitHub's API -----------------------------------------------------------------------------------------------
 
-    def _github_get(self, url: str) -> object:
+    def github_get(self, url: str) -> object:
         """Returns a JSON answer of GitHub's API. After a refusal for its limit, each later call is skipped.
 
         Raises:
@@ -354,7 +354,7 @@ class Advisories:
             query = urllib.parse.urlencode({"ecosystem": ecosystem, "affects": f"{name}@{part.version}",
                                             "per_page": 100})
             try:
-                answer = self._github_get(f"{GITHUB}/advisories?{query}")
+                answer = self.github_get(f"{GITHUB}/advisories?{query}")
             except (http_fetch.FetchError, json.JSONDecodeError) as error:
                 self.outcome.unchecked.append(Unchecked(subject=_subject(part), source="ghsa",
                                                         reason=plain(str(error)).rstrip(".")))
@@ -393,7 +393,7 @@ class Advisories:
             advisories: list[object] = []
             try:
                 for page in range(1, 11):
-                    answer = self._github_get(f"{GITHUB}/repos/{owner_name}/security-advisories?state=published"
+                    answer = self.github_get(f"{GITHUB}/repos/{owner_name}/security-advisories?state=published"
                                               f"&per_page=100&page={page}")
                     batch = answer if isinstance(answer, list) else []
                     advisories += batch
@@ -593,7 +593,7 @@ class Advisories:
             return _day(text.strip())
         if kind == "github" and part.tag:
             tag = part.tag.replace(_bare(part.version).removeprefix("v"), version.removeprefix("v"))
-            data = self._github_get(f"{GITHUB}/repos/{path}/releases/tags/{urllib.parse.quote(tag, safe='')}")
+            data = self.github_get(f"{GITHUB}/repos/{path}/releases/tags/{urllib.parse.quote(tag, safe='')}")
             return _day(data["published_at"]) if isinstance(data, dict) else None
         # An Ubuntu package's date would come from Launchpad's history, which the record does not need yet.
         del qualifiers
@@ -636,7 +636,7 @@ class Advisories:
                                               accept="application/json"))
             return str(data["normal-version"][0])
         if kind == "github" and part.tag:
-            data = self._github_get(f"{GITHUB}/repos/{path}/releases/latest")
+            data = self.github_get(f"{GITHUB}/repos/{path}/releases/latest")
             tag = str(data["tag_name"]) if isinstance(data, dict) else ""
             # The pinned tag, such as pmd_releases/7.30.0, shows where the version sits in a tag of the project.
             prefix = part.tag[: len(part.tag) - len(_bare(part.version))] if part.tag.endswith(

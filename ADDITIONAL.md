@@ -149,9 +149,16 @@ The same day, the user narrowed "each part" to the parts that a Dockerfile or bu
 
 On 28 December 2026 the user chose how `forepass tools check` reads NVD (#491). NVD's CVEs reach the check through OSV, which converts them into records with commit ranges, and ForePass asks OSV by each part's recorded commit. ForePass reads NVD itself for the severity of each CVE. A search of NVD by CPE runs as well when the global setting `tools_check_nvd_cpe = true` allows it, which is off by default. It reads the CPEs that a person chose for each part in `tools.parts.toml`, or "none". NVD's search returns CVEs for other versions, so ForePass applies each CVE's own configuration with the CPE matching rules of NIST IR 7696.
 
-On 28 December 2026 the user made three more choices for `forepass tools check`. First, a list of reviewed advisories, like the accepted-risk register for targets, keeps a known advisory with no fix from failing each run (#498). Each entry has a reason and a review date, and it stops applying when the pin changes, a fix appears, or the date passes. Second, ForePass's own runtime dependencies in `pyproject.toml` are parts of the record, used by `forepass` (#499). When a tool's image pins the same package at the same version, the two share one part, which names both files.
+On 28 December 2026 the user made three more choices for `forepass tools check`. First, a list of reviewed advisories, like the accepted-risk register for targets, keeps a known advisory with no fix from failing each run (#498). Each entry has a reason and a review date, and it stops applying when the pin changes, a fix appears, or the date passes. Second, ForePass's own runtime dependencies in `pyproject.toml` are parts of the record, used by `forepass` (#499). When a tool's image pins the same package at the same version, the two share one part, which names both files. Third, the user approved the upgrade of ASM to 9.11.1 in the PIT image, which fixes CVE-2026-112046 (#495).
 
-On 29 December 2026 two more cases end a review (#498). A source names a commit that fixes the advisory, or a release past the pin appears. A source can lag behind a fix, as for PyYAML 6.0.5. A newer release is not a known fix, so the global setting `tools_reviewed_lapse_on_release`, true by default, decides that case. Third, the user approved the upgrade of ASM to 9.11.1 in the PIT image, which fixes CVE-2026-112046 (#495).
+On 29 December 2026 two more cases end a review (#498). A source names a commit that fixes the advisory, or a release past the pin appears. A source can lag behind a fix, as for PyYAML 6.0.5. A newer release is not a known fix, so the global setting `tools_reviewed_lapse_on_release`, true by default, decides that case.
+
+On 29 December 2026 the user chose the rules of the source `watch` of `forepass tools check` (#492). These are its definitions:
+
+- A repository is inactive when GitHub's `pushed_at` is more days ago than the global setting `tools_check_inactive_days`, which is 365 by default.
+- A change of maintainers is any name added to or removed from the list of the package's registry. The lists are PyPI's roles, npm's collaborators with write access, NuGet's owners, and Hackage's maintainers. The first list is from 29 December 2026.
+- A tag in an image's reference floats, and a newer build behind it is an item that sets the exit status. A release's tag, in the field `image_tag`, should never move.
+- Each kind of the source is an item that sets the exit status. An entry of `tools.reviewed.toml` can cover one by part and kind, with the state that it reviewed.
 
 ## Work tracking
 

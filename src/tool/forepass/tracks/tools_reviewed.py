@@ -46,9 +46,17 @@ from forepass.core.errors import ForePassError
 from forepass.tracks.tools_check import ADVISORY_SOURCES, Item, Outcome
 
 FILE_NAME = "tools.reviewed.toml"
-# The kinds of item that an entry can cover.
+# The kinds of item that an entry of an advisory can cover.
 _ADVISORY_KINDS = ("advisory", "advisory-unread")
-_KEYS = ("parts", "version", "advisory", "reason", "reviewed", "review_by")
+# The kinds of item of the source "watch" that an entry of a kind can cover (#492). Each kind in _STATEFUL has a
+# state, such as a new license or digest, which the entry must name.
+WATCH_KINDS = ("repository-archived", "repository-inactive", "repository-moved", "repository-gone", "owner-changed",
+               "license-changed", "tag-moved", "tag-gone", "image-newer-build", "image-tag-moved", "image-tag-gone",
+               "maintainers-changed")
+_STATEFUL = ("repository-moved", "owner-changed", "license-changed", "tag-moved", "image-newer-build",
+             "image-tag-moved", "maintainers-changed")
+_KEYS = ("parts", "version", "reason", "reviewed", "review_by")
+_OPTIONAL = ("advisory", "kind", "state")
 _ID = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+$")
 # The sources whose advisories an entry can match. A stale entry counts only when each of them read each part.
 _MATCHING_SOURCES = ("osv", "ghsa", "repository")
@@ -60,8 +68,11 @@ class Review:
 
     Attributes:
         parts: The names of the parts in the record that it covers.
-        version: Their pinned version when the person reviewed it, as the record's package URL gives it.
-        advisory: One ID of the advisory, such as a CVE or a GHSA ID.
+        version: Their pin when the person reviewed it: the version that the package URL gives, or an image's
+            digest.
+        advisory: One ID of the advisory, such as a CVE or a GHSA ID. Empty for an entry of a kind.
+        kind: The kind of an item of the source "watch", such as "repository-inactive". Empty for an advisory.
+        state: For a kind with a state, the state that the person reviewed, such as "Apache-2.0".
         reason: Why the advisory does not need a change now, as the person verified it.
         reviewed: The day of the review.
         review_by: The day by which someone must review it again.
@@ -73,6 +84,13 @@ class Review:
     reason: str
     reviewed: date
     review_by: date
+    kind: str = ""
+    state: str = ""
+
+    @property
+    def subject(self) -> str:
+        """Returns what the entry reviews, such as "CVE-2026-1" or "repository-inactive"."""
+        return self.advisory or self.kind
 
 
 @dataclass
@@ -116,29 +134,39 @@ def load(path: Path, parts: Sequence[tool_parts.Part]) -> list[Review]:
 def _review(entry: object, label: str, names: set[str]) -> Review:
     if not isinstance(entry, dict):
         raise ForePassError(f"{label} is not a table.")
-    unknown = sorted(set(entry) - set(_KEYS))
+    unknown = sorted(set(entry) - set(_KEYS) - set(_OPTIONAL))
     missing = [key for key in _KEYS if key not in entry]
     if unknown or missing:
         problem = f"the unknown key {unknown[0]}" if unknown else f"no {missing[0]}"
-        raise ForePassError(f"{label} has {problem}. Each entry has {', '.join(_KEYS)}.")
+        raise ForePassError(f"{label} has {problem}. Each entry has {', '.join(_KEYS)}, and advisory or kind.")
+    if ("advisory" in entry) == ("kind" in entry):
+        raise ForePassError(f"{label} names an advisory or a kind, and not both.")
     parts = entry["parts"]
     if not isinstance(parts, list) or not parts or not all(isinstance(name, str) for name in parts):
         raise ForePassError(f"{label} has no list of part names in parts.")
     strange = [name for name in parts if name not in names]
     if strange:
         raise ForePassError(f"{label} names the part {strange[0]}, which tools.parts.toml does not hold.")
-    for key in ("version", "advisory", "reason"):
+    for key in ("version", "reason", *[key for key in _OPTIONAL if key in entry]):
         if not isinstance(entry[key], str) or not entry[key].strip():
             raise ForePassError(f"{label} has no text in {key}.")
-    if not _ID.fullmatch(entry["advisory"]):
+    if "advisory" in entry and not _ID.fullmatch(entry["advisory"]):
         raise ForePassError(f"{label} has the advisory {entry['advisory']}, which is not an ID such as CVE-2026-1.")
+    if "advisory" in entry and "state" in entry:
+        raise ForePassError(f"{label} names a state, which only an entry of a kind has.")
+    if "kind" in entry and entry["kind"] not in WATCH_KINDS:
+        raise ForePassError(f"{label} has the kind {entry['kind']}, which is not one of {', '.join(WATCH_KINDS)}.")
+    if "kind" in entry and (entry["kind"] in _STATEFUL) != ("state" in entry):
+        need = "names the state that it reviewed" if entry["kind"] in _STATEFUL else "has no state"
+        raise ForePassError(f"{label} has the kind {entry['kind']}, whose entry {need}.")
     for key in ("reviewed", "review_by"):
         if not isinstance(entry[key], date):
             raise ForePassError(f"{label} has no date in {key}, such as 2026-12-29.")
     if entry["review_by"] <= entry["reviewed"]:
         raise ForePassError(f"{label} has a review_by date that is not after its reviewed date.")
-    return Review(parts=tuple(parts), version=entry["version"], advisory=entry["advisory"],
-                  reason=entry["reason"].strip(), reviewed=entry["reviewed"], review_by=entry["review_by"])
+    return Review(parts=tuple(parts), version=entry["version"], advisory=entry.get("advisory", ""),
+                  reason=entry["reason"].strip(), reviewed=entry["reviewed"], review_by=entry["review_by"],
+                  kind=entry.get("kind", ""), state=entry.get("state", ""))
 
 
 def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_parts.Part], sources: Sequence[str],
@@ -153,7 +181,7 @@ def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_part
         today: The day of the run.
         lapse_on_release: Whether a release past the pin ends a review, from tools_reviewed_lapse_on_release.
     """
-    versions = {part.name: part.version for part in parts}
+    versions = {part.name: pin(part) for part in parts}
     applied = Applied()
     used: set[int] = set()
     kept: list[Item] = []
@@ -165,7 +193,7 @@ def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_part
                 used.add(partial)
                 missed = sorted(set(item.parts) - set(reviews[partial].parts))
                 item = replace(item, detail=f"{item.detail} The review of {reviews[partial].reviewed.isoformat()}"
-                                            f" does not name {', '.join(missed)}, so it does not cover the advisory.")
+                                            f" does not name {', '.join(missed)}, so it does not cover it.")
             kept.append(item)
             continue
         used.add(index)
@@ -176,34 +204,43 @@ def apply(outcome: Outcome, reviews: Sequence[Review], parts: Sequence[tool_part
                                              f" applies, since {lapse}."))
         else:
             applied.reviewed.append((item, review))
-    complete = all(name in sources for name in _MATCHING_SOURCES) and not any(
+    advisories_read = all(name in sources for name in _MATCHING_SOURCES) and not any(
         entry.source in ADVISORY_SOURCES for entry in outcome.unchecked)
-    if complete:
-        for index, review in enumerate(reviews):
-            if index not in used:
-                kept.append(Item(
-                    kind="reviewed-stale", subject=f"the review of {review.advisory} for {', '.join(review.parts)}",
-                    detail=f"It covers no advisory of this run, so remove it from {FILE_NAME}.",
-                ))
+    watch_read = "watch" in sources and not any(entry.source == "watch" for entry in outcome.unchecked)
+    for index, review in enumerate(reviews):
+        if index not in used and (advisories_read if review.advisory else watch_read):
+            kept.append(Item(
+                kind="reviewed-stale", subject=f"the review of {review.subject} for {', '.join(review.parts)}",
+                detail=f"It covers nothing that this run found, so remove it from {FILE_NAME}.",
+            ))
     outcome.items = kept
     return applied
 
 
+def pin(part: tool_parts.Part) -> str:
+    """Returns what an entry's version names for a part: the package's version, or the image's digest."""
+    return part.version if part.package else part.image.rsplit("@", 1)[-1]
+
+
+def _same_subject(item: Item, review: Review) -> bool:
+    if review.advisory:
+        return item.kind in _ADVISORY_KINDS and review.advisory in item.ids
+    return item.kind == review.kind
+
+
 def _covering(item: Item, reviews: Sequence[Review]) -> int | None:
-    if item.kind not in _ADVISORY_KINDS or not item.parts:
+    if not item.parts:
         return None
     for index, review in enumerate(reviews):
-        if review.advisory in item.ids and set(item.parts) <= set(review.parts):
+        if _same_subject(item, review) and set(item.parts) <= set(review.parts):
             return index
     return None
 
 
 def _partial(item: Item, reviews: Sequence[Review]) -> int | None:
-    """Returns the review of the item's advisory that names some of its parts, but not each one."""
-    if item.kind not in _ADVISORY_KINDS:
-        return None
+    """Returns the review of the item that names some of its parts, but not each one."""
     for index, review in enumerate(reviews):
-        if review.advisory in item.ids and set(item.parts) & set(review.parts):
+        if _same_subject(item, review) and set(item.parts) & set(review.parts):
             return index
     return None
 
@@ -213,6 +250,8 @@ def _lapse(item: Item, review: Review, versions: dict[str, str], today: date, la
     moved = [name for name in item.parts if versions.get(name) != review.version]
     if moved:
         return f"the pin of {moved[0]} is now {versions.get(moved[0], 'gone')}, not {review.version}"
+    if review.kind and item.state != review.state:
+        return f"the state is now {item.state}, not {review.state}"
     if item.fixed:
         return f"a source names {item.fixed} as its fix"
     if item.fixed_commit:

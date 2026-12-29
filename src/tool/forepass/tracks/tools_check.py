@@ -50,6 +50,11 @@ SOURCES: dict[str, tuple[str, ...]] = {
     "repository": ("api.github.com",),
     "nvd": ("services.nvd.nist.gov",),
     "kev": ("www.cisa.gov",),
+    # The state of each part against its baseline (#492): its repository, its tag, its image tag, and its
+    # maintainers.
+    "watch": ("api.github.com", "github.com", "gitlab.ow2.org", "registry-1.docker.io", "auth.docker.io", "ghcr.io",
+              "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org", "azuresearch-usnc.nuget.org",
+              "azuresearch-ussc.nuget.org", "hackage.haskell.org"),
 }
 # The sources that find advisories. With any of them, the command also reads each registry, for a fix's date and
 # for the newest release.
@@ -108,6 +113,8 @@ class Item:
         fixed: For an advisory, the least version past the pin that fixes it, or empty.
         fixed_commit: For an advisory with no fixed version, whether a commit after the pinned one fixes it.
         newest: For an advisory with no fixed version, the newest release past the pin, which may hold a fix.
+        state: For an item of the source "watch", the state that it saw, such as a new license or digest. A review
+            of the item names it, so a review ends when the state changes again.
     """
 
     kind: str
@@ -118,6 +125,7 @@ class Item:
     fixed: str = ""
     fixed_commit: bool = False
     newest: str = ""
+    state: str = ""
 
 
 @dataclass(frozen=True)
@@ -213,6 +221,8 @@ def run_tools_check(
                             f" {', '.join(SOURCES)}.")
     config.github_login()
     config.tools_check_nvd_cpe()
+    config.tools_reviewed_lapse_on_release()
+    config.tools_check_inactive_days()
     outcome = Outcome()
     if not config.tools_check_network():
         for name in chosen:
@@ -237,9 +247,9 @@ def run_tools_check(
     if "ubuntu" in chosen:
         pins = ubuntu_pins(template or test_vm.files_dir() / "forepass-tests.yaml", parts, outcome)
         _check_ubuntu(client, pins, outcome)
-    if advisory or "kev" in chosen:
+    if advisory or "kev" in chosen or "watch" in chosen:
         token = None
-        if {"ghsa", "repository"} & set(chosen):
+        if {"ghsa", "repository", "watch"} & set(chosen):
             token = github_token(config.github_login(), os.environ if environ is None else environ)
         github = github_fetcher or http_fetch.Fetcher(hosts=hosts, tokens={GITHUB_HOST: token} if token else {})
         checker = tools_advisories.Advisories(client=client, github=github, outcome=outcome, token=bool(token),
@@ -257,7 +267,12 @@ def run_tools_check(
         severities = checker.nvd_severity(cves) if "nvd" in chosen else {}
         catalog = checker.kev() if "kev" in chosen else None
         checker.items(found, severities, catalog)
-    if advisory and reviews:
+        if "watch" in chosen:
+            from forepass.tracks import tools_watch
+
+            tools_watch.Watch(client=client, github_get=checker.github_get, outcome=outcome,
+                              today=today or date.today(), inactive_days=config.tools_check_inactive_days()).run(parts)
+    if (advisory or "watch" in chosen) and reviews:
         from forepass.tracks import tools_reviewed
 
         outcome.reviewed = tools_reviewed.apply(outcome, reviews, parts, chosen, today or date.today(),

@@ -46,11 +46,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "tool"))
 # The imports below follow the path above.
 from forepass.core import http_fetch, tool_parts
 from forepass.core.errors import ForePassError
-from forepass.tracks import tools_check
+from forepass.tracks import tools_check, tools_watch
 
 HOSTS = frozenset({
     "repo1.maven.org", "pypi.org", "registry.npmjs.org", "api.nuget.org", "proxy.golang.org", "hackage.haskell.org",
-    "api.github.com", "api.launchpad.net",
+    "api.github.com", "api.launchpad.net", "azuresearch-usnc.nuget.org", "azuresearch-ussc.nuget.org",
 })
 _CENTRAL = "https://repo1.maven.org/maven2"
 _POM = "{http://maven.apache.org/POM/4.0.0}"
@@ -285,6 +285,17 @@ def refresh(part: tool_parts.Part, client: http_fetch.Fetch, github: http_fetch.
                        by_hand=tuple(name for name in part.by_hand if name not in ("license", "declared_license")))
     repository, license_name = declared(client, part)
     changes: dict[str, object] = {}
+    if part.purl_type in tool_parts.MAINTAINER_TYPES:
+        # The names that may publish the package. The first list is the baseline, and a later change is a note, as
+        # the source "watch" of tools check reports it.
+        names = tools_watch.maintainers(client, part)
+        if not names:
+            notes.append(f"{part.name}: the registry named no maintainers.")
+        elif not part.maintainers:
+            changes["maintainers"] = names
+        elif names != part.maintainers:
+            notes.append(f"{part.name}: the maintainers are now {', '.join(names)}, not"
+                         f" {', '.join(part.maintainers)}.")
     if part.purl_type == "deb" and not part.note:
         changes["note"] = "An Ubuntu package. Ubuntu's archive is its source, so it has no repository of its own."
     if license_name and part.declared_license != license_name and "declared_license" not in part.by_hand:

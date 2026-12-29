@@ -267,6 +267,7 @@ _SETTINGS: dict[str, SettingSpec] = {
     # that is off by default (#491).
     "tools_check_nvd_cpe": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     "tools_reviewed_lapse_on_release": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
+    "tools_check_inactive_days": SettingSpec(SettingKind.GLOBAL, MergeStrategy.REPLACE),
     # Permission settings grant access and belong to the per-target file only.
     "profiles": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
     "network": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
@@ -1003,6 +1004,20 @@ class Configuration:
         value = self.raw.get("tools_reviewed_lapse_on_release", True)
         if not isinstance(value, bool):
             raise ForePassError("The setting 'tools_reviewed_lapse_on_release' expects true or false.")
+        return value
+
+    def tools_check_inactive_days(self) -> int:
+        """Returns the days with no push after which `forepass tools check` reports a part's repository as inactive.
+
+        It is 365 by default, as the user chose on 29 December 2026.
+
+        Raises:
+            ForePassError: If the value is not a whole number from 1 to 3650.
+        """
+        value = self.raw.get("tools_check_inactive_days", 365)
+        if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 3650:
+            raise ForePassError("The setting 'tools_check_inactive_days' expects a whole number of days from 1 to"
+                                " 3650.")
         return value
 
     def github_login(self) -> str:
@@ -1871,6 +1886,7 @@ _APPEND_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "github_login": lambda config: config.github_login(),
     "tools_check_nvd_cpe": lambda config: config.tools_check_nvd_cpe(),
     "tools_reviewed_lapse_on_release": lambda config: config.tools_reviewed_lapse_on_release(),
+    "tools_check_inactive_days": lambda config: config.tools_check_inactive_days(),
     "pit_threads": lambda config: config.pit_threads(),
     "pit_timeout_minutes": lambda config: config.pit_timeout_minutes(),
     "mutate_modules": lambda config: config.mutate_modules(),

@@ -68,6 +68,7 @@ named_in = ["containers/dotnet/Dockerfile"]
 [[part]]
 name = "trufflehog image"
 image = "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
+image_tag = "3.100.1"
 used_by = ["trufflehog"]
 named_in = ["tools.lock"]
 
@@ -88,6 +89,7 @@ repository_id = 77726177
 [[part]]
 name = "hadolint image"
 image = "hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
+image_tag = "v2.16.1"
 used_by = ["hadolint"]
 named_in = ["tools.lock"]
 
@@ -108,6 +110,7 @@ repository_id = 46234189
 [[part]]
 name = "sqlfluff image"
 image = "sqlfluff/sqlfluff@sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa"
+image_tag = "4.6.0"
 used_by = ["sqlfluff"]
 named_in = ["tools.lock"]
 
@@ -125,10 +128,12 @@ license = "MIT"
 declared_license = "MIT License"
 owner_id = 71874918
 repository_id = 155790228
+maintainers = ["alanmcruickshank", "nolanbconaway", "organization:SQLFluff"]
 
 [[part]]
 name = "dclint image"
 image = "zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77"
+image_tag = "3.1.0"
 used_by = ["dclint"]
 named_in = ["tools.lock"]
 
@@ -146,10 +151,12 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 4151869
 repository_id = 845738739
+maintainers = ["zavoloklom"]
 
 [[part]]
 name = "kics image"
 image = "checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120"
+image_tag = "v2.2.3"
 used_by = ["kics"]
 named_in = ["tools.lock"]
 
@@ -170,6 +177,7 @@ repository_id = 278200746
 [[part]]
 name = "gitleaks image"
 image = "ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+image_tag = "v8.30.1"
 used_by = ["gitleaks"]
 named_in = ["tools.lock"]
 
@@ -688,6 +696,7 @@ license = "GPL-3.0"
 declared_license = "GPL-3"
 owner_id = 2818758
 repository_id = 6731432
+maintainers = ["koala_man", "vidarhol"]
 
 [[part]]
 name = "compose"
@@ -809,6 +818,7 @@ license = "Apache-2.0"
 declared_license = "Apache-2.0"
 owner_id = 8749848
 repository_id = 131129792
+maintainers = ["chair6", "ericwb", "organization:PyCQA", "tkelsey"]
 
 [[part]]
 name = "detect-secrets"
@@ -824,6 +834,7 @@ license = "Apache-2.0"
 declared_license = "Apache Software License"
 owner_id = 49071
 repository_id = 113111650
+maintainers = ["KevinHock", "domanchi", "yelplabs"]
 
 [[part]]
 name = "ruff"
@@ -839,6 +850,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 115962839
 repository_id = 523043277
+maintainers = ["astral-bot", "crmarsh", "sarasklenka", "zanie"]
 
 [[part]]
 name = "jinja2"
@@ -854,6 +866,7 @@ license = "BSD-3-Clause"
 declared_license = "BSD License"
 owner_id = 16748505
 repository_id = 994551
+maintainers = ["organization:pallets"]
 
 [[part]]
 name = "markupsafe"
@@ -868,6 +881,7 @@ license = "BSD-3-Clause"
 declared_license = "BSD-3-Clause"
 owner_id = 16748505
 repository_id = 734244
+maintainers = ["organization:pallets"]
 
 [[part]]
 name = "pyflakes"
@@ -882,6 +896,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 8749848
 repository_id = 18508013
+maintainers = ["asottile", "bitglue", "flox"]
 
 [[part]]
 name = "djlint"
@@ -899,6 +914,7 @@ owner_id = 154460599
 repository_id = 385344359
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["christopher.pickering", "monosans"]
 
 [[part]]
 name = "click"
@@ -913,6 +929,7 @@ license = "BSD-3-Clause"
 declared_license = "BSD-3-Clause"
 owner_id = 16748505
 repository_id = 19103692
+maintainers = ["organization:pallets"]
 
 [[part]]
 name = "cssbeautifier"
@@ -929,6 +946,7 @@ owner_id = 22065016
 repository_id = 84822
 note = "The repository was written by hand. PyPI names only a homepage, and setup-js.py and setup-css.py at the tag v2.0.3 of beautifier/js-beautify build both packages."
 by_hand = ["repository"]
+maintainers = ["bitwiseman"]
 
 [[part]]
 name = "editorconfig"
@@ -945,6 +963,7 @@ owner_id = 1165674
 repository_id = 3612826
 note = "The license file names BSD-2-Clause, and the PSF license for fnmatch.py and ini.py. The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["treyhunner", "xuhdev"]
 
 [[part]]
 name = "jsbeautifier"
@@ -961,6 +980,7 @@ owner_id = 22065016
 repository_id = 84822
 note = "The repository was written by hand. PyPI names only a homepage, and setup-js.py and setup-css.py at the tag v2.0.3 of beautifier/js-beautify build both packages."
 by_hand = ["repository"]
+maintainers = ["Richard.Bronosky", "bitwiseman"]
 
 [[part]]
 name = "json5"
@@ -977,6 +997,7 @@ owner_id = 513897
 repository_id = 32901126
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["dpranke"]
 
 [[part]]
 name = "pathspec"
@@ -991,6 +1012,7 @@ license = "MPL-2.0"
 declared_license = "Mozilla Public License 2.0 (MPL 2.0)"
 owner_id = 2126043
 repository_id = 14648551
+maintainers = ["cpburnz"]
 
 [[part]]
 name = "pyyaml"
@@ -1005,6 +1027,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 69535
 repository_id = 2700147
+maintainers = ["ingy", "nitzmahone", "tinita"]
 
 [[part]]
 name = "regex"
@@ -1021,6 +1044,7 @@ owner_id = 24500011
 repository_id = 309446978
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["mrabarnett"]
 
 [[part]]
 name = "typing-extensions"
@@ -1037,6 +1061,7 @@ owner_id = 1525981
 repository_id = 494077289
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["JelleZijlstra", "guido", "hauntsaninja", "ilevkivskyi", "jukkal", "srittau"]
 
 [[part]]
 name = "eslint"
@@ -1052,6 +1077,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 6019716
 repository_id = 11061773
+maintainers = ["eslintbot", "openjsfoundation"]
 
 [[part]]
 name = "@typescript-eslint/parser"
@@ -1066,6 +1092,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 46634674
 repository_id = 165536154
+maintainers = ["bradzacher", "jameshenry"]
 
 [[part]]
 name = "typescript-eslint"
@@ -1080,6 +1107,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 46634674
 repository_id = 165536154
+maintainers = ["bradzacher", "jameshenry"]
 
 [[part]]
 name = "typescript"
@@ -1094,6 +1122,7 @@ license = "Apache-2.0"
 declared_license = "Apache-2.0"
 owner_id = 6154722
 repository_id = 20929025
+maintainers = ["andrewbranch", "jakebailey", "microsoft-oss-releases", "microsoft1es", "typescript-bot", "typescript-deploys", "weswigham"]
 
 [[part]]
 name = "eslint-plugin-security"
@@ -1108,6 +1137,7 @@ license = "Apache-2.0"
 declared_license = "Apache-2.0"
 owner_id = 94557945
 repository_id = 45323325
+maintainers = ["eslint-community-bot", "michaeldeboey", "nzakas"]
 
 [[part]]
 name = "eslint-plugin-no-unsanitized"
@@ -1122,6 +1152,7 @@ license = "MPL-2.0"
 declared_license = "MPL-2.0"
 owner_id = 131524
 repository_id = 35539361
+maintainers = ["mozfreddyb"]
 
 [[part]]
 name = "ejs-lint"
@@ -1136,6 +1167,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 17342435
 repository_id = 56698186
+maintainers = ["ryanzim"]
 
 [[part]]
 name = "fastq"
@@ -1150,6 +1182,7 @@ license = "ISC"
 declared_license = "ISC"
 owner_id = 52195
 repository_id = 37368217
+maintainers = ["matteo.collina"]
 
 [[part]]
 name = "handlebars"
@@ -1164,6 +1197,7 @@ license = "MIT"
 declared_license = "MIT"
 owner_id = 19378685
 repository_id = 809601
+maintainers = ["erisds", "jaylinski", "knappi", "kpdecker", "lawnsea", "wycats"]
 
 [[part]]
 name = "nunjucks"
@@ -1178,6 +1212,7 @@ license = "BSD-2-Clause"
 declared_license = "BSD-2-Clause"
 owner_id = 131524
 repository_id = 5351666
+maintainers = ["carljm", "fdintino", "jlongster", "samypesse", "vecmezoni"]
 
 [[part]]
 name = "SecurityCodeScan.VS2019"
@@ -1192,6 +1227,7 @@ license = "LGPL-3.0"
 declared_license = "LGPL-3.0-or-later"
 owner_id = 34749455
 repository_id = 115854787
+maintainers = ["JarLob"]
 
 [[part]]
 name = "Roslynator.Analyzers"
@@ -1208,3 +1244,4 @@ owner_id = 9141961
 repository_id = 57153744
 note = "The license was written from the license file at the tag, since GitHub's API names none."
 by_hand = ["license"]
+maintainers = ["jpihrt"]

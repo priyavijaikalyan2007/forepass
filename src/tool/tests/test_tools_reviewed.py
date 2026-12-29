@@ -117,7 +117,7 @@ def test_an_entry_covers_a_merged_item_only_when_it_names_each_part(tmp_path: Pa
     path.write_text(one, encoding="utf-8")
     outcome, _ = _apply([merged], tools_reviewed.load(path, jars), parts=jars)
     assert [item.detail for item in outcome.items] == [
-        "ASM. The review of 2026-12-29 does not name asm-tree, so it does not cover the advisory."]
+        "ASM. The review of 2026-12-29 does not name asm-tree, so it does not cover it."]
     path.write_text(one.replace('["asm"]', '["asm", "asm-tree"]'), encoding="utf-8")
     outcome, applied = _apply([merged], tools_reviewed.load(path, jars), parts=jars)
     assert outcome.items == [] and len(applied.reviewed) == 1

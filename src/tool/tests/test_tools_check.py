@@ -13,8 +13,10 @@
 import json
 import os
 import subprocess
+import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -266,6 +268,43 @@ def test_the_client_reads_only_its_hosts_over_https_and_a_token_goes_to_its_own_
     with pytest.raises(http_fetch.FetchError, match="redirected to another host"):
         handler.redirect_request(request, None, 302, "Found", {}, "http://api.osv.dev/b")
     assert handler.redirect_request(request, None, 302, "Found", {}, "https://api.osv.dev/b") is not None
+
+
+def test_head_reads_headers_only_and_a_request_s_own_headers_stay_off_a_redirect(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[urllib.request.Request] = []
+
+    class _Answer:
+        def __init__(self) -> None:
+            self.headers = {"Docker-Content-Digest": "sha256:" + "a" * 64}
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, size: int = -1) -> bytes:
+            raise AssertionError("a HEAD request reads no body")
+
+    class _Opener:
+        def open(self, request: urllib.request.Request, timeout: float) -> _Answer:
+            seen.append(request)
+            if request.full_url.endswith("/gone"):
+                raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+            return _Answer()
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _Opener())
+    fetcher = http_fetch.Fetcher(hosts=frozenset({"registry-1.docker.io"}))
+    answer = fetcher.head("https://registry-1.docker.io/v2/library/x/manifests/1", accept="application/x",
+                          headers={"Authorization": "Bearer scoped"})
+    assert answer == {"docker-content-digest": "sha256:" + "a" * 64}
+    (request,) = seen
+    assert request.get_method() == "HEAD" and request.unredirected_hdrs["Authorization"] == "Bearer scoped"
+    assert "Authorization" not in request.headers
+    with pytest.raises(http_fetch.FetchError) as raised:
+        fetcher.head("https://registry-1.docker.io/v2/library/x/manifests/gone")
+    assert raised.value.status == 404
 
 
 @pytest.mark.parametrize(("left", "right", "order"), [

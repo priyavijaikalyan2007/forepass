@@ -72,7 +72,10 @@ class Part:
     Attributes:
         name: A short name, such as "pitest" or "eclipse-temurin 21".
         package: The package URL, such as "pkg:maven/org.pitest/pitest@1.31.0". Empty for an image.
-        image: The image reference with its digest. Empty for a package.
+        image: The image reference with its digest. Empty for a package. A tag in the reference, such as
+            "21-jdk-noble", floats: its owner moves it to each new build.
+        image_tag: For an image whose reference has no tag, the release's tag whose digest ForePass pinned, such
+            as "v2.16.1". A person writes it after checking the digest. A release's tag should never move.
         used_by: The identifiers of the tools in tools.lock that hold the part.
         main_of: The tool whose version the part is, such as "pit" for pitest. Empty for another part.
         named_in: The files that name the part, relative to the repository root.
@@ -97,6 +100,8 @@ class Part:
             came from.
         by_hand: The fields that a person wrote, such as "license" from the license file at the tag. The refresh
             script never changes them, and it clears them when the part's version changes.
+        maintainers: The names that may publish the package, from a registry that lists them: PyPI, npm, NuGet, or
+            Hackage. The refresh script fills them. The first list is from 29 December 2026, not from pin time.
     """
 
     name: str
@@ -116,6 +121,8 @@ class Part:
     by_hand: tuple[str, ...] = ()
     bundles: tuple[str, ...] = ()
     cpe: tuple[str, ...] = ()
+    image_tag: str = ""
+    maintainers: tuple[str, ...] = ()
 
     @property
     def purl_type(self) -> str:
@@ -130,13 +137,21 @@ class Part:
         match = _IMAGE.fullmatch(self.image)
         return (match.group("tag") or "") if match else ""
 
+    @property
+    def floats(self) -> bool:
+        """Returns whether the part is an image whose reference names a tag, which moves to each new build."""
+        return bool(self.image) and bool(self.version)
+
 
 # The fields that the refresh script fills, and that a person may write by hand.
-BASELINE = ("repository", "tag", "commit", "license", "declared_license", "owner_id", "repository_id")
+BASELINE = ("repository", "tag", "commit", "license", "declared_license", "owner_id", "repository_id", "maintainers")
+# The registries that list who may publish a package.
+MAINTAINER_TYPES = ("pypi", "npm", "nuget", "hackage")
 _ORDER = [item.name for item in fields(Part)]
-_IDENTITY = ("name", "package", "image", "used_by", "main_of", "named_in", "bundles", "cpe")
+_IDENTITY = ("name", "package", "image", "image_tag", "used_by", "main_of", "named_in", "bundles", "cpe")
 _ORDER = [*_IDENTITY, *[name for name in _ORDER if name not in _IDENTITY]]
 _CPE = re.compile(r"^cpe:2\.3:[aho]:[^:*]+:[^:*]+$")
+_TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 
 
 def purl(text: str) -> tuple[str, str, str, dict[str, str]]:
@@ -200,7 +215,7 @@ def _read(index: int, entry: object) -> Part:
         if item.name not in entry:
             continue
         value = entry[item.name]
-        if item.name in ("used_by", "named_in", "by_hand", "bundles", "cpe"):
+        if item.name in ("used_by", "named_in", "by_hand", "bundles", "cpe", "maintainers"):
             if not isinstance(value, list) or not all(isinstance(text, str) and text for text in value):
                 raise ForePassError(f"Part {index} of {FILE_NAME}: '{item.name}' is a list of names.")
             value = tuple(value)
@@ -250,6 +265,14 @@ def check(parts: Sequence[Part]) -> list[Part]:
                                 " cpe:2.3:a:vendor:product, or which is not [\"none\"].")
         if part.bundles and part.purl_type != "github":
             raise ForePassError(f"{label} names bundles, which only a release of a repository has.")
+        if part.image and not part.floats and not part.image_tag:
+            raise ForePassError(f"{label} is an image with no tag, so it needs image_tag, the release's tag whose"
+                                " digest ForePass pinned.")
+        if part.image_tag and (part.package or part.floats or not _TAG.fullmatch(part.image_tag)):
+            raise ForePassError(f"{label} has an image_tag, which only an image with no tag in its reference has.")
+        if part.maintainers and part.purl_type not in MAINTAINER_TYPES:
+            raise ForePassError(f"{label} has maintainers, which only a package of {', '.join(MAINTAINER_TYPES)}"
+                                " has.")
         if part.by_hand and not part.note:
             raise ForePassError(f"{label} has values written by hand, and no note that names their source.")
     return list(parts)

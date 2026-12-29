@@ -15,6 +15,8 @@ Created: 2026
 
 ### Added
 
+- The source `watch` of `forepass tools check` compares each part with its baseline (#492). It reports an archived, inactive, renamed, or moved repository, a new owner, and a new license on the default branch. It reports a moved tag, a newer build behind a floating image tag, a moved release's image tag, and a change of maintainers. It reads each image digest with HEAD, so no registry counts a pull. The global setting `tools_check_inactive_days` sets when a repository counts as inactive.
+- An entry of `tools.reviewed.toml` can cover an item of the source `watch`, by part and kind, with the state that it reviewed (#492).
 - `tools.reviewed.toml` records each advisory of ForePass's own parts that a person reviewed, so a known advisory no longer fails each run of `forepass tools check` (#498). An entry stops applying when its pin changes, when a source names a fix, or after its review date. The report lists each reviewed advisory with its reason, and it names each stale entry. The list holds the five open CVEs of Ubuntu noble's git and one of gitleaks, each with a reason from ForePass's own code.
 - `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
 - When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
