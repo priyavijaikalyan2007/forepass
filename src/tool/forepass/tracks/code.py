@@ -157,6 +157,8 @@ def run_code_track(
             target_path, _global_config_path(global_config), resolved_lock, runner
         )
 
+    # The setting is read before any runner, so a bad value stops the run before it writes anything.
+    unconfigured_exit = resolved_config.unconfigured_checks() == "exit-4"
     slice_paths = _slice_paths(target_path, paths, resolved_config, scope)
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = _output_root(target_path, output_root, resolved_config)
@@ -291,13 +293,16 @@ def run_code_track(
         layout=layout,
         results=results,
         report=report,
-        exit_code=_exit_code(report, results, force_success=force_success),
+        exit_code=_exit_code(report, results, force_success=force_success, unconfigured_exit=unconfigured_exit),
     )
 
 
 # The exit status of a run whose findings need no look, but one of whose required checks did not complete, as the user
 # chose on 29 December 2026 (#503). It matches `forepass tools check`.
 EXIT_INCOMPLETE = 3
+# The exit status of a run whose checks all completed, but one of which waits for a setting that the user has not
+# written, such as a network grant. The user chose it, and a setting that turns it off, on 29 December 2026.
+EXIT_UNCONFIGURED = 4
 
 
 def _exit_code(
@@ -306,12 +311,15 @@ def _exit_code(
     *,
     force_success: bool,
     optional_counts: bool = False,
+    unconfigured_exit: bool = True,
 ) -> int:
-    """Returns 1 for a new high finding, else 3 when a required check did not complete, else 0.
+    """Returns 1 for a new high finding, else 3 when a required check did not complete, else 4 when a check waits for
+    a setting, else 0.
 
-    A forced success returns 0 in each case. With optional_counts, a check that waits for the user's settings counts as
-    not complete too, as in `forepass mutate` and `forepass fuzz`, whose command names the one check that the user
-    wants.
+    A forced success returns 0 in each case. With optional_counts, a check that the user's settings leave off counts
+    as not complete, as in `forepass mutate` and `forepass fuzz`, whose command names the one check that the user
+    wants. Without unconfigured_exit, from the setting unconfigured_checks = "exit-0", a check that waits for a
+    setting gives 0.
     """
     if force_success:
         return 0
@@ -322,6 +330,8 @@ def _exit_code(
             return 1
     if any(base.incomplete(result) or (optional_counts and result.optional) for result in results):
         return EXIT_INCOMPLETE
+    if unconfigured_exit and any(base.awaits_setting(result) for result in results):
+        return EXIT_UNCONFIGURED
     return 0
 
 

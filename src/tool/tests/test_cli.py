@@ -97,3 +97,17 @@ def test_code_returns_status_3_when_a_needed_check_did_not_complete(
     monkeypatch.setattr(code, "run_code_track", lambda **_kwargs: outcome)
     assert cli.main(["code", str(tmp_path)]) == 3
     assert "exits with status 3" in capsys.readouterr().out
+
+
+def test_code_returns_status_4_when_a_check_waits_for_a_setting(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from types import SimpleNamespace
+
+    from forepass.tracks import code
+
+    outcome = SimpleNamespace(layout=SimpleNamespace(run_dir=tmp_path), results=[], exit_code=code.EXIT_UNCONFIGURED)
+    monkeypatch.setattr(code, "run_code_track", lambda **_kwargs: outcome)
+    assert cli.main(["code", str(tmp_path)]) == 4
+    out = capsys.readouterr().out
+    assert "exits with status 4" in out and 'unconfigured_checks = "exit-0"' in out

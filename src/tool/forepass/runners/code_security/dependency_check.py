@@ -479,7 +479,7 @@ class DependencyCheckRunner:
                 base.RunnerStatus.SKIPPED,
                 "Dependency-Check needs the NVD data, which needs the network. Grant it in the target's forepass.toml"
                 ' with [network] nvd = "download". ForePass then downloads the data and scans with no network.',
-            ))
+            ), declined=self._config.network_declined(NETWORK_GRANT))
         if mode not in SOURCES:
             return _result(
                 base.RunnerStatus.FAILED,

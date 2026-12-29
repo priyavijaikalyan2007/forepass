@@ -52,7 +52,8 @@ dotnet = "restore"
 
 With the permission, the runner restores with the network once, then builds
 offline with the network off. Without it, the runner skips and the report
-records why. A target with no .NET project or solution file is also skipped.
+records why. The run then exits with status 4, since the check waits for the
+grant. To keep the runner off and exit 0, set `dotnet = "none"`. See [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting). A target with no .NET project or solution file is also skipped.
 
 ## What it reports
 

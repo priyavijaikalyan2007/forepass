@@ -101,6 +101,8 @@ def test_infer_runs_by_default_and_the_setting_skips_it(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.SKIPPED
     assert "infer = false" in result.message
     assert runner.calls == []
+    # infer = false is the user's choice, so the skip does not wait for a setting.
+    assert result.declined and not base.awaits_setting(result)
 
 
 def test_the_settings_reject_a_value_of_the_wrong_kind() -> None:

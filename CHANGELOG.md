@@ -15,6 +15,9 @@ Created: 2026
 
 ### Added
 
+- A run whose checks all completed, but one of which waits for a setting, exits with status 4 (#518). Examples are a missing network grant and Java code with no build. The new setting `unconfigured_checks = "exit-0"` makes such a run exit 0.
+- A check that you disabled in writing, such as `infer = false` or a grant of "none", does not wait, so it gives no status 4. `not-tested.md` and `report.html` list it under "Checks that your settings disable". `run.json` marks each skip with `declined` or `awaits_setting`.
+
 - The source `watch` of `forepass tools check` reports each notice that a part is deprecated (#502). It reads the field of deprecation of npm, NuGet, Maven Central, PyPI, Go, and Hackage. It reads each repository's description, and the README of an inactive repository. An inactive repository with no notice is now listed, and it does not set the exit status, unless the new global setting `tools_check_inactive` is "item".
 - The source `watch` of `forepass tools check` compares each part with its baseline (#492). It reports an archived, inactive, renamed, or moved repository, a new owner, and a new license on the default branch. It reports a moved tag, a newer build behind a floating image tag, a moved release's image tag, and a change of maintainers. It reads each image digest with HEAD, so no registry counts a pull. The global setting `tools_check_inactive_days` sets when a repository counts as inactive.
 - An entry of `tools.reviewed.toml` can cover an item of the source `watch`, by part and kind, with the state that it reviewed (#492).

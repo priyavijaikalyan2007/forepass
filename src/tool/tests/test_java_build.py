@@ -765,3 +765,16 @@ def test_a_build_that_waits_for_the_user_is_optional_and_a_half_set_one_is_not(
     result = jb.JavaBuildRunner(stage).run(context)
     assert result.status is base.RunnerStatus.SKIPPED and result.optional is optional
     assert base.incomplete(result) is not optional
+
+
+def test_a_build_with_no_grant_waits_for_a_setting_and_a_grant_of_none_turns_it_off(tmp_path: Path) -> None:
+    # With no grant, the build waits for a setting, which gives exit status 4. With a grant of "none", the user
+    # disabled it, and each tool that reads class files is off by the same choice.
+    stage, context = _stage(tmp_path, {}, FakeRuntime())
+    waiting = jb.JavaBuildRunner(stage).run(context)
+    assert waiting.optional and not waiting.declined and base.awaits_setting(waiting)
+    stage, context = _stage(tmp_path / "none", {"network": {"maven": "none"}}, FakeRuntime())
+    off = jb.JavaBuildRunner(stage).run(context)
+    assert off.optional and off.declined and not base.awaits_setting(off)
+    tool = base.RunnerResult(tool_id="spotbugs", status=base.RunnerStatus.SKIPPED, sarif=None)
+    assert base.from_build(tool, stage.result(context)).declined

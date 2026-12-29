@@ -85,6 +85,8 @@ class RunnerResult:
             It looked, so its earlier findings are fixed, except in its unchecked paths.
         optional: Whether the runner skipped because the user's settings leave it off, such as a tool that waits for
             a network grant. Its earlier findings stay not checked, but the skip does not make the run incomplete.
+        declined: Whether the user's own setting disables the check, such as `infer = false` or a grant of "none".
+            An optional skip that the user did not decline waits for a setting, which gives exit status 4.
     """
 
     tool_id: str
@@ -95,6 +97,7 @@ class RunnerResult:
     unchecked_paths: frozenset[str] = frozenset()
     no_input: bool = False
     optional: bool = False
+    declined: bool = False
 
 
 def no_input(result: RunnerResult, unchecked_paths: frozenset[str] = frozenset()) -> RunnerResult:
@@ -108,9 +111,15 @@ def no_input(result: RunnerResult, unchecked_paths: frozenset[str] = frozenset()
     return dataclasses.replace(result, no_input=True, unchecked_paths=result.unchecked_paths | unchecked_paths)
 
 
-def optional(result: RunnerResult) -> RunnerResult:
-    """Marks a skipped result as one that the user's settings chose, such as Infer, which is off by default."""
-    return dataclasses.replace(result, optional=True)
+def optional(result: RunnerResult, *, declined: bool = False) -> RunnerResult:
+    """Marks a skipped result as one that the user's settings leave off.
+
+    Args:
+        result: The skipped result.
+        declined: Whether a setting that the user wrote disables the check, such as `infer = false`. Without it, the
+            check waits for a setting that the user has not written, such as a network grant.
+    """
+    return dataclasses.replace(result, optional=True, declined=declined)
 
 
 def from_build(result: RunnerResult, build: object) -> RunnerResult:
@@ -118,11 +127,13 @@ def from_build(result: RunnerResult, build: object) -> RunnerResult:
 
     Args:
         result: The tool's result when the build gave it nothing to read.
-        build: The build, with the fields no_input and optional.
+        build: The build, with the fields no_input, optional, and declined.
     """
     if getattr(build, "no_input", False):
         return no_input(result)
-    return optional(result) if getattr(build, "optional", False) else result
+    if getattr(build, "optional", False):
+        return optional(result, declined=bool(getattr(build, "declined", False)))
+    return result
 
 
 def incomplete(result: RunnerResult) -> bool:
@@ -137,6 +148,15 @@ def incomplete(result: RunnerResult) -> bool:
     if result.status is RunnerStatus.RAN:
         return False
     return not (result.no_input or result.optional)
+
+
+def awaits_setting(result: RunnerResult) -> bool:
+    """Returns whether a check is off only because it waits for a setting that the user has not written.
+
+    Such a check gives exit status 4 unless the setting unconfigured_checks is "exit-0". A check that the user turned
+    off, such as with `infer = false`, does not wait.
+    """
+    return result.optional and not result.declined and not incomplete(result)
 
 
 class UnreadableOutput(ForePassError):

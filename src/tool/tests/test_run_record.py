@@ -104,7 +104,9 @@ def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_
         base.RunnerResult(tool_id="maven", status=base.RunnerStatus.RAN, sarif=None, message="Maven ran.",
                           unchecked_units=frozenset({"/core"})),
         base.optional(base.RunnerResult(tool_id="infer", status=base.RunnerStatus.SKIPPED, sarif=None,
-                                        message="Infer is off.")),
+                                        message="Infer is off."), declined=True),
+        base.optional(base.RunnerResult(tool_id="osv-scanner", status=base.RunnerStatus.SKIPPED, sarif=None,
+                                        message="osv-scanner needs a grant.")),
         base.no_input(base.RunnerResult(tool_id="eslint", status=base.RunnerStatus.SKIPPED, sarif=None,
                                         message="No JavaScript.")),
     ]
@@ -114,17 +116,27 @@ def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_
     assert record["runners"] == [
         {"tool": "ruff", "status": "RAN", "complete": False, "unchecked_paths": ["src/broken.py"]},
         {"tool": "maven", "status": "RAN", "complete": False, "unchecked_units": ["/core"]},
-        {"tool": "infer", "status": "SKIPPED", "complete": True, "optional": True},
+        {"tool": "infer", "status": "SKIPPED", "complete": True, "optional": True, "declined": True},
+        {"tool": "osv-scanner", "status": "SKIPPED", "complete": True, "optional": True, "awaits_setting": True},
         {"tool": "eslint", "status": "SKIPPED", "complete": True, "no_input": True},
     ]
     text = layout.report_path("not_tested").read_text(encoding="utf-8")
     assert "Not checked, 1 file or folder(s): src/broken.py." in text
     assert "Not checked, 1 unit(s): /core." in text
-    assert "## Checks that your settings leave off\n\n- infer: Infer is off." in text
+    assert "## Checks that your settings disable\n\n- infer: Infer is off." in text
+    # A check that waits for a setting has its own section, which names exit status 4, and is not under "disable".
+    waiting = text.split("## Checks that wait for a setting", 1)[1].split("##", 1)[0]
+    assert "status 4" in waiting and "- osv-scanner: osv-scanner needs a grant." in waiting
+    assert "osv-scanner" not in text.split("## Checks that your settings disable", 1)[1].split("##", 1)[0]
     assert "## Checks with nothing to check\n\n- eslint: No JavaScript." in text
     # The summary's table says that ruff ran on part of the target, so a reader does not take it as clean.
     summary = layout.report_path("summary").read_text(encoding="utf-8")
     assert "| ruff | RAN | no | Ruff ran. |" in summary and "| infer | SKIPPED | off by your settings |" in summary
+    assert "| osv-scanner | SKIPPED | waits for a setting |" in summary
+    html = (layout.run_dir / "report.html").read_text(encoding="utf-8")
+    waiting_html = html.split("<h2>Checks that wait for a setting</h2>", 1)[1].split("<h2>", 1)[0]
+    assert "status 4" in waiting_html and "<code>osv-scanner</code>" in waiting_html
+    assert "<code>infer</code>" in html.split("<h2>Checks that your settings disable</h2>", 1)[1]
 
 
 def test_each_output_hash_matches_its_file(tmp_path: Path) -> None:

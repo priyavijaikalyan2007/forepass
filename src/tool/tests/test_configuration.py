@@ -177,6 +177,19 @@ def test_network_none_mode_is_not_a_grant() -> None:
     assert config.network_granted("dotnet") is False
 
 
+def test_a_grant_of_none_declines_and_a_missing_grant_does_not() -> None:
+    config = configuration.Configuration(raw={"network": {"osv": "none", "nvd": "download"}})
+    assert config.network_declined("osv") is True
+    assert config.network_declined("nvd") is False
+    assert config.network_declined("dotnet") is False
+    assert configuration.Configuration(raw={}).network_declined("osv") is False
+
+
+def test_unconfigured_checks_defaults_to_exit_4() -> None:
+    assert configuration.Configuration(raw={}).unconfigured_checks() == "exit-4"
+    assert configuration.Configuration(raw={"unconfigured_checks": "exit-0"}).unconfigured_checks() == "exit-0"
+
+
 def test_network_boolean_true_is_a_grant() -> None:
     config = configuration.Configuration(raw={"network": {"dotnet": True}})
     assert config.network_granted("dotnet") is True

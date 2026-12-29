@@ -443,7 +443,7 @@ class OsvScannerRunner:
                 "osv-scanner needs the OSV database, which needs the network once. Grant it in the target's"
                 ' forepass.toml with [network] osv = "download". ForePass then downloads the database and scans with'
                 " no network.",
-            ))
+            ), declined=self._config.network_declined(NETWORK_GRANT))
         layout = context.layout
         cache = layout.ensure_inside(layout.output_root / DATABASE_FOLDER)
         if cache.is_symlink():

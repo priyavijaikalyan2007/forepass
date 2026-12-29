@@ -301,6 +301,7 @@ class JavaBuild:
         no_input: Whether the target has no Java code, so nothing was built and no Java tool has anything to check.
         optional: Whether the user's settings leave the build off, as when no network grant allows it, so each tool
             that reads class files is off by the same choice (#503).
+        declined: Whether the user's own setting disables the build: each grant that it needs is "none".
         listed: For each Maven project of ForePass's own build whose dependencies Maven listed, and each Java
             project of its Gradle build, its folder and its dependencies, as `JavaModule.dependencies` holds them.
             It covers a project of `pom` packaging, and a module with no Java source, too.
@@ -319,6 +320,7 @@ class JavaBuild:
     workdir: Path | None = None
     no_input: bool = False
     optional: bool = False
+    declined: bool = False
     listed: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     artifacts: tuple[tuple[str, str], ...] = ()
     gradle_read: tuple[str, ...] = ()
@@ -505,6 +507,11 @@ class JavaBuildStage:
                 " set java_build_command and java_build_image in the per-target forepass.toml, or grant ForePass's"
                 f" own build with network = {{ {grants.replace(' and ', ', ')} }}.",
                 optional=True,
+                declined=all(
+                    self.config.network_declined(grant)
+                    for grant, present in ((NETWORK_GRANT, poms), (gradle_build.NETWORK_GRANT, gradle_roots))
+                    if present
+                ),
             )
         ungranted = ""
         if poms and not maven:

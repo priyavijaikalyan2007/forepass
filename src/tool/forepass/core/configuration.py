@@ -101,6 +101,9 @@ ERRORPRONE_SUPPRESSION_SCOPES = ("honored", "everywhere")
 # a CVSS score of 7.0 or more.
 DEPENDENCY_CHECK_LEVELS = ("kev", "score")
 SPOTBUGS_EFFORTS = ("min", "default", "max")
+# How a run exits when a check waits for a setting that the user has not written, such as a network grant: "exit-4",
+# the default, or "exit-0". The user chose exit status 4 and a setting on 29 December 2026.
+UNCONFIGURED_CHECKS = ("exit-4", "exit-0")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 # An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
 _ERRORPRONE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,99}")
@@ -307,6 +310,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "inline_suppressions": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     "note_categories": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     "compose_hardening": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
+    # Whether a check that waits for a setting gives exit status 4. The target decides, as for inline suppressions.
+    "unconfigured_checks": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,
@@ -1499,6 +1504,28 @@ class Configuration:
             return mode.strip().lower() not in ("", "none", "off")
         return bool(mode)
 
+    def network_declined(self, tool_id: str) -> bool:
+        """Returns whether the per-target configuration names a tool in the network table and grants it nothing.
+
+        A grant of "none" is the user's choice to leave the tool off, so its skip does not wait for a setting.
+
+        Args:
+            tool_id: The tool identifier to check, such as "osv".
+        """
+        table = self.raw.get("network")
+        return isinstance(table, Mapping) and tool_id in table and not self.network_granted(tool_id)
+
+    def unconfigured_checks(self) -> str:
+        """Returns how a run exits when a check waits for a setting that the user has not written.
+
+        "exit-4", the default, gives exit status 4, so a run that needs a grant or a build setting is not read as
+        clean. "exit-0" lists such checks in the reports and exits 0.
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        return _as_choice("unconfigured_checks", self.raw.get("unconfigured_checks", "exit-4"), UNCONFIGURED_CHECKS)
+
     def network_mode(self, tool_id: str) -> str:
         """Returns the mode that the per-target configuration grants a tool, in lower case, or "" for none.
 
@@ -1858,6 +1885,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "inline_suppressions": lambda key, value: _as_mode(key, value),
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
+    "unconfigured_checks": lambda key, value: _as_choice(key, value, UNCONFIGURED_CHECKS),
     "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
     "freemarker_output_format": lambda key, value: _as_freemarker_format(key, value),
     "java_build_command": lambda key, value: _as_java_build_command(key, value),

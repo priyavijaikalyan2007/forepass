@@ -216,6 +216,9 @@ def test_runner_skips_without_the_grant_and_says_how_to_grant_it(tmp_path: Path)
     assert result.status is base.RunnerStatus.SKIPPED
     assert '[network] nvd = "download"' in result.message
     assert fake.calls == []
+    assert base.awaits_setting(result)
+    declined = _run(tmp_path, fake, config=configuration.Configuration(raw={"network": {"nvd": "none"}}))
+    assert declined.declined and not base.awaits_setting(declined)
 
 
 def test_an_unknown_source_fails_and_names_the_values(tmp_path: Path) -> None:

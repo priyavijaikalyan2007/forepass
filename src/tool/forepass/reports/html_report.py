@@ -165,7 +165,8 @@ def _suppressions_section(report: NormalizationReport) -> str:
 def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
     """Renders what the run did not check: the checks that did not complete, and the checks that were off (#503)."""
     incomplete = [result for result in results if base.incomplete(result)]
-    chosen = [result for result in results if result.optional and not base.incomplete(result)]
+    waiting = [result for result in results if base.awaits_setting(result)]
+    chosen = [result for result in results if result.optional and result.declined and not base.incomplete(result)]
     parts: list[str] = []
     if incomplete:
         items = "".join(
@@ -177,11 +178,20 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
             "<h2>Checks that did not complete</h2><p>The run exits with status 3 unless a new high finding gives 1."
             f" not-tested.md lists each file that a check did not read.</p><ul>{items}</ul>"
         )
+    if waiting:
+        items = "".join(
+            f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in waiting
+        )
+        parts.append(
+            "<h2>Checks that wait for a setting</h2><p>The run exits with status 4, unless a new high finding gives 1"
+            " or an incomplete check gives 3. The setting unconfigured_checks = \"exit-0\" makes it exit 0.</p>"
+            f"<ul>{items}</ul>"
+        )
     if chosen:
         items = "".join(
             f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in chosen
         )
-        parts.append(f"<h2>Checks that your settings leave off</h2><ul>{items}</ul>")
+        parts.append(f"<h2>Checks that your settings disable</h2><ul>{items}</ul>")
     return "".join(parts)
 
 

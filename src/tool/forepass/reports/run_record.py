@@ -154,6 +154,10 @@ def _runner(result: base.RunnerResult) -> dict:
     entry: dict = {"tool": result.tool_id, "status": result.status.name, "complete": not base.incomplete(result)}
     if result.optional:
         entry["optional"] = True
+    if result.declined:
+        entry["declined"] = True
+    if base.awaits_setting(result):
+        entry["awaits_setting"] = True
     if result.no_input:
         entry["no_input"] = True
     if result.unchecked_paths:

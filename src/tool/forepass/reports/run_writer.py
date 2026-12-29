@@ -255,6 +255,8 @@ def _completeness(result: base.RunnerResult) -> str:
     """Says whether a runner's check completed, so a runner that ran on part of the target is not read as clean."""
     if base.incomplete(result):
         return "no"
+    if base.awaits_setting(result):
+        return "waits for a setting"
     if result.optional:
         return "off by your settings"
     return "nothing to check" if result.no_input else "yes"
@@ -294,7 +296,8 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
     """Lists what the run did not check: each incomplete check with its files and units, and each skip (#503)."""
     lines = ["# What this run did not test", ""]
     incomplete = [result for result in results if base.incomplete(result)]
-    chosen = [result for result in results if result.optional and not base.incomplete(result)]
+    waiting = [result for result in results if base.awaits_setting(result)]
+    chosen = [result for result in results if result.optional and result.declined and not base.incomplete(result)]
     no_input = [result for result in results if result.no_input and not base.incomplete(result)]
     if not incomplete:
         lines += ["Each check that the run needed completed.", ""]
@@ -315,8 +318,20 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
                     names = ", ".join(_cell(item) for item in shown) + (f", and {more} more" if more else "")
                     lines.append(f"  - Not checked, {len(items)} {label}(s): {names}.")
         lines.append("")
+    if waiting:
+        lines += [
+            "## Checks that wait for a setting",
+            "",
+            f"{len(waiting)} check(s) did not run, since each needs a setting that forepass.toml does not have. The"
+            " run exits with status 4, unless a new high finding gives 1 or an incomplete check gives 3. The"
+            ' setting unconfigured_checks = "exit-0" makes it exit 0. An earlier finding of such a check stays not'
+            " checked.",
+            "",
+        ]
+        lines += [f"- {result.tool_id}: {result.message}" for result in waiting]
+        lines.append("")
     if chosen:
-        lines += ["## Checks that your settings leave off", ""]
+        lines += ["## Checks that your settings disable", ""]
         lines += [f"- {result.tool_id}: {result.message}" for result in chosen]
         lines.append("")
     if no_input:

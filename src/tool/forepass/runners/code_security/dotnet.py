@@ -125,7 +125,7 @@ class DotnetRunner:
             return base.optional(self._skipped(
                 "The .NET runner restores packages, which needs the network, so it is off by "
                 'default. Grant it in the per-target forepass.toml with network = { dotnet = "restore" }.'
-            ))
+            ), declined=self._config.network_declined(self._TOOL_ID))
 
         workdir = context.layout.run_dir / "scratch" / "dotnet"
         output_root = context.layout.output_root

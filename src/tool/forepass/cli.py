@@ -330,6 +330,12 @@ def _print_code_outcome(outcome: object) -> None:
             "ForePass exits with status 3: a check that the run needed did not complete, so the run cannot say the"
             " code is clean. not-tested.md names each check and each file that it did not read."
         )
+    elif getattr(outcome, "exit_code") == code.EXIT_UNCONFIGURED:
+        print(
+            "ForePass exits with status 4: a check waits for a setting that forepass.toml does not have, such as a"
+            " network grant. not-tested.md names each one and the setting it needs. To leave such checks off and"
+            ' exit 0, set unconfigured_checks = "exit-0", or disable one check, such as with a grant of "none".'
+        )
 
 
 def _make_not_implemented_handler(command: str) -> Callable[[argparse.Namespace], int]:

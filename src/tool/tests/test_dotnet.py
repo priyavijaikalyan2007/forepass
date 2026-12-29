@@ -464,6 +464,9 @@ def test_run_skips_when_the_network_is_not_granted(tmp_path: Path) -> None:
     assert result.status is base.RunnerStatus.SKIPPED
     assert "network" in result.message.lower()
     assert not fake.calls  # it never ran a container
+    assert base.awaits_setting(result)
+    off = _runner(fake, config=configuration.Configuration(raw={"network": {"dotnet": "none"}}))
+    assert off.run(_context(tmp_path, target)).declined
 
 
 def test_run_skips_when_there_is_no_dotnet_project(tmp_path: Path) -> None:

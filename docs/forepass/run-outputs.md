@@ -43,7 +43,7 @@ such as `mutate/all/gradle-dists/`. See
 | `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
 | `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, and a suggested remedy |
-| `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that your settings leave off, and the checks with nothing to check |
+| `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that wait for a setting, the checks that your settings disable, and the checks with nothing to check |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
 | `report.html` | People | A self-contained HTML view of the run |
 | `run.json` | Tools and auditors | The run record. The next section describes it |
@@ -58,6 +58,7 @@ The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
 | 1 | A new finding is at the high level, or an accepted risk of a high finding has expired |
 | 2 | The command line has an error, or the command is not built yet |
 | 3 | No new high finding, but a check that the run needed did not complete |
+| 4 | Each check completed, but a check waits for a setting that your `forepass.toml` does not have |
 
 A check did not complete when its tool failed, or when its tool wrote output
 that ForePass could not read. It also did not complete when its tool could not
@@ -65,16 +66,23 @@ read some files, or when its image is not on your machine. A run that exits
 with status 3 cannot say that the code is clean. `not-tested.md` names each
 such check and each file that it did not read.
 
-These skips do not count, so they never give status 3:
+These skips never give status 3:
 
 - A check with nothing to check, such as ESLint on a target with no JavaScript.
-- A check that waits for your settings, such as a tool that needs a network
-  grant. Other examples are `infer = false`, plpgsql_check with no schema
-  order, and Java code with no build file and no `java_build_command`.
+- A check that you disabled, such as with `infer = false` or a grant of
+  `"none"`.
+- A check that waits for a setting that you have not written. Examples are a
+  tool that needs a network grant, plpgsql_check with no schema order, and Java
+  code with no build file and no `java_build_command`. Such a check gives status
+  4 instead, unless you set `unconfigured_checks = "exit-0"`. See
+  [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting).
 
-In `forepass mutate` and `forepass fuzz`, a check that waits for your settings
-counts too, since the command names the one check that you asked for. So
-`forepass mutate` on Java code with no build grant exits with status 3.
+A higher concern wins. A new high finding gives 1 even when a check did not
+complete. A check that did not complete gives 3 even when another check waits.
+
+In `forepass mutate` and `forepass fuzz`, a check that your settings leave off
+counts as not complete. Each of those commands names the one check that you
+asked for. So `forepass mutate` on Java code with no build grant exits with status 3.
 
 A check whose settings are wrong still counts, such as a target build that names
 `java_build_command` and no `java_build_image`.
@@ -162,7 +170,7 @@ runner reported can reach it.
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
 | `packages` | The packages that the run installed. The list is empty today, because no runner installs a package |
 | `models` | The language models that the run used. The list is empty today, because no runner uses a model |
-| `runners` | Each runner: its status (`RAN`, `SKIPPED`, or `FAILED`), and `complete`, which is false when its check did not complete. A runner that your settings leave off has `optional`, and one with nothing to check has `no_input`. `unchecked_paths` and `unchecked_units` list what it did not read |
+| `runners` | Each runner: its status (`RAN`, `SKIPPED`, or `FAILED`), and `complete`, which is false when its check did not complete. A runner that your settings leave off has `optional`. It also has `declined` when you disabled it, or `awaits_setting` when it waits for a setting. One with nothing to check has `no_input`. `unchecked_paths` and `unchecked_units` list what it did not read |
 | `outputs` | A sha256 hash of each other file in the run folder, by its path in the folder |
 
 ForePass reads the Git data for `target.git` as files, and it runs no Git

@@ -58,6 +58,14 @@ A check whose settings are wrong still counts. Claude chose this split on 29 Dec
 
 In `forepass mutate` and `forepass fuzz`, a check that waits for the user's settings counts too. The command names the one check that the user asked for.
 
+A check that waits for a setting that the user has not written gives exit status 4 (#518). Examples are a missing network grant, a missing schema order, and Java code with no build.
+The user chose status 4 and a setting on 29 December 2026. The setting `unconfigured_checks` takes "exit-4", the strict default, or "exit-0".
+
+A status 1 comes before 3, and 3 comes before 4. The setting does not change `forepass mutate` or `forepass fuzz`, which keep status 3.
+
+A check that the user disabled in writing does not wait, so it gives no status 4. Examples are `infer = false` and a grant of "none".
+Claude chose this split on 29 December 2026, since the user's rule is that a default respects what the user wrote.
+
 Each converter tells valid empty output from output that does not parse. Only a tool whose clean output is empty, such as TruffleHog, may write nothing.
 A runner keeps the valid findings of a partial run and names each file that it could not check.
 

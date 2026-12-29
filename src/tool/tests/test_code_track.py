@@ -55,13 +55,13 @@ def _run(target: Path, stdout: str, *, force_success: bool = False) -> code.Code
     )
 
 
-def _run_full(target: Path, trufflehog: str, **overrides: str) -> code.CodeRunOutcome:
+def _run_full(target: Path, trufflehog: str, *, raw: dict | None = None, **overrides: str) -> code.CodeRunOutcome:
     """Runs the track with every tool pinned, each giving its clean output but those that the test names (#503)."""
     return code.run_code_track(
         target=str(target),
         command_runner=RoutingRunner({"trufflehog": trufflehog, **overrides}),
         lock=full_lock(),
-        config=configuration.Configuration(raw={}),
+        config=configuration.Configuration(raw=raw or {}),
         clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc),
     )
 
@@ -122,6 +122,41 @@ def test_a_runner_that_could_not_check_gives_exit_status_3(tmp_path: Path) -> No
     assert "bandit" in outcome.layout.report_path("not_tested").read_text(encoding="utf-8")
     # A new high finding still gives 1.
     assert _run(tmp_path, _HIGH_OUTPUT).exit_code == 1
+
+
+def test_a_check_that_waits_for_a_setting_gives_exit_status_4(tmp_path: Path) -> None:
+    # osv-scanner reads requirements.txt, and it waits for the osv grant, which forepass.toml does not have.
+    (tmp_path / "requirements.txt").write_text("requests==2.32.3\n", encoding="utf-8")
+    outcome = _run_full(tmp_path, "")
+    assert outcome.exit_code == code.EXIT_UNCONFIGURED
+    waiting = outcome.layout.report_path("not_tested").read_text(encoding="utf-8")
+    assert "## Checks that wait for a setting" in waiting and "- osv-scanner:" in waiting
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    entry = next(runner for runner in record["runners"] if runner["tool"] == "osv-scanner")
+    assert entry["awaits_setting"] is True and "declined" not in entry
+    # The user may leave such checks off and exit 0.
+    assert _run_full(tmp_path, "", raw={"unconfigured_checks": "exit-0"}).exit_code == 0
+    # A grant of "none" is the user's choice, so the check does not wait, and the run exits 0.
+    declined = _run_full(tmp_path, "", raw={"network": {"osv": "none"}})
+    assert declined.exit_code == 0
+    assert "## Checks that your settings disable" in declined.layout.report_path("not_tested").read_text(
+        encoding="utf-8"
+    )
+    # A new high finding gives 1, whatever the setting.
+    assert _run_full(tmp_path, _HIGH_OUTPUT).exit_code == 1
+
+
+def test_an_incomplete_check_gives_3_before_a_check_that_waits_for_a_setting(tmp_path: Path) -> None:
+    (tmp_path / "requirements.txt").write_text("requests==2.32.3\n", encoding="utf-8")
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert _run_full(tmp_path, "", ruff="{").exit_code == code.EXIT_INCOMPLETE
+
+
+def test_the_setting_unconfigured_checks_takes_only_its_two_values(tmp_path: Path) -> None:
+    with pytest.raises(ForePassError, match="unconfigured_checks"):
+        _run_full(tmp_path, "", raw={"unconfigured_checks": "pass"})
+    with pytest.raises(ForePassError, match="unconfigured_checks"):
+        configuration.merge_layers([(configuration.Layer.TARGET, {"unconfigured_checks": 0})])
 
 
 def test_progress_is_reported_for_each_runner(tmp_path: Path) -> None:

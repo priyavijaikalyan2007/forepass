@@ -35,7 +35,8 @@ osv = "download"
 ```
 
 Without the grant, osv-scanner does not run, and `not-tested.md` says how to
-grant it. A grant in a global or a user file has no effect, under the
+grant it. The run then exits with status 4, since the check waits for the grant.
+To keep osv-scanner off and exit 0, set `osv = "none"`. See [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting). A grant in a global or a user file has no effect, under the
 permission rule of [Configuration](configuration.md).
 
 ## How it runs

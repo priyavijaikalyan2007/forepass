@@ -24,6 +24,7 @@ infer = false
 ```
 
 When Infer is skipped, the report's list of what the run did not test names it.
+The setting is your choice, so the skip does not give exit status 4.
 
 A finding's rule is `infer.<issue type>`, such as
 `infer.THREAD_SAFETY_VIOLATION`. The issue type is Infer's own name, which

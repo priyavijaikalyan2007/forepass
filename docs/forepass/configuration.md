@@ -47,8 +47,9 @@ global file holds the limits that protect the machine that runs the tools.
 
 - A neutral setting, such as `scan_ignored_files`, takes the value of the last
   layer that sets it. The per-target file replaces a global value.
-- The target also decides its own `budget`, `inline_suppressions`, and
-  `note_categories`. The per-target file replaces a global value. The global
+- The target also decides its own `budget`, `inline_suppressions`,
+  `note_categories`, and `unconfigured_checks`. The per-target file replaces a
+  global value. The global
   value applies to each target that sets none.
 - A list, such as `exclude_paths`, joins the values of every layer.
 - A permission comes from the per-target file only.
@@ -177,6 +178,7 @@ This rule stops one global file from widening access to every target.
 | `inline_suppressions` | Limit | Global or per-target | The per-target value replaces the global value |
 | `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
 | `compose_hardening` | Limit | Global or per-target | The per-target value replaces the global value |
+| `unconfigured_checks` | Limit | Global or per-target | The per-target value replaces the global value |
 
 No command reads these settings yet: `baseline_store`, `profiles`,
 `providers`, `install_consent`, `test_tenants`, `budget`, `request_rate`, and
@@ -982,6 +984,38 @@ test_vm = true
 [network]
 testcontainers = "pull"
 ```
+
+## Checks that wait for a setting
+
+Some checks need a setting that your `forepass.toml` may not have. For example,
+osv-scanner needs the `osv` grant, and plpgsql_check needs the order of your
+schema files. When such a check has something to read, it waits for that
+setting, and the run exits with status 4. So a run that left checks off is never
+read as clean. `not-tested.md` lists each such check under "Checks that wait for
+a setting", with the setting that it needs.
+
+The setting `unconfigured_checks` decides this exit status. It takes two values.
+
+| Value | What a run does |
+|---|---|
+| `"exit-4"` | The default. A check that waits for a setting gives exit status 4 |
+| `"exit-0"` | The run lists such checks in its reports and exits with status 0 |
+
+To leave one check off and keep the strict default, write your choice down. Set
+its grant to `"none"`, such as `osv = "none"`, or disable Infer with
+`infer = false`. ForePass reads a written choice as yours, so that check no
+longer waits. `not-tested.md` lists it under "Checks that your settings
+disable".
+
+```toml
+unconfigured_checks = "exit-4"
+
+[network]
+osv = "none"
+```
+
+The setting does not change `forepass mutate` or `forepass fuzz`. Each of those
+commands names the one check that you asked for, so a skip gives status 3.
 
 ## Examples
 

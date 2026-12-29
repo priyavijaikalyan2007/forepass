@@ -76,9 +76,13 @@ plpgsql_check is MIT, so it is class A. Version 2.12.1 was released on
 ForePass does not guess the order of your schema files, because it depends on
 your migration tool. Set one of two settings in the target's own
 `forepass.toml`. They are permissions, because they let ForePass run your SQL
-and a command, so a global or per-folder file may not set them. With
-neither, the runner skips and says so. With one, the runner runs, even when
-no SQL file shows a PL/pgSQL function, since a command can create one.
+and a command, so a global or per-folder file may not set them. With one, the
+runner runs, even when no SQL file shows a PL/pgSQL function, since a command
+can create one.
+
+With neither, the runner skips and says so. A target with a PL/pgSQL function
+then exits with status 4, since the check waits for the order. See
+[Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting).
 
 ## The order file
 

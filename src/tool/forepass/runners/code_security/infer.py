@@ -363,7 +363,7 @@ class InferRunner:
             return base.optional(_result(
                 base.RunnerStatus.SKIPPED,
                 "Infer did not run, because the setting infer = false skips it.",
-            ))
+            ), declined=True)
         unknown = [name for name in skip if name not in categories.INFER_ROWS]
         if unknown:
             return _result(
