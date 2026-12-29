@@ -71,10 +71,10 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
 | 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open. Reproduced at `7fd39b3`. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. An unknown field, a wrong type, an empty list of paths, or an entry with no rule stops the load at each layer. The error names the file, the entry, and the field. `version` and `message` now narrow an entry. |
-| 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open. Reproduced at `7fd39b3` in both tool orders. #508. |
+| 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open. Reproduced at `7fd39b3` in both tool orders. #508. Claude, 29 December 2026: Pending, fixed by `96c1005`. An acceptance pairs with a twin's result by occurrence, so the extra dclint result stays active and fails a first scan, in both tool orders. |
 | 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open. Reproduced at `7fd39b3` in all three modes. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. No entry removes `forepass.suppression-comment` or `forepass.suppression-file`, in each mode, under a named rule and `"*"`. |
 | 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open. Reproduced at `7fd39b3`. #505. Claude, 29 December 2026: Pending, fixed by `280a085`. Each new entry shows once with its source and scope, in the summary and both diffs, with zero and one match. A third run shows none. A baseline with no record says that it cannot tell. |
-| 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. Claude, 29 December 2026: reproduced at `7fd39b3`. The user chose that an expired acceptance of a high finding fails each run. #508. |
+| 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. Claude, 29 December 2026: reproduced at `7fd39b3`. The user chose that an expired acceptance of a high finding fails each run. #508. Claude, 29 December 2026: Pending, fixed by `96c1005`. An expired acceptance fails each run until it is fixed or accepted again. A removed one fails the run where it ended. `diff.md` lists both under "Acceptance ended". |
 | 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open. Reproduced at `7fd39b3`: one merged issue is new, and two are fixed when both tools return clean. #505. Claude, 29 December 2026: Pending, fixed by `280a085`. A twin pair is one new and one fixed issue in the summary and `report.html`, and `diff.sarif` keeps both results. A shared acceptance is one new register entry in both comparisons. |
 
 ### [PMD and Java](findings-20261221T150253-0003.md)
@@ -117,3 +117,4 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `f0d37e9` | Claude fixed row 0001.4 in #506, and set it to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `0dbf14b` | Claude fixed rows 0002.1 and 0002.3 in #507, and set them to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `280a085` | Claude fixed rows 0001.3, 0002.4, and 0002.6 in #505, and set them to Pending. The reviewer marks rows Verified. |
+| 29 December 2026 | `96c1005` | Claude fixed rows 0002.2 and 0002.5 in #508, and set them to Pending. The reviewer marks rows Verified. |
