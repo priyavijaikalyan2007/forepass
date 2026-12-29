@@ -55,7 +55,7 @@ The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
 | Status | Meaning |
 |---|---|
 | 0 | Each check that the run needed completed, and no new finding is at the high level |
-| 1 | A new finding is at the high level, or an accepted risk of a high finding has expired or was removed. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid and a baseline that ForePass cannot read. The message says which |
+| 1 | A new finding is at the high level, or an accepted risk of a high finding has expired or was removed. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid, a baseline that ForePass cannot read, and a run as root. The message says which |
 | 2 | The command line has an error, or the command is not built yet |
 | 3 | No new high finding, but a check that the run needed did not complete |
 | 4 | Each check completed, but a check waits for a setting that your `forepass.toml` does not have |

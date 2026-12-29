@@ -40,7 +40,7 @@ forepass init
 
 The command creates a Lima VM named `forepass-tests`, from the settings file
 `containers/test-vm/forepass-tests.yaml`. Its first start downloads Ubuntu
-24.04 and installs Podman, which takes a few minutes. Then it probes the VM,
+24.04 and installs Podman and `catatonit`, which takes a few minutes. Then it probes the VM,
 as each scan does, and stops it. That probe runs in the PIT image, so build that
 first with `containers/pit/build.sh`. A run of `forepass fuzz` probes with the
 Jazzer image.
@@ -54,6 +54,25 @@ Jazzer image.
 
 A scan never creates or deletes the VM. When the VM is stopped, a scan starts
 it, and stops it again at the end.
+
+### Update a VM from an older ForePass
+
+When a new ForePass adds a package to the VM, run `forepass init` again, with
+no `--replace`. It starts the VM, installs the new packages at their pins, and
+keeps the mirrors' downloads. Then it probes the VM and stops it. Its sizes
+stay, so it ignores `--cpus`, `--memory`, and `--disk`.
+
+A scan on a VM from an older ForePass stops before it runs a test, with this
+message:
+
+```text
+The test VM forepass-tests has the setup of an older ForePass. forepass init
+updates it in place, with its mirrors' downloads.
+```
+
+On a VM whose setup is current, `forepass init` says that the VM exists, and
+changes nothing. ForePass 29 December 2026 added `catatonit`, the init process
+of each container, which Podman's `--init` starts.
 
 ## Settings
 

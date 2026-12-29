@@ -65,8 +65,8 @@ def run_init(
     if probe_image.exit_code != 0:
         raise ForePassError(f"The probe runs in the PIT image {image}, which is not built. Build it with"
                             " containers/pit/build.sh, then run forepass init again.")
-    test_vm.create(command_runner, cpus=sizes["cpus"], memory_gib=sizes["memory"], disk_gib=sizes["disk"],
-                   replace=replace, progress=progress)
+    done = test_vm.create(command_runner, cpus=sizes["cpus"], memory_gib=sizes["memory"], disk_gib=sizes["disk"],
+                          replace=replace, progress=progress)
     progress("Probing the test VM ...")
     with tempfile.TemporaryDirectory(prefix="forepass-init-") as scratch:
         session = test_vm.Session(runner=command_runner, runtime=runtime, pull=False, scratch=Path(scratch))
@@ -83,7 +83,7 @@ def run_init(
         "none": "The host had no LAN address, so the probe tried no listener there.",
     }.get(session.probe.control, "")
     return (
-        f"ForePass created the test VM {test_vm.VM_NAME} and stopped it. A scan starts it when the setting"
+        f"ForePass {done} the test VM {test_vm.VM_NAME} and stopped it. A scan starts it when the setting"
         f" test_vm = true asks for it. The probe tried {session.probe.checks} routes out from three kinds of"
         f" container, and each was closed. {control}"
     )

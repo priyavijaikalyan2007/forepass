@@ -156,3 +156,45 @@ def test_tmp_allows_programs_only_when_asked() -> None:
     executable = _build(exec_tmp=True)
     assert executable[executable.index("--tmpfs") + 1] == f"{container.CONTAINER_TMP}:exec"
     assert "--read-only" in executable and "ALL" in executable
+
+
+# ---- No container runs as root, and each one has an init process (#510) ----
+
+
+@pytest.mark.parametrize("runtime", ["docker", "podman"])
+def test_each_container_runs_with_an_init_process(runtime: str) -> None:
+    argv = _build(runtime=runtime)
+    assert argv.index("--init") < argv.index(_IMAGE)
+
+
+@pytest.mark.parametrize(("uid", "gid"), [(0, 0), (0, 20), (501, 0)])
+def test_a_host_user_of_root_or_group_0_is_refused(monkeypatch: pytest.MonkeyPatch, uid: int, gid: int) -> None:
+    monkeypatch.setattr(container.os, "getuid", lambda: uid)
+    monkeypatch.setattr(container.os, "getgid", lambda: gid)
+    with pytest.raises(ForePassError, match="Run ForePass as a user that is not root"):
+        _build()
+
+
+def test_a_host_user_that_is_not_root_runs_as_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(container.os, "getuid", lambda: 501)
+    monkeypatch.setattr(container.os, "getgid", lambda: 20)
+    argv = _build()
+    assert argv[argv.index("--user") + 1] == "501:20"
+
+
+@pytest.mark.parametrize("user", ["0:1000", "1000:0", "root", "root:1000", "1000:root", "00:1000"])
+def test_a_given_user_of_root_or_group_0_is_refused(user: str) -> None:
+    with pytest.raises(ForePassError, match="runs no container as root"):
+        _build(user=user)
+
+
+@pytest.mark.parametrize("user", ["1000", ":1000", "1000:", ""])
+def test_a_given_user_needs_a_user_and_a_group(user: str) -> None:
+    with pytest.raises(ForePassError, match="needs a user and a group"):
+        _build(user=user)
+
+
+@pytest.mark.parametrize("user", ["2000:2000", "postgres", "postgres:postgres"])
+def test_a_given_user_that_is_not_root_is_kept(user: str) -> None:
+    argv = _build(user=user)
+    assert argv[argv.index("--user") + 1] == user

@@ -614,3 +614,25 @@ def test_mutate_exits_3_when_its_build_waits_for_a_grant_and_0_with_no_java(tmp_
     plain.mkdir()
     (plain / "README.md").write_text("no java\n", encoding="utf-8")
     assert mutate_run(plain) == 0
+
+
+def test_a_mutate_run_as_root_stops_before_it_starts_a_command_or_makes_a_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from forepass.core import container
+
+    monkeypatch.setattr(container.os, "getuid", lambda: 0)
+    monkeypatch.setattr(container.os, "getgid", lambda: 0)
+    target, out = tmp_path / "t", tmp_path / "out"
+    target.mkdir()
+    calls: list[list[str]] = []
+
+    class _Recording:
+        def run(self, argv: list[str], *, timeout: float | None = None) -> process.CommandResult:
+            calls.append(list(argv))
+            return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+    with pytest.raises(ForePassError, match="Run ForePass as a user that is not root"):
+        mutate.run_mutate_track(target=str(target), output_root=str(out), classes=["org.a.*"],
+                                command_runner=_Recording(), lock=tool_lock.ToolLock(tools={}))
+    assert not out.exists() and calls == []

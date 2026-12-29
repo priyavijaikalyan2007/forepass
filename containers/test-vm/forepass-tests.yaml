@@ -54,7 +54,7 @@ provision:
     #!/bin/bash
     # Runs at each boot. The work happens once, and a marker file names the version of the provision.
     set -eux -o pipefail
-    marker=/etc/forepass-tests/provisioned-2
+    marker=/etc/forepass-tests/provisioned-3
     [ -f "$marker" ] && exit 0
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
@@ -64,7 +64,8 @@ provision:
       "slirp4netns=1.2.1-1build2" \
       "netavark=1.4.0-4" \
       "aardvark-dns=1.4.0-5" \
-      "docker-registry=2.8.2+ds1-1ubuntu0.24.04.3"
+      "docker-registry=2.8.2+ds1-1ubuntu0.24.04.3" \
+      "catatonit=0.1.7-1"
     # The package's own registry service would accept pushes. ForePass runs its own read-only mirrors instead.
     systemctl disable --now docker-registry.service
     # Podman's root service would hand out root's containers. Only tester's rootless service runs.

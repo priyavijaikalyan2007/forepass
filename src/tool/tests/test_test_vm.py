@@ -475,4 +475,64 @@ def test_a_scan_reports_a_failed_setup_before_it_sends_anything(tmp_path: Path) 
 
 def test_each_package_of_the_setup_is_pinned() -> None:
     pinned = test_vm.pins(_TEMPLATE)
-    assert set(pinned) == {"podman", "uidmap", "slirp4netns", "netavark", "aardvark-dns", "docker-registry"}
+    # The user approved catatonit 0.1.7-1, Podman's init process, on 29 December 2026 (#510).
+    assert set(pinned) == {
+        "podman", "uidmap", "slirp4netns", "netavark", "aardvark-dns", "docker-registry", "catatonit"
+    }
+    assert pinned["catatonit"] == "0.1.7-1"
+    # The template, the host, and the helper name the same setup marker.
+    text = _TEMPLATE.read_text(encoding="utf-8")
+    assert f"marker={test_vm.SETUP_MARKER}\n" in text
+    assert str(_helper().PROVISION_MARKER) == test_vm.SETUP_MARKER
+    # Each update installs only packages that the template pins, for a VM whose marker is not the current one.
+    for marker, packages in test_vm.UPDATES.items():
+        assert marker != test_vm.SETUP_MARKER and set(packages) <= set(pinned)
+
+
+def _marker_runner(markers: set[str], status: str = "Running") -> _Runner:
+    """Answers `sudo test -f` with 0 only for the given setup markers."""
+    listed = json.dumps({"name": "forepass-tests", "status": status, "cpus": 4, "dir": "/lima/forepass-tests"}) + "\n"
+    shell = ("limactl", "shell", "--workdir", "/", "forepass-tests", "--")
+    runner = _Runner({
+        ("limactl", "--version"): _ok("limactl version 2.3.1"),
+        ("limactl", "list"): _ok(listed),
+        (*shell, "sudo", "test"): lambda argv: process.CommandResult(0 if argv[-1] in markers else 1, "", ""),
+    })
+
+    def install(argv: list[str]) -> process.CommandResult:
+        markers.add(test_vm.SETUP_MARKER)
+        return process.CommandResult(0, "", "")
+
+    runner.answers[(*shell, "sudo", "sh", "-c")] = install
+    return runner
+
+
+def test_init_updates_a_vm_of_an_older_setup_in_place() -> None:
+    older = next(iter(test_vm.UPDATES))
+    runner = _marker_runner({older}, status="Stopped")
+    lines: list[str] = []
+    test_vm.create(runner, cpus=4, memory_gib=8, disk_gib=40, replace=False, progress=lines.append,
+                   platform="darwin")
+    commands = [call[:2] for call in runner.calls]
+    assert ["limactl", "delete"] not in commands and ["limactl", "create"] not in commands
+    install = next(call for call in runner.calls if call[-3:-1] == ["sh", "-c"])
+    assert f"catatonit={test_vm.pins(_TEMPLATE)['catatonit']}" in install[-1]
+    assert "--no-install-recommends" in install[-1] and install[-1].endswith(f"touch {test_vm.SETUP_MARKER}")
+    # It started the VM, so it stops it.
+    assert commands.index(["limactl", "start"]) < commands.index(["limactl", "stop"])
+    assert any("in place" in line for line in lines)
+
+
+def test_init_keeps_a_vm_whose_setup_is_current() -> None:
+    runner = _marker_runner({test_vm.SETUP_MARKER})
+    with pytest.raises(test_vm.TestVmError, match="--replace"):
+        test_vm.create(runner, cpus=4, memory_gib=8, disk_gib=40, replace=False, progress=print, platform="darwin")
+    assert not any(call[-3:-1] == ["sh", "-c"] for call in runner.calls)
+    # It did not start the VM, so it does not stop it.
+    assert not any(call[:2] == ["limactl", "stop"] for call in runner.calls)
+
+
+def test_a_scan_on_a_vm_of_an_older_setup_points_to_forepass_init(tmp_path: Path) -> None:
+    runner = _marker_runner({next(iter(test_vm.UPDATES))})
+    with pytest.raises(test_vm.TestVmError, match="older ForePass. forepass init updates it in place"):
+        test_vm.check_setup(runner, template=_template(tmp_path, "podman=1"))

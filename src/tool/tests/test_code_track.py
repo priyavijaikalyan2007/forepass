@@ -673,3 +673,31 @@ def test_a_removed_acceptance_of_a_high_finding_fails_the_run_where_it_ended(tmp
     assert "Acceptance ended: 1 finding(s)" in removed.layout.report_path("summary").read_text(encoding="utf-8")
     # A later run has no record of the acceptance, so the finding is existing, as it was before it was accepted.
     assert _on(target, out, 11).exit_code == 0
+
+
+# ---- A run as root (#510) ----
+
+@pytest.mark.parametrize(("uid", "gid"), [(0, 0), (501, 0)])
+def test_a_run_as_root_stops_before_it_starts_a_command_or_makes_a_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, uid: int, gid: int
+) -> None:
+    from forepass.core import container
+
+    monkeypatch.setattr(container.os, "getuid", lambda: uid)
+    monkeypatch.setattr(container.os, "getgid", lambda: gid)
+    built: list[str] = []
+    original = container.build_run_command
+
+    def spy(**kwargs: object) -> list[str]:
+        built.append(str(kwargs.get("image")))
+        return original(**kwargs)
+
+    # The run stops before it builds any container command, so the builder's own check is not what stops it.
+    monkeypatch.setattr(container, "build_run_command", spy)
+    target, out = tmp_path / "t", tmp_path / "out"
+    target.mkdir()
+    runner = RoutingRunner({"trufflehog": _HIGH_OUTPUT})
+    with pytest.raises(ForePassError, match="Run ForePass as a user that is not root"):
+        code.run_code_track(target=str(target), output_root=str(out), command_runner=runner, lock=full_lock(),
+                            clock=lambda: dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc))
+    assert not out.exists() and runner.calls == [] and built == []

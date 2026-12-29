@@ -95,8 +95,8 @@ def build_run_command(
         network: The network mode. The default is "none". A value of None omits
             the flag, so the runtime chooses its own default network, because
             the default network is not named the same on docker and podman.
-        user: The user and group, as "uid:gid". The default is the host user,
-            which is not root on a developer machine.
+        user: The user and group, as "uid:gid", or a user name of the image other than root. The default is the
+            host user. ForePass refuses user 0, group 0, and root (#510).
         workdir: The working directory inside the container, if any.
         env: Environment variables to set inside the container. Each pair
             becomes a `-e KEY=VALUE` flag. A tool that must write a home
@@ -122,7 +122,7 @@ def build_run_command(
         The full argument vector for the runtime.
 
     Raises:
-        ForePassError: If the runtime is not supported.
+        ForePassError: If the runtime is not supported, or the user is root or in group 0.
     """
     if runtime not in _SUPPORTED_RUNTIMES:
         supported = ", ".join(_SUPPORTED_RUNTIMES)
@@ -134,6 +134,9 @@ def build_run_command(
         runtime,
         "run",
         "--rm",
+        # An init process is the container's process 1, so it reaps each child and passes each signal on. A tool that
+        # crashes then ends, and its container with it.
+        "--init",
         "--name",
         name or f"{NAME_PREFIX}{secrets.token_hex(8)}",
         "--read-only",
@@ -160,7 +163,7 @@ def build_run_command(
 
     if userns is not None:
         argv += ["--userns", userns]
-    argv += ["--user", user or _default_user()]
+    argv += ["--user", checked_user(user)]
 
     for key, value in (env or {}).items():
         argv += ["-e", f"{key}={value}"]
@@ -181,6 +184,33 @@ def build_run_command(
     argv.append(image)
     argv += list(command)
     return argv
+
+
+# The reason of a refused user. The design brief says that no container runs as root (#510).
+_ROOT_REFUSAL = (
+    "ForePass runs no container as root, so it does not run as user 0 or in group 0. It runs each container as the"
+    " user that runs ForePass. Run ForePass as a user that is not root, such as with 'sudo -u <user> forepass ...',"
+    " or as a user that your CI job creates."
+)
+
+
+def checked_user(user: str | None = None) -> str:
+    """Returns the container's user, the host user by default, after it checks that the user is not root.
+
+    A numeric user needs its group too, since the image could give a bare uid the group 0. A user name of the image
+    takes its own group from the image.
+
+    Raises:
+        ForePassError: If the user is 0 or root, or its group is 0, or a numeric user has no group.
+    """
+    value = user if user is not None else _default_user()
+    name, separator, group = value.partition(":")
+    parts = (name, group) if separator else (name,)
+    if any(part == "root" or (part.isdigit() and int(part) == 0) for part in parts):
+        raise ForePassError(f"The container user is '{value}'. {_ROOT_REFUSAL}")
+    if not name or (separator and not group) or (name.isdigit() and not separator):
+        raise ForePassError(f"The container user '{value}' needs a user and a group, as 'uid:gid'.")
+    return value
 
 
 def _default_user() -> str:

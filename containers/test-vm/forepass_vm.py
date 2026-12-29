@@ -60,7 +60,7 @@ import time
 from pathlib import Path
 
 HELPER_VERSION = "1"
-PROVISION_MARKER = Path("/etc/forepass-tests/provisioned-2")
+PROVISION_MARKER = Path("/etc/forepass-tests/provisioned-3")
 
 TESTER = "tester"
 TESTER_UID = 2000

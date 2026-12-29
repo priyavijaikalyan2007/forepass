@@ -32,6 +32,9 @@ Created: 2026
 
 ### Fixed
 
+- ForePass refuses to run as root or in group 0, and stops before it starts a command or writes anything (#510). Before, a root host gave each container `--user 0:0`. The container builder also refuses a given user of 0, a group of 0, or the name root.
+- Each container now runs with `--init`, so a crashed tool ends (#510). The test VM installs `catatonit=0.1.7-1`, Podman's init, and `forepass init` updates an older VM in place.
+
 - PMD's CloseResource now counts `shutdown()` and `shutdownNow()` as a close only for a thread pool (#509). Before, a `shutdown()` of any class hid an unclosed stream, since PMD matches the method by its name alone. A second CloseResource check, `CloseResourceExecutor`, now checks `ExecutorService` with those methods. ForePass drops each finding of the first check on an `ExecutorService` variable. An XPath rule of its own reports the place of each one. An annotation with `"PMD.CloseResource"` hides a finding of either check.
 - The suppression scan now reads a `.java` file's comments and strings across lines (#509). It finds a `@SuppressWarnings` whose `(` is on the next line. It no longer counts an annotation in a comment or a `// NOPMD` inside a string.
 

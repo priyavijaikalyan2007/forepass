@@ -35,7 +35,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import configuration, output_layout, process, risk_register, tool_lock
+from forepass.core import configuration, container, output_layout, process, risk_register, tool_lock
 from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
@@ -147,6 +147,8 @@ def run_code_track(
     target_path = Path(target).resolve()
     if not target_path.is_dir():
         raise ForePassError(f"The code track needs a folder. '{target}' is not a directory.")
+    # A run as root stops before it starts any command or writes anything (#510).
+    container.checked_user()
 
     resolved_lock = lock or tool_lock.load(_find_tools_lock())
     runner = command_runner or process.SubprocessRunner()

@@ -208,4 +208,11 @@ forepass diff <PREVIOUS> <CURRENT>
 ```
 
 The common options are `--out <DIR>`, `--baseline <LOCATION>`, and `--profile`.
+
+ForePass runs each tool in a container, as the user that runs ForePass. Each
+container has a read-only root, no Linux capabilities, no new privileges, and
+an init process, which ends a tool that crashes. ForePass refuses to run as
+root, or in group 0, since its containers would run as root too. A run as root
+stops before it starts a command or writes anything, and exits with status 1.
+In a CI job, create a user that is not root and run ForePass as that user.
 By default ForePass writes to `.forepass/history` inside the target.

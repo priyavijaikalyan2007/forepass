@@ -34,6 +34,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import sys
@@ -153,7 +154,11 @@ def lima(*args: str) -> list[str]:
 
 # The VM's setup writes this marker when it has installed each package (#482). Lima reports the boot scripts as
 # finished in plain mode even when the setup fails, so ForePass checks the marker itself.
-SETUP_MARKER = "/etc/forepass-tests/provisioned-2"
+SETUP_MARKER = "/etc/forepass-tests/provisioned-3"
+# Each older marker, with the packages of the settings file that a VM of that setup lacks. forepass init installs them
+# in place, at the settings file's pins, and writes the current marker (#510). catatonit is the init process of each
+# container, which Podman's --init starts.
+UPDATES = {"/etc/forepass-tests/provisioned-2": ("catatonit",)}
 # The guest's log of its setup, where apt names each pinned version that it could not find.
 SETUP_LOG = "/var/log/cloud-init-output.log"
 # A pin in the settings file, such as "podman=4.9.3+ds1-1ubuntu0.2", and apt's line for a version it did not find.
@@ -191,6 +196,11 @@ def check_setup(runner: process.CommandRunner, name: str = VM_NAME, template: Pa
     if marker.exit_code != 1:
         detail = _last_line(marker.stderr) or f"exit code {marker.exit_code}"
         raise TestVmError(f"The test VM {name} did not answer: {detail}")
+    if older_setup(runner, name) is not None:
+        raise TestVmError(
+            f"The test VM {name} has the setup of an older ForePass. forepass init updates it in place, with its"
+            " mirrors' downloads."
+        )
     log = runner.run(shell("sudo", "grep", "-E", "^E: ", SETUP_LOG), timeout=60).stdout
     pinned = pins(template or files_dir() / "forepass-tests.yaml")
     missing = [(package, version) for version, package in _NOT_FOUND.findall(log)
@@ -216,6 +226,33 @@ def check_setup(runner: process.CommandRunner, name: str = VM_NAME, template: Pa
         f"The setup of the test VM {name} did not finish.{reason.rstrip('.')}. forepass init --replace creates the VM"
         " again and runs its setup again."
     )
+
+
+def older_setup(runner: process.CommandRunner, name: str = VM_NAME) -> str | None:
+    """Returns the marker of an older setup that forepass init can update in place, or None."""
+    for marker in UPDATES:
+        found = runner.run(lima("shell", "--workdir", "/", name, "--", "sudo", "test", "-f", marker), timeout=60)
+        if found.exit_code == 0:
+            return marker
+    return None
+
+
+def update(runner: process.CommandRunner, marker: str, template: Path, progress: Callable[[str], None]) -> None:
+    """Installs the packages that a VM of an older setup lacks, at the settings file's pins, then marks the setup.
+
+    Raises:
+        TestVmError: If apt could not install a package.
+    """
+    pinned = pins(template)
+    packages = [f"{package}={pinned[package]}" for package in UPDATES[marker]]
+    progress(f"Updating the test VM {VM_NAME} in place. It installs {', '.join(packages)} ...")
+    script = (
+        "set -eu; export DEBIAN_FRONTEND=noninteractive; apt-get update;"
+        f" apt-get install -y --no-install-recommends {' '.join(shlex.quote(item) for item in packages)};"
+        f" touch {shlex.quote(SETUP_MARKER)}"
+    )
+    _check(runner, lima("shell", "--workdir", "/", VM_NAME, "--", "sudo", "sh", "-c", script), 2 * _START_SECONDS,
+           "The test VM could not install its new packages")
 
 
 def state(runner: process.CommandRunner) -> VmState:
@@ -267,10 +304,14 @@ def create(
     replace: bool,
     progress: Callable[[str], None],
     platform: str = sys.platform,
-) -> None:
+) -> str:
     """Creates the test VM for `forepass init`, from containers/test-vm/forepass-tests.yaml.
 
-    A scan never creates or deletes the VM. Only this command does, when you run it.
+    A scan never creates or deletes the VM. Only this command does, when you run it. A VM of an older setup is
+    updated in place, unless replace asks for a new one.
+
+    Returns:
+        "created", or "updated" for a VM that was updated in place.
 
     Raises:
         TestVmError: If the host is not macOS, Lima is missing or older, the VM exists and replace is false, or a
@@ -283,15 +324,13 @@ def create(
         )
     check_lima(runner)
     current = state(runner)
+    template = files_dir() / "forepass-tests.yaml"
+    if current.exists and not replace:
+        _update_in_place(runner, current, template, progress)
+        return "updated"
     if current.exists:
-        if not replace:
-            raise TestVmError(
-                f"The test VM {VM_NAME} exists. forepass init --replace deletes it and creates it again, with its"
-                " mirrors' downloads."
-            )
         progress(f"Deleting the test VM {VM_NAME} ...")
         _check(runner, lima("delete", "--force", VM_NAME), _START_SECONDS, "Lima could not delete the test VM")
-    template = files_dir() / "forepass-tests.yaml"
     progress(f"Creating the test VM {VM_NAME} with {cpus} CPUs, {memory_gib} GiB of memory, and {disk_gib} GiB of"
              " disk ...")
     _check(runner, lima("create", f"--name={VM_NAME}", "--tty=false", f"--cpus={cpus}", f"--memory={memory_gib}",
@@ -305,6 +344,37 @@ def create(
         with contextlib.suppress(ForePassError):
             runner.run(lima("stop", VM_NAME), timeout=_START_SECONDS)
         raise TestVmError(f"{error} ForePass stopped the VM.") from error
+    return "created"
+
+
+def _update_in_place(
+    runner: process.CommandRunner, current: VmState, template: Path, progress: Callable[[str], None]
+) -> None:
+    """Updates a VM of an older setup in place, or refuses a VM whose setup is current.
+
+    Raises:
+        TestVmError: If the setup is current, or of no known version, or the update failed.
+    """
+    started = current.status != "Running"
+    if started:
+        _check(runner, lima("start", "--tty=false", VM_NAME), _START_SECONDS, "Lima could not start the test VM")
+    try:
+        current_setup = runner.run(
+            lima("shell", "--workdir", "/", VM_NAME, "--", "sudo", "test", "-f", SETUP_MARKER), timeout=60
+        )
+        marker = None if current_setup.exit_code == 0 else older_setup(runner)
+        if marker is None:
+            raise TestVmError(
+                f"The test VM {VM_NAME} exists. forepass init --replace deletes it and creates it again, with its"
+                " mirrors' downloads."
+            )
+        update(runner, marker, template, progress)
+        check_setup(runner, VM_NAME, template)
+        progress(f"Updated the test VM {VM_NAME}.")
+    finally:
+        if started:
+            with contextlib.suppress(ForePassError):
+                runner.run(lima("stop", VM_NAME), timeout=_START_SECONDS)
 
 
 def _check(runner: process.CommandRunner, argv: Sequence[str], timeout: float, what: str) -> process.CommandResult:
