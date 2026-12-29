@@ -519,16 +519,33 @@ _OWNED_CASES = (
     "        Stream<String> values = items.stream();\n"
     "        return values.count();\n"
     "    }\n"
-    # The first check skips a pool type by its exact name, so a subclass stays in it, and its shutdown does not count.
+    # A subclass of a pool is a pool too: its shutdown counts, and a leak of it is reported once.
     "    void subclass() {\n"
-    "        OwnPool pool = new OwnPool(); // TRUE CloseResource\n"
+    "        OwnPool pool = new OwnPool();\n"
     "        try { pool.submit(() -> 1); } finally { pool.shutdown(); }\n"
+    "    }\n"
+    "    String subclassLeak() {\n"
+    "        OwnPool pool = new OwnPool(); // TRUE CloseResource\n"
+    "        return pool.toString();\n"
     "    }\n"
     # The annotation that names CloseResource hides a thread pool finding of the second check too.
     "    @SuppressWarnings(\"PMD.CloseResource\")\n"
     "    String annotated() {\n"
     "        ExecutorService pool = Executors.newFixedThreadPool(2); // HIDDEN CloseResource\n"
     "        return pool.toString();\n"
+    "    }\n"
+    # Both checks see a subclass, and PMD hides it in each, so the mode never reports it once.
+    "    @SuppressWarnings(\"PMD.CloseResource\")\n"
+    "    String annotatedSubclass() {\n"
+    "        OwnPool pool = new OwnPool(); // HIDDEN CloseResource\n"
+    "        return pool.toString();\n"
+    "    }\n"
+    # An annotation hides a subclass in the first check, which does not count its shutdown. The second check counts
+    # it, so no mode reports it.
+    "    @SuppressWarnings(\"PMD.CloseResource\")\n"
+    "    void annotatedShutDown() {\n"
+    "        OwnPool pool = new OwnPool();\n"
+    "        try { pool.submit(() -> 1); } finally { pool.shutdown(); }\n"
     "    }\n"
     "}\n"
     "\n"

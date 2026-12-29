@@ -36,7 +36,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 from forepass.core import configuration, container, line_keys, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
@@ -125,23 +125,10 @@ FOREPASS_ALLOWED_METHODS = (
 # 21 says: "An unused ExecutorService should be shut down to allow reclamation of its resources." PMD 7.30.0 matches a
 # close target by the method's name alone, in CloseResourceRule.isCloseTargetMethodCall, whatever the type. So a
 # shutdown() of another class, which may only set a flag, would hide an unclosed stream (#509). ForePass counts a
-# shutdown only for a thread pool: a second CloseResource checks the ExecutorService types with these targets, and the
-# first one skips those types.
+# shutdown only for a thread pool: a second CloseResource checks the thread pools with these targets, and ForePass
+# drops each finding of the first one on a thread pool.
 CLOSE_TARGETS = ("shutdown", "shutdownNow")
-# PMD's own default for CloseResource's allowedResourceTypes, from CloseResourceRule in pmd-java 7.30.0. These types
-# hold no resource that a close releases. Setting the property replaces PMD's default, so ForePass repeats it.
-PMD_ALLOWED_TYPES = (
-    "java.io.ByteArrayOutputStream",
-    "java.io.ByteArrayInputStream",
-    "java.io.StringWriter",
-    "java.io.CharArrayWriter",
-    "java.util.stream.Stream",
-    "java.util.stream.IntStream",
-    "java.util.stream.LongStream",
-    "java.util.stream.DoubleStream",
-)
-# The thread pool types of java.util.concurrent that the first CloseResource skips. PMD's allowedResourceTypes takes
-# exact class names, so a subclass of one stays in the first check, which can only report it.
+# The thread pool types of java.util.concurrent. Each one is an ExecutorService.
 EXECUTOR_TYPES = (
     "java.util.concurrent.ExecutorService",
     "java.util.concurrent.ScheduledExecutorService",
@@ -159,6 +146,10 @@ EXECUTOR_SUPPRESS_XPATH = (
     "ancestor::*/ModifierList/Annotation[pmd-java:typeIs('java.lang.SuppressWarnings')]"
     "//StringLiteral[@ConstValue='PMD.CloseResource']"
 )
+# An XPath rule that reports the place of each thread pool variable. ForePass drops each violation of the first
+# CloseResource at such a place, reported or hidden, since the second check holds it. No violation of this rule
+# reaches a report. PMD hides one where an annotation hides each rule, and lists it as suppressed, so its place stays.
+POOL_PROBE_RULE = "ForePassThreadPoolProbe"
 
 # The rule properties that ForePass sets. An empty catch block with a comment explains itself. CloseResource checks
 # PMD's default types and skips each method whose result a framework owns.
@@ -166,7 +157,6 @@ RULE_PROPERTIES = {
     "EmptyCatchBlock": {"allowCommentedBlocks": "true"},
     "CloseResource": {
         "types": ",".join(configuration.PMD_CLOSE_RESOURCE_TYPES),
-        "allowedResourceTypes": ",".join((*PMD_ALLOWED_TYPES, *EXECUTOR_TYPES)),
         "allowedResourceMethodPatterns": ",".join((*PMD_ALLOWED_METHODS, *FOREPASS_ALLOWED_METHODS)),
     },
 }
@@ -212,9 +202,9 @@ def rule_set(
         ' https://pmd.sourceforge.io/ruleset_2_0_0.xsd">',
         "  <description>The rules that ForePass runs. ForePass writes this file for each run.</description>",
     ]
+    pools = _executor_types(close_resource_types)
     for name, (pmd_category, _row) in sorted(categories.PMD_RULES.items()):
         lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", properties.get(name)))
-        pools = _executor_types(close_resource_types)
         if name == "CloseResource" and pools:
             executor = {
                 "types": ",".join(pools),
@@ -223,6 +213,7 @@ def rule_set(
                 "violationSuppressXPath": EXECUTOR_SUPPRESS_XPATH,
             }
             lines.append(_rule_line(f"category/java/{pmd_category}.xml/{name}", executor, EXECUTOR_RULE))
+            lines.extend(_probe_lines(pools))
     defaults = {name: pmd_category for name, (pmd_category, _row) in categories.PMD_RULES.items()}
     for entry in extra:
         pmd_category, _, name = entry.partition("/")
@@ -237,6 +228,20 @@ def rule_set(
         lines.append("  </rule>")
     lines.append("</ruleset>")
     return "\n".join(lines) + "\n"
+
+
+def _probe_lines(pools: tuple[str, ...]) -> list[str]:
+    """Returns the rule that reports the place of each variable of the thread pool types."""
+    test = " or ".join(f"pmd-java:typeIs('{name}')" for name in pools)
+    return [
+        f'  <rule name="{POOL_PROBE_RULE}" language="java" message="A thread pool variable"'
+        ' class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">',
+        "    <description>ForePass reads the place of each thread pool variable.</description>",
+        "    <priority>5</priority>",
+        f"    <properties><property name=\"xpath\"><value>{escape(f'//VariableId[{test}]')}</value></property>"
+        "</properties>",
+        "  </rule>",
+    ]
 
 
 def _executor_types(close_resource_types: tuple[str, ...] | None) -> tuple[str, ...]:
@@ -314,8 +319,9 @@ def to_findings(
     if not isinstance(report, dict) or not isinstance(report.get("files"), list):
         return Report([], 0, [], [], readable=False)
     category_map = categories.CategoryMap()
-    findings = list(_violations(report.get("files"), category_map, note_categories, ""))
-    suppressed = list(_violations(report.get("suppressedViolations"), category_map, note_categories, "suppressed"))
+    files, hidden = _without_pools(report.get("files"), report.get("suppressedViolations"))
+    findings = list(_violations(files, category_map, note_categories, ""))
+    suppressed = list(_violations(hidden, category_map, note_categories, "suppressed"))
     if not honor_in_source:
         findings.extend(suppressed)
     unparsed = [
@@ -327,6 +333,41 @@ def to_findings(
         f"{item.get('rule', '?')} ({item.get('message', '')})" for item in _records(report.get("configurationErrors"))
     ]
     return Report(line_keys.with_line_keys(findings, source_root), len(suppressed), unparsed, configuration_errors)
+
+
+def _without_pools(files: object, hidden: object) -> tuple[list[dict], list[dict]]:
+    """Returns PMD's violations and suppressed violations without the probe's and the first check's on a pool.
+
+    The second CloseResource holds each thread pool variable, so a violation of the first one at a place that the
+    probe reports goes, reported or hidden.
+    """
+    places = {
+        (record.get("filename"), violation.get("beginline"), violation.get("begincolumn"))
+        for group in (files, hidden)
+        for record in _records(group)
+        for violation in _records(record.get("violations"))
+        if violation.get("rule") == POOL_PROBE_RULE
+    }
+
+    def kept(group: object) -> list[dict]:
+        return [
+            {
+                **record,
+                "violations": [
+                    violation
+                    for violation in _records(record.get("violations"))
+                    if violation.get("rule") != POOL_PROBE_RULE
+                    and not (
+                        violation.get("rule") == "CloseResource"
+                        and (record.get("filename"), violation.get("beginline"), violation.get("begincolumn"))
+                        in places
+                    )
+                ],
+            }
+            for record in _records(group)
+        ]
+
+    return kept(files), kept(hidden)
 
 
 def _records(value: object) -> list[dict]:

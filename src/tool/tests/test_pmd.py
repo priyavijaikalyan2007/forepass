@@ -154,8 +154,8 @@ def test_the_rule_set_names_each_default_rule_with_its_properties_and_the_extra_
     ]
     catch = next(rule for rule in root.findall("r:rule", _NS) if rule.get("ref", "").endswith("/EmptyCatchBlock"))
     assert catch.find("r:properties/r:property", _NS).get("value") == "true"
-    # Each default rule, and the second CloseResource for thread pools (#509).
-    assert len(ET.fromstring(pmd.rule_set()).findall("r:rule", _NS)) == 64
+    # Each default rule, the second CloseResource for thread pools, and the probe of thread pools (#509).
+    assert len(ET.fromstring(pmd.rule_set()).findall("r:rule", _NS)) == 65
 
 
 def test_pmd_reads_the_java_files_of_the_scope_without_resource_fixtures(tmp_path: Path) -> None:
@@ -317,9 +317,8 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     assert values["types"] == "java.lang.AutoCloseable,java.sql.Connection,java.sql.Statement,java.sql.ResultSet"
     # A shutdown counts as a close only for a thread pool, in the second CloseResource (#509).
     assert "closeTargets" not in values
-    # PMD's own allowed types stay, since the property replaces them, and the thread pool types follow.
-    assert values["allowedResourceTypes"].split(",") == [*pmd.PMD_ALLOWED_TYPES, *pmd.EXECUTOR_TYPES]
-    assert "java.io.StringWriter" in pmd.PMD_ALLOWED_TYPES and "java.util.stream.Stream" in pmd.PMD_ALLOWED_TYPES
+    # PMD's own allowed types stay, since ForePass does not set the property.
+    assert "allowedResourceTypes" not in values and "violationSuppressXPath" not in values
     pools = next(item for item in default.findall("r:rule", _NS) if item.get("name") == pmd.EXECUTOR_RULE)
     pool_values = {item.get("name"): item.get("value") for item in pools.iter(f"{{{_NS['r']}}}property")}
     assert pool_values["types"] == "java.util.concurrent.ExecutorService"
@@ -337,8 +336,8 @@ def test_close_resource_checks_pmd_s_default_types_and_skips_objects_that_a_fram
     narrow = Configuration(raw={"pmd_close_resource_types": ["java.io.Closeable"]})
     narrowed = pmd.rule_set((), narrow.pmd_close_resource_types())
     assert '<property name="types" value="java.io.Closeable"/>' in narrowed
-    # A setting that names no thread pool type checks no thread pool.
-    assert pmd.EXECUTOR_RULE not in narrowed
+    # A setting that names no thread pool type has no second check and no probe, so the first one keeps each pool.
+    assert pmd.EXECUTOR_RULE not in narrowed and pmd.POOL_PROBE_RULE not in narrowed
     for bad in ([], ["java.io.Closeable,java.sql.Connection"], ["a b"], [1], "java.io.Closeable\"/>"):
         with pytest.raises(ForePassError, match="pmd_close_resource_types"):
             Configuration(raw={"pmd_close_resource_types": bad}).pmd_close_resource_types()
@@ -376,3 +375,32 @@ def test_pmd_reads_the_jdk_s_types_from_jdk_25_when_a_module_compiles_for_java_2
     _run(tmp_path, root, runner, stage=stage)
     assert f"JAVA_HOME={home}" in runner.calls[0]
     assert runner.inputs["pmd-classpath.txt"].splitlines()[-1] == f"{home}/lib/jrt-fs.jar"
+
+
+def test_the_first_close_resource_check_and_the_probe_add_nothing_on_a_thread_pool() -> None:
+    def violation(rule: str, line: int, kind: str | None = None) -> dict:
+        item = {
+            "beginline": line, "begincolumn": 9, "rule": rule, "ruleset": "Error Prone",
+            "externalInfoUrl": "https://docs.pmd-code.org/latest/pmd_rules_java_errorprone.html#closeresource",
+            "description": "Ensure that resources like this object are closed after use",
+        }
+        return {**item, "suppressiontype": kind} if kind else item
+
+    report = {
+        "files": [{"filename": "/src/A.java", "violations": [
+            # A pool with no shutdown: the second check reports it, and the first one's report goes.
+            violation(pmd.EXECUTOR_RULE, 3), violation("CloseResource", 3), violation(pmd.POOL_PROBE_RULE, 3),
+            # A stream, which only the first check sees.
+            violation("CloseResource", 5),
+        ]}],
+        "suppressedViolations": [{"filename": "/src/A.java", "violations": [
+            # An annotation hid a pool with a shutdown in the first check, and the probe kept its place.
+            violation("CloseResource", 7, "annotation"), violation(pmd.POOL_PROBE_RULE, 7, "annotation"),
+            # An annotation hid a stream.
+            violation("CloseResource", 11, "annotation"),
+        ]}],
+        "processingErrors": [], "configurationErrors": [],
+    }
+    result = pmd.to_findings(json.dumps(report), None, honor_in_source=False)
+    assert sorted(item.start_line for item in result.findings) == [3, 5, 11]
+    assert result.suppressed == 1

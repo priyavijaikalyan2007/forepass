@@ -99,17 +99,18 @@ ForePass changes two things, and each comes from an API's own contract:
 PMD matches such a method by its name alone, whatever the type. So a
 `shutdown()` of another class, which may only set a flag, would hide an
 unclosed stream. ForePass runs `CloseResource` twice. The first check skips
-the thread pool types of `java.util.concurrent` and counts only `close()`. The
-second check, `CloseResourceExecutor`, checks `ExecutorService` and counts a
-shutdown too. Its findings report as `CloseResource`.
+each thread pool, and counts only `close()`. The second check,
+`CloseResourceExecutor`, checks each `ExecutorService`, and counts a shutdown
+too. Its findings report as `CloseResource`.
 
-The first check skips a type only by its exact name, such as
-`ThreadPoolExecutor`. So a variable of your own subclass of a pool stays in
-the first check, and a shutdown does not clear it.
+A pool is any subtype of `ExecutorService`, such as your own subclass of
+`ThreadPoolExecutor`. A third rule of ForePass's own, an XPath rule, reports
+the place of each pool variable. ForePass drops each finding of the first
+check at such a place, and no finding of the third rule reaches a report.
 
-The first check also keeps PMD's own list of types that hold no resource, such
-as `StringWriter`, `ByteArrayOutputStream`, and `Stream`. Setting the option
-replaces PMD's list, so ForePass repeats it.
+If your setting `pmd_close_resource_types` names no pool type, neither the
+second check nor the third rule runs. Then the first check checks each pool
+that the setting covers, and a shutdown does not count.
 
 An annotation with `"PMD.CloseResource"` hides a finding of either check. PMD
 reports the second check's hidden finding as suppressed by XPath, and
