@@ -26,8 +26,9 @@ from forepass.core.errors import ForePassError
 _ROOT = Path(__file__).resolve().parents[3]
 _PARTS = tool_parts.load(_ROOT / tool_parts.FILE_NAME)
 _LOCK = tool_lock.load(_ROOT / "tools.lock")
-# containers/test builds ForePass's own test image, which tools.lock does not hold.
-_OUTSIDE_LOCK = ("forepass-test",)
+# containers/test builds ForePass's own test image, which tools.lock does not hold. ForePass itself uses its runtime
+# dependencies from pyproject.toml (#499).
+_OUTSIDE_LOCK = ("forepass-test", "forepass")
 # template-js is ForePass's own package of npm parts, so no part is its main one.
 _NO_MAIN = ("template-js",)
 
@@ -135,6 +136,12 @@ def expand(text: str) -> str:
 
 def pins(name: str, text: str) -> list[tuple[str, str]]:
     """Returns each pin of a file as (kind, value): an image, a version, a pypi, a maven, an npm, or a nuget pin."""
+    if name == "pyproject.toml":
+        # Only the runtime dependencies are ForePass's own parts. Each must be pinned to one version, so an unpinned
+        # one is a pin that no part can hold.
+        return [("pypi", f"{match.group(1).lower()}@{match.group(2)}") if match else ("unpinned", dependency)
+                for dependency in tomllib.loads(text)["project"]["dependencies"]
+                for match in [re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([0-9][A-Za-z0-9.]*)", dependency)]]
     found: list[tuple[str, str]] = [("image", image) for image in _IMAGE.findall(text)]
     if name.endswith("package.json"):
         data = json.loads(text)
@@ -152,7 +159,7 @@ def pins(name: str, text: str) -> list[tuple[str, str]]:
 
 
 def _named_files() -> list[str]:
-    files = ["tools.lock"]
+    files = ["tools.lock", "pyproject.toml"]
     for folder in sorted((_ROOT / "containers").iterdir()):
         for name in ("Dockerfile", "build.sh", "requirements.txt", "package.json", "analyzers.props"):
             if (folder / name).is_file():
@@ -170,7 +177,9 @@ def unrecorded(name: str, text: str, parts: list[tool_parts.Part]) -> list[tuple
         text = "\n".join(line for line in text.splitlines() if line.startswith("source ="))
     missing = []
     for kind, value in pins(name, text):
-        if kind == "image":
+        if kind == "unpinned":
+            ok = False
+        elif kind == "image":
             ok = any(part.image == value or part.image.endswith("@" + value.rsplit("@", 1)[-1]) and
                      value.split("@")[0] in part.image for part in mine)
         elif kind == "version":
@@ -211,6 +220,17 @@ def test_a_planted_pin_that_the_record_does_not_hold_is_found() -> None:
     package = '{"dependencies": {"eslint": "10.16.0", "left-pad": "1.3.0"}, "overrides": {"ms": "2.1.3"}}'
     assert unrecorded("containers/eslint/package.json", package, _PARTS) == [("npm", "left-pad@1.3.0"),
                                                                              ("npm", "ms@2.1.3")]
+
+
+def test_a_new_runtime_dependency_of_forepass_needs_a_part_and_a_pin() -> None:
+    text = (_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert unrecorded("pyproject.toml", text, _PARTS) == []
+    planted = text.replace("dependencies = [", 'dependencies = ["requests==2.32.0", "rich", ', 1)
+    assert unrecorded("pyproject.toml", planted, _PARTS) == [("pypi", "requests@2.32.0"), ("unpinned", "rich")]
+    # The dev extras, such as pytest, are not ForePass's runtime, so they are not parts.
+    runtime = tomllib.loads(text)["project"]["dependencies"]
+    assert len(pins("pyproject.toml", text)) == len(runtime)
+    assert not any(value.startswith("pytest") for _, value in pins("pyproject.toml", text))
 
 
 def test_the_record_round_trips_and_its_rules_hold(tmp_path: Path) -> None:

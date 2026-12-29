@@ -209,6 +209,10 @@ part is a package or an image that a tool is made of:
 - For an image that ForePass builds, such as the PIT image, the parts are what
   its Dockerfile and build script name. That means the base image, and each
   jar, Python, npm, NuGet, or Ubuntu package.
+- ForePass itself is a user of parts too. Each runtime dependency in its
+  `pyproject.toml`, such as PyYAML, is a part that `forepass` uses. ForePass
+  reads each target's YAML with PyYAML, so its advisories matter as much as a
+  tool's.
 
 A package that pip, npm, or Ubuntu brings in is not a part, so the command
 does not check it. For example, the bandit image's Dockerfile names bandit

@@ -55,7 +55,8 @@ _HEADER = """\
 # Each part of each tool in tools.lock, with its baseline at pin time (#489, #490).
 # A part is a package, named by its package URL, or an image, named by its digest.
 # For a self-built image, the parts are what its Dockerfile and build script name.
-# A test checks that this file and those files agree.
+# ForePass's own runtime dependencies in pyproject.toml are parts that the user
+# "forepass" uses (#499). A test checks that this file and those files agree.
 #
 # Edit the identity of a part by hand: name, package or image, used_by, main_of,
 # named_in, and repository or tag when the refresh script cannot find them.

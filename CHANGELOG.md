@@ -34,6 +34,7 @@ Created: 2026
 
 ### Fixed
 
+- `tools.parts.toml` records ForePass's own runtime dependencies from `pyproject.toml`, so `forepass tools check` reads their advisories too (#499). PyYAML is one part, which both ForePass and djLint's image use. A new runtime dependency with no part, or with no exact pin, fails a test.
 - When no source names a fix for an advisory, `forepass tools check` names the newest release past the pin, with its date (#491). On 28 December 2026, no source named PyYAML 6.0.5 as the fix for CVE-2026-142207, though its release notes did.
 - ForePass and djLint's image pin PyYAML 6.0.5, which fixes CVE-2026-142207 (#496). The user approved the upgrade from 6.0.4.
 - ForePass reads each YAML file of a target with a loader of its own, which keeps an overlong integer as text (#496). Before, a planted base-60 integer such as `1:59:59:...` stalled the read, from CVE-2026-142207 in PyYAML 6.0.4. In a 2 MiB Compose file, the stall took 107 seconds. A decimal of more than 4300 digits stopped the step with an error.
