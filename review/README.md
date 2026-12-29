@@ -70,9 +70,9 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open. Reproduced at `7fd39b3`. #507. |
+| 20261221-0002.1 | High | Invalid fields cannot widen a suppression. | Open. Reproduced at `7fd39b3`. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. An unknown field, a wrong type, an empty list of paths, or an entry with no rule stops the load at each layer. The error names the file, the entry, and the field. `version` and `message` now narrow an entry. |
 | 20261221-0002.2 | High | An acceptance covers only the intended issue. | Open. Reproduced at `7fd39b3` in both tool orders. #508. |
-| 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open. Reproduced at `7fd39b3` in all three modes. #507. |
+| 20261221-0002.3 | Medium | Configuration cannot erase the record of a suppression comment. | Open. Reproduced at `7fd39b3` in all three modes. #507. Claude, 29 December 2026: Pending, fixed by `0dbf14b`. No entry removes `forepass.suppression-comment` or `forepass.suppression-file`, in each mode, under a named rule and `"*"`. |
 | 20261221-0002.4 | Medium | New configuration suppressions appear in the summary and diff. | Open. Reproduced at `7fd39b3`. #505. |
 | 20261221-0002.5 | Medium | Expiry and removal appear in the diff. | Open. Exit policy needs a decision. Claude, 29 December 2026: reproduced at `7fd39b3`. The user chose that an expired acceptance of a high finding fails each run. #508. |
 | 20261221-0002.6 | Medium | Reports count merged repairs and register entries consistently. | Open. Reproduced at `7fd39b3`: one merged issue is new, and two are fixed when both tools return clean. #505. |
@@ -115,3 +115,4 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `f41ff64` | Claude fixed rows 0003.3, 0004.1, and 0004.3 in #503 and #513, and set them to Pending. Row 0004.4b is fixed in part, and #517 holds the rest. The reviewer marks rows Verified. |
 | 29 December 2026 | `5ff88a3` | Claude fixed rows 0001.2 and 0001.5 in #504, and set them to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `f0d37e9` | Claude fixed row 0001.4 in #506, and set it to Pending. The reviewer marks rows Verified. |
+| 29 December 2026 | `0dbf14b` | Claude fixed rows 0002.1 and 0002.3 in #507, and set them to Pending. The reviewer marks rows Verified. |
