@@ -29,14 +29,6 @@ from forepass.normalizer import categories
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import opengrep_sarif, tenant_filter
 
-_IMAGE_MISSING_MARKERS = (
-    "unable to find image",
-    "no such image",
-    "manifest unknown",
-    "pull access denied",
-    "image not known",
-)
-
 
 class OpengrepRunner:
     """Runs Opengrep for the code-security concern."""
@@ -179,8 +171,7 @@ def _looks_like_sarif(stdout: str) -> bool:
 def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not built or found."""
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
-
+    return base.image_missing(lowered)
 
 
 def problems_note(problems: opengrep_sarif.RunProblems) -> str:

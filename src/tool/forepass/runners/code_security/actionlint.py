@@ -47,14 +47,6 @@ from forepass.runners.code_security import actionlint_json
 from forepass.runners.code_security.shellcheck import strip_disables
 from forepass.runners.scan_scope import ScanScope
 
-# Markers in a runtime's error output that mean the image was not built or found.
-_IMAGE_MISSING_MARKERS = (
-    "unable to find image",
-    "no such image",
-    "manifest unknown",
-    "pull access denied",
-    "image not known",
-)
 
 _WORKFLOW_SUFFIXES = (".yml", ".yaml")
 _CONFIG_NAMES = ("actionlint.yaml", "actionlint.yml")
@@ -287,4 +279,4 @@ def _remove_if_empty(directory: Path) -> None:
 def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not built or found."""
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)

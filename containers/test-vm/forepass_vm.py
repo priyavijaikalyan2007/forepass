@@ -545,7 +545,8 @@ def probe(job: Path, host_ip: str, port: str) -> int:
     }
     results: dict[str, list[str]] = {}
     for shape, options in shapes.items():
-        done = as_tester(["podman", "run", "--rm", "--pull", "never", *options, *flags,
+        # Each container of the probe has an init process too, as each container of a scan does (#510).
+        done = as_tester(["podman", "run", "--rm", "--init", "--pull", "never", *options, *flags,
                           "-v", f"{script}:/probe.sh:ro", "--entrypoint", "bash", image, "/probe.sh"],
                          capture_output=True, text=True, timeout=180)
         lines = [line for line in done.stdout.splitlines() if line.startswith(("OPEN ", "closed "))]

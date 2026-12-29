@@ -270,6 +270,11 @@ def test_a_missing_image_starts_no_container_and_names_how_to_get_it(tmp_path: P
     stopped = [result for result in outcome.results
                if result.tool_id not in _NO_TOOL and not result.no_input and not result.optional]
     assert stopped, "no runner had input"
+    if granted:
+        # With the grants each runner that starts a tool has input, so none of them may call the missing image a
+        # target with nothing to check, or a setting's choice.
+        expected = {result.tool_id for result in outcome.results} - set(_NO_TOOL)
+        assert {result.tool_id for result in stopped} == expected
     build = next(result for result in outcome.results if result.tool_id == "java-build")
     for result in stopped:
         assert base.incomplete(result), result.tool_id

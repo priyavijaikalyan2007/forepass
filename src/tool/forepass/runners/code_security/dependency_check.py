@@ -95,8 +95,6 @@ _ANALYSIS_FAILED = re.compile(r"An error occurred while analyzing '(?P<path>[^']
 _DOCTYPE = re.compile(r"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 _HINTS_MARKER = re.compile(r"jeremylong\.github\.io/DependencyCheck/dependency-hint")
 _PURL = re.compile(r"^pkg:(?P<type>[a-z]+)/(?P<name>[^@]+)@(?P<version>[^?#]+)")
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "pull access denied",
-                          "image not known")
 
 
 @dataclass(frozen=True)
@@ -818,10 +816,9 @@ def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcom
     return message
 
 
-
 def _image_missing(stderr: str) -> bool:
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)
 
 
 def _result(status: base.RunnerStatus, message: str, prepared: Prepared | None = None,

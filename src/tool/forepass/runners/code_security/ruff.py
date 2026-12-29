@@ -44,14 +44,6 @@ from forepass.runners import base, exclusions, tool_settings
 from forepass.runners.code_security import ruff_json
 from forepass.runners.scan_scope import ScanScope
 
-# Markers in a runtime's error output that mean the image was not built or found.
-_IMAGE_MISSING_MARKERS = (
-    "unable to find image",
-    "no such image",
-    "manifest unknown",
-    "pull access denied",
-    "image not known",
-)
 
 # The stable Ruff rules that find a likely logic defect, for row T19-01. Each
 # was listed from `ruff rule --all` in the pinned image.
@@ -301,4 +293,4 @@ def _remove_if_empty(directory: Path) -> None:
 def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not built or found."""
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)

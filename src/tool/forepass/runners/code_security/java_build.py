@@ -150,7 +150,6 @@ _RESOLVE_TIMEOUT = 3600.0
 _BUILD_TIMEOUT = 3600.0
 _FIXTURE = re.compile(r"(^|/)src/(?:test|it)/")
 _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 _FAILED_GOAL = re.compile(r"\[ERROR\] Failed to execute goal(?: .*?)? on project (?P<project>[^:\s]+): (?P<reason>.*)")
 _MAX_REASON = 400
 # Maven's own words for why a build stopped, each with the fixed text that a report gives (#513). A log line can
@@ -1555,8 +1554,6 @@ def _marker_value(stdout: str, marker: str) -> str | None:
     return None
 
 
-
-
 def read_inside(path: Path) -> str:
     """Returns the text of a file that a build container wrote, or "" when it is not a plain file of the work folder.
 
@@ -1623,7 +1620,7 @@ def jdk_env(jdk: int) -> dict[str, str]:
 
 def image_missing(stderr: str) -> bool:
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)
 
 
 def quote(value: str) -> str:

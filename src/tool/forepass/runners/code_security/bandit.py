@@ -33,15 +33,6 @@ from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions, scan_inputs
 from forepass.runners.code_security import bandit_json
 
-# Markers in a runtime's error output that mean the image was not built or found.
-_IMAGE_MISSING_MARKERS = (
-    "unable to find image",
-    "no such image",
-    "manifest unknown",
-    "pull access denied",
-    "image not known",
-)
-
 
 # The ini file ForePass passes, so Bandit reads no `.bandit` file from the target.
 _INI_FILE = "bandit.ini"
@@ -168,4 +159,4 @@ class BanditRunner:
 def _image_is_missing(stderr: str) -> bool:
     """Returns whether the runtime error means the image was not built or found."""
     lowered = stderr.lower()
-    return any(marker in lowered for marker in _IMAGE_MISSING_MARKERS)
+    return base.image_missing(lowered)

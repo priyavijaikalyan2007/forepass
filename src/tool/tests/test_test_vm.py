@@ -536,3 +536,27 @@ def test_a_scan_on_a_vm_of_an_older_setup_points_to_forepass_init(tmp_path: Path
     runner = _marker_runner({next(iter(test_vm.UPDATES))})
     with pytest.raises(test_vm.TestVmError, match="older ForePass. forepass init updates it in place"):
         test_vm.check_setup(runner, template=_template(tmp_path, "podman=1"))
+
+
+def test_each_container_that_the_helper_starts_has_an_init_process() -> None:
+    # The helper starts only the probe's containers itself. Each step's command comes from the host's builder, which
+    # adds --init (#510).
+    text = _HELPER.read_text(encoding="utf-8")
+    starts = re.findall(r'as_tester\(\["podman", "run"[^\]]*', text)
+    assert starts and all('"--init"' in start for start in starts)
+
+
+def test_a_session_on_the_image_guard_records_the_image_that_the_vm_runs(tmp_path: Path) -> None:
+    from forepass.core import container
+
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    vm = _Vm(tmp_path, _safe_probe())
+    guard = container.ImageGuard(vm)
+    guard.stage = "pit"
+    session = test_vm.Session(runner=guard, runtime="docker", pull=False, scratch=tmp_path)
+    session.open("forepass/pit:1.31.0-jdk25", work)
+    session.close()
+    inspected = next(call for call in vm.calls if call[:3] == ["docker", "image", "inspect"])
+    image_id = vm.run(inspected).stdout.strip()
+    assert guard.record() == [{"image": "forepass/pit:1.31.0-jdk25", "id": image_id, "started_by": ["pit"]}]

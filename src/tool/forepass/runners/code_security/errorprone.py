@@ -73,7 +73,6 @@ _JOBS = "/jobs"
 _SRC = f"{_WORK}/src"
 _INFO_URI = "https://errorprone.info/bugpatterns"
 _TIMEOUT_SECONDS = 3600.0
-_IMAGE_MISSING_MARKERS = ("unable to find image", "no such image", "manifest unknown", "image not known")
 
 # The jars of the image that javac loads Error Prone and NullAway from, per Error Prone's install page and NullAway's
 # dependencies.
@@ -715,7 +714,7 @@ class ErrorProneRunner:
                 except process.CommandTimeoutError as error:
                     return _result(base.RunnerStatus.FAILED, str(error))
                 if result.exit_code != 0:
-                    if any(marker in result.stderr.lower() for marker in _IMAGE_MISSING_MARKERS):
+                    if base.image_missing(result.stderr):
                         return _result(
                             base.RunnerStatus.SKIPPED,
                             "The Error Prone image is not built. Build it with containers/errorprone/build.sh.",
