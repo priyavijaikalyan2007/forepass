@@ -480,7 +480,7 @@ def test_the_real_services_confirm_the_record_and_find_a_planted_change() -> Non
     deprecated = {"request": "pkg:npm/request@2.88.2", "WindowsAzure.Storage": "pkg:nuget/WindowsAzure.Storage@9.3.3",
                   "mysql-connector-java": "pkg:maven/mysql/mysql-connector-java@8.0.33",
                   "golang/protobuf": "pkg:golang/github.com/golang/protobuf@v1.5.4",
-                  "AERN-Basics": "pkg:hackage/AERN-Basics@2011.1.0.1"}
+                  "AERN-Basics": "pkg:hackage/AERN-Basics@2011.1.0.1", "typed-ast": "pkg:pypi/typed-ast@1.5.5"}
     planted += [tool_parts.Part(name=name, used_by=("t",), named_in=("x",), package=package)
                 for name, package in deprecated.items()]
     token = os.environ.get("FOREPASS_GITHUB_TOKEN", "")
