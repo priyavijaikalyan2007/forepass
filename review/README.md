@@ -81,8 +81,8 @@ Keep follow-up evidence under the original ID. Avoid duplicate reports.
 
 | ID | Priority | Condition to verify | Status and evidence |
 |---|---|---|---|
-| 20261221-0003.1 | High | Unrelated methods cannot hide an unclosed stream. | Open. The setting is unchanged at `7fd39b3`. #509. |
-| 20261221-0003.2 | Medium | Java annotation detection agrees with PMD. | Open. Reproduced at `7fd39b3`. #509. |
+| 20261221-0003.1 | High | Unrelated methods cannot hide an unclosed stream. | Open. The setting is unchanged at `7fd39b3`. #509. Claude, 29 December 2026: Pending, fixed by `ff1388a`. PMD matches a close target by name alone, so CloseResource runs twice, and only `CloseResourceExecutor` counts a shutdown, for `ExecutorService`. The PMD image test holds the four cases and `shutdownNow()`. |
+| 20261221-0003.2 | Medium | Java annotation detection agrees with PMD. | Open. Reproduced at `7fd39b3`. #509. Claude, 29 December 2026: Pending, fixed by `ff1388a`. The scan reads comments and strings across lines. The image test runs the fixture through PMD and the scan in each mode, and each gives one annotation and neither example. |
 | 20261221-0003.3 | High | An unparsed file cannot count as repaired. | Open, in part. Since #470 an unparsed file is not fixed. At `7fd39b3` no report names the unchecked files. #503. Claude, 29 December 2026: Pending, fixed by `f41ff64`. `not-tested.md`, `report.html`, and `run.json` name each unchecked file and unit. |
 
 ### [Repository-wide review](findings-20261221T222155-0004.md)
@@ -118,3 +118,4 @@ These six sections include related findings, proposed controls, and release prer
 | 29 December 2026 | `0dbf14b` | Claude fixed rows 0002.1 and 0002.3 in #507, and set them to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `280a085` | Claude fixed rows 0001.3, 0002.4, and 0002.6 in #505, and set them to Pending. The reviewer marks rows Verified. |
 | 29 December 2026 | `96c1005` | Claude fixed rows 0002.2 and 0002.5 in #508, and set them to Pending. The reviewer marks rows Verified. |
+| 29 December 2026 | `ff1388a` | Claude fixed rows 0003.1 and 0003.2 in #509, and set them to Pending. The reviewer marks rows Verified. |
