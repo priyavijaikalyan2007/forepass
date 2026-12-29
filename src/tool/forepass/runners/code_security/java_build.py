@@ -425,6 +425,9 @@ class JavaBuildStage:
                 self._result = _none(base.RunnerStatus.SKIPPED, f"The container runtime is not available: {error}")
             except process.CommandTimeoutError as error:
                 self._result = _none(base.RunnerStatus.FAILED, f"The Java build did not finish in time: {error}")
+            except container.ImageMissingError as error:
+                # Each runner that reads the build then says that the build did not run, and why (#512).
+                self._result = _none(base.RunnerStatus.SKIPPED, str(error))
         return self._result
 
     def cleanup(self) -> None:

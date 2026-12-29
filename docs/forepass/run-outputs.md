@@ -57,7 +57,7 @@ The `code`, `mutate`, and `fuzz` commands exit with one of these statuses.
 | 0 | Each check that the run needed completed, and no new finding is at the high level |
 | 1 | A new finding is at the high level, or an accepted risk of a high finding has expired or was removed. A run that stopped on an error exits with 1 too. Examples are a setting that is not valid, a baseline that ForePass cannot read, and a run as root. The message says which |
 | 2 | The command line has an error, or the command is not built yet |
-| 3 | No new high finding, but a check that the run needed did not complete |
+| 3 | No new high finding, but a check that the run needed did not complete. An example is a tool whose image is not on the machine, since a scan never pulls one |
 | 4 | Each check completed, but a check waits for a setting that your `forepass.toml` does not have |
 
 A check did not complete when its tool failed, or when its tool wrote output
@@ -174,6 +174,7 @@ runner reported can reach it.
 | `baseline` | The baseline that the run compared with: `how` is `automatic`, with its `run_id`, or `explicit`, with its `path`. Null when the run had no baseline |
 | `finished` | True. ForePass writes `run.json` last, in one step, so a folder with no whole `run.json` holds a run that did not finish |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
+| `images` | Each image that the run started a container from: its reference, its image ID, and `started_by`. That lists who started it: `scope` for the scope stage, which runs git, or a runner's tool. An image of the test VM is listed too. The pins of `tools.lock` stay under `tools` |
 | `packages` | The packages that the run installed. The list is empty today, because no runner installs a package |
 | `models` | The language models that the run used. The list is empty today, because no runner uses a model |
 | `runners` | Each runner: its status (`RAN`, `SKIPPED`, or `FAILED`), and `complete`, which is false when its check did not complete. A runner that your settings leave off has `optional`. It also has `declined` when you disabled it, or `awaits_setting` when it waits for a setting. One with nothing to check has `no_input`. `unchecked_paths` and `unchecked_units` list what it did not read |

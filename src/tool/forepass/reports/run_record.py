@@ -74,6 +74,8 @@ class RunInputs:
         suppressed: Each finding that a suppression removed: its fingerprint, rule, tool, path, origin, and the
             index of its entry. A later comparison then tells a suppressed finding from a fixed one (#505).
         suppression_entries: Each suppression entry of the configuration, with its source file.
+        images: Each image that the run started: the reference, the image ID, and who started it, "scope" or a
+            runner's tool (#512). The pins of tools.lock stay apart, under tools.
     """
 
     started_at: dt.datetime
@@ -92,6 +94,7 @@ class RunInputs:
     baseline: Mapping[str, str] | None = None
     suppressed: Sequence[Mapping[str, object]] = ()
     suppression_entries: Sequence[Mapping[str, object]] = ()
+    images: Sequence[Mapping[str, object]] = ()
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -119,6 +122,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "scope": scope_record(inputs),
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
+        "images": [dict(item) for item in inputs.images],
         # No runner installs a package or uses a model yet. The lists stay in
         # the record, so a reader sees that nothing was used, not a gap.
         "packages": [],

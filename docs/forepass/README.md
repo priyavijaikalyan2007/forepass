@@ -215,4 +215,9 @@ an init process, which ends a tool that crashes. ForePass refuses to run as
 root, or in group 0, since its containers would run as root too. A run as root
 stops before it starts a command or writes anything, and exits with status 1.
 In a CI job, create a user that is not root and run ForePass as that user.
+
+A scan never pulls an image. A tool's page names the command that pulls or
+builds its image. When an image is not on the machine, its check does not
+run, the message names that command, and the run exits with status 3.
+`run.json` names the image ID of each container that the run started.
 By default ForePass writes to `.forepass/history` inside the target.

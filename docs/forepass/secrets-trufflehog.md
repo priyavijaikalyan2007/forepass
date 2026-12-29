@@ -19,6 +19,12 @@ which ForePass runs in a container from a pinned digest.
 - Docker or Podman. The default is Docker. Set `container_runtime` in the
   configuration to choose Podman.
 - A `tools.lock` file that pins TruffleHog. The repository ships one.
+- The TruffleHog image, pinned by its digest in `tools.lock`. A scan never
+  pulls an image, so pull it once yourself.
+
+```bash
+docker pull ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+```
 
 ForePass runs the tool in a hardened container: a non-root user, a read-only
 root filesystem, no added privileges, and no network by default.

@@ -72,7 +72,8 @@ issue, the run counts it once, as
 
 ForePass runs the official image, `checkmarx/kics` version 2.2.3, pinned by its
 digest in `tools.lock`. The digest covers amd64 and arm64. KICS is Apache-2.0,
-so it is class A. Version 2.2.3 was released on 4 December 2026.
+so it is class A. Version 2.2.3 was released on 4 December 2026. A scan never
+pulls an image, so pull it once yourself:
 
 ```bash
 docker pull checkmarx/kics@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120

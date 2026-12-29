@@ -9,8 +9,8 @@
 # PURPOSE: Builds a hardened docker or podman run command for a tool image.
 # RELATES: [[ForePassPackage]] [[ForePassProcess]]
 # FLOW: Runner -> container.build_run_command -> argv -> CommandRunner.run
-# SECURITY: No root, no added privileges, read-only root filesystem, network off by default,
-#           and no registry pull of a self-built local tag.
+# SECURITY: No root, no added privileges, read-only root filesystem, network off by default, an init process, and
+#           no registry pull during a scan. ImageGuard records the image ID of each container that a run starts.
 
 """The container invocation builder for ForePass.
 
@@ -87,9 +87,8 @@ def build_run_command(
 
     Args:
         runtime: The container runtime, "docker" or "podman".
-        image: The image reference. A digest-pinned reference may be pulled.
-            A reference without a digest is a self-built local tag, so the
-            command forbids a pull of it.
+        image: The image reference: a digest-pinned reference, or a self-built local tag. The command forbids a pull
+            of either, so the image must be on the machine.
         command: The tool's own arguments, run inside the container.
         mounts: The bind mounts, read-only by default.
         network: The network mode. The default is "none". A value of None omits
@@ -155,11 +154,9 @@ def build_run_command(
     if platform is not None:
         argv += ["--platform", platform]
 
-    # An image without a digest is a self-built local tag. If the user has not
-    # built it, the runtime would pull whatever a registry holds under that
-    # name, so a missing local image must fail instead.
-    if _DIGEST_SEPARATOR not in image:
-        argv += ["--pull", "never"]
+    # A scan never pulls an image (#512). A self-built tag would get whatever a registry holds under its name, and a
+    # digest-pinned image would make the runtime contact a registry. The user pulls or builds each image first.
+    argv += ["--pull", "never"]
 
     if userns is not None:
         argv += ["--userns", userns]
@@ -221,3 +218,104 @@ def _default_user() -> str:
         # On a platform without POSIX ids, use a fixed non-root pair.
         return "1000:1000"
     return f"{get_uid()}:{get_gid()}"
+
+
+# The image ID that docker and podman give, with or without its algorithm.
+IMAGE_ID = re.compile(r"(?:sha256:)?[0-9a-f]{64}")
+# The flags of build_run_command that take a value, so that image_of can step over them.
+_VALUE_FLAGS = frozenset({
+    "--name", "--cap-drop", "--security-opt", "--tmpfs", "--network", "--hostname", "--platform", "--pull",
+    "--userns", "--user", "-e", "--volume", "--workdir", "--entrypoint",
+})
+# The repository root of a checkout, which holds each self-built image's folder.
+_CONTAINERS = Path(__file__).resolve().parents[4] / "containers"
+
+
+class ImageMissingError(ForePassError):
+    """Raised when a container's image is not on the machine. A scan never pulls it, so the runner did not run."""
+
+
+def image_of(argv: Sequence[str]) -> str | None:
+    """Returns the image of a run command that build_run_command made, or None for another command."""
+    if len(argv) < 3 or argv[0] not in _SUPPORTED_RUNTIMES or argv[1] != "run":
+        return None
+    index = 2
+    while index < len(argv):
+        item = argv[index]
+        if item in _VALUE_FLAGS:
+            index += 2
+        elif item.startswith("-"):
+            index += 1
+        else:
+            return item
+    return None
+
+
+def missing_image_message(runtime: str, image: str) -> str:
+    """Returns the message for an image that is not on the machine, with the command that pulls or builds it."""
+    if _DIGEST_SEPARATOR in image:
+        how = f"Pull it with '{runtime} pull {image}', once you have checked where it comes from."
+    else:
+        repository = image.rpartition(":")[0] if ":" in image.rpartition("/")[2] else image
+        name = repository.removeprefix("forepass/")
+        folders = [_CONTAINERS / candidate for candidate in dict.fromkeys((name, name.replace("-", "_")))]
+        found = next((folder for folder in folders if (folder / "build.sh").is_file()), None)
+        how = (
+            f"Build it with containers/{found.name}/build.sh." if found is not None
+            else "Build it with its build.sh under containers/ of the ForePass repository."
+        )
+    return f"The image {image} is not on this machine, and a scan never pulls an image. {how}"
+
+
+class ImageGuard:
+    """A command runner that checks each container's image before the run, and records the image ID that ran (#512).
+
+    The runtime never pulls during a scan, so an image that is not on the machine stops its runner with a message
+    that names the command that pulls or builds it. The run record names each image ID, and who started it.
+
+    Attributes:
+        stage: Who starts the next containers: "scope" for the scope stage, or a runner's tool identifier.
+    """
+
+    def __init__(self, inner: object) -> None:
+        self._inner = inner
+        self._ids: dict[tuple[str, str], str | None] = {}
+        self._started: dict[tuple[str, str], list[str]] = {}
+        self.stage = "scope"
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None):
+        """Runs a command. A container run first needs its image on the machine.
+
+        Raises:
+            ImageMissingError: If a container's image is not on the machine.
+        """
+        argv = list(args)
+        image = image_of(argv)
+        if image is not None:
+            image_id = self.image_id(argv[0], image)
+            if image_id is None:
+                raise ImageMissingError(missing_image_message(argv[0], image))
+            self.note(image, image_id)
+        return self._inner.run(argv, timeout=timeout)
+
+    def image_id(self, runtime: str, image: str) -> str | None:
+        """Returns the ID of a local image, or None when it is not on the machine. Each image is asked for once."""
+        key = (runtime, image)
+        if key not in self._ids:
+            found = self._inner.run([runtime, "image", "inspect", "--format", "{{.Id}}", image], timeout=60)
+            value = found.stdout.strip()
+            self._ids[key] = value if found.exit_code == 0 and IMAGE_ID.fullmatch(value) else None
+        return self._ids[key]
+
+    def note(self, image: str, image_id: str) -> None:
+        """Records that the current stage started an image, such as an image that the test VM runs."""
+        stages = self._started.setdefault((image, image_id), [])
+        if self.stage not in stages:
+            stages.append(self.stage)
+
+    def record(self) -> list[dict]:
+        """Returns each image that the run started, with its ID and who started it, sorted by image."""
+        return [
+            {"image": image, "id": image_id, "started_by": list(stages)}
+            for (image, image_id), stages in sorted(self._started.items())
+        ]

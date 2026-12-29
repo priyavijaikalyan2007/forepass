@@ -67,7 +67,8 @@ file both publish. dclint and KICS read each file alone. So they still report an
 ForePass runs the official image, `zavoloklom/dclint` version 3.1.0, pinned by
 its digest in `tools.lock`. The digest covers amd64 and arm64. dclint is MIT,
 so it is class A. Version 3.1.0 was released on 24 July 2025, and the project
-has had no release since.
+has had no release since. A scan never pulls an image, so pull it once
+yourself:
 
 ```bash
 docker pull zavoloklom/dclint@sha256:dd6e0faa9fa8856a643a1e55476077d555b8e9c946cc481f8fbee203662c3e77

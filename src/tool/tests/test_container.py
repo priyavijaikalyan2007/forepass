@@ -12,6 +12,7 @@
 
 """Tests for the ForePass container invocation builder."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -91,10 +92,11 @@ def test_a_tag_without_a_digest_is_never_pulled() -> None:
     assert argv.index("--pull") < argv.index("forepass/bandit:1.9.4")
 
 
-def test_a_digest_pinned_image_keeps_the_default_pull() -> None:
-    # The digest fixes the content, so a pull of a missing image is safe.
-    assert "--pull" not in _build(image=_IMAGE)
-    assert "--pull" not in _build(image="ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:abc")
+def test_a_digest_pinned_image_is_never_pulled_either() -> None:
+    # A scan never contacts a registry, so a missing image stops its runner instead (#512).
+    for image in (_IMAGE, "ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:abc"):
+        argv = _build(image=image)
+        assert argv[argv.index("--pull") + 1] == "never" and argv.index("--pull") < argv.index(image)
 
 
 def test_environment_variables_render_as_e_flags() -> None:
@@ -198,3 +200,73 @@ def test_a_given_user_needs_a_user_and_a_group(user: str) -> None:
 def test_a_given_user_that_is_not_root_is_kept(user: str) -> None:
     argv = _build(user=user)
     assert argv[argv.index("--user") + 1] == user
+
+
+# ---- A scan never pulls, and the run names each image ID (#512) ----
+
+_ID = "sha256:" + "b" * 64
+
+
+class _Inspect:
+    """Answers image inspect with an ID for the images that are on the machine, and records each command."""
+
+    def __init__(self, present: dict[str, str]) -> None:
+        self.present = present
+        self.calls: list[list[str]] = []
+
+    def run(self, args, *, timeout=None):
+        from forepass.core import process
+
+        self.calls.append(list(args))
+        if list(args[1:3]) == ["image", "inspect"]:
+            found = self.present.get(args[-1])
+            return process.CommandResult(0 if found else 1, found or "", "" if found else "Error: No such image")
+        return process.CommandResult(0, "tool output", "")
+
+
+def test_the_image_of_each_command_that_the_builder_makes_is_found(tmp_path: Path) -> None:
+    argv = _build(
+        mounts=[container.Mount(source=tmp_path, target="/src")], user="2000:2000", workdir="/src",
+        env={"HOME": "/tmp"}, entrypoint="sh", hostname="localhost", platform="linux/amd64", name="forepass-x",
+        exec_tmp=True, pass_env=["NVD_API_KEY"], userns="keep-id", network=None,
+    )
+    assert container.image_of(argv) == _IMAGE
+    assert container.image_of(["docker", "image", "inspect", _IMAGE]) is None
+    assert container.image_of(["git", "run", _IMAGE]) is None
+
+
+def test_the_guard_starts_no_container_whose_image_is_missing_and_says_how_to_pull_it() -> None:
+    inner = _Inspect({})
+    guard = container.ImageGuard(inner)
+    with pytest.raises(container.ImageMissingError, match=re.escape(f"Pull it with 'docker pull {_IMAGE}'")):
+        guard.run(_build())
+    assert [call[1] for call in inner.calls] == ["image"]
+    with pytest.raises(container.ImageMissingError, match=r"Build it with containers/pmd/build\.sh\."):
+        guard.run(_build(image="forepass/pmd:7.30.0-jdk25"))
+
+
+@pytest.mark.parametrize("answer", ["tool output", "{}", "sha256:abc", ""])
+def test_an_answer_that_is_not_an_image_id_counts_as_missing(answer: str) -> None:
+    inner = _Inspect({_IMAGE: answer})
+    with pytest.raises(container.ImageMissingError):
+        container.ImageGuard(inner).run(_build())
+
+
+def test_the_guard_records_each_image_id_and_who_started_it_and_asks_once() -> None:
+    inner = _Inspect({_IMAGE: _ID, "forepass/pmd:7.30.0-jdk25": "c" * 64})
+    guard = container.ImageGuard(inner)
+    guard.run(_build())
+    guard.stage = "trufflehog"
+    guard.run(_build())
+    guard.run(_build())
+    guard.stage = "pmd"
+    guard.run(_build(image="forepass/pmd:7.30.0-jdk25"))
+    assert guard.record() == [
+        {"image": "forepass/pmd:7.30.0-jdk25", "id": "c" * 64, "started_by": ["pmd"]},
+        {"image": _IMAGE, "id": _ID, "started_by": ["scope", "trufflehog"]},
+    ]
+    inspects = [call for call in inner.calls if call[1] == "image"]
+    assert len(inspects) == 2
+    # Another command passes through with no lookup.
+    guard.run(["docker", "image", "save", _IMAGE])
+    assert len([call for call in inner.calls if call[1] == "image" and call[2] == "inspect"]) == 2

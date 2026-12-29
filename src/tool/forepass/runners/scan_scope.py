@@ -353,7 +353,7 @@ def _ignored_scope(
     )
     try:
         result = command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
-    except (process.CommandNotFoundError, process.CommandTimeoutError) as error:
+    except (process.CommandNotFoundError, process.CommandTimeoutError, container.ImageMissingError) as error:
         return _unknown(exclude_paths, f"git could not run: {error}")
     if result.exit_code != 0:
         detail = f"it exited with status {result.exit_code}"
@@ -409,7 +409,7 @@ def _with_patterns(
     )
     try:
         result = command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
-    except (process.CommandNotFoundError, process.CommandTimeoutError) as error:
+    except (process.CommandNotFoundError, process.CommandTimeoutError, container.ImageMissingError) as error:
         return replace(scope, pattern_message=_unapplied(f"git could not run: {error}"))
     if result.exit_code != 0:
         detail = f"it exited with status {result.exit_code}"

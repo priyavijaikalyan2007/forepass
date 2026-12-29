@@ -28,11 +28,10 @@ ShellCheck in as a library, so its ShellCheck version is its own, 0.11 or 0.12.
 ForePass runs the official hadolint image, `hadolint/hadolint` version 2.16.1,
 pinned by its digest in `tools.lock`. The digest covers both amd64 and arm64.
 hadolint is GPL-3.0, so it is class A. Version 2.16.1 was released on
-7 December 2026. The container runtime pulls the image by that digest on the
-first run, so no other image can take its place. The image holds only the
-hadolint binary.
+7 December 2026. The image holds only the hadolint binary.
 
-To pull it before a run:
+A scan never pulls an image, so pull it once yourself, by that digest. Then no
+other image can take its place.
 
 ```bash
 docker pull hadolint/hadolint@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d

@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+from tool_outputs import image_answer
 
 from forepass import cli
 from forepass.core import configuration, output_layout, process, tool_lock
@@ -50,7 +51,7 @@ class _Recorder:
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         self.calls.append(list(args))
-        return self._result
+        return image_answer(args) or self._result
 
 
 def _target(root: Path) -> Path:

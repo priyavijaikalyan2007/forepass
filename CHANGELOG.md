@@ -32,6 +32,9 @@ Created: 2026
 
 ### Fixed
 
+- A scan never pulls an image, even one pinned by digest (#512). Each container runs with `--pull never`. A runner whose image is not on the machine starts no container, and its message names the command that pulls or builds the image. The run exits with status 3.
+- `run.json` has the new field `images`, with the image ID of each container that the run started, and who started it (#512). The pins of `tools.lock` stay under `tools`.
+
 - A network grant takes only its documented modes and `"none"` (#511). Before, any string but "none" or "off" granted the network, so `dotnet = "false"` opened it. TruffleHog passed its value to `--network`, so `"host"` would have shared the host's network. Any other value now stops the run, and the error names the modes.
 
 - ForePass refuses to run as root or in group 0, and stops before it starts a command or writes anything (#510). Before, a root host gave each container `--user 0:0`. The container builder also refuses a given user of 0, a group of 0, or the name root.

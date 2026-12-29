@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, output_layout, process
+from forepass.core import configuration, container, output_layout, process
 from forepass.runners import base
 from forepass.runners.code_security import java_build
 from forepass.runners.code_security.archunit import ArchUnitRunner
@@ -242,3 +242,45 @@ def test_a_tool_that_reads_class_files_and_writes_nothing_readable_did_not_check
     config = configuration.Configuration(raw={"architecture": _ARCHITECTURE, "infer": True})
     result = runner_class(full_lock(), config, _Answer(0, stdout), build=_BuiltStage(tmp_path / "work")).run(context)
     assert base.incomplete(result), result.message
+
+
+class _NoImages(_Answer):
+    """Answers as a machine where no image is, and records each command."""
+
+    def __init__(self) -> None:
+        super().__init__(0, "{")
+        self.calls: list[list[str]] = []
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.calls.append(list(args))
+        if list(args[1:3]) == ["image", "inspect"]:
+            return process.CommandResult(exit_code=1, stdout="", stderr="Error: No such image")
+        return super().run(args, timeout=timeout)
+
+
+_REPOSITORY = Path(__file__).resolve().parents[3]
+
+
+@pytest.mark.parametrize("granted", [False, True])
+def test_a_missing_image_starts_no_container_and_names_how_to_get_it(tmp_path: Path, granted: bool) -> None:
+    # A scan never pulls an image, so a runner whose image is not on the machine does not run (#512).
+    answer = _NoImages()
+    outcome = _run(tmp_path, answer, granted=granted)
+    assert [call for call in answer.calls if container.image_of(call)] == []
+    stopped = [result for result in outcome.results
+               if result.tool_id not in _NO_TOOL and not result.no_input and not result.optional]
+    assert stopped, "no runner had input"
+    build = next(result for result in outcome.results if result.tool_id == "java-build")
+    for result in stopped:
+        assert base.incomplete(result), result.tool_id
+        # A tool that reads the Java build points to it, and the build names the command that builds its image.
+        names_how = " pull " in result.message or "build.sh" in result.message
+        reads_the_build = "no Java build ran" in result.message and "build.sh" in build.message
+        assert names_how or reads_the_build, (result.tool_id, result.message)
+        for script in re.findall(r"containers/[\w.-]+/build\.sh", result.message):
+            assert (_REPOSITORY / script).is_file(), (result.tool_id, script)
+    assert outcome.exit_code == code.EXIT_INCOMPLETE
+    # A runner that starts no tool still completes, such as the suppression comment check, which reads the build's
+    # folders only to know where the Error Prone pass ran.
+    own = [result.tool_id for result in outcome.results if result.tool_id in _NO_TOOL and base.incomplete(result)]
+    assert own == []

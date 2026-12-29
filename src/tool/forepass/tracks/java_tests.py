@@ -93,7 +93,8 @@ def run_java_test_track(
     container.checked_user()
 
     resolved_lock = lock or tool_lock.load(code._find_tools_lock())
-    runner = command_runner or process.SubprocessRunner()
+    guard = container.ImageGuard(command_runner or process.SubprocessRunner())
+    runner = guard
     if config is not None:
         resolved_config, config_files = config, ()
         scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
@@ -126,7 +127,7 @@ def run_java_test_track(
     try:
         for name in registry.names():
             emit(name)
-            result = registry.get(name).run(context)
+            result = code.run_runner(registry.get(name), context, guard)
             filtered, dropped = scope.filter_sarif(result.sarif)
             out_of_scope += dropped
             results.append(dataclasses.replace(result, sarif=filtered))
@@ -167,6 +168,7 @@ def run_java_test_track(
         track=track,
         run_slice=run_slice.record(),
         baseline=chosen.record,
+        images=guard.record(),
         suppressed=run_comparison.suppressed_records(report, suppressions),
         suppression_entries=run_comparison.entry_records(
             resolved_config.suppressions(), resolved_config.suppression_sources

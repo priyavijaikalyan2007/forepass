@@ -24,7 +24,7 @@ from forepass.core import configuration, process, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.runners import base
 from forepass.tracks import code
-from tool_outputs import RoutingRunner, full_lock
+from tool_outputs import RoutingRunner, full_lock, image_answer
 
 _LOCK = tool_lock.loads(
     '[tools.trufflehog]\nversion = "3.100.1"\ndigest = "sha256:9c7a"\n'
@@ -42,7 +42,7 @@ class _FakeCommandRunner:
         self._stdout = stdout
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
-        return process.CommandResult(exit_code=0, stdout=self._stdout, stderr="")
+        return image_answer(args) or process.CommandResult(exit_code=0, stdout=self._stdout, stderr="")
 
 
 def _run(target: Path, stdout: str, *, force_success: bool = False) -> code.CodeRunOutcome:
@@ -408,7 +408,7 @@ class _IgnoringCommandRunner:
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         stdout = "third_party/\0" if "--entrypoint" in args else ""
-        return process.CommandResult(exit_code=0, stdout=stdout, stderr="")
+        return image_answer(args) or process.CommandResult(exit_code=0, stdout=stdout, stderr="")
 
 
 def test_a_folder_file_that_git_ignores_does_not_stop_the_run(tmp_path: Path) -> None:
@@ -701,3 +701,24 @@ def test_a_run_as_root_stops_before_it_starts_a_command_or_makes_a_folder(
         code.run_code_track(target=str(target), output_root=str(out), command_runner=runner, lock=full_lock(),
                             clock=lambda: dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc))
     assert not out.exists() and runner.calls == [] and built == []
+
+
+# ---- The images that ran (#512) ----
+
+def test_the_run_record_names_each_image_id_that_ran_apart_from_the_pins(tmp_path: Path) -> None:
+    from tool_outputs import image_id
+
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    outcome = _run_full(tmp_path, "")
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    images = {item["image"]: item for item in record["images"]}
+    lock = full_lock()
+    trufflehog = lock.get("trufflehog").source
+    assert images[trufflehog]["id"] == image_id(trufflehog) and images[trufflehog]["started_by"] == ["trufflehog"]
+    # The scope stage runs git in the gitleaks image before the runners, and gitleaks runs it too.
+    gitleaks = lock.get("gitleaks").source
+    assert images[gitleaks]["started_by"] == ["scope", "gitleaks"]
+    bandit = lock.get("bandit").source
+    assert images[bandit]["started_by"] == ["bandit"]
+    # The pins stay apart, one for each tool of the lock.
+    assert len(record["tools"]) == len(lock.tools)

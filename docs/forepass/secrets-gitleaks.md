@@ -23,6 +23,13 @@ each, because each tool reports it in its own way.
 
 - Docker or Podman, the same requirement as the other runners.
 - A `tools.lock` that pins gitleaks. The repository ships one.
+- The gitleaks image, pinned by its digest in `tools.lock`. A scan never pulls
+  an image, so pull it once yourself. The scope stage runs git in this image
+  too.
+
+```bash
+docker pull ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+```
 
 ## Run it
 

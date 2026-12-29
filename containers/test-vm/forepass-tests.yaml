@@ -17,7 +17,8 @@
 
 # The design is the one of the research 07 lab VM, which the user chose for #466 on 26 December 2026. The user then
 # chose rootless Podman, and read-only mirrors of Docker Hub, GitHub's registry, and Quay. The same day the user chose
-# netavark and aardvark-dns, so a test's containers on a network of their own find each other by name. Each package
+# netavark and aardvark-dns, so a test's containers on a network of their own find each other by name. On 29 December
+# 2026 the user approved catatonit, the init process that Podman's --init starts in each container (#510). Each package
 # comes from Ubuntu's signed archive, at the version that the user approved. Its dependencies come unpinned.
 
 # Lima 2.3 added the switch for the host's loopback.

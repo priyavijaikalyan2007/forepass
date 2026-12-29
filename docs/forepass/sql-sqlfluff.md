@@ -23,9 +23,8 @@ for indentation, with 4,357.
 
 ForePass runs the official image, `sqlfluff/sqlfluff` version 4.6.0, pinned by
 its digest in `tools.lock`. The digest covers both amd64 and arm64. SQLFluff
-is MIT, so it is class A. Version 4.6.0 was released on 3 December 2026.
-
-To pull it before a run:
+is MIT, so it is class A. Version 4.6.0 was released on 3 December 2026. A
+scan never pulls an image, so pull it once yourself:
 
 ```bash
 docker pull sqlfluff/sqlfluff@sha256:1b2922dfbca4b62ab7a560af69e9691abb2c120edd2832d724370bae18451dfa

@@ -45,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import process
+from forepass.core import container, process
 from forepass.core.errors import ForePassError
 
 VM_NAME = "forepass-tests"
@@ -650,6 +650,9 @@ class Session:
         image_id = result.stdout.strip()
         if not _IMAGE_ID.fullmatch(image_id):
             raise TestVmError(f"The container runtime gave an image ID that is not valid: {image_id[:80]!r}.")
+        # The VM runs this image, so the run record names its ID, as for a container on the host (#512).
+        if isinstance(self.runner, container.ImageGuard):
+            self.runner.note(image, image_id)
         return image_id
 
     def _probe(self) -> None:

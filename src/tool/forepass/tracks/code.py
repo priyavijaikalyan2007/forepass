@@ -151,7 +151,9 @@ def run_code_track(
     container.checked_user()
 
     resolved_lock = lock or tool_lock.load(_find_tools_lock())
-    runner = command_runner or process.SubprocessRunner()
+    # Each container's image must be on the machine, and the run record names the image ID that ran (#512).
+    guard = container.ImageGuard(command_runner or process.SubprocessRunner())
+    runner = guard
     if config is not None:
         resolved_config, config_files = config, ()
         scope = scan_scope.resolve(target_path, config=resolved_config, lock=resolved_lock, command_runner=runner)
@@ -250,7 +252,7 @@ def run_code_track(
             # A tool can still report a path in the scope's exclusions, such as an
             # ignored file, so the track drops each such finding for every runner.
             # It counts the findings outside a slice apart from them.
-            result = registry.get(name).run(context)
+            result = run_runner(registry.get(name), context, guard)
             filtered, dropped = scope.without_slice().filter_sarif(result.sarif)
             filtered, outside = in_slice.filter_sarif(filtered)
             out_of_scope += dropped
@@ -298,6 +300,7 @@ def run_code_track(
         unmasked=scope.unmasked(target_path),
         run_slice=run_slice,
         baseline=chosen.record,
+        images=guard.record(),
         suppressed=run_comparison.suppressed_records(report, suppressions),
         suppression_entries=run_comparison.entry_records(
             resolved_config.suppressions(), resolved_config.suppression_sources
@@ -401,6 +404,19 @@ def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | N
         log = {}
     view = run_comparison.view_of_folder(sarif_path, log if isinstance(log, dict) else {})
     return Baseline(entries, record, view)
+
+
+def run_runner(runner: base.Runner, context: base.RunnerContext, guard: container.ImageGuard) -> base.RunnerResult:
+    """Runs one runner, and turns an image that is not on the machine into its skip, which leaves the run incomplete.
+
+    The guard records each image that the runner starts under the runner's tool (#512).
+    """
+    guard.stage = runner.tool_id
+    try:
+        return runner.run(context)
+    except container.ImageMissingError as error:
+        return base.RunnerResult(tool_id=runner.tool_id, status=base.RunnerStatus.SKIPPED, sarif=None,
+                                 message=str(error))
 
 
 def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
