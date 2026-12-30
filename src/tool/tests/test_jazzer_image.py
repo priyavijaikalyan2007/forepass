@@ -124,8 +124,10 @@ class ParserFuzzTest {
     }
 }
 """,
-    # A corpus that the project keeps seeds ForePass's corpus.
-    ".cifuzz-corpus/demo.ParserFuzzTest/shell/seed-1": "ls",
+    # A corpus that the project keeps seeds ForePass's corpus. Its seed is the command that Jazzer's detector for OS
+    # command injection watches for, so the detector fires on the first input when ForePass turns it back on. A
+    # fuzzer that had to find that input in its 30 seconds missed it once under the load of the full suite.
+    ".cifuzz-corpus/demo.ParserFuzzTest/shell/seed-1": "jazze",
     # The target turns off the bug detector for OS command injection. Per decision D36, ForePass turns it back on.
     "src/test/resources/junit-platform.properties": (
         "jazzer.disabled_hooks=com.code_intelligence.jazzer.sanitizers.OsCommandInjection\n"
