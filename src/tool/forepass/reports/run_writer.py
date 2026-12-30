@@ -165,7 +165,8 @@ def _summary_markdown(
     for suppressed in report.suppressed:
         source = "a ForePass comment" if suppressed.origin == "comment" else "the suppression list"
         lines.append(
-            f"- {_cell(suppressed.tool_name)} {_cell(suppressed.rule_id)} {_cell(suppressed.uri)}, by {source}"
+            f"- {suppressed.tool_name} {escape.code(suppressed.rule_id)} {escape.code(suppressed.uri)},"
+            f" by {source}"
         )
     if report.suppressed:
         lines.append("")
@@ -297,7 +298,8 @@ def _accepted_risk_lines(report: NormalizationReport, inputs: run_record.RunInpu
             location = _finding_location(finding)
             new = "yes" if finding.fingerprint in newly else "no"
             review = entry.review_date.isoformat()
-            lines.append(f"| {_cell(finding.rule_id)} | {_cell(location)} | {_cell(entry.reason)} | {review} | {new} |")
+            rule, where = escape.code(finding.rule_id), escape.code(location)
+            lines.append(f"| {rule} | {where} | {_cell(entry.reason)} | {review} | {new} |")
         lines.append("")
     if report.expired_risks:
         lines.append(f"Expired entries: {len(report.expired_risks)}. Their findings are active again.")
@@ -351,9 +353,11 @@ def _findings_lines(merged: Sequence) -> list[str]:
         return lines
     lines += ["| State | Level | Rule | Location | Tools |", "|---|---|---|---|---|"]
     for finding in merged:
-        tools = _cell(", ".join(finding.tools))
+        # A tool's name is the ID of its ForePass runner.
+        tools = ", ".join(finding.tools)
         lines.append(
-            f"| {finding.state.value} | {_cell(finding.level)} | {_cell(finding.rule_id)} | {_cell(_location(finding))}"
+            f"| {finding.state.value} | {_cell(finding.level)} | {escape.code(finding.rule_id)}"
+            f" | {escape.code(_location(finding))}"
             f" | {tools} |"
         )
     lines.append("")
@@ -398,7 +402,7 @@ def _not_tested_markdown(
                 if items:
                     shown = sorted(items)[:_MAX_UNCHECKED]
                     more = len(items) - len(shown)
-                    names = ", ".join(_cell(item) for item in shown) + (f", and {more} more" if more else "")
+                    names = ", ".join(escape.code(item) for item in shown) + (f", and {more} more" if more else "")
                     lines.append(f"  - Not checked, {len(items)} {label}(s): {names}.")
         lines.append("")
     if waiting:
@@ -498,11 +502,16 @@ def _entry_lines(compared: run_comparison.RunComparison) -> list[str]:
     if compared.new_entries is None:
         lines += ["The baseline did not record its entries, so this run cannot tell which are new.", ""]
     lines += [
-        f"- {_cell(entry.get('source', 'settings'))}: {_cell(run_comparison.entry_scope(entry))}. It removed"
-        f" {count} finding(s)."
+        f"- {_source(entry)}: {run_comparison.entry_scope(entry, escape.code)}. It removed {count} finding(s)."
         for entry, count in entries
     ]
     return [*lines, ""]
+
+
+def _source(entry: dict) -> str:
+    """Returns the file of a suppression entry as a code span, or "settings" for settings that no file gave."""
+    source = entry.get("source", "settings")
+    return "settings" if source == "settings" else escape.code(source)
 
 
 def category_table(merged: Sequence) -> list[str]:

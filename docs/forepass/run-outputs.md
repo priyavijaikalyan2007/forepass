@@ -79,13 +79,20 @@ ForePass while a check runs fails that check too. The report names the type of
 the error, such as `KeyError`, and asks you to report it.
 
 A rule name, a message, a file path, and a reason come from a tool or from the
-target. So each report shows such text only as text. In a Markdown report, a
-backslash escapes each character that could start a link, an image, HTML, a
-code span, or a table cell. A message in the agent brief sits in a code span.
-The HTML report escapes each character of HTML.
+target. So each report shows such text only as text. A Markdown report puts a
+rule, a path, and each value of a suppression entry in a code span. It keeps
+each character, and a code span makes no link. In other text, a backslash
+escapes each character that could start a link, an image, HTML, emphasis, a
+code span, or a table cell. The HTML report escapes each character of HTML.
 
-The terminal output and each report show a control character as `?`. So does
-a character that hides text or turns it around, such as U+202E.
+GitHub also makes a link of a bare address, a name that starts with `www.`, or
+an email address. So a Markdown report escapes the colon of `://` and the dot
+of `www.`. It puts the `@` of an email address in a code span of its own.
+
+The terminal output, each Markdown report, and the HTML report show a control
+character as `?`. So does a character that hides text or turns it around, such
+as U+202E. The JSON and SARIF files write each such character as a JSON
+escape.
 
 These skips never give status 3:
 

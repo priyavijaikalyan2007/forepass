@@ -70,7 +70,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _NOT_IMPLEMENTED_EXIT
     problem = _exit_option_problem(args)
     if problem is not None:
-        print(escape.terminal(problem), file=sys.stderr)
+        print(problem, file=sys.stderr)
         return _NOT_IMPLEMENTED_EXIT
 
     return handler(args)
@@ -296,7 +296,7 @@ def _handle_tools(args: argparse.Namespace) -> int:
         if args.action == "upgrade":
             print("forepass tools upgrade is not implemented yet.", file=sys.stderr)
             return _NOT_IMPLEMENTED_EXIT
-        print(f"forepass tools has the actions check and upgrade, not {args.action}.", file=sys.stderr)
+        print(f"forepass tools has the actions check and upgrade, not {escape.terminal(args.action)}.", file=sys.stderr)
         return _NOT_IMPLEMENTED_EXIT
     from forepass.tracks import tools_check
 
@@ -308,7 +308,7 @@ def _handle_tools(args: argparse.Namespace) -> int:
     # The report quotes advisory text from the network, so no control or hidden character reaches the terminal.
     print(escape.terminal(outcome.report), end="")
     for path in outcome.written:
-        print(f"Wrote {path}", file=sys.stderr)
+        print(f"Wrote {escape.terminal(path)}", file=sys.stderr)
     return outcome.exit_code
 
 
@@ -323,7 +323,7 @@ def _handle_init(args: argparse.Namespace) -> int:
             disk_gib=args.disk,
             replace=args.replace,
             global_config=args.global_config,
-            progress=lambda line: print(line, file=sys.stderr, flush=True),
+            progress=lambda line: print(escape.terminal(line), file=sys.stderr, flush=True),
         )
     except ForePassError as error:
         print(escape.terminal(error), file=sys.stderr)
@@ -344,7 +344,7 @@ def _handle_diff(args: argparse.Namespace) -> int:
         return 1
 
     counts = outcome.counts()
-    print(f"ForePass wrote the diff to {outcome.out_dir}")
+    print(f"ForePass wrote the diff to {escape.terminal(outcome.out_dir)}")
     print(
         f"  new {counts['new']}, updated {counts['updated']}, "
         f"fixed {counts['fixed']}, unchanged {counts['unchanged']}"
@@ -355,13 +355,13 @@ def _handle_diff(args: argparse.Namespace) -> int:
 def _print_progress(name: str) -> None:
     """Prints a progress line to stderr so a running scan shows activity."""
     # Diagnostics go to stderr, so stdout stays clean for results.
-    print(f"Running {name} ...", file=sys.stderr, flush=True)
+    print(f"Running {escape.terminal(name)} ...", file=sys.stderr, flush=True)
 
 
 def _print_code_outcome(outcome: object, finding_level: str = "high") -> None:
     """Prints a short summary of a code-track run to stdout, and why it exits with a status other than 0."""
     run_dir = getattr(outcome, "layout").run_dir
-    print(f"ForePass wrote the run to {run_dir}")
+    print(f"ForePass wrote the run to {escape.terminal(run_dir)}")
     for result in getattr(outcome, "results"):
         # A runner's message can name a file of the target, so no control or hidden character reaches the terminal.
         print(f"  {result.tool_id}: {result.status.name} - {escape.terminal(result.message)}")

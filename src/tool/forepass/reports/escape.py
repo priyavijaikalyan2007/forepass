@@ -18,9 +18,10 @@
 
 The reports show text that a tool or a target controls: a rule identifier, a
 message, a file path, a runner's message, and a suppression's reason. Each
-Markdown report passes such text through `text` or `code`, and the terminal
-passes it through `terminal`. The HTML report uses `html.escape`, and the JSON
-files hold the text as JSON data.
+Markdown report passes a rule or a path through `code` and other such text
+through `text`. The terminal passes it through `terminal`. The HTML report uses
+`visible` and `html.escape`. The JSON files hold the text as JSON data, with
+each character past ASCII written as an escape.
 """
 
 import re
@@ -28,9 +29,17 @@ import re
 # The control characters, and the characters that change the direction of text or hide it, such as U+202E. Each
 # becomes a question mark, so a reader sees that something was there.
 _HIDDEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+# Whitespace that would end a line, and so a table row or a list item. Each run becomes one space.
+_BREAKS = re.compile(r"[\t\n\r\f\v\x85\u2028\u2029]+")
 # The ASCII punctuation that can start a link, an image, raw HTML, an entity, a code span, emphasis, or a table cell.
 # CommonMark lets a backslash escape each one.
-_MARKDOWN = re.compile(r"([\\`*\[\]<>|!~&])")
+_MARKDOWN = re.compile(r"([\\`*_\[\]<>|!~&])")
+# GitHub also links a bare address, a name that starts with "www.", and an email address: the extended autolinks
+# of GFM. An escaped colon or dot stops the first two, as GitHub's renderer showed on 30 December 2026. An email
+# link forms after the escapes, so its "@" goes in a code span of its own.
+_SCHEME = re.compile(r"://")
+_WWW = re.compile(r"(?i)\b(www)\.")
+_EMAIL_AT = re.compile(r"(?<=[A-Za-z0-9._+-])@(?=[A-Za-z0-9_-])")
 
 
 def visible(value: object) -> str:
@@ -38,18 +47,29 @@ def visible(value: object) -> str:
     return _HIDDEN.sub("?", str(value))
 
 
+def one_line(value: object) -> str:
+    """Returns text with each run of line breaks and tabs replaced by one space."""
+    return _BREAKS.sub(" ", str(value))
+
+
 def text(value: object) -> str:
-    """Returns untrusted text for Markdown prose or a table cell: on one line, with each special character escaped."""
-    return _MARKDOWN.sub(r"\\\1", visible(value))
+    """Returns untrusted text for Markdown prose or a table cell: on one line, with each special character escaped.
+
+    No part of the text can become a link, an image, HTML, an entity, a code span, emphasis, or a new cell.
+    """
+    escaped = _MARKDOWN.sub(r"\\\1", visible(one_line(value)))
+    escaped = _WWW.sub(r"\1\\.", _SCHEME.sub(r"\\://", escaped))
+    return _EMAIL_AT.sub("`@`", escaped)
 
 
 def code(value: object) -> str:
     """Returns untrusted text as a Markdown code span, which shows it as it is.
 
     The fence is one backtick longer than the longest run of backticks in the text, so the text cannot close it. A
-    bar is escaped, since a table splits a cell at a bar even inside a code span.
+    bar is escaped, since a table splits a cell at a bar even inside a code span. So outside a table, a bar shows
+    as a backslash and a bar. A code span makes no link, so a rule or a path keeps each of its characters.
     """
-    shown = visible(value).replace("|", "\\|")
+    shown = visible(one_line(value)).replace("|", "\\|")
     longest = max((len(run) for run in re.findall(r"`+", shown)), default=0)
     fence = "`" * (longest + 1)
     padded = f" {shown} " if shown.startswith("`") or shown.endswith("`") or not shown.strip() else shown
@@ -64,13 +84,3 @@ def terminal(value: object) -> str:
     """
     return "\n".join(visible(line) for line in str(value).split("\n"))
 
-
-# An address that a Markdown autolink can hold as it is: HTTPS, with no space, angle bracket, backtick, bar, or hidden
-# character.
-_LINK = re.compile(r"https://[^\s<>`|\\\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+")
-
-
-def link(url: object) -> str:
-    """Returns an address as a Markdown autolink, or as a code span when it is not a plain HTTPS address."""
-    value = str(url)
-    return f"<{value}>" if _LINK.fullmatch(value) else code(value)

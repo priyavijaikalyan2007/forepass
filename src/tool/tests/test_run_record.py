@@ -123,8 +123,8 @@ def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_
         {"tool": "eslint", "status": "SKIPPED", "complete": True, "no_input": True},
     ]
     text = layout.report_path("not_tested").read_text(encoding="utf-8")
-    assert "Not checked, 1 file or folder(s): src/broken.py." in text
-    assert "Not checked, 1 unit(s): /core." in text
+    assert "Not checked, 1 file or folder(s): `src/broken.py`." in text
+    assert "Not checked, 1 unit(s): `/core`." in text
     assert "## Checks that your settings disable\n\n- infer: Infer is off." in text
     # A check that waits for a setting has its own section, which names exit status 4, and is not under "disable".
     waiting = text.split("## Checks that wait for a setting", 1)[1].split("##", 1)[0]

@@ -59,19 +59,22 @@ def render(report: NormalizationReport) -> str:
     groups = _group_by_rule(merged)
     for rule_id in sorted(groups):
         findings = groups[rule_id]
-        # A rule, a path, a tool, and a message come from a tool or the target, so each is escaped (#524).
-        lines.append(f"## {escape.text(rule_id)} ({len(findings)})")
+        # A rule, a path, and a message come from a tool or the target, so each is escaped (#524). A message has no
+        # backtick, so its code span cannot end early.
+        lines.append(f"## {escape.code(rule_id)} ({len(findings)})")
         lines.append("")
-        lines.append(f"Fix: {escape.text(rule_docs.remedy(findings[0]))}")
+        lines.append(f"Fix: {rule_docs.remedy(findings[0], escape.code)}")
         documentation = next((url for finding in findings if (url := rule_docs.address(finding)) is not None), None)
         if documentation is not None:
             lines.append("")
-            lines.append(f"The rule's documentation: {escape.link(documentation)}")
+            # sarif.help_uri and the schemes of rule_docs admit only an HTTPS address with no character that ends a
+            # link.
+            lines.append(f"The rule's documentation: <{documentation}>")
         lines.append("")
         for finding in findings:
             lines.append(
-                f"- {escape.text(_location(finding))}{_state_suffix(finding)}"
-                f" [{escape.text(', '.join(finding.tools))}]{_message(finding)}"
+                f"- {escape.code(_location(finding))}{_state_suffix(finding)}"
+                f" [{', '.join(finding.tools)}]{_message(finding)}"
             )
         lines.append("")
     return "\n".join(lines)
@@ -103,4 +106,4 @@ def _message(finding: MergedFinding) -> str:
         return ""
     if len(text) > _MAX_MESSAGE:
         text = text[: _MAX_MESSAGE - 3].rstrip() + "..."
-    return f": {escape.code(text)}"
+    return f": `{text}`"

@@ -28,6 +28,7 @@ for every type, so an Infer link can open at the top of the page.
 """
 
 import re
+from collections.abc import Callable
 
 from forepass.normalizer.core import MergedFinding
 
@@ -359,8 +360,13 @@ def address(finding: MergedFinding) -> str | None:
     return None
 
 
-def remedy(finding: MergedFinding) -> str:
-    """Returns the fix for a finding's rule: its own, a secret's, its category's, or a pointer to its documentation."""
+def remedy(finding: MergedFinding, quote: Callable[[str], str] = str) -> str:
+    """Returns the fix for a finding's rule: its own, a secret's, its category's, or a pointer to its documentation.
+
+    Args:
+        finding: The finding whose rule needs a fix.
+        quote: Formats the rule's identifier, which comes from a tool, such as a Markdown code span (#524).
+    """
     if finding.rule_id in OWN_REMEDIES:
         return OWN_REMEDIES[finding.rule_id]
     if finding.rule_id.startswith("secret.") or set(finding.tools) & _SECRET_TOOLS:
@@ -368,4 +374,7 @@ def remedy(finding: MergedFinding) -> str:
     if finding.category in CATEGORY_REMEDIES:
         return CATEGORY_REMEDIES[finding.category]
     tools = " and ".join(finding.tools)
-    return f"Apply the fix that {tools} gives for {finding.rule_id}, in its documentation and in each item's message."
+    return (
+        f"Apply the fix that {tools} gives for {quote(finding.rule_id)}, in its documentation and in each item's"
+        " message."
+    )

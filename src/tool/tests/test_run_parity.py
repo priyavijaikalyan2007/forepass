@@ -126,9 +126,11 @@ def test_each_new_suppression_entry_shows_once_with_its_source_even_when_it_matc
     scan, alone = _both(first.layout.run_dir, second.layout.run_dir, tmp_path)
     assert scan == alone
     assert "## New suppression entries (3)" in scan
-    assert f"- {team.resolve().as_posix()}: rule team.rule, tool ruff, every path. It removed 0 finding(s)." in scan
-    assert "- forepass.toml: rule unrelated.rule, every path. It removed 0 finding(s)." in scan
-    assert "- apps/forepass.toml: rule secret.aws, paths apps. It removed 0 finding(s)." in scan
+    # Each value of an entry is a code span, since a setting can hold any text (#524).
+    team_line = f"- `{team.resolve().as_posix()}`: rule `team.rule`, tool `ruff`, every path. It removed 0 finding(s)."
+    assert team_line in scan
+    assert "- `forepass.toml`: rule `unrelated.rule`, every path. It removed 0 finding(s)." in scan
+    assert "- `apps/forepass.toml`: rule `secret.aws`, paths `apps`. It removed 0 finding(s)." in scan
     summary = second.layout.report_path("summary").read_text(encoding="utf-8")
     assert "### New suppression entries" in summary and "unrelated.rule" in summary
     # The diff is not "no change" when only an entry is new.
@@ -147,7 +149,7 @@ def test_a_new_entry_that_matches_a_finding_counts_it(tmp_path: Path) -> None:
     first = _scan(target, out, 1)
     second = _scan(target, out, 2, raw={"suppressions": [{"rule": "secret.aws"}]})
     scan = (second.layout.run_dir / "diff.md").read_text(encoding="utf-8")
-    assert "- settings: rule secret.aws, every path. It removed 1 finding(s)." in scan
+    assert "- settings: rule `secret.aws`, every path. It removed 1 finding(s)." in scan
     assert first.exit_code == 1 and second.exit_code == 0
 
 

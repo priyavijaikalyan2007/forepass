@@ -29,7 +29,7 @@ prove.
 """
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -266,16 +266,21 @@ def current_view(
     )
 
 
-def entry_scope(entry: Mapping[str, object]) -> str:
-    """Describes what a suppression entry covers, by its fields, with no message text of a finding."""
-    parts = [f"rule {entry.get('rule', '*')}"]
+def entry_scope(entry: Mapping[str, object], quote: Callable[[str], str] = str) -> str:
+    """Describes what a suppression entry covers, by its fields, with no message text of a finding.
+
+    Args:
+        entry: The suppression entry.
+        quote: Formats each value of the entry, such as a Markdown code span (#524).
+    """
+    parts = [f"rule {quote(str(entry.get('rule', '*')))}"]
     for key in ("tool", "version"):
         if key in entry:
-            parts.append(f"{key} {entry[key]}")
+            parts.append(f"{key} {quote(str(entry[key]))}")
     if "message" in entry:
         parts.append("a message text")
     paths = entry.get("paths")
-    parts.append(f"paths {', '.join(str(item) for item in paths)}" if isinstance(paths, list) else "every path")
+    parts.append(f"paths {', '.join(quote(str(item)) for item in paths)}" if isinstance(paths, list) else "every path")
     return ", ".join(parts)
 
 

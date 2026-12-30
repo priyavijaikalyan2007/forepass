@@ -107,8 +107,7 @@ def render_comparison(compared: RunComparison, *, header: Sequence[str] = ()) ->
         # A new entry can hide a finding, so each one shows, even when it matches nothing (D27).
         extra += [f"## {title} ({len(entries)})", ""]
         extra += [
-            f"- {escape.text(entry.get('source', 'settings'))}: {escape.text(_suppression_scope(entry))}. It removed"
-            f" {count} finding(s)."
+            f"- {_source(entry)}: {_suppression_scope(entry)}. It removed {count} finding(s)."
             for entry, count in entries
         ]
         extra.append("")
@@ -190,7 +189,13 @@ def render_markdown(
 
 def _suppression_scope(entry: object) -> str:
     """Describes what a suppression entry covers."""
-    return entry_scope(entry) if isinstance(entry, dict) else "an entry"
+    return entry_scope(entry, escape.code) if isinstance(entry, dict) else "an entry"
+
+
+def _source(entry: object) -> str:
+    """Returns the file of a suppression entry as a code span, or "settings" for settings that no file gave."""
+    source = entry.get("source", "settings") if isinstance(entry, dict) else "settings"
+    return "settings" if source == "settings" else escape.code(source)
 
 
 def _sorted(entries: Sequence[tuple[str, dict]]) -> list[tuple[str, dict]]:
@@ -248,10 +253,10 @@ def _location_of(result: dict) -> tuple[str, int | None]:
 
 def _line(item: ComparedFinding) -> str:
     """Formats one finding as a list line: level, rule, location, tool, and changes."""
-    # The rule, the path, and the tool come from a tool or the target, so each is escaped (#524).
+    # The rule, the path, and the tool come from a tool, the target, or a baseline file, so each is escaped (#524).
     where = f"{item.uri}:{item.start_line}" if item.start_line is not None else item.uri
     text = (
-        f"- {escape.text(item.level)} {escape.code(item.rule_id)} {escape.text(where)}"
+        f"- {escape.text(item.level)} {escape.code(item.rule_id)} {escape.code(where)}"
         f" ({escape.text(item.tool_name)})"
     )
     if item.changes:
