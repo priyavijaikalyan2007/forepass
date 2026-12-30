@@ -113,7 +113,8 @@ those checks did not look at, in four parts:
 - "Assets that the run did not examine" names the running service, the cloud
   account, the built package, and AI exploration. Their commands are planned.
 - "The race-detection limit" says whether Infer's RacerD read Java code for
-  data races. No tool at level L1 detects a data race in another language.
+  data races. RacerD checks a class that takes a lock or carries
+  `@ThreadSafe`. No tool at level L1 detects a data race in another language.
 
 A check counts only when it ran. A check that ran but could not read some
 files counts "in part", and those files count as unread. A check counts for a
@@ -121,8 +122,11 @@ category only when it read a file for that category. For example, Opengrep's
 AI rules are Java rules, so on a target with no Java, AI-specific security
 counts as not examined.
 
-A secret scanner reads every file, so it says nothing about a language. It
-still counts for code security. A check that picks files by their content,
+Most tools pick their files by suffix. So a script that only its first line
+names, such as a Python script with no suffix, counts as unread. ShellCheck
+is the exception, since it reads a script by its first line. A secret scanner
+reads every file, so it says nothing about a language. It still counts for
+code security. A check that picks files by their content,
 such as the Cloud Run check, reads no file by its language.
 
 ## The agent brief

@@ -137,6 +137,20 @@ def test_detection_never_opens_a_prose_document(tmp_path: Path, monkeypatch: pyt
     assert found.files["README.md"].kind == file_kinds.DOCUMENT
 
 
+@pytest.mark.parametrize(("path", "head", "expected"), [
+    ("bin/tool", b"#!/usr/bin/env python3\n", ("Python", True)),
+    ("bin/zrun.sh", b"#!/bin/zsh\n", ("Zsh", True)),
+    ("bin/run.sh", b"#!/bin/bash\n", ("Shell", False)),
+    ("app.py", b"#!/usr/bin/env python3\n", ("Python", False)),
+    ("Dockerfile", b"", ("Dockerfile", False)),
+    ("bin/plain", b"text\n", (None, False)),
+])
+def test_detection_records_whether_a_shebang_named_the_language(
+    path: str, head: bytes, expected: tuple[str | None, bool]
+) -> None:
+    assert file_kinds.language_and_source(path, head) == expected
+
+
 def test_a_link_is_read_as_nothing(tmp_path: Path) -> None:
     (tmp_path / "secret.txt").write_text("#!/bin/sh\n", encoding="utf-8")
     (tmp_path / "tool").symlink_to(tmp_path / "secret.txt")

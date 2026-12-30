@@ -175,6 +175,8 @@ class Detected:
         found_language: The language that the detection found, before a correction. A tool picks its files by their
             names and contents, not by the setting, so the not-tested report reads this one (#517).
         found_kind: The kind that the detection found, before a correction.
+        by_shebang: Whether the file's shebang gave its found language. Most tools pick files by name, so they do
+            not read such a file.
     """
 
     language: str | None
@@ -182,6 +184,7 @@ class Detected:
     corrected: bool = False
     found_language: str | None = None
     found_kind: str | None = None
+    by_shebang: bool = False
 
     def __post_init__(self) -> None:
         if not self.corrected:
@@ -286,20 +289,26 @@ def language_of(path: str, head: bytes = b"") -> str | None:
 
     A shell script whose shebang names another shell, such as zsh, takes that shell's language.
     """
+    return language_and_source(path, head)[0]
+
+
+def language_and_source(path: str, head: bytes = b"") -> tuple[str | None, bool]:
+    """Returns the language of a file, and whether its shebang gave it, since most tools pick files by name."""
     name = path.rsplit("/", 1)[-1]
     for language, (_suffixes, names) in LANGUAGES.items():
         if name in names:
-            return language
+            return language, False
     if is_dockerfile(name):
-        return "Dockerfile"
+        return "Dockerfile", False
     program = shebang_program(head)
     suffix = suffix_of(path)
     if suffix:
         found = next((language for language, (suffixes, _n) in LANGUAGES.items() if suffix in suffixes), None)
         if found == "Shell" and program and program not in SHELL_PROGRAMS:
-            return _shebang_language(program)
-        return found
-    return _shebang_language(program) if program else None
+            return _shebang_language(program), True
+        return found, False
+    language = _shebang_language(program) if program else None
+    return language, language is not None
 
 
 def _shebang_language(program: str) -> str | None:
@@ -367,7 +376,8 @@ def detect(
         # The brief says that ForePass does not read a target's prose documents, so a document is known by its
         # name alone, and its content is never opened.
         head = b"" if prose(path) else _head(root / path)
-        language = found_language = language_of(path, head)
+        found_language, by_shebang = language_and_source(path, head)
+        language = found_language
         kind = found_kind = kind_of(path, language, head)
         corrected = False
         for compiled, item in patterns:
@@ -375,7 +385,7 @@ def detect(
                 language = item.language or language
                 kind = item.kind or kind
                 corrected = True
-        found[path] = Detected(language, kind, corrected, found_language, found_kind)
+        found[path] = Detected(language, kind, corrected, found_language, found_kind, by_shebang)
     return Detection(found)
 
 

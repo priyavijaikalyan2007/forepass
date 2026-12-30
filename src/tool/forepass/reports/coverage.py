@@ -59,6 +59,11 @@ WORKFLOW_SUFFIXES = (".yml", ".yaml")
 DEPENDABOT_FILES = (".github/dependabot.yml", ".github/dependabot.yaml")
 # A Java services file. A test checks it against the runner.
 SERVICES_FILE = re.compile(r"(?:^|/)META-INF/services/([^/]+)$")
+# The files that Bandit reads: its default include, *.py and *.pyw, read from bandit/core/config.py of Bandit 1.9.4.
+BANDIT_SUFFIXES = (".py", ".pyw")
+# The Python files that Ruff reads: its default include, from `ruff check --show-settings` of Ruff 0.17.6. It reads
+# notebooks too, and the Python blocks of Markdown, which no claim counts.
+RUFF_SUFFIXES = (".py", ".pyi")
 # The template engines of each template runner. A test checks them against the runners.
 TEMPLATE_ENGINES = {
     "jinja": frozenset({"jinja"}),
@@ -87,6 +92,10 @@ class Claim:
         label: The name of a path claim's files, such as "Docker Compose files".
         engines: The template engines whose templates the check reads.
         categories: The categories of this claim, when they differ from the check's own, as for Opengrep.
+        suffixes: The suffixes that the check reads, when it reads fewer than its languages have, as Bandit reads
+            .py and .pyw but not .pyi.
+        shebang: Whether the check reads a file that its shebang names, as ShellCheck does. Most tools pick their
+            files by name, so a script with no suffix is not theirs.
     """
 
     languages: frozenset[str] = frozenset()
@@ -94,13 +103,20 @@ class Claim:
     label: str = ""
     engines: frozenset[str] = frozenset()
     categories: frozenset[str] | None = None
+    suffixes: tuple[str, ...] = ()
+    shebang: bool = False
 
     def reads(self, path: str, detected: file_kinds.Detected, templates: Mapping[str, str]) -> bool:
         """Returns whether the check reads a file, given the template engine of each template of the run."""
         if self.engines:
             return templates.get(path) in self.engines
         if self.languages:
-            return detected.found_language in self.languages and (self.path is None or self.path(path))
+            return (
+                detected.found_language in self.languages
+                and (self.shebang or not detected.by_shebang)
+                and (not self.suffixes or path.lower().endswith(self.suffixes))
+                and (self.path is None or self.path(path))
+            )
         return self.path is not None and self.path(path)
 
 
@@ -124,7 +140,8 @@ CLAIMS: dict[str, tuple[Claim, ...]] = {
               label="GitHub Actions workflows"),
     ),
     "archunit": (_JAVA,),
-    "bandit": (_langs("Python"),),
+    # Bandit reads test files too. The runner skips only its assert rule, B101, there.
+    "bandit": (Claim(languages=frozenset({"Python"}), suffixes=BANDIT_SUFFIXES),),
     # The Cloud Run check picks a YAML file by its content, which a claim cannot see.
     "cloud-run": (_NOTHING,),
     "compose": (_COMPOSE,),
@@ -141,8 +158,8 @@ CLAIMS: dict[str, tuple[Claim, ...]] = {
     "trufflehog": (_NOTHING,),
     "forepass": (_NOTHING,),
     "djlint": (Claim(engines=TEMPLATE_ENGINES["djlint"]),),
-    # Roslyn analyzers read C# and Visual Basic. They do not read F#.
-    "dotnet": (_langs("C#", "Visual Basic"),),
+    # Roslyn analyzers read the C# and Visual Basic files of a project. They do not read F#, or a .csx script.
+    "dotnet": (Claim(languages=frozenset({"C#", "Visual Basic"}), suffixes=(".cs", ".vb")),),
     "errorprone": (_JAVA,),
     # The suffixes of these two languages are the ones that ESLint's config names. A test checks them.
     "eslint": (_langs("JavaScript", "TypeScript"),),
@@ -165,9 +182,13 @@ CLAIMS: dict[str, tuple[Claim, ...]] = {
     "osv-scanner": (Claim(path=lambda p: _name(p) in osv_scanner.ECOSYSTEMS, label="dependency files"),),
     "plpgsql_check": (_langs("SQL"),),
     "pmd": (_JAVA,),
-    "ruff": (_langs("Python"),),
+    "ruff": (
+        Claim(languages=frozenset({"Python"}), suffixes=RUFF_SUFFIXES),
+        _langs("Jupyter notebook"),
+    ),
     "shellcheck": (
-        Claim(languages=frozenset({"Shell"}), path=lambda p: "." not in _name(p) or p.lower().endswith(SHELL_SUFFIXES)),
+        Claim(languages=frozenset({"Shell"}), shebang=True,
+              path=lambda p: "." not in _name(p) or p.lower().endswith(SHELL_SUFFIXES)),
     ),
     "spotbugs": (_JAVA,),
     "sqlfluff": (_langs("SQL"),),
@@ -208,7 +229,11 @@ _RACE_TAIL = (
 def race_limit(examined: Coverage) -> str:
     """Returns the race-detection limit of a run: whether Infer's RacerD read Java, and that no tool reads more."""
     if examined.races_checked:
-        return "Infer's RacerD checked the Java code that it read for data races across methods." + _RACE_TAIL
+        # RacerD checks a class that takes a lock or carries @ThreadSafe, as research step 11 read in Infer 1.3.0.
+        return (
+            "Infer's RacerD checked the Java code that it read for data races across methods, in each class that"
+            " takes a lock or carries @ThreadSafe. It does not check a class with neither." + _RACE_TAIL
+        )
     return "No check of this run finds a data race. Infer's RacerD finds races in Java, but it read no Java code." + (
         _RACE_TAIL
     )
@@ -328,8 +353,8 @@ def assess(
         own = _categories_of(result.tool_id)
         # A check that claims files counts for a category only when a claim of that category read one, so Opengrep's
         # Java rules do not count on a target with no Java. A check that claims no file, such as a secret scanner,
-        # counts for each of its categories. So does each check of a run that did not detect its files.
-        claimed = set(own) if detection is None or all(claim == _NOTHING for claim in claims) else set()
+        # counts for each of its categories. So does each check of a run that did not detect its files, below.
+        claimed = set(own) if all(claim == _NOTHING for claim in claims) else set()
         for claim in claims:
             claim_categories = claim.categories if claim.categories is not None else own
             if detection is None:

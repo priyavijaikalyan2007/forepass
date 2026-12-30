@@ -229,10 +229,43 @@ def test_the_race_limit_says_whether_racerd_read_java() -> None:
     assert "outside Java" in coverage.race_limit(checked) and "outside Java" in coverage.race_limit(unchecked)
 
 
+@pytest.mark.parametrize(("tool", "path", "head", "read"), [
+    # Bandit, Ruff, and ESLint pick files by suffix, so a script that only a shebang names is not theirs.
+    ("bandit", "bin/tool", b"#!/usr/bin/env python3\n", False),
+    ("ruff", "bin/tool", b"#!/usr/bin/env python3\n", False),
+    ("eslint", "bin/serve", b"#!/usr/bin/env node\n", False),
+    ("shellcheck", "bin/run", b"#!/bin/bash\n", True),
+    ("bandit", "app.py", b"", True),
+    ("bandit", "tests/test_app.py", b"", True),
+    ("bandit", "types.pyi", b"", False),
+    ("ruff", "types.pyi", b"", True),
+    ("ruff", "gui.pyw", b"", False),
+    ("ruff", "notes.ipynb", b"", True),
+    ("dotnet", "Program.cs", b"", True),
+    ("dotnet", "build.csx", b"", False),
+])
+def test_a_check_reads_the_files_that_its_runner_picks(
+    tmp_path: Path, tool: str, path: str, head: bytes, read: bool
+) -> None:
+    (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / path).write_bytes(head)
+    from forepass.runners.code_security.templates import glob_pattern
+    detection = file_kinds.detect(tmp_path, [path], matcher=glob_pattern)
+    assert (coverage.assess([_ran(tool)], detection).unread_total == 0) is read
+
+
+def test_the_race_limit_names_the_classes_that_racerd_checks() -> None:
+    checked = coverage.assess([_ran("infer")], _detected({"Main.java": "Java"}))
+    assert "in each class that takes a lock or carries @ThreadSafe" in coverage.race_limit(checked)
+
+
 def test_a_run_with_no_detection_counts_each_category_of_its_checks() -> None:
     found = coverage.assess([_ran("pit")])
     assert found.unread is None
     assert {row.number for row in found.categories if row.checks} == {"10"}
+    # Opengrep's categories come from its claims, so they count too when the run did not detect its files.
+    with_rules = coverage.assess([_ran("opengrep")], opengrep=coverage.opengrep_claims(_RULES))
+    assert {"3", "4"} <= {row.number for row in with_rules.categories if row.checks}
 
 
 def test_not_tested_names_an_unread_language_and_an_unexamined_category(tmp_path: Path) -> None:
