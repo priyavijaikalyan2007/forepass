@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -149,9 +150,20 @@ def _from_https(location: Location, context: Context) -> dict:
     try:
         data = client.get(location.value, max_bytes=sarif_input.MAX_LOG_BYTES, accept="application/json, */*")
     except http_fetch.FetchError as error:
-        # The error names the host and the path, and never the query, which can hold a signature.
-        raise ForePassError(f"ForePass could not read the baseline {location.shown}. {error}") from error
+        # The query can hold a signature, so no part of it may reach the message, whatever the error quotes.
+        reason = _unsigned(error, location)
+        raise ForePassError(f"ForePass could not read the baseline {location.shown}. {reason}") from error
     return _checked(data, "The baseline", location)
+
+
+def _unsigned(error: Exception, location: Location) -> str:
+    """Returns an error's text with the address's query and fragment taken out."""
+    text = str(error)
+    parts = urllib.parse.urlsplit(location.value)
+    for secret in (parts.query, parts.fragment):
+        if secret:
+            text = text.replace(secret, "(hidden)")
+    return text
 
 
 def _git_log(location: Location, path: str, context: Context) -> dict:

@@ -20,6 +20,8 @@ import datetime as dt
 import json
 import os
 import subprocess
+import urllib.error
+import urllib.request
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -151,6 +153,37 @@ def test_a_store_that_forepass_cannot_read_stops_the_run_before_it_writes(tmp_pa
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").rglob("run-*"))
 
 
+def test_a_java_test_track_takes_the_option_then_the_setting(tmp_path: Path) -> None:
+    from forepass.runners import base
+    from forepass.runners.code_security import pit
+    from forepass.tracks import java_tests
+
+    class _Quiet:
+        name = "mutate"
+        tool_id = "pit"
+
+        def run(self, context: base.RunnerContext) -> base.RunnerResult:
+            return base.RunnerResult(tool_id="pit", status=base.RunnerStatus.RAN, sarif=json.loads(_fixture()))
+
+    target = tmp_path / "t"
+    target.mkdir()
+    runner = _Git({"main:keep/old.sarif": _fixture()})
+
+    def run(second: int, baseline: str | None, raw: dict) -> dict:
+        outcome = java_tests.run_java_test_track(
+            track="mutate", target=str(target), output_root=str(tmp_path / "out"), baseline=baseline,
+            make_runner=lambda *_args: _Quiet(), resolve_slice=lambda _config: pit.Slice(), command_runner=runner,
+            lock=full_lock(), config=configuration.Configuration(raw=raw),
+            clock=lambda: dt.datetime(2026, 12, 30, 12, 0, second, tzinfo=dt.timezone.utc))
+        return _chosen(outcome)
+
+    store = {"baseline_store": "git:main:keep/old.sarif"}
+    assert run(1, None, store) == {"how": "store", "location": "git:main:keep/old.sarif"}
+    option = str(_FIXTURE)
+    assert run(2, option, store) == {"how": "explicit", "path": option}
+    assert run(3, None, {})["how"] == "automatic"
+
+
 # ---- A Git ref ----
 def test_a_run_folder_in_a_git_ref_gives_its_findings_record_and_carried_findings(tmp_path: Path) -> None:
     fixture = json.loads(_fixture())
@@ -262,6 +295,32 @@ def test_forepass_own_fetcher_reaches_only_the_host_of_the_address(tmp_path: Pat
         client.get("https://other.example/x")
 
 
+class _Opener:
+    """Stands for urllib's opener, and fails as the network can, quoting the whole address where it may."""
+
+    def __init__(self, failure: Exception) -> None:
+        self.failure = failure
+
+    def open(self, request: urllib.request.Request, timeout: float) -> object:
+        raise self.failure
+
+
+@pytest.mark.parametrize("failure", [
+    urllib.error.HTTPError(_ADDRESS, 403, f"Forbidden {_ADDRESS}", {}, None),
+    urllib.error.URLError(f"no route to {_ADDRESS}"),
+    TimeoutError(f"timed out reading {_ADDRESS}"),
+    ValueError(f"bad address {_SIGNATURE}"),
+    http_fetch.FetchError(f"store.example redirected to another host, ?{_SIGNATURE}, so ForePass stopped."),
+])
+def test_no_failure_of_forepass_own_fetcher_shows_the_query(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    monkeypatch.setattr(http_fetch.urllib.request, "build_opener", lambda *handlers: _Opener(failure))
+    with pytest.raises(ForePassError, match="ForePass could not read the baseline https://store.example/") as raised:
+        _scan(tmp_path, 1, baseline=_ADDRESS, raw={"network": {"baseline": "https"}})
+    assert _SIGNATURE not in str(raised.value) and "0123456789abcdef" not in str(raised.value)
+
+
 # ---- Real git and a real address ----
 @pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run git.")
 def test_a_real_git_ref_gives_the_baseline(tmp_path: Path) -> None:
@@ -283,6 +342,18 @@ def test_a_real_git_ref_gives_the_baseline(tmp_path: Path) -> None:
         clock=lambda: dt.datetime(2026, 12, 30, 12, 0, 1, tzinfo=dt.timezone.utc),
     )
     assert _chosen(outcome) == {"how": "explicit", "location": "git:history:runs/latest"} and outcome.exit_code == 0
+    # An empty path names the root of the ref, so its findings.sarif is at the root.
+    subprocess.run(["git", "checkout", "-q", "--orphan", "root"], cwd=target, check=True)
+    (target / "findings.sarif").write_bytes(_fixture())
+    subprocess.run(["git", "add", "findings.sarif"], cwd=target, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "root"], cwd=target, check=True)
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=target, check=True)
+    root = code.run_code_track(
+        target=str(target), output_root=str(tmp_path / "out"), baseline="git:root:",
+        command_runner=_RealGit({"trufflehog": _HIGH}), lock=lock, config=configuration.Configuration(raw={}),
+        clock=lambda: dt.datetime(2026, 12, 30, 12, 0, 3, tzinfo=dt.timezone.utc),
+    )
+    assert _chosen(root) == {"how": "explicit", "location": "git:root:"} and root.exit_code == 0
     with pytest.raises(ForePassError, match="fetch it first"):
         code.run_code_track(
             target=str(target), output_root=str(tmp_path / "out"), baseline="git:no-such-ref:runs/latest",
