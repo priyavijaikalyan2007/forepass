@@ -53,7 +53,7 @@ from forepass.tracks.tools_check import Item, Outcome, Unchecked, plain
 
 # The hosts of this source. A registry's token host is fixed here, and never taken from an answer.
 HOSTS = ("api.github.com", "github.com", "gitlab.ow2.org", "opendev.org", "registry-1.docker.io", "auth.docker.io",
-         "ghcr.io", "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org",
+         "ghcr.io", "gcr.io", "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org",
          "azuresearch-usnc.nuget.org", "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org",
          "proxy.golang.org")
 GITHUB = "https://api.github.com"
@@ -68,6 +68,7 @@ _REGISTRIES = {
     "registry-1.docker.io": "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull",
     "ghcr.io": "https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull",
     "mcr.microsoft.com": "",
+    "gcr.io": "https://gcr.io/v2/token?scope=repository:{repo}:pull",
 }
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")

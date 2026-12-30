@@ -196,6 +196,36 @@ owner_id = 90395851
 repository_id = 119190187
 
 [[part]]
+name = "aws-cli image"
+image = "amazon/aws-cli@sha256:fb403a66a6ff9d8b166a20c18e6904b04aa25fcf8f27ce748752dcffece394f7"
+image_tag = "2.44.7"
+used_by = ["aws-cli"]
+named_in = ["tools.lock"]
+
+[[part]]
+name = "aws-cli"
+package = "pkg:github/aws/aws-cli@2.44.7"
+used_by = ["aws-cli"]
+main_of = "aws-cli"
+named_in = ["tools.lock"]
+cpe = ["cpe:2.3:a:amazon:aws_command_line_interface"]
+repository = "https://github.com/aws/aws-cli"
+tag = "2.44.7"
+commit = "90d75044976e161aeddef84d1fb0e71b1265a7af"
+license = "Apache-2.0"
+owner_id = 2232217
+repository_id = 6780767
+note = "The license file LICENSE.txt at the tag names the Apache License 2.0. The license was written from that file, since GitHub's API names none."
+by_hand = ["license"]
+
+[[part]]
+name = "google-cloud-cli image"
+image = "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:9ed9e7ffcc8e6530b02a7573bdeb7b089933247d4cd69115ed983bce21b8ce77"
+image_tag = "596.0.1-slim"
+used_by = ["google-cloud-cli"]
+named_in = ["tools.lock"]
+
+[[part]]
 name = "archunit"
 package = "pkg:maven/com.tngtech.archunit/archunit@1.5.1"
 used_by = ["archunit"]

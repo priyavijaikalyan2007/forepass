@@ -19,6 +19,7 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -45,7 +46,10 @@ _HIGH = (
 
 
 class _Git(RoutingRunner):
-    """Answers the git container of the baseline store from a table of "<ref>:<path>" to bytes or an exit code."""
+    """Answers the git and bucket containers of the baseline store from a table of each object to bytes or an exit.
+
+    A git object is "<ref>:<path>", and a bucket object is "s3://<bucket>/<path>" or "gs://<bucket>/<path>".
+    """
 
     def __init__(self, files: Mapping[str, bytes | int], *, cut: bool = False) -> None:
         super().__init__({"trufflehog": _HIGH})
@@ -54,9 +58,11 @@ class _Git(RoutingRunner):
         self.reads: list[Sequence[str]] = []
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
-        if baseline_store._READ_SCRIPT in args:
+        scripts = (baseline_store._READ_SCRIPT, baseline_store._S3_SCRIPT, baseline_store._GCS_SCRIPT)
+        if any(script in args for script in scripts):
             self.reads.append(args)
-            answer = self.files.get(args[-1], 3)
+            key = f"s3://{args[-2]}/{args[-1]}" if baseline_store._S3_SCRIPT in args else args[-1]
+            answer = self.files.get(key, 3)
             if isinstance(answer, int):
                 return process.CommandResult(exit_code=answer, stdout="", stderr="")
             size = len(answer) + (1 if self.cut else 0)
@@ -88,10 +94,13 @@ def _scan(tmp_path: Path, second: int, *, baseline: str | None = None, raw: dict
     )
 
 
-def _context(tmp_path: Path, runner: process.CommandRunner) -> baseline_store.Context:
+def _context(tmp_path: Path, runner: process.CommandRunner, raw: dict | None = None,
+             environ: Mapping[str, str] | None = None) -> baseline_store.Context:
     target = tmp_path / "t"
     target.mkdir(exist_ok=True)
-    return baseline_store.Context(target, configuration.Configuration(raw={}), full_lock(), runner)
+    (tmp_path / "home").mkdir(exist_ok=True)
+    return baseline_store.Context(target, configuration.Configuration(raw=raw or {}), full_lock(), runner,
+                                  home=tmp_path / "home", environ=environ or {})
 
 
 def _chosen(outcome: code.CodeRunOutcome) -> dict:
@@ -109,6 +118,10 @@ def _fixture() -> bytes:
     ("git:HEAD~1:", baseline_location.GIT, "git:HEAD~1:"),
     (_ADDRESS, baseline_location.HTTPS, "https://store.example/runs/latest/findings.sarif"),
     ("HTTPS://store.example:8443/f.sarif#x", baseline_location.HTTPS, "https://store.example:8443/f.sarif"),
+    ("s3://example-forepass/runs/latest/", baseline_location.S3, "s3://example-forepass/runs/latest"),
+    ("gs://example_forepass.example/keep/old.sarif", baseline_location.GCS,
+     "gs://example_forepass.example/keep/old.sarif"),
+    ("s3://example-forepass", baseline_location.S3, "s3://example-forepass/"),
 ])
 def test_each_location_parses_and_shows_no_query(value: str, kind: str, shown: str) -> None:
     location = baseline_location.parse(value)
@@ -118,7 +131,9 @@ def test_each_location_parses_and_shows_no_query(value: str, kind: str, shown: s
 @pytest.mark.parametrize("value", [
     "", "git:-x:a", "git:main", "git:main:../a", "git:main:a//b", "git:a..b:x", "git:main.lock:x", "git:main:a\\b",
     "http://store.example/f.sarif", "https://user:pass@store.example/f.sarif", "https://store.example/",
-    "https://store.example/a b", "https://store.example:99999/f", "s3://bucket/key", "gs://bucket/object",
+    "https://store.example/a b", "https://store.example:99999/f", "s3://ab/key", "s3://Bucket/key",
+    "s3://a..b/key", "s3://bucket/a*b", "gs://bucket/a[0]", "gs://bucket/a?b", "s3://bucket/a#b", "s3://bucket/../a",
+    "gs://bucket/a//b", "gs://bucket/a\\b", "S3://bucket/key", "gs://-bucket/key",
 ])
 def test_a_location_that_forepass_cannot_use_stops_with_an_error_that_never_repeats_it(value: str) -> None:
     with pytest.raises(ForePassError) as raised:
@@ -321,6 +336,130 @@ def test_no_failure_of_forepass_own_fetcher_shows_the_query(
     assert _SIGNATURE not in str(raised.value) and "0123456789abcdef" not in str(raised.value)
 
 
+# ---- A bucket ----
+_S3 = {"network": {"baseline": "s3"}}
+_GCS = {"network": {"baseline": "gcs"}}
+
+
+@pytest.mark.parametrize(("value", "raw", "grant"), [
+    ("s3://example-forepass/f.sarif", {}, '"s3"'),
+    ("s3://example-forepass/f.sarif", {"network": {"baseline": "https"}}, '"s3"'),
+    ("gs://example-forepass/f.sarif", _S3, '"gcs"'),
+])
+def test_a_bucket_needs_its_own_grant(tmp_path: Path, value: str, raw: dict, grant: str) -> None:
+    runner = _Git({})
+    with pytest.raises(ForePassError, match=f"baseline = {grant} under"):
+        baseline_store.read(baseline_location.parse(value), "explicit", _context(tmp_path, runner, raw))
+    assert runner.reads == []
+
+
+@pytest.mark.parametrize(("value", "raw"), [("s3://example-forepass/runs/latest", _S3),
+                                            ("gs://example-forepass/runs/latest", _GCS)])
+def test_a_run_folder_in_a_bucket_gives_its_findings_record_and_carried_findings(
+    tmp_path: Path, value: str, raw: dict
+) -> None:
+    carried = json.loads(_fixture())
+    carried["runs"][0]["results"][0]["partialFingerprints"]["forepass/v1"] = "c" * 64
+    record = {"suppressed": [], "scope": {"excluded": []}, "suppression_entries": []}
+    runner = _Git({
+        f"{value}/findings.sarif": _fixture(), f"{value}/unchecked.sarif": json.dumps(carried).encode(),
+        f"{value}/run.json": json.dumps(record).encode(),
+    })
+    read = baseline_store.read(baseline_location.parse(value), "store", _context(tmp_path, runner, raw))
+    assert read.record == {"how": "store", "location": value}
+    assert read.view.suppressed == frozenset() and read.view.excluded == ()
+    assert [code_fingerprint(result) for _, result in read.view.carried] == ["c" * 64]
+
+
+def test_an_optional_file_that_a_bucket_lacks_is_left_out(tmp_path: Path) -> None:
+    runner = _Git({"gs://example-forepass/r/findings.sarif": _fixture()})
+    read = baseline_store.read(baseline_location.parse("gs://example-forepass/r"), "store",
+                               _context(tmp_path, runner, _GCS))
+    assert read.view.carried == [] and read.view.suppressed is None and len(runner.reads) == 3
+
+
+@pytest.mark.parametrize(("answer", "message"), [
+    (3, "The bucket holds no such file"),
+    (4, "larger than 512 MiB"),
+    (6, "s3:GetObject on the files, and s3:ListBucket"),
+    (7, "passes AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_PROFILE, AWS_REGION by name"),
+    (2, "The AWS command-line tool exited with status 2"),
+    (b"[", "is not JSON"),
+])
+def test_an_s3_read_that_forepass_cannot_use_stops_the_run(tmp_path: Path, answer: bytes | int, message: str) -> None:
+    runner = _Git({"s3://example-forepass/f.sarif": answer})
+    with pytest.raises(ForePassError, match=message):
+        baseline_store.read(baseline_location.parse("s3://example-forepass/f.sarif"), "explicit",
+                            _context(tmp_path, runner, _S3))
+
+
+@pytest.mark.parametrize(("answer", "message"), [
+    (6, "storage.objects.get on the files, and storage.objects.list"),
+    (7, "mounts ~/.config/gcloud read-only, and the key file that GOOGLE_APPLICATION_CREDENTIALS names"),
+    (6.5, "The Google Cloud command-line tool stopped part of the way"),
+])
+def test_a_gcs_read_that_forepass_cannot_use_stops_the_run(tmp_path: Path, answer: float, message: str) -> None:
+    files = {"gs://example-forepass/f.sarif": _fixture() if answer == 6.5 else int(answer)}
+    runner = _Git(files, cut=answer == 6.5)
+    with pytest.raises(ForePassError, match=message):
+        baseline_store.read(baseline_location.parse("gs://example-forepass/f.sarif"), "explicit",
+                            _context(tmp_path, runner, _GCS))
+
+
+def test_the_aws_tool_gets_the_credentials_folder_read_only_and_the_variables_by_name(tmp_path: Path) -> None:
+    runner = _Git({"s3://example-forepass/f.sarif": _fixture()})
+    context = _context(tmp_path, runner, _S3)
+    (tmp_path / "home" / ".aws").mkdir()
+    baseline_store.read(baseline_location.parse("s3://example-forepass/f.sarif"), "explicit", context)
+    (args,) = runner.reads
+    assert f"{(tmp_path / 'home' / '.aws').resolve()}:/creds/aws:ro" in args
+    for name in baseline_store.AWS_VARIABLES:
+        assert args[args.index(name) - 1] == "-e"
+    # No value reaches the command line, and the tool reaches the cloud through the runtime's own network.
+    assert not any(arg.startswith("AWS_") and "=" in arg for arg in args) and "--network" not in args
+    assert args[-3:] == ["sh", "example-forepass", "f.sarif"]
+    assert "HOME=/tmp" in args and "--user" in args
+
+
+def test_with_no_credentials_folder_the_aws_tool_gets_no_mount(tmp_path: Path) -> None:
+    runner = _Git({"s3://example-forepass/f.sarif": _fixture()})
+    baseline_store.read(baseline_location.parse("s3://example-forepass/f.sarif"), "explicit",
+                        _context(tmp_path, runner, _S3))
+    assert not any(":/creds" in arg for arg in runner.reads[0])
+
+
+def test_the_google_tool_gets_its_folder_and_the_key_file_read_only(tmp_path: Path) -> None:
+    runner = _Git({"gs://example-forepass/f.sarif": _fixture()})
+    key = tmp_path / "key.json"
+    key.write_text("{}", encoding="utf-8")
+    context = _context(tmp_path, runner, _GCS, {"GOOGLE_APPLICATION_CREDENTIALS": str(key)})
+    (tmp_path / "home" / ".config" / "gcloud").mkdir(parents=True)
+    baseline_store.read(baseline_location.parse("gs://example-forepass/f.sarif"), "explicit", context)
+    (args,) = runner.reads
+    assert f"{(tmp_path / 'home' / '.config' / 'gcloud').resolve()}:/creds/gcloud:ro" in args
+    assert f"{key.resolve()}:/creds/key.json:ro" in args
+    assert "CLOUDSDK_CORE_DISABLE_PROMPTS=1" in args and "CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1" in args
+    assert args[-1] == "gs://example-forepass/f.sarif" and "--network" not in args
+
+
+def test_a_key_variable_that_names_no_file_stops_the_run_and_never_shows_the_path(tmp_path: Path) -> None:
+    runner = _Git({})
+    missing = str(tmp_path / "secret-folder" / "key.json")
+    context = _context(tmp_path, runner, _GCS, {"GOOGLE_APPLICATION_CREDENTIALS": missing})
+    with pytest.raises(ForePassError, match="GOOGLE_APPLICATION_CREDENTIALS names no file") as raised:
+        baseline_store.read(baseline_location.parse("gs://example-forepass/f.sarif"), "explicit", context)
+    assert "secret-folder" not in str(raised.value) and runner.reads == []
+
+
+def test_each_bucket_script_keeps_the_tool_s_error_text_in_the_container() -> None:
+    for script in (baseline_store._S3_SCRIPT, baseline_store._GCS_SCRIPT):
+        # Each call of the tool sends its error text to a file of the container, which no output reads.
+        calls = re.findall(r"\b(?:aws|gcloud) (?:s3api|s3|storage|auth)\b[^;|]*", script)
+        assert len(calls) == 2 + (script is baseline_store._GCS_SCRIPT)
+        assert all("2>$E" in call for call in calls), calls
+        assert "cat $E" not in script and ">&2" not in script
+
+
 # ---- Real git and a real address ----
 @pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run git.")
 def test_a_real_git_ref_gives_the_baseline(tmp_path: Path) -> None:
@@ -360,6 +499,153 @@ def test_a_real_git_ref_gives_the_baseline(tmp_path: Path) -> None:
             command_runner=_RealGit({"trufflehog": _HIGH}), lock=lock, config=configuration.Configuration(raw={}),
             clock=lambda: dt.datetime(2026, 12, 30, 12, 0, 2, tzinfo=dt.timezone.utc),
         )
+
+
+_REAL_CLOUD = pytest.mark.skipif(
+    os.environ.get("FOREPASS_IMAGE_TESTS") != "1" or os.environ.get("FOREPASS_NETWORK_TESTS") != "1",
+    reason="Set FOREPASS_IMAGE_TESTS=1 and FOREPASS_NETWORK_TESTS=1 to run the cloud tools.",
+)
+
+
+def _real_read(tmp_path: Path, value: str, raw: dict, home: Path, environ: Mapping[str, str] | None = None) -> str:
+    (tmp_path / "t").mkdir(exist_ok=True)
+    context = baseline_store.Context(tmp_path / "t", configuration.Configuration(raw=raw), full_lock(),
+                                     process.SubprocessRunner(), home=home, environ=environ or {})
+    with pytest.raises(ForePassError) as raised:
+        baseline_store.read(baseline_location.parse(value), "explicit", context)
+    return str(raised.value)
+
+
+@_REAL_CLOUD
+def test_the_real_aws_tool_tells_no_credentials_from_a_refused_read(tmp_path: Path) -> None:
+    # A public bucket of the AWS Open Data program, read with no credentials and then with made-up ones.
+    value = "s3://noaa-ghcn-pds/forepass/findings.sarif"
+    (tmp_path / "empty").mkdir()
+    assert "The AWS tool found no credentials" in _real_read(tmp_path, value, _S3, tmp_path / "empty")
+    folder = tmp_path / "home" / ".aws"
+    folder.mkdir(parents=True)
+    (folder / "credentials").write_text(
+        "[default]\naws_access_key_id = AKIAEXAMPLEEXAMPLE00\n"
+        "aws_secret_access_key = exampleexampleexampleexampleexample00000\n", encoding="utf-8",
+    )
+    before = sorted(path.name for path in folder.rglob("*"))
+    assert "S3 refused the read" in _real_read(tmp_path, value, _S3, tmp_path / "home")
+    # The folder is mounted read-only and copied, so the tool's caches never reach the user's files.
+    assert sorted(path.name for path in folder.rglob("*")) == before
+
+
+@_REAL_CLOUD
+def test_the_real_google_tool_reads_a_copy_of_its_folder_and_a_key_file(tmp_path: Path) -> None:
+    value = "gs://gcp-public-data-landsat/forepass/findings.sarif"
+    folder = tmp_path / "home" / ".config" / "gcloud"
+    (folder / "configurations").mkdir(parents=True)
+    (folder / "configurations" / "config_default").write_text("[core]\n", encoding="utf-8")
+    (folder / "logs").mkdir()
+    before = sorted(path.name for path in folder.rglob("*"))
+    assert "The Google Cloud tool found no credentials" in _real_read(tmp_path, value, _GCS, tmp_path / "home")
+    assert sorted(path.name for path in folder.rglob("*")) == before
+    key = tmp_path / "key.json"
+    key.write_text('{"type": "service_account", "private_key": "x", "client_email": "a@example.com",'
+                   ' "token_uri": "https://oauth2.googleapis.com/token"}', encoding="utf-8")
+    environ = {"GOOGLE_APPLICATION_CREDENTIALS": str(key)}
+    assert "The Google Cloud tool found no credentials" in _real_read(tmp_path, value, _GCS, tmp_path / "home",
+                                                                      environ)
+
+
+# A stand-in for each cloud tool, which answers as the real tool did in a probe on 30 December 2026: the same error
+# text on standard error and the same exit status. The script of the baseline store then runs in the tool's own image.
+_STUBS = {
+    "aws": """#!/bin/sh
+case "$CASE" in
+404) echo "aws: [ERROR]: An error occurred (404) when calling the HeadObject operation: Not Found" >&2; exit 254;;
+403) echo "aws: [ERROR]: An error occurred (403) when calling the HeadObject operation: Forbidden" >&2; exit 254;;
+400) echo "aws: [ERROR]: An error occurred (400) when calling the HeadObject operation: Bad Request" >&2; exit 254;;
+none) echo 'aws: [ERROR]: Unable to locate credentials. You can configure credentials by running "aws login".' >&2
+  exit 253;;
+other) echo "Could not connect to the endpoint URL" >&2; exit 255;;
+big) echo 536870913;;
+text) echo None;;
+home) [ -f "$HOME/.aws/credentials" ] && mkdir -p "$HOME/.aws/cli/cache" || exit 253
+  if [ "$1" = s3api ]; then echo 5; else printf hello; fi;;
+short) if [ "$1" = s3api ]; then echo 5; else printf hel; fi;;
+esac
+""",
+    "gcloud": """#!/bin/sh
+case "$CASE" in
+404) echo "ERROR: (gcloud.storage.objects.describe) gs://b/k not found: 404." >&2; exit 1;;
+403) echo "ERROR: (gcloud.storage.objects.describe) HTTPError 403: a@example.com does not have storage.objects.get" \
+  "access to the Google Cloud Storage object." >&2; exit 1;;
+none) echo "ERROR: (gcloud.storage.objects.describe) You do not currently have an active account selected." >&2
+  exit 1;;
+other) echo "ERROR: gcloud crashed (ConnectionError)" >&2; exit 1;;
+big) echo 536870913;;
+text) echo None;;
+home) [ -f "$CLOUDSDK_CONFIG/configurations/config_default" ] && [ ! -e "$CLOUDSDK_CONFIG/logs" ] \
+  && mkdir -p "$CLOUDSDK_CONFIG/cache" || exit 1
+  if [ "$2" = objects ]; then echo 5; else printf hello; fi;;
+short) if [ "$2" = objects ]; then echo 5; else printf hel; fi;;
+esac
+""",
+}
+
+
+@pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run images.")
+@pytest.mark.parametrize("tool", ["aws", "gcloud"])
+@pytest.mark.parametrize(("case", "status"), [
+    ("404", 3), ("403", 6), ("none", 7), ("other", 2), ("big", 4), ("text", 2), ("home", 0), ("short", 0),
+    ("400", None),
+])
+def test_each_bucket_script_tells_each_answer_of_its_tool_apart(
+    tmp_path: Path, tool: str, case: str, status: int | None
+) -> None:
+    if case == "400" and tool == "gcloud":
+        pytest.skip("Only S3 answers a refused credential with HTTP 400.")
+    stub = tmp_path / "stub"
+    stub.mkdir()
+    (stub / tool).write_text(_STUBS[tool], encoding="utf-8")
+    (stub / tool).chmod(0o755)
+    home = tmp_path / "home"
+    folder = home / (".aws" if tool == "aws" else ".config/gcloud")
+    (folder / "configurations").mkdir(parents=True)
+    (folder / ("credentials" if tool == "aws" else "configurations/config_default")).write_text("x", encoding="utf-8")
+    (folder / "logs").mkdir()
+    value = "s3://example-forepass/f.sarif" if tool == "aws" else "gs://example-forepass/f.sarif"
+    raw = _S3 if tool == "aws" else _GCS
+    lock = full_lock()
+    context = baseline_store.Context(tmp_path, configuration.Configuration(raw=raw), lock, _Recorder(), home=home,
+                                     environ={})
+    with pytest.raises(_Stop):
+        baseline_store.read(baseline_location.parse(value), "explicit", context)
+    args = list(context.command_runner.argv)
+    # The stub stands first on the PATH, and the container runs offline.
+    image = args.index(next(arg for arg in args if arg.startswith(("amazon/", "gcr.io/"))))
+    args[image:image] = ["-v", f"{stub}:/stub:ro", "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin:/usr/sbin",
+                         "-e", f"CASE={case}", "--network", "none"]
+    result = process.SubprocessRunner().run(args, timeout=120)
+    assert result.exit_code == (7 if status is None else status), (result.exit_code, result.stderr[-300:])
+    # Only the exit status and the bytes leave the container: none of the tool's error text does.
+    assert "ERROR" not in result.stdout + result.stderr and "Forbidden" not in result.stdout + result.stderr
+    if case == "home":
+        assert result.stdout == f"5\n{base64.b64encode(b'hello').decode()}\n"
+        # The tool wrote its cache in the copy, and the user's folder did not change.
+        assert sorted(path.name for path in folder.rglob("*")) == sorted(
+            ["configurations", "logs", "credentials" if tool == "aws" else "config_default"]
+        )
+    if case == "short":
+        size, _, encoded = result.stdout.partition("\n")
+        assert int(size) != len(base64.b64decode(encoded))
+
+
+class _Stop(Exception):
+    pass
+
+
+class _Recorder:
+    """Keeps the command that the baseline store would run, and stops the read there."""
+
+    def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.argv = list(args)
+        raise _Stop()
 
 
 class _RealGit(RoutingRunner):

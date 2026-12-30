@@ -53,7 +53,7 @@ SOURCES: dict[str, tuple[str, ...]] = {
     # The state of each part against its baseline (#492): its repository, its tag, its image tag, and its
     # maintainers, and each notice of deprecation (#502).
     "watch": ("api.github.com", "github.com", "gitlab.ow2.org", "opendev.org", "registry-1.docker.io", "auth.docker.io",
-              "ghcr.io", "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org",
+              "ghcr.io", "gcr.io", "mcr.microsoft.com", "pypi.org", "registry.npmjs.org", "api.nuget.org",
               "azuresearch-usnc.nuget.org", "azuresearch-ussc.nuget.org", "hackage.haskell.org", "repo1.maven.org",
               "proxy.golang.org"),
 }

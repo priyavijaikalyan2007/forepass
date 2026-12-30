@@ -32,7 +32,8 @@ _LOCK = tool_lock.load(_ROOT / "tools.lock")
 # dependencies from pyproject.toml (#499).
 _OUTSIDE_LOCK = ("forepass-test", "forepass")
 # template-js is ForePass's own package of npm parts, so no part is its main one.
-_NO_MAIN = ("template-js",)
+# Google publishes the Google Cloud CLI with no source repository that tags each release, so only its image is a part.
+_NO_MAIN = ("template-js", "google-cloud-cli")
 
 
 def _script() -> ModuleType:

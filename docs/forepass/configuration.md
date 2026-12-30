@@ -1025,7 +1025,7 @@ and the error names the tool and its modes. So `true`, `false`, `"false"`, and
 
 | Grant | Its modes |
 |---|---|
-| `baseline` | `"https"` |
+| `baseline` | `"https"`, `"s3"`, or `"gcs"` |
 | `dotnet` | `"restore"` |
 | `gradle` | `"resolve"` |
 | `maven` | `"resolve"` |
@@ -1075,7 +1075,8 @@ gradle = "resolve"
 
 The grant `baseline = "https"` lets a run read its baseline from an HTTPS
 address, such as a pre-signed address of a findings file in a bucket. The run
-reads only that address's host. See
+reads only that address's host. The grant `baseline = "s3"` or `"gcs"` lets a
+run read its baseline from a private bucket, with the cloud's own tool. See
 [Compare two runs](run-outputs.md#compare-two-runs).
 
 ```toml

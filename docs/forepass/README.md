@@ -64,6 +64,10 @@ The `diff` command compares two finished runs. This page and the pages below gro
   settings they hold.
 - [Run outputs](run-outputs.md): the files that each run writes, the run
   record `run.json`, and `forepass diff`.
+- [A baseline in an S3 bucket](baseline-aws-cli.md): a baseline that the AWS
+  command-line tool reads from a private bucket.
+- [A baseline in a GCS bucket](baseline-google-cloud-cli.md): a baseline that
+  the Google Cloud command-line tool reads from a private bucket.
 - [Accepted risks](accepted-risks.md): the register of findings that you
   decided not to fix, `forepass-risks.toml`.
 - [Secrets scanning with TruffleHog](secrets-trufflehog.md): the first runner
@@ -221,7 +225,7 @@ The `code`, `mutate`, and `fuzz` commands take these options:
 | Option | What it does |
 |---|---|
 | `--out <DIR>` | Writes the run outside the target, in this folder |
-| `--baseline <LOCATION>` | Compares with this earlier run, findings file, Git ref, or HTTPS address |
+| `--baseline <LOCATION>` | Compares with this earlier run, findings file, Git ref, HTTPS address, or bucket |
 | `--global-config <PATH>` | Reads this global file in place of `config/global.toml` |
 | `--allow-inline-suppressions <MODE>` | Honors fewer suppression comments: `forepass` or `never` |
 | `--force-fail-on-findings --finding-level <LEVEL>` | Fails the run on each new finding at `medium` or `low` too. The default level is `high` |

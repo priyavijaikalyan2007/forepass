@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- A baseline can live in a private S3 or GCS bucket, `s3://<bucket>/<path>` or `gs://<bucket>/<path>` (#528). ForePass reads it with the AWS or the Google Cloud command-line tool, in a pinned image, under the grant `baseline = "s3"` or `"gcs"`. It mounts `~/.aws` or `~/.config/gcloud` read-only, and passes the standard credential variables by name. `forepass tools check` now reads gcr.io.
 - `run.json` and `tools-check.json` each have a JSON Schema in `src/tool/forepass/schemas` (#529). ForePass checks each file against its schema before it writes it, so a job that reads the file can rely on the schema.
 - A baseline can live in a ref of the target's own repository, `git:<ref>:<path>`, or at an HTTPS address (#527). The setting `baseline_store` names it for each run, and `--baseline` still comes first. ForePass reads a ref with `git cat-file`, offline, and fetches no ref. An HTTPS address needs the grant `baseline = "https"`, and no output shows its query, which can hold a signature.
 - A code run detects the language and the kind of each file in its scope, from the file system alone (#305). The kinds are vendored, dependency manifest, generated, document, test, build file, and source. `summary.md` shows the counts, and `run.json` holds them in `files`. The setting `file_kinds` corrects a wrong detection.

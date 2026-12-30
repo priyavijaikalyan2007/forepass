@@ -80,6 +80,11 @@ For a private bucket, ForePass runs the cloud's own command-line tool in a pinne
 A Git reference names a ref of a local repository, and ForePass reads it with `git show`. ForePass fetches no ref, so the user's job fetches it first.
 Each remote location needs a network grant in `forepass.toml`, and ForePass never writes to the store. The user decided this on 30 December 2026.
 
+For a bucket, ForePass mounts the cloud tool's standard folder read-only: `~/.aws` or `~/.config/gcloud`. The container copies it into its own memory, since each tool writes caches, so the user's files never change.
+ForePass also passes the standard credential variables by name and never by value. They are `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, and `AWS_REGION`.
+
+`GOOGLE_APPLICATION_CREDENTIALS` names a key file, which ForePass mounts read-only. The target's `forepass.toml` never names a credential or a path to one. The user decided this on 30 December 2026 (#528).
+
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers

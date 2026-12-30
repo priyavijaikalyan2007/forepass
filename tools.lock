@@ -210,6 +210,25 @@ digest = "sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7
 license_class = "A"
 source = "ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 
+# A baseline in a private S3 bucket is read with the AWS command-line tool, in
+# AWS's own image on Docker Hub (#528). The user confirmed the image and its
+# source on 30 December 2026. Version 2.44.7 was released on 22 December 2026.
+[tools.aws-cli]
+version = "2.44.7"
+digest = "sha256:fb403a66a6ff9d8b166a20c18e6904b04aa25fcf8f27ce748752dcffece394f7"
+license_class = "A"
+source = "amazon/aws-cli@sha256:fb403a66a6ff9d8b166a20c18e6904b04aa25fcf8f27ce748752dcffece394f7"
+
+# A baseline in a private GCS bucket is read with the Google Cloud command-line
+# tool, in Google's own slim image on gcr.io (#528). The user confirmed the
+# image and its source on 30 December 2026. Version 596.0.1 was built on
+# 18 December 2026.
+[tools.google-cloud-cli]
+version = "596.0.1"
+digest = "sha256:9ed9e7ffcc8e6530b02a7573bdeb7b089933247d4cd69115ed983bce21b8ce77"
+license_class = "A"
+source = "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:9ed9e7ffcc8e6530b02a7573bdeb7b089933247d4cd69115ed983bce21b8ce77"
+
 # detect-secrets has no official image. ForePass builds it from
 # containers/detect-secrets/Dockerfile, so the source is a local tag and the
 # digest is a sentinel until the image is published to a registry.

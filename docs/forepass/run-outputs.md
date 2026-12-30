@@ -357,6 +357,8 @@ cannot read only makes its run no baseline.
 | A folder or a file | A run folder, or a `findings.sarif` file |
 | `git:<ref>:<path>` | A run folder, or a file that ends with `.sarif`, in a ref of the target's own repository |
 | `https://<host>/<path>` | A findings file at a public or pre-signed address |
+| `s3://<bucket>/<path>` | A run folder, or a file that ends with `.sarif`, in a private S3 bucket |
+| `gs://<bucket>/<path>` | A run folder, or a file that ends with `.sarif`, in a private GCS bucket |
 
 The run takes `--baseline` first, then `baseline_store`, then the latest
 earlier run of the output folder. `run.json` names the one that it used, with
@@ -378,8 +380,10 @@ and follows a redirect only to the same host. A pre-signed address holds a
 signature in its query. So `run.json`, each report, and each message show the
 address with no query. ForePass never writes to the store.
 
-ForePass cannot read an `s3://` or a `gs://` location yet. A pre-signed HTTPS
-address of the same file works today.
+A bucket needs the grant `baseline = "s3"` or `baseline = "gcs"`. ForePass
+reads it with the cloud's own command-line tool, in a pinned image, with your
+credentials. See [A baseline in an S3 bucket](baseline-aws-cli.md) and
+[A baseline in a GCS bucket](baseline-google-cloud-cli.md).
 
 `forepass diff` compares two finished runs with no new scan:
 

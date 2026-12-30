@@ -1871,7 +1871,7 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 # that any other value, such as true, false, or "false", stops the run, so a value cannot open the network by mistake.
 # TruffleHog's mode is the container's network, and only "bridge" is documented.
 NETWORK_MODES = {
-    "baseline": ("https",),
+    "baseline": ("https", "s3", "gcs"),
     "dotnet": ("restore",),
     "gradle": ("resolve",),
     "maven": ("resolve",),

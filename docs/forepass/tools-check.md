@@ -35,7 +35,7 @@ file.
 | `repository` | `api.github.com` | The advisories that each part's own repository publishes on GitHub |
 | `nvd` | `services.nvd.nist.gov` | The severity of each CVE that the other sources find |
 | `kev` | `www.cisa.gov` | Whether CISA's catalog lists a CVE as exploited |
-| `watch` | `api.github.com`, `github.com`, `gitlab.ow2.org`, `opendev.org`, `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `mcr.microsoft.com`, `pypi.org`, `registry.npmjs.org`, `api.nuget.org`, `azuresearch-usnc.nuget.org`, `azuresearch-ussc.nuget.org`, `hackage.haskell.org`, `repo1.maven.org`, `proxy.golang.org` | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers. Each notice that a part is deprecated |
+| `watch` | `api.github.com`, `github.com`, `gitlab.ow2.org`, `opendev.org`, `registry-1.docker.io`, `auth.docker.io`, `ghcr.io`, `gcr.io`, `mcr.microsoft.com`, `pypi.org`, `registry.npmjs.org`, `api.nuget.org`, `azuresearch-usnc.nuget.org`, `azuresearch-ussc.nuget.org`, `hackage.haskell.org`, `repo1.maven.org`, `proxy.golang.org` | The state of each part against its baseline: its repository, license, tag, image tag, and maintainers. Each notice that a part is deprecated |
 
 Each source runs by default. The option `--source osv` reads that source
 alone. Repeat it to name more.

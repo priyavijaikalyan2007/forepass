@@ -6,7 +6,8 @@
 # Created: 2026
 
 # COMPONENT: ForePassBaselineLocation
-# PURPOSE: Parses where a baseline lives: a local run or file, a ref of the target's repository, or an HTTPS address.
+# PURPOSE: Parses where a baseline lives: a local run or file, a ref of the target's repository, an HTTPS address, or
+#          a bucket.
 # RELATES: [[ForePassBaselineStore]] [[ForePassConfiguration]] [[ForePassCodeTrack]]
 # FLOW: --baseline or the setting baseline_store -> parse(value) -> Location -> baseline_store.read
 # SECURITY: A pre-signed address holds a signature in its query, so `shown` never includes the query. A ref or a path
@@ -21,6 +22,8 @@ A location is one of these:
 - `git:<ref>:<path>`, a run folder or a findings file in a ref of the target's
   own repository. ForePass fetches no ref, so the user's job fetches it first.
 - `https://<host>/<path>`, a findings file at a public or pre-signed address.
+- `s3://<bucket>/<path>` or `gs://<bucket>/<path>`, a run folder or a findings
+  file in a private bucket, which the cloud's own tool reads (#528).
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ from forepass.core.errors import ForePassError
 LOCAL = "local"
 GIT = "git"
 HTTPS = "https"
+S3 = "s3"
+GCS = "gcs"
 
 _GIT_PREFIX = "git:"
 # A ref, a commit, or a revision such as HEAD~1. It starts with a letter or a digit, so git cannot read it as an
@@ -42,8 +47,16 @@ _GIT_PREFIX = "git:"
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/~^-]{0,254}")
 # A path in the ref: relative, with no control character, no backslash, and no colon.
 _PATH_CHARACTER = re.compile(r"[^\x00-\x1f\x7f\\:]*")
-# The schemes of the other stores. The S3 and GCS reads wait for their images (#528).
-_LATER = ("s3://", "gs://")
+# The scheme of each bucket store, by its kind (#528).
+_BUCKET_SCHEMES = {S3: "s3://", GCS: "gs://"}
+# A bucket's name, as AWS and Google allow it: lower case, digits, dots, and hyphens, and underscores for GCS.
+_BUCKET = {
+    S3: re.compile(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]"),
+    GCS: re.compile(r"[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]"),
+}
+# The characters that an object's path may not hold, beyond those of a git path: gcloud storage reads *, ?, and [
+# as wildcards, and # can start a fragment.
+_OBJECT_WILDCARDS = re.compile(r"[*?\[\]#]")
 
 
 @dataclass(frozen=True)
@@ -51,17 +64,19 @@ class Location:
     """Where a baseline lives.
 
     Attributes:
-        kind: LOCAL, GIT, or HTTPS.
+        kind: LOCAL, GIT, HTTPS, S3, or GCS.
         value: The value as the user wrote it. For an HTTPS address it holds the query, so only `shown` may reach a
             report or a message.
         ref: The ref of a GIT location.
-        path: The path of a GIT location, with no leading or trailing slash, or "" for the root of the ref.
+        path: The path of a GIT, S3, or GCS location, with no leading or trailing slash, or "" for the root.
+        bucket: The bucket of an S3 or GCS location.
     """
 
     kind: str
     value: str
     ref: str = ""
     path: str = ""
+    bucket: str = ""
 
     @property
     def shown(self) -> str:
@@ -89,7 +104,7 @@ def parse(value: object, origin: str = "--baseline") -> Location:
         origin: The option or setting that gave the value, for the error message.
 
     Raises:
-        ForePassError: If the value is empty, or a GIT or HTTPS location that is not valid.
+        ForePassError: If the value is empty, or a GIT, HTTPS, S3, or GCS location that is not valid.
     """
     if not isinstance(value, str) or not value.strip():
         raise ForePassError(
@@ -102,11 +117,11 @@ def parse(value: object, origin: str = "--baseline") -> Location:
         return _https(value, origin)
     if lowered.startswith("http://"):
         raise ForePassError(f"{origin} names an address with http://. ForePass reads a baseline only over HTTPS.")
-    if lowered.startswith(_LATER):
-        raise ForePassError(
-            f"{origin} names an s3:// or gs:// location. ForePass cannot read one yet (#528). Use an HTTPS address,"
-            " such as a pre-signed one, for now."
-        )
+    for kind, scheme in _BUCKET_SCHEMES.items():
+        if value.startswith(scheme):
+            return _bucket(kind, value, origin)
+    if lowered.startswith(tuple(_BUCKET_SCHEMES.values())):
+        raise ForePassError(f"{origin} names a bucket with a scheme in upper case. Write s3:// or gs://.")
     return Location(LOCAL, value)
 
 
@@ -126,6 +141,26 @@ def _git(value: str, origin: str) -> Location:
             " runs/latest, with no '..' and no control character."
         )
     return Location(GIT, f"{_GIT_PREFIX}{ref}:{path}", ref=ref, path=path)
+
+
+def _bucket(kind: str, value: str, origin: str) -> Location:
+    """Parses s3://<bucket>/<path> or gs://<bucket>/<path>."""
+    scheme = _BUCKET_SCHEMES[kind]
+    bucket, _, path = value[len(scheme):].partition("/")
+    if not _BUCKET[kind].fullmatch(bucket) or ".." in bucket:
+        raise ForePassError(
+            f"{origin} names a bucket that ForePass cannot use. Write {scheme}<bucket>/<path>, such as"
+            f" {scheme}example-forepass/runs/latest, with the bucket's name in lower case."
+        )
+    path = path.strip("/")
+    normal = posixpath.normpath(path) if path else ""
+    if (not _PATH_CHARACTER.fullmatch(path) or _OBJECT_WILDCARDS.search(path) or ".." in path.split("/")
+            or normal != path):
+        raise ForePassError(
+            f"{origin} names a path in a bucket that ForePass cannot use. The path is relative to the bucket, such"
+            " as runs/latest, with no '..', no wildcard, and no control character."
+        )
+    return Location(kind, f"{scheme}{bucket}/{path}", path=path, bucket=bucket)
 
 
 def _https(value: str, origin: str) -> Location:
