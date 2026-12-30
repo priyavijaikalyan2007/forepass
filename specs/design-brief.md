@@ -62,6 +62,7 @@ These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to 
 | 17 | Selected tools, Configuration | Dependency-Check downloads the NVD data only with the grant `[network] nvd = "download"` in the target's file. The user chose on 24 December 2026 the Dependency-Check project's mirror as the default source. The value `nvd-feeds` chooses the NVD's own feeds, and `nvd-api` the NVD API. The API key comes only from the environment, by name, as the edge credentials do. The container with the network gets only the data folder. The refresh runs on a copy, and only a refresh that finishes replaces the data. The scan runs with no network. A finding is a warning unless the CISA catalog lists its CVE. The setting `dependency_check_level = "score"` adds an error at a CVSS score of 7.0. Decision D46 covers it |
 | 18 | Selected tools, Configuration | ForePass's own Java build also builds a Gradle build, with the grant `[network] gradle = "resolve"` in the target's file. The user chose on 24 December 2026 a grant of its own, since Gradle runs the target's build scripts with the network. The user also chose that the build runs the exact Gradle release of the target's wrapper, and never the wrapper. ForePass downloads it from services.gradle.org and checks Gradle's SHA-256 and PGP signature on each run, and the seven-day rule holds. The user first chose that each toolchain compiles on the image's JDK 21. On 24 December 2026 the user added Temurin 25 to each Java image, for #476. A release of 22 to 25 compiles and runs on JDK 25. A newer release does not compile, and the report names it. A task that asks for a newer JDK, but sets a release of 25 or older, runs on JDK 25 and is named. The user also chose for #475 that a Gradle build gets a new git repository of one commit, and never the target's history |
 | 19 | Command-line interface, Mutation testing | New command `forepass init` creates ForePass's test VM, a Lima VM with no shared folder, per decision D47. The setting `test_vm = true` runs PIT's tests there, so a test may start its own containers. The grant `[network] testcontainers = "pull"` lets the VM download their images through read-only mirrors. The user chose on 26 December 2026 rootless Podman, the mirrors, and netavark with aardvark-dns |
+| 20 | Selected tools, Concurrency correctness, Report outputs | Infer's RacerD detects data races in Java, as research step 8 records since #459. The race-detection limit applies outside Java. `not-tested.md` says whether RacerD read the Java code of a run (#517) |
 
 ## Summary
 
@@ -413,7 +414,7 @@ Research step 3 surveyed the tools, and research step 8 built the coverage matri
 | 1 | Code security | Opengrep for all tier 1 languages. .NET analyzers, Roslynator, and Security Code Scan for C#. Bandit and Ruff for Python. ESLint with typescript-eslint, eslint-plugin-security, and eslint-plugin-no-unsanitized for JavaScript and TypeScript. gitleaks, TruffleHog, and detect-secrets for secrets. actionlint for script injection and passwords in GitHub Actions workflows |
 | 2 | Supply chain and system | osv-scanner, pip-audit, Syft, retire.js, ScanCode, Checkov, hadolint, zizmor, actionlint, ShellCheck, OpenSSF Scorecard, and GuardDog. Grype for image vulnerabilities, in the artifact track |
 | 3 | AI-specific security | garak and promptfoo for prompt-injection probes. assay for Model Context Protocol tool calls. Strix for AI exploration |
-| 4 | Concurrency correctness | Coyote for a written systematic test on .NET. TLA+ for a model check. Data races have no tool at level L1 |
+| 4 | Concurrency correctness | Coyote for a written systematic test on .NET. TLA+ for a model check. Infer's RacerD for data races in Java. Data races outside Java have no tool at level L1 |
 | 5 | Contracts and interfaces | vacuum and Spectral for OpenAPI lint. oasdiff for OpenAPI comparison. buf for Protobuf |
 | 6 | Maintainability | jscpd and PMD CPD for clones. knip for JavaScript and TypeScript. vulture for Python. The template metrics tool for complexity. SonarQube Community Build is optional |
 | 7 | Architecture conformance | dependency-cruiser for JavaScript and TypeScript. import-linter for Python. ArchUnit and jdeps for Java. graphify and the marker index for all. The outlier check is a custom analyzer |
@@ -636,14 +637,14 @@ This brief assigns each concurrency concern to the least costly method that dete
 
 | Concern | Method | Formal |
 |---|---|---|
-| Data races | No tool at level L1 in any language. ForePass records the gap | No |
+| Data races | Infer's RacerD for Java. No tool at level L1 in any other language. ForePass records the gap | No |
 | Interleaving defects in optimistic concurrency control | Systematic test (Coyote, .NET only) | No |
 | Design of a concurrency or workflow protocol | Model check (TLA+) | Yes |
 | Thread pool exhaustion | Rules for blocking calls on asynchronous code, plus load tests | No |
 | Data leakage | Data-flow analysis | No |
 | Performance | Query rules, profiles, benchmarks | No |
 
-Data races have no automatic detector at level L1 in any language. Infer#, the only static race analyzer, is excluded for being inactive since 2023. Coyote runs a written systematic test of one named path, which is a different method. ForePass records the race-detection limit in `not-tested.md`.
+Data races have no automatic detector at level L1 outside Java. For Java, Infer's RacerD detects races across methods since #459. Infer#, the only static race analyzer for .NET, is excluded for being inactive since 2023. Coyote runs a written systematic test of one named path, which is a different method. ForePass records the race-detection limit in `not-tested.md`, and says whether RacerD read the Java code.
 
 everystate is a candidate model checker that needs no Java. TLC, the standard TLA+ checker, needs Java. everystate belongs to verification, not to the map pre-pass. Research step 5 compared everystate with TLC on the model from step 4.
 

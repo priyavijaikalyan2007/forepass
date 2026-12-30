@@ -218,7 +218,7 @@ def _coverage_section(examined: coverage.Coverage) -> str:
             f"<h2>Files that no check read</h2><p>{examined.unread_total} file(s). By language: {languages}."
             " not-tested.md lists the rest by suffix, and the checks of each category.</p>"
         )
-    parts.append(f"<h2>The race-detection limit</h2><p>{escape(coverage.RACE_LIMIT)}</p>")
+    parts.append(f"<h2>The race-detection limit</h2><p>{escape(coverage.race_limit(examined))}</p>")
     return "".join(parts)
 
 

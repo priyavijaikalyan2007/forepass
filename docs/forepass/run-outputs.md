@@ -112,7 +112,8 @@ those checks did not look at, in four parts:
   too. When the scope leaves paths out, it says that it counts none of them.
 - "Assets that the run did not examine" names the running service, the cloud
   account, the built package, and AI exploration. Their commands are planned.
-- "The race-detection limit" says that no check finds a data race.
+- "The race-detection limit" says whether Infer's RacerD read Java code for
+  data races. No tool at level L1 detects a data race in another language.
 
 A check counts only when it ran. A check that ran but could not read some
 files counts "in part", and those files count as unread. A check counts for a
@@ -220,7 +221,7 @@ runner reported can reach it.
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run omitted |
 | `files` | The counts of the files in the scope of a code run: `languages`, `kinds`, and `no_language` by suffix. `corrected` counts the files that the setting `file_kinds` changed. It holds no file name. A mutate or fuzz run has `null` |
-| `coverage` | What the run did not examine: `unexamined_categories`, and for each category its `checks` and the files they `read`. `unread_files` counts the files that no check read. `unread_languages`, `unread_no_language`, and `unread_kinds` count them by language, by suffix, and by kind. A mutate or fuzz run has `null` for the counts of files |
+| `coverage` | What the run did not examine: `unexamined_categories`, and for each category its `checks` and the files they `read`. `races_checked` says whether Infer's RacerD read Java code. `unread_files` counts the files that no check read. `unread_languages`, `unread_no_language`, and `unread_kinds` count them by language, by suffix, and by kind. A mutate or fuzz run has `null` for the counts of files |
 | `scope.exclude_patterns` | The patterns of the setting `exclude_patterns` |
 | `scope.forepass_ignore_files` | Each `.forepassignore` file in the target, relative to its root |
 | `scope.pattern_paths` | How many files and folders the patterns of those files and that setting omitted. A folder whose files all match counts once |

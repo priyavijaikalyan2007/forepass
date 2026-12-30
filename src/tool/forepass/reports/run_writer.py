@@ -481,7 +481,7 @@ def coverage_lines(examined: coverage.Coverage, *, narrowed: bool = False) -> li
     lines += ["## Assets that the run did not examine", ""]
     lines.append("This run read only the source tree. These commands are planned, and none ran:")
     lines += ["", *[f"- {asset}: `{command}`" for asset, command in coverage.ASSETS], ""]
-    lines += ["## The race-detection limit", "", coverage.RACE_LIMIT, ""]
+    lines += ["## The race-detection limit", "", coverage.race_limit(examined), ""]
     return lines
 
 

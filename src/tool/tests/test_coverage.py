@@ -218,6 +218,17 @@ def test_a_template_runner_reads_the_templates_that_the_setting_picks() -> None:
     assert {row.number: row for row in found.categories}["19"].read == ("templates",)
 
 
+def test_the_race_limit_says_whether_racerd_read_java() -> None:
+    detection = _detected({"Main.java": "Java", "main.go": "Go"})
+    checked = coverage.assess([_ran("infer")], detection)
+    assert checked.races_checked and coverage.race_limit(checked).startswith("Infer's RacerD checked the Java code")
+    # PMD reads Java too, but it is not a race detector.
+    unchecked = coverage.assess([_ran("pmd")], detection)
+    assert not unchecked.races_checked
+    assert coverage.race_limit(unchecked).startswith("No check of this run finds a data race.")
+    assert "outside Java" in coverage.race_limit(checked) and "outside Java" in coverage.race_limit(unchecked)
+
+
 def test_a_run_with_no_detection_counts_each_category_of_its_checks() -> None:
     found = coverage.assess([_ran("pit")])
     assert found.unread is None
@@ -236,13 +247,14 @@ def test_not_tested_names_an_unread_language_and_an_unexamined_category(tmp_path
     # The Jinja check read the template, which the track found by its suffix.
     assert "| Rust | 1 |" in unread and "| Python |" not in unread and "| Jinja |" not in unread
     assert "No language, by suffix: .csv (1), .we?rd (1) | 2 |" in text and "| source | 3 |" in text
-    assert "`forepass live`" in text and "No check finds a data race." in text
+    assert "`forepass live`" in text and "No check of this run finds a data race." in text
     record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))["coverage"]
     assert "17" in record["unexamined_categories"] and record["unread_languages"] == {"Rust": 1}
     assert record["unread_kinds"] == {"source": 3} and record["categories"]["19"]["read"] == ["Python", "templates"]
     assert record["unread_files"] == 3 and "weird" not in json.dumps(record) and "we|rd" not in json.dumps(record)
     html = outcome.layout.report_path("report").read_text(encoding="utf-8")
-    assert "<li>17, data integrity</li>" in html and "Rust (1)" in html and "No check finds a data race." in html
+    assert "<li>17, data integrity</li>" in html and "Rust (1)" in html
+    assert "No check of this run finds a data race." in html
 
 
 def test_not_tested_says_that_a_narrowed_scope_is_not_counted(tmp_path: Path) -> None:

@@ -197,11 +197,21 @@ ASSETS = (
     ("AI exploration of a running service", "forepass explore"),
 )
 
-RACE_LIMIT = (
-    "No check finds a data race. No tool at level L1 in any language detects one, as the design brief records."
-    " A concurrency rule that a check reports, in category 4, finds a pattern such as a missing lock. It does not"
-    " prove that the code is free of races."
+# The race-detection limit, from research step 8, gap G1. Infer's RacerD detects data races across methods in Java
+# since #459. No tool at level L1 detects one in another language.
+_RACE_TAIL = (
+    " No tool at level L1 detects a data race outside Java. A rule of category 4 finds a pattern, such as a missing"
+    " lock. It does not prove that the code is free of races."
 )
+
+
+def race_limit(examined: Coverage) -> str:
+    """Returns the race-detection limit of a run: whether Infer's RacerD read Java, and that no tool reads more."""
+    if examined.races_checked:
+        return "Infer's RacerD checked the Java code that it read for data races across methods." + _RACE_TAIL
+    return "No check of this run finds a data race. Infer's RacerD finds races in Java, but it read no Java code." + (
+        _RACE_TAIL
+    )
 
 
 def opengrep_claims(rules_dir: Path) -> tuple[Claim, ...]:
@@ -263,6 +273,7 @@ class Coverage:
         unread_suffixes: The suffixes of the unread files that no rule names a language for, with their counts.
         unread_kinds: The kinds of the unread files, with their counts.
         unread_total: The number of files that no check read.
+        races_checked: Whether Infer's RacerD read Java code in the run, so it looked for data races there.
     """
 
     categories: tuple[CategoryRow, ...]
@@ -270,6 +281,7 @@ class Coverage:
     unread_suffixes: tuple[tuple[str, int], ...] = ()
     unread_kinds: tuple[tuple[str, int], ...] = ()
     unread_total: int = 0
+    races_checked: bool = False
 
     def unexamined(self) -> list[CategoryRow]:
         """Returns the categories that no check of the run can report."""
@@ -285,6 +297,7 @@ class Coverage:
             "unread_languages": dict(self.unread) if detected else None,
             "unread_no_language": dict(self.unread_suffixes) if detected else None,
             "unread_kinds": dict(self.unread_kinds) if detected else None,
+            "races_checked": self.races_checked,
         }
 
 
@@ -306,6 +319,7 @@ def assess(
     engines = templates or {}
     files = detection.files if detection is not None else {}
     read: set[str] = set()
+    races_checked = False
     checks_of: dict[str, list[str]] = {number: [] for number in categories.CATEGORY_NAMES}
     read_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
     labels_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
@@ -325,6 +339,7 @@ def assess(
                     continue
                 read.add(path)
                 claimed |= claim_categories
+                races_checked = races_checked or result.tool_id == "infer"
                 for number in claim_categories:
                     if claim.label:
                         labels_of[number].add(claim.label)
@@ -341,7 +356,7 @@ def assess(
         for number, name in categories.CATEGORY_NAMES.items()
     )
     if detection is None:
-        return Coverage(categories=rows)
+        return Coverage(categories=rows, races_checked=races_checked)
     # The report names an unread file by its corrected language and kind, as the user named it.
     unread = {path: item for path, item in files.items() if path not in read}
     kinds = Counter(item.kind for item in unread.values())
@@ -352,6 +367,7 @@ def assess(
                                         if not item.language)),
         unread_kinds=tuple((kind, kinds[kind]) for kind in file_kinds.KINDS if kinds[kind]),
         unread_total=len(unread),
+        races_checked=races_checked,
     )
 
 
