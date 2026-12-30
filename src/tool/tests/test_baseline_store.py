@@ -705,6 +705,257 @@ class _Recorder:
         raise _Stop()
 
 
+class _FakeCloud:
+    """A local stand-in for S3 and for GCS's JSON API, which the real cloud tools read with example credentials.
+
+    It listens on the loopback address only, and each tool reaches it through host.docker.internal, from the
+    endpoint that the generated credential folder names. It serves each object of a table, answers 404 for any
+    other, and records each request with the first 80 characters of its Authorization header.
+    """
+
+    def __init__(self, objects: Mapping[str, bytes]) -> None:
+        import http.server
+        import threading
+
+        self.objects = dict(objects)
+        self.requests: list[tuple[str, str, str]] = []
+        cloud = self
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:
+                pass
+
+            def do_HEAD(self) -> None:
+                cloud._answer(self, head=True)
+
+            def do_GET(self) -> None:
+                cloud._answer(self, head=False)
+
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                cloud.requests.append(("POST", self.path, ""))
+                cloud._send(self, 200, json.dumps({"access_token": "from-key", "expires_in": 3600,
+                                                   "token_type": "Bearer"}).encode(), "application/json", False)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @property
+    def endpoint(self) -> str:
+        return f"http://host.docker.internal:{self.port}"
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def _send(self, handler: object, code: int, body: bytes, kind: str, head: bool,
+              extra: Mapping[str, str] | None = None) -> None:
+        handler.send_response(code)
+        for name, value in {"Content-Type": kind, "Content-Length": str(len(body)), "ETag": '"e"',
+                            "Last-Modified": "Wed, 30 Dec 2026 12:00:00 GMT", **(extra or {})}.items():
+            handler.send_header(name, value)
+        handler.end_headers()
+        if not head:
+            handler.wfile.write(body)
+
+    def _answer(self, handler: object, *, head: bool) -> None:
+        import hashlib
+        import urllib.parse
+
+        parts = urllib.parse.urlsplit(handler.path)
+        self.requests.append((handler.command, parts.path, handler.headers.get("Authorization", "")[:80]))
+        for prefix in ("/storage/v1/b/", "/download/storage/v1/b/"):
+            if parts.path.startswith(prefix):
+                bucket, _, name = parts.path[len(prefix):].partition("/o/")
+                key = f"gs://{bucket}/{urllib.parse.unquote(name)}"
+                if key not in self.objects:
+                    break
+                data = self.objects[key]
+                md5 = base64.b64encode(hashlib.md5(data).digest()).decode()
+                crc = base64.b64encode(_crc32c(data).to_bytes(4, "big")).decode()
+                if prefix.startswith("/download/"):
+                    return self._send(handler, 200, data, "application/octet-stream", head,
+                                      {"x-goog-hash": f"crc32c={crc},md5={md5}", "x-goog-generation": "1"})
+                host = handler.headers["Host"]
+                metadata = {
+                    "kind": "storage#object", "bucket": bucket, "name": urllib.parse.unquote(name),
+                    "size": str(len(data)), "generation": "1", "metageneration": "1",
+                    "contentType": "application/json", "md5Hash": md5, "crc32c": crc,
+                    "updated": "2026-12-30T12:00:00.000Z", "timeCreated": "2026-12-30T12:00:00.000Z",
+                    "mediaLink": f"http://{host}/download/storage/v1/b/{bucket}/o/{name}?generation=1&alt=media",
+                }
+                return self._send(handler, 200, json.dumps(metadata).encode(), "application/json", head)
+        else:
+            key = f"s3:/{parts.path}"
+            if key in self.objects:
+                return self._send(handler, 200, self.objects[key], "application/octet-stream", head)
+        self._send(handler, 404, b'{"error": {"code": 404, "message": "No such object."}}', "application/json", head)
+
+
+def _crc32c(data: bytes) -> int:
+    """Returns the CRC-32C of the bytes, as GCS's x-goog-hash names it."""
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 if crc & 1 else 0)
+    return crc ^ 0xFFFFFFFF
+
+
+_EXAMPLE_KEY = "AKIAEXAMPLEEXAMPLE00"
+
+
+@pytest.fixture
+def fake_cloud() -> object:
+    carried = json.loads(_fixture())
+    carried["runs"][0]["results"][0]["partialFingerprints"]["forepass/v1"] = "c" * 64
+    record = json.dumps({"suppressed": [], "scope": {"excluded": []}, "suppression_entries": []}).encode()
+    objects = {}
+    for scheme in ("s3", "gs"):
+        objects[f"{scheme}://example-forepass/runs/latest/findings.sarif"] = _fixture()
+        objects[f"{scheme}://example-forepass/runs/latest/run.json"] = record
+        objects[f"{scheme}://example-forepass/keep/old.sarif"] = _fixture()
+        objects[f"{scheme}://example-forepass/carried/findings.sarif"] = _fixture()
+        objects[f"{scheme}://example-forepass/carried/unchecked.sarif"] = json.dumps(carried).encode()
+    cloud = _FakeCloud(objects)
+    yield cloud
+    cloud.close()
+
+
+def _aws_home(tmp_path: Path, cloud: _FakeCloud, *, keys: bool = True) -> Path:
+    folder = tmp_path / "home" / ".aws"
+    folder.mkdir(parents=True)
+    (folder / "config").write_text(f"[default]\nregion = us-east-1\nendpoint_url = {cloud.endpoint}\n",
+                                   encoding="utf-8")
+    if keys:
+        (folder / "credentials").write_text(
+            f"[default]\naws_access_key_id = {_EXAMPLE_KEY}\n"
+            "aws_secret_access_key = exampleexampleexampleexampleexample00000\n", encoding="utf-8",
+        )
+    return tmp_path / "home"
+
+
+def _gcloud_home(tmp_path: Path, cloud: _FakeCloud, *, token: bool = True) -> Path:
+    folder = tmp_path / "home" / ".config" / "gcloud"
+    (folder / "configurations").mkdir(parents=True)
+    # The access token file is in the copy that the container makes, so the path is the container's.
+    auth = "[auth]\naccess_token_file = /tmp/gcloud/token\n" if token else ""
+    (folder / "configurations" / "config_default").write_text(
+        f"[core]\naccount = example@example.com\n{auth}[api_endpoint_overrides]\n"
+        f"storage = {cloud.endpoint}/storage/v1/\n", encoding="utf-8",
+    )
+    (folder / "active_config").write_text("default", encoding="utf-8")
+    (folder / "token").write_text("example-token", encoding="utf-8")
+    (folder / "logs").mkdir()
+    return tmp_path / "home"
+
+
+def _cloud_read(tmp_path: Path, value: str, home: Path, environ: Mapping[str, str] | None = None
+                ) -> baseline_store.ReadBaseline:
+    (tmp_path / "t").mkdir(exist_ok=True)
+    raw = _S3 if value.startswith("s3://") else _GCS
+    context = baseline_store.Context(tmp_path / "t", configuration.Configuration(raw=raw), full_lock(),
+                                     process.SubprocessRunner(), home=home, environ=environ or {})
+    return baseline_store.read(baseline_location.parse(value), "store", context)
+
+
+_IMAGES = pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1",
+                             reason="Set FOREPASS_IMAGE_TESTS=1 to run the cloud tools.")
+
+
+@_IMAGES
+def test_the_real_aws_tool_reads_a_run_folder_with_the_keys_of_the_credentials_folder(
+    tmp_path: Path, fake_cloud: _FakeCloud
+) -> None:
+    home = _aws_home(tmp_path, fake_cloud)
+    before = {path.name: path.read_bytes() for path in (home / ".aws").iterdir()}
+    read = _cloud_read(tmp_path, "s3://example-forepass/runs/latest", home)
+    assert read.record == {"how": "store", "location": "s3://example-forepass/runs/latest"}
+    # run.json reached the comparison, and unchecked.sarif, which the bucket lacks, was a real 404 that is no error.
+    assert read.view.suppressed == frozenset() and read.view.carried == []
+    signed = [auth for _, path, auth in fake_cloud.requests if path.startswith("/example-forepass/")]
+    assert signed and all(auth.startswith(f"AWS4-HMAC-SHA256 Credential={_EXAMPLE_KEY}/") for auth in signed)
+    assert {path.name: path.read_bytes() for path in (home / ".aws").iterdir()} == before
+
+
+@_IMAGES
+def test_the_real_aws_tool_takes_its_keys_from_the_variables(
+    tmp_path: Path, fake_cloud: _FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLEVARIABLE0")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "examplevariableexamplevariableexample0000")
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    read = _cloud_read(tmp_path, "s3://example-forepass/carried", _aws_home(tmp_path, fake_cloud, keys=False))
+    assert [code_fingerprint(result) for _, result in read.view.carried] == ["c" * 64]
+    signed = [auth for _, path, auth in fake_cloud.requests if path.startswith("/example-forepass/")]
+    assert signed and all("Credential=AKIAEXAMPLEVARIABLE0/" in auth for auth in signed)
+
+
+@_IMAGES
+def test_the_real_aws_tool_stops_on_a_findings_file_that_the_bucket_lacks(
+    tmp_path: Path, fake_cloud: _FakeCloud
+) -> None:
+    with pytest.raises(ForePassError, match="The bucket holds no such file"):
+        _cloud_read(tmp_path, "s3://example-forepass/none/findings.sarif", _aws_home(tmp_path, fake_cloud))
+
+
+@_IMAGES
+def test_the_real_google_tool_reads_a_run_folder_with_the_token_of_the_credentials_folder(
+    tmp_path: Path, fake_cloud: _FakeCloud
+) -> None:
+    home = _gcloud_home(tmp_path, fake_cloud)
+    folder = home / ".config" / "gcloud"
+    before = sorted(str(path.relative_to(folder)) for path in folder.rglob("*"))
+    read = _cloud_read(tmp_path, "gs://example-forepass/runs/latest", home)
+    assert read.view.suppressed == frozenset() and read.view.carried == []
+    reads = [auth for _, path, auth in fake_cloud.requests if "/o/" in path]
+    assert reads and all(auth == "Bearer example-token" for auth in reads)
+    assert sorted(str(path.relative_to(folder)) for path in folder.rglob("*")) == before
+
+
+@_IMAGES
+def test_the_real_google_tool_signs_in_with_a_generated_service_account_key(
+    tmp_path: Path, fake_cloud: _FakeCloud
+) -> None:
+    key = tmp_path / "key.json"
+    private = subprocess.run(["openssl", "genrsa", "2048"], capture_output=True, text=True, check=True).stdout
+    key.write_text(json.dumps({
+        "type": "service_account", "project_id": "example", "private_key_id": "1", "private_key": private,
+        "client_email": "example@example.iam.gserviceaccount.com", "client_id": "1",
+        "token_uri": f"{fake_cloud.endpoint}/token",
+    }), encoding="utf-8")
+    home = _gcloud_home(tmp_path, fake_cloud, token=False)
+    read = _cloud_read(tmp_path, "gs://example-forepass/keep/old.sarif", home,
+                       {"GOOGLE_APPLICATION_CREDENTIALS": str(key)})
+    assert read.record["location"] == "gs://example-forepass/keep/old.sarif"
+    assert ("POST", "/token", "") in fake_cloud.requests
+    reads = [auth for _, path, auth in fake_cloud.requests if "/o/" in path]
+    assert reads and all(auth == "Bearer from-key" for auth in reads)
+
+
+@_IMAGES
+def test_a_whole_run_reads_a_bucket_baseline_with_the_real_tool(
+    tmp_path: Path, fake_cloud: _FakeCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _aws_home(tmp_path, fake_cloud)
+    monkeypatch.setenv("HOME", str(home))
+    for name in baseline_store.AWS_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+
+    class _RealCloud(RoutingRunner):
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            if baseline_store._S3_SCRIPT in args:
+                return process.SubprocessRunner().run(args, timeout=timeout)
+            return super().run(args, timeout=timeout)
+
+    outcome = _scan(tmp_path, 1, raw={**_S3, "baseline_store": "s3://example-forepass/runs/latest"},
+                    runner=_RealCloud({"trufflehog": _HIGH}))
+    assert _chosen(outcome) == {"how": "store", "location": "s3://example-forepass/runs/latest"}
+    assert outcome.exit_code == 0
+
+
 class _RealGit(RoutingRunner):
     """Runs the baseline store's git container for real, and answers every other command as RoutingRunner does."""
 
