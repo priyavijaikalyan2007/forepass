@@ -136,7 +136,7 @@ def test_each_image_holds_exactly_its_pins_and_keeps_the_evidence(image: str) ->
 
 def test_no_pin_uses_the_one_digest_that_the_user_excepted_from_the_age_rule() -> None:
     # The user excepted one Temurin digest on 20 December 2026. #500 replaced it with a build that meets the rule,
-    # so no exception is in force, and that digest may not come back without a new approval (#319).
+    # so that exception ended, and that digest may not come back without a new approval (#319).
     lapsed = "a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138"
     root = _CONTAINERS.parent
     files = [root / "tools.lock", root / "tools.parts.toml", *sorted(_CONTAINERS.glob("*/Dockerfile"))]
