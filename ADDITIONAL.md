@@ -73,6 +73,13 @@ No report copies a tool's own error text or output, since it can quote the targe
 A report may name a plain value only where a strict pattern matches it. Examples are a Maven goal, a Gradle task, an exception's class, and a file of the target with a line.
 A test plants a private marker in each runner's output and finds it in no file of the run. A source test allows each read of standard error only in a reviewed form.
 
+A baseline store may be a local path, an HTTPS address, an S3 or GCS bucket, or a local Git reference (#286).
+ForePass reads a public or pre-signed HTTPS address with its own fetcher, so it touches no cloud credentials there.
+For a private bucket, ForePass runs the cloud's own command-line tool in a pinned image, with the user's credentials mounted read-only.
+
+A Git reference names a ref of a local repository, and ForePass reads it with `git show`. ForePass fetches no ref, so the user's job fetches it first.
+Each remote location needs a network grant in `forepass.toml`, and ForePass never writes to the store. The user decided this on 30 December 2026.
+
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers
