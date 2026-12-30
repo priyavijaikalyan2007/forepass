@@ -36,7 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from forepass.core import configuration, debian_version, http_fetch, test_vm, tool_parts
+from forepass.core import configuration, debian_version, http_fetch, json_schema, test_vm, tool_parts
 from forepass.core.errors import ForePassError
 
 if TYPE_CHECKING:
@@ -81,6 +81,8 @@ EXIT_UNCHECKED = 3
 
 REPORT_NAME = "tools-check.md"
 DATA_NAME = "tools-check.json"
+# The JSON Schema of the data file, in src/tool/forepass/schemas (#529).
+SCHEMA_FILE = "forepass-tools-check.schema.json"
 
 # Launchpad's API for the binaries that the primary archive publishes, by name and by architecture.
 _LAUNCHPAD = "https://api.launchpad.net/1.0"
@@ -522,6 +524,8 @@ def _finish(outcome: Outcome, out: str | None) -> Outcome:
         "checked": outcome.checked,
         "exit_code": outcome.exit_code,
     }
+    # A job that reads the data goes by the schema, so ForePass never writes data that the schema does not allow.
+    json_schema.check(data, SCHEMA_FILE)
     for name, text in ((REPORT_NAME, outcome.report), (DATA_NAME, json.dumps(data, indent=2) + "\n")):
         path = folder / name
         if path.is_symlink():

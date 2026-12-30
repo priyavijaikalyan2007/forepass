@@ -49,7 +49,7 @@ def _results() -> list[base.RunnerResult]:
 
 
 def _write(tmp_path: Path, target: Path) -> tuple[output_layout.OutputLayout, dict]:
-    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-20261230T120000Z")
     results = _results()
     inputs = run_record.RunInputs(started_at=_STARTED, target_path=target, lock=_LOCK)
     run_writer.write_run(layout, normalizer.normalize(results), results, inputs=inputs)
@@ -65,7 +65,7 @@ def _target(tmp_path: Path) -> Path:
 def test_run_json_records_the_time_version_and_run(tmp_path: Path) -> None:
     _, record = _write(tmp_path, _target(tmp_path))
     assert record["schema"] == "forepass-run/1"
-    assert record["run_id"] == "run-1"
+    assert record["run_id"] == "run-20261230T120000Z"
     assert record["started_at"] == "2026-12-16T09:30:00Z"
     assert record["forepass_version"] == __version__
 
@@ -99,7 +99,7 @@ def test_run_json_records_the_status_of_each_runner(tmp_path: Path) -> None:
 
 
 def test_run_json_and_not_tested_name_the_files_that_a_runner_did_not_check(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-20261230T120000Z")
     results = [
         base.RunnerResult(tool_id="ruff", status=base.RunnerStatus.RAN, sarif=None, message="Ruff ran.",
                           unchecked_paths=frozenset({"src/broken.py"})),

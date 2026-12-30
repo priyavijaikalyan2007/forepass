@@ -1,0 +1,762 @@
+{
+  "$comment": "SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>. SPDX-FileCopyrightText: 2026 Outcrop Inc. SPDX-License-Identifier: GPL-3.0-or-later. Repository: forepass. File GUID: d6ad3546-8106-4e74-a4af-7f0806481529. Created: 2026.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forepass.outcrop.us/schemas/forepass-run.schema.json",
+  "title": "ForePass run record",
+  "description": "run.json, the record of one run: when it started, what it examined, which pinned tools ran, and a sha256 hash of each other file of the run. It holds no finding text. ForePass checks each record against this schema before it writes the file.",
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "path": {
+      "description": "A path relative to the target root, or the target's resolved folder.",
+      "type": "string"
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "The version of the record's structure.",
+      "const": "forepass-run/1"
+    },
+    "run_id": {
+      "description": "The run's folder name: the start time to the second, with a suffix such as -2 for a second run in that second.",
+      "type": "string",
+      "pattern": "^run-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?$"
+    },
+    "track": {
+      "description": "The command that made the run.",
+      "enum": [
+        "code",
+        "mutate",
+        "fuzz"
+      ]
+    },
+    "started_at": {
+      "description": "The start time in Coordinated Universal Time.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "forepass_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inline_suppressions": {
+      "enum": [
+        "always",
+        "forepass",
+        "never"
+      ]
+    },
+    "finding_level": {
+      "description": "The lowest level of a new finding that fails the run.",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "config_files": {
+      "description": "The configuration files that the run read, widest first.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "layer": {
+            "enum": [
+              "global",
+              "per-target",
+              "per-folder"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "layer",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "unread_settings": {
+      "description": "The settings that a file set and that no command reads yet.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "note_categories": {
+      "description": "The categories whose findings were notes.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9]+$"
+      }
+    },
+    "scope": {
+      "type": "object",
+      "description": "What the run left out of its scope.",
+      "properties": {
+        "exclude_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exclude_patterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forepass_ignore_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pattern_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ignored_files": {
+          "enum": [
+            "scanned",
+            "skipped",
+            "unknown"
+          ]
+        },
+        "ignored_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_out_of_scope": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_outside_slice": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unmasked_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "exclude_paths",
+        "exclude_patterns",
+        "excluded",
+        "findings_out_of_scope",
+        "findings_outside_slice",
+        "forepass_ignore_files",
+        "ignored_files",
+        "ignored_paths",
+        "pattern_paths",
+        "unmasked_paths"
+      ],
+      "additionalProperties": false
+    },
+    "files": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "description": "The languages and the kinds of the files in the scope, with no file name. Null when the track does not detect them.",
+          "properties": {
+            "languages": {
+              "description": "The count of the files of each language.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            },
+            "kinds": {
+              "description": "The count of the files of each kind.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            },
+            "no_language": {
+              "description": "The count of the files with no language, by suffix.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            },
+            "corrected": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "corrected",
+            "kinds",
+            "languages",
+            "no_language"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "description": "What the run examined, for not-tested.md.",
+      "properties": {
+        "unexamined_categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          }
+        },
+        "categories": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "checks",
+              "read"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "unread_files": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "unread_languages": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "The count of the files that no check read, by language.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          ]
+        },
+        "unread_no_language": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "The count of the files with no language that no check read, by suffix.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          ]
+        },
+        "unread_kinds": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "The count of the files that no check read, by kind.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/count"
+              }
+            }
+          ]
+        },
+        "races_checked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "categories",
+        "races_checked",
+        "unexamined_categories",
+        "unread_files",
+        "unread_kinds",
+        "unread_languages",
+        "unread_no_language"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "git": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "commit": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                    }
+                  ]
+                },
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "branch",
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "identity": {
+          "description": "Which earlier runs are of the same target.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "folder"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "git"
+                },
+                "remote": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "remote"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "git",
+        "identity",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "tools": {
+      "description": "Each pinned tool of tools.lock, sorted by identifier.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "digest": {
+            "type": "string",
+            "minLength": 1
+          },
+          "license_class": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "id",
+          "license_class",
+          "source",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "images": {
+      "description": "Each image that the run started, with its ID and who started it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "started_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "build_context": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "image",
+          "started_by"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "packages": {
+      "description": "No runner installs a package yet, so the list is empty.",
+      "type": "array",
+      "items": false
+    },
+    "models": {
+      "description": "No runner uses a model, so the list is empty.",
+      "type": "array",
+      "items": false
+    },
+    "runners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "RAN",
+              "SKIPPED",
+              "FAILED"
+            ]
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "optional": {
+            "const": true
+          },
+          "declined": {
+            "const": true
+          },
+          "awaits_setting": {
+            "const": true
+          },
+          "no_input": {
+            "const": true
+          },
+          "unchecked_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "unchecked_units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "complete",
+          "status",
+          "tool"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outputs": {
+      "description": "The sha256 hash of each other file of the run, by its path in the run folder.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "baseline": {
+      "description": "The baseline that the run compared with, or null.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "const": "automatic"
+            },
+            "run_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "how",
+            "run_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "enum": [
+                "explicit",
+                "store"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "how",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "how": {
+              "enum": [
+                "explicit",
+                "store"
+              ]
+            },
+            "location": {
+              "description": "A Git ref, or an HTTPS address with no query.",
+              "type": "string",
+              "pattern": "^(git:|https://[^?#]*$)"
+            }
+          },
+          "required": [
+            "how",
+            "location"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "suppressed": {
+      "description": "Each finding that a suppression removed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "comment",
+              "configuration"
+            ]
+          },
+          "entry": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "fingerprint",
+          "origin",
+          "path",
+          "rule",
+          "tool"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "suppression_entries": {
+      "description": "Each suppression entry of the configuration, with its source.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "rule",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "finished": {
+      "description": "Always true: ForePass writes the record last, so a run with it is complete.",
+      "const": true
+    },
+    "slice": {
+      "description": "The slice that the run covered: paths for a code run, or modules and classes for a mutate or fuzz run.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "paths",
+          "modules",
+          "classes"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "baseline",
+    "config_files",
+    "coverage",
+    "files",
+    "finding_level",
+    "finished",
+    "forepass_version",
+    "images",
+    "inline_suppressions",
+    "models",
+    "note_categories",
+    "outputs",
+    "packages",
+    "run_id",
+    "runners",
+    "schema",
+    "scope",
+    "started_at",
+    "suppressed",
+    "suppression_entries",
+    "target",
+    "tools",
+    "track",
+    "unread_settings"
+  ],
+  "additionalProperties": false
+}

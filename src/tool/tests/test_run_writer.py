@@ -53,7 +53,7 @@ def _inputs(tmp_path: Path) -> run_record.RunInputs:
 
 
 def test_write_run_creates_the_report_files(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran_result()]
     written = run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     assert layout.report_path("findings").exists()
@@ -68,7 +68,7 @@ def test_write_run_creates_the_report_files(tmp_path: Path) -> None:
 
 
 def test_findings_sarif_holds_the_present_findings(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran_result(), _skipped_result()]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     log = json.loads(layout.report_path("findings").read_text(encoding="utf-8"))
@@ -77,7 +77,7 @@ def test_findings_sarif_holds_the_present_findings(tmp_path: Path) -> None:
 
 
 def test_summary_reports_counts_suppressions_and_runner_status(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran_result()]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     summary = layout.report_path("summary").read_text(encoding="utf-8")
@@ -90,7 +90,7 @@ def test_summary_reports_counts_suppressions_and_runner_status(tmp_path: Path) -
 
 
 def test_not_tested_lists_a_skipped_runner(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_skipped_result()]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     not_tested = layout.report_path("not_tested").read_text(encoding="utf-8")
@@ -98,7 +98,7 @@ def test_not_tested_lists_a_skipped_runner(tmp_path: Path) -> None:
 
 
 def test_diff_lists_new_findings(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran_result()]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     diff = layout.report_path("diff").read_text(encoding="utf-8")
@@ -127,7 +127,7 @@ def _baseline(*findings: sarif.Finding) -> dict:
 
 
 def test_diff_names_the_file_line_and_rule_of_a_fixed_finding(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     kept, gone = _finding("K1"), _finding("K2", line=4, rule="secret.gcp", uri="b.py")
     results = [_ran(kept)]
     earlier = _baseline(kept, gone)
@@ -139,7 +139,7 @@ def test_diff_names_the_file_line_and_rule_of_a_fixed_finding(tmp_path: Path) ->
 
 
 def test_diff_lists_an_updated_finding_with_what_changed(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran(_finding("K1", line=9))]
     earlier = _baseline(_finding("K1", line=3))
     run_writer.write_run(layout, _report(results, baseline=earlier), results, inputs=_inputs(tmp_path),
@@ -152,7 +152,7 @@ def test_diff_lists_an_updated_finding_with_what_changed(tmp_path: Path) -> None
 
 
 def test_diff_lists_unchanged_findings(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     same = _finding("K1")
     results = [_ran(same)]
     earlier = _baseline(same)
@@ -163,7 +163,7 @@ def test_diff_lists_unchanged_findings(tmp_path: Path) -> None:
 
 
 def test_diff_never_prints_a_message(tmp_path: Path) -> None:
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     secret = sarif.Finding(rule_id="secret.aws", message="Key AKIASECRETVALUE.", uri="a.py", start_line=1, level="error", fingerprint_key="K")
     results = [_ran(secret)]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
@@ -173,7 +173,7 @@ def test_diff_never_prints_a_message(tmp_path: Path) -> None:
 def test_summary_counts_findings_by_category_and_level(tmp_path: Path) -> None:
     from forepass.normalizer import categories
 
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     results = [_ran(_finding("K1"), _finding("K2", uri="b.py"))]
     report = _report(results, categories=categories.CategoryMap())
     run_writer.write_run(layout, report, results, inputs=_inputs(tmp_path))
@@ -187,7 +187,7 @@ def test_summary_counts_findings_by_category_and_level(tmp_path: Path) -> None:
 def test_summary_counts_an_uncategorized_finding(tmp_path: Path) -> None:
     from forepass.normalizer import categories
 
-    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-1")
+    layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     finding = sarif.Finding(rule_id="odd", message="m", uri="a.py", start_line=1, level="note", fingerprint_key="K")
     results = [base.RunnerResult(tool_id="other", status=base.RunnerStatus.RAN, sarif=sarif.build_log("other", [finding]), message="")]
     run_writer.write_run(layout, _report(results, categories=categories.CategoryMap()), results, inputs=_inputs(tmp_path))

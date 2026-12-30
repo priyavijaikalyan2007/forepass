@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass import __version__
-from forepass.core import file_kinds
+from forepass.core import file_kinds, json_schema
 from forepass.core.configuration import ConfigFile
 from forepass.core.tool_lock import ToolLock
 from forepass.reports import coverage
@@ -38,6 +38,8 @@ from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
 
 SCHEMA = "forepass-run/1"
+# The JSON Schema of run.json, in src/tool/forepass/schemas.
+SCHEMA_FILE = "forepass-run.schema.json"
 _RECORD_NAME = "run.json"
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 _REF_PREFIX = "ref: "
@@ -80,8 +82,10 @@ class RunInputs:
         track: The command that made the run, "code", "mutate", or "fuzz".
         run_slice: The slice that the run covered, or None for a code run of the whole target. A code run's slice
             holds paths, and a mutate or fuzz run's slice holds modules and classes.
-        baseline: The baseline that the run compared with: "run_id" and "how", "automatic" or "explicit". An
-            explicit baseline has "path" in place of "run_id". None when the run had no baseline.
+        baseline: The baseline that the run compared with, with "how". An "automatic" baseline has "run_id". An
+            "explicit" baseline, from --baseline, or a "store" baseline, from the setting baseline_store, has "path"
+            for a local file, or "location" for a Git ref or an HTTPS address with no query (#527). None when the
+            run had no baseline.
         suppressed: Each finding that a suppression removed: its fingerprint, rule, tool, path, origin, and the
             index of its entry. A later comparison then tells a suppressed finding from a fixed one (#505).
         suppression_entries: Each suppression entry of the configuration, with its source file.
@@ -175,6 +179,8 @@ def build(
     }
     if inputs.run_slice is not None:
         record["slice"] = {key: list(values) for key, values in inputs.run_slice.items()}
+    # A reader of run.json goes by the schema, so ForePass never writes a record that the schema does not allow (#529).
+    json_schema.check(record, SCHEMA_FILE)
     return json.dumps(record, indent=2) + "\n"
 
 

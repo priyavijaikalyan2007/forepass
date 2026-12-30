@@ -305,7 +305,9 @@ with the setting that raises the limit.
 With `--out`, the command writes two files:
 
 - `tools-check.md`, the report for people.
-- `tools-check.json`, the same items for tools.
+- `tools-check.json`, the same items for tools. The JSON Schema
+  `src/tool/forepass/schemas/forepass-tools-check.schema.json` defines it, and
+  ForePass checks the data against it before it writes the file.
 
 The report has three lists besides its items:
 

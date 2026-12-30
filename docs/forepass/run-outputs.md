@@ -243,6 +243,12 @@ fails when a rule pack update adds a rule that the map does not name.
 ForePass writes `run.json` last. It holds no finding text, so no secret that a
 runner reported can reach it.
 
+The JSON Schema `src/tool/forepass/schemas/forepass-run.schema.json` defines
+the record. ForePass checks each record against it before it writes the file.
+So a job that reads `run.json` can rely on the schema. A record that the schema
+does not allow stops the run with an error that names the fault, since that is
+a defect of ForePass.
+
 | Field | Content |
 |---|---|
 | `schema` | The record format, `forepass-run/1` |
