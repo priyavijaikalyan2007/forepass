@@ -179,6 +179,9 @@ VM's state:
 
 ## Limits
 
+- The VM's provision pins Podman and the six other packages that it installs
+  by exact version. apt chooses their dependencies when the VM is made, so a
+  dependency can be younger than seven days.
 - The test VM runs on macOS only. Lima closes the host's loopback to the
   guest only with Apple's Virtualization framework. ForePass has not checked
   a Linux host, so `forepass init` refuses there. Issue #479 tracks a Linux
