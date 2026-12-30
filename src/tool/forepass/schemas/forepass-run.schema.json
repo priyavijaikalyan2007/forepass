@@ -615,9 +615,9 @@
               ]
             },
             "location": {
-              "description": "A Git ref, or an HTTPS address with no query.",
+              "description": "A Git ref, an HTTPS address with no query, or an S3 or a GCS bucket.",
               "type": "string",
-              "pattern": "^(git:|https://[^?#]*$)"
+              "pattern": "^(git:|https://[^?#]*$|s3://|gs://)"
             }
           },
           "required": [

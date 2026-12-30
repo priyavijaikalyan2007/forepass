@@ -514,7 +514,8 @@ def explicit_baseline(
     """Reads the baseline that a location names, whole (#506, #527).
 
     A local value is a run identifier, such as run-20261229T100000Z, of a run in one of the folders. Otherwise it is
-    a run folder or a findings file. A value may also name a Git ref or an HTTPS address, which baseline_store reads.
+    a run folder or a findings file.
+    A value may also name a Git ref, an HTTPS address, or a bucket, which baseline_store reads.
     An explicit baseline may be of any target, so a user can compare two checkouts.
 
     Args:

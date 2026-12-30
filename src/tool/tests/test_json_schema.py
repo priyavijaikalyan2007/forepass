@@ -147,6 +147,8 @@ def _record(tmp_path: Path, **inputs: object) -> dict:
     {"how": "explicit", "path": "/runs/findings.sarif"},
     {"how": "store", "location": "git:history:runs/latest"},
     {"how": "store", "location": "https://store.example/runs/latest/findings.sarif"},
+    {"how": "explicit", "location": "s3://example-forepass/runs/latest"},
+    {"how": "store", "location": "gs://example-forepass/keep/old.sarif"},
 ])
 def test_each_form_of_the_baseline_is_in_the_schema(tmp_path: Path, baseline: dict | None) -> None:
     assert _record(tmp_path, baseline=baseline)["baseline"] == baseline
@@ -154,6 +156,7 @@ def test_each_form_of_the_baseline_is_in_the_schema(tmp_path: Path, baseline: di
 
 @pytest.mark.parametrize("baseline", [
     {"how": "store", "location": "https://store.example/f.sarif?X-Amz-Signature=0"},
+    {"how": "store", "location": "ftp://store.example/f.sarif"},
     {"how": "automatic", "path": "/runs/findings.sarif"},
     {"how": "explicit", "run_id": "run-20261229T100000Z"},
     {"how": "later", "path": "x"},

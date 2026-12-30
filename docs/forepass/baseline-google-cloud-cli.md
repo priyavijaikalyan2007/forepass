@@ -50,9 +50,10 @@ ForePass passes the Google tool your credentials in two ways, as you decided on
   container copies it into its own memory, with no log files, since the tool
   writes there. So your files never change.
 - The key file that `GOOGLE_APPLICATION_CREDENTIALS` names in ForePass's own
-  environment, mounted read-only. It can be a service account key or a
-  configuration of workload identity federation. The tool signs in with it,
-  in the container only. A CI job usually sets this variable.
+  environment, mounted read-only. The tool signs in with it, in the container
+  only. A CI job usually sets this variable. A service account key works. A
+  configuration of workload identity federation that reads a file of the host
+  does not, since the container sees only the key file itself.
 
 The target's `forepass.toml` never names a credential or a path to one.
 
@@ -81,5 +82,6 @@ container, and the error names only what went wrong:
 | The file is larger than 512 MiB | Name a smaller findings file |
 
 `forepass tools check` watches the image on gcr.io. Google publishes no source
-repository that tags each release of the tool, so no source watches the tool
-for advisories. The check lists it as a part that no source covers.
+repository that tags each release of the tool. So each advisory source, OSV,
+the GitHub Advisory Database, the repository, and NVD, lists the image as a
+part that it does not cover.

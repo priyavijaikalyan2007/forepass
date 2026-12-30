@@ -371,6 +371,63 @@ def test_a_run_folder_in_a_bucket_gives_its_findings_record_and_carried_findings
     assert [code_fingerprint(result) for _, result in read.view.carried] == ["c" * 64]
 
 
+@pytest.mark.parametrize(("value", "raw"), [("s3://example-forepass/runs/latest", _S3),
+                                            ("gs://example-forepass/keep/old.sarif", _GCS)])
+def test_a_whole_run_takes_a_bucket_baseline_from_the_option_or_the_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str, raw: dict
+) -> None:
+    # A whole run builds its own context, from the real home and environment, so both are the test's own here.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    name = value if value.endswith(".sarif") else f"{value}/findings.sarif"
+    runner = _Git({name: _fixture()})
+    option = _scan(tmp_path, 1, baseline=value, raw=raw, runner=runner)
+    assert _chosen(option) == {"how": "explicit", "location": value} and option.exit_code == 0
+    stored = _scan(tmp_path, 2, raw={**raw, "baseline_store": value}, runner=runner)
+    assert _chosen(stored) == {"how": "store", "location": value} and stored.exit_code == 0
+
+
+def test_a_java_test_track_takes_a_bucket_baseline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from forepass.runners import base
+    from forepass.runners.code_security import pit
+    from forepass.tracks import java_tests
+
+    class _Quiet:
+        name = "mutate"
+        tool_id = "pit"
+
+        def run(self, context: base.RunnerContext) -> base.RunnerResult:
+            return base.RunnerResult(tool_id="pit", status=base.RunnerStatus.RAN, sarif=json.loads(_fixture()))
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "t").mkdir()
+    outcome = java_tests.run_java_test_track(
+        track="mutate", target=str(tmp_path / "t"), output_root=str(tmp_path / "out"),
+        make_runner=lambda *_args: _Quiet(), resolve_slice=lambda _config: pit.Slice(),
+        command_runner=_Git({"s3://example-forepass/f.sarif": _fixture()}), lock=full_lock(),
+        config=configuration.Configuration(raw={**_S3, "baseline_store": "s3://example-forepass/f.sarif"}),
+        clock=lambda: dt.datetime(2026, 12, 30, 12, 0, 1, tzinfo=dt.timezone.utc))
+    assert _chosen(outcome) == {"how": "store", "location": "s3://example-forepass/f.sarif"}
+
+
+def test_a_run_with_no_bucket_baseline_never_needs_a_cloud_image(tmp_path: Path) -> None:
+    class _Watching(RoutingRunner):
+        def __init__(self) -> None:
+            super().__init__({"trufflehog": _HIGH})
+            self.seen: list[Sequence[str]] = []
+
+        def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+            self.seen.append(args)
+            return super().run(args, timeout=timeout)
+
+    runner = _Watching()
+    for second in (1, 2):
+        _scan(tmp_path, second, runner=runner)
+    lock = full_lock()
+    images = {lock.get(tool).source for tool in (baseline_store.AWS_TOOL_ID, baseline_store.GOOGLE_TOOL_ID)}
+    assert runner.seen and not any(image in args for args in runner.seen for image in images)
+
+
 def test_an_optional_file_that_a_bucket_lacks_is_left_out(tmp_path: Path) -> None:
     runner = _Git({"gs://example-forepass/r/findings.sarif": _fixture()})
     read = baseline_store.read(baseline_location.parse("gs://example-forepass/r"), "store",

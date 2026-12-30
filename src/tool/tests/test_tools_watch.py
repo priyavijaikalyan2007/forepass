@@ -351,6 +351,20 @@ def test_a_release_s_image_tag_that_moved_or_went_is_an_item() -> None:
     assert nameless.items == [] and len(nameless.unchecked) == 1
 
 
+def test_an_image_on_gcr_io_is_read_with_a_token_from_gcr_io_itself() -> None:
+    # The Google Cloud CLI's image, which a baseline in a GCS bucket uses (#528).
+    cli = tool_parts.Part(name="google-cloud-cli image", used_by=("t",), named_in=("x",),
+                          image=f"gcr.io/google.com/cloudsdktool/google-cloud-cli@{_PIN}", image_tag="596.0.1-slim")
+    token = "https://gcr.io/v2/token?scope=repository:google.com/cloudsdktool/google-cloud-cli:pull"
+    head = "https://gcr.io/v2/google.com/cloudsdktool/google-cloud-cli/manifests/596.0.1-slim"
+    services = _Services(gets={token: {"token": "g"}}, heads={head: {"docker-content-digest": _NEW}})
+    outcome = _run([cli], services)
+    assert _kinds(outcome) == ["image-tag-moved"] and outcome.uncovered == []
+    heads = {url: headers for method, url, headers in services.calls if method == "HEAD"}
+    assert heads == {head: {"Authorization": "Bearer g"}}
+    assert "gcr.io" in tools_watch.HOSTS
+
+
 def test_an_image_on_another_registry_is_not_covered_and_mcr_needs_no_token() -> None:
     quay = tool_parts.Part(name="q", used_by=("t",), named_in=("x",), image=f"quay.io/demo/q:1@{_PIN}")
     mcr = tool_parts.Part(name="sdk", used_by=("t",), named_in=("x",),

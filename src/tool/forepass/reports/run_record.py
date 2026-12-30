@@ -84,8 +84,8 @@ class RunInputs:
             holds paths, and a mutate or fuzz run's slice holds modules and classes.
         baseline: The baseline that the run compared with, with "how". An "automatic" baseline has "run_id". An
             "explicit" baseline, from --baseline, or a "store" baseline, from the setting baseline_store, has "path"
-            for a local file, or "location" for a Git ref or an HTTPS address with no query (#527). None when the
-            run had no baseline.
+            for a local file, or "location" for a Git ref, an HTTPS address with no query, or a bucket (#527,
+            #528). None when the run had no baseline.
         suppressed: Each finding that a suppression removed: its fingerprint, rule, tool, path, origin, and the
             index of its entry. A later comparison then tells a suppressed finding from a fixed one (#505).
         suppression_entries: Each suppression entry of the configuration, with its source file.
