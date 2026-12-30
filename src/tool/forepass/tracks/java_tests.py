@@ -36,7 +36,7 @@ from forepass.reports import run_comparison, run_record, run_writer
 from forepass.runners import base, scan_scope
 from forepass.runners.code_security.java_build import JavaBuildRunner, JavaBuildStage
 from forepass.runners.code_security.pit import Slice
-from forepass.tracks import code
+from forepass.tracks import baseline_store, code
 
 # Builds the tool's runner from the lock, the configuration, the command runner, the build stage, the slice, and
 # the track's folder in the output folder.
@@ -111,7 +111,10 @@ def run_java_test_track(
     if not track_root.resolve().is_relative_to(root.resolve()):
         raise ForePassError(f"The {track} folder of the output folder resolves outside it.")
     slice_root = track_root / run_slice.key
-    explicit = code.explicit_baseline(baseline, (slice_root,)) if baseline is not None else None
+    explicit = code.chosen_baseline(
+        baseline, resolved_config, (slice_root,),
+        baseline_store.Context(target_path, resolved_config, resolved_lock, runner),
+    )
     now = (clock or code._utc_now)()
     layout = output_layout.new_run(slice_root, now)
 

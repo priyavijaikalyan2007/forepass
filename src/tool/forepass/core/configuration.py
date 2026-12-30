@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 
-from forepass.core import file_kinds
+from forepass.core import baseline_location, file_kinds
 from forepass.core.errors import ForePassError
 
 # The default AI exploration budget, in United States dollars, per decision D20.
@@ -329,7 +329,6 @@ _SETTINGS: dict[str, SettingSpec] = {
 # the first command reads it.
 _NOT_READ_YET: frozenset[str] = frozenset(
     {
-        "baseline_store",
         "profiles",
         "providers",
         "install_consent",
@@ -438,6 +437,15 @@ class Configuration:
         """
         value = self.raw.get("output_folder")
         return None if value is None else _relative_prefix("output_folder", _one_path("output_folder", value))
+
+    def baseline_store(self) -> baseline_location.Location | None:
+        """Returns where the baseline lives when --baseline names none, or None for the output folder's history (#527).
+
+        Raises:
+            ForePassError: If the value is not a location that baseline_location can parse.
+        """
+        value = self.raw.get("baseline_store")
+        return None if value is None else baseline_location.parse(value, "The setting baseline_store")
 
     def unread_settings(self) -> tuple[str, ...]:
         """Returns each setting that a file sets and that no command reads yet."""
@@ -1863,6 +1871,7 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 # that any other value, such as true, false, or "false", stops the run, so a value cannot open the network by mistake.
 # TruffleHog's mode is the container's network, and only "bridge" is documented.
 NETWORK_MODES = {
+    "baseline": ("https",),
     "dotnet": ("restore",),
     "gradle": ("resolve",),
     "maven": ("resolve",),
@@ -2082,6 +2091,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
 _SETTING_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "suppressions": lambda config: config.suppressions(),
     "file_kinds": lambda config: config.file_kinds(),
+    "baseline_store": lambda config: config.baseline_store(),
     "template_files": lambda config: config.template_files(),
     "template_tags": lambda config: config.template_tags(),
     "template_filters": lambda config: config.template_filters(),

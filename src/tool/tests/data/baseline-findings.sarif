@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "baselineState": "new",
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "a.py"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "AWS secret detected (verified)."
+          },
+          "partialFingerprints": {
+            "forepass/v1": "059f7b5056dcf76136705e2a7e9d96f58f68076cb760a607e6c5f131dfa80ac1"
+          },
+          "properties": {
+            "forepass/category": "1",
+            "forepass/runner": "trufflehog"
+          },
+          "ruleId": "secret.aws"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "trufflehog",
+          "rules": [
+            {
+              "id": "secret.aws"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "version": "2.1.0",
+  "properties": {
+    "comment": "SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>. SPDX-FileCopyrightText: 2026 Outcrop Inc. SPDX-License-Identifier: GPL-3.0-or-later. Repository: forepass. File GUID: 4ad0a841-6ee6-4884-b2b6-07a804e6c41f. Created: 2026. A findings file of a ForePass run, for the tests of the baseline store (#527)."
+  }
+}

@@ -191,10 +191,22 @@ def view_of_folder(findings: Path, log: dict) -> RunView:
     Raises:
         UnreadableOutput: If the unchecked.sarif file beside the findings file is unreadable (#525).
     """
-    entries = comparison.entries_from_sarif(log)
     if findings.name != FINDINGS_FILE:
-        return RunView(entries=entries)
-    record = _record_of(findings.with_name(RECORD_FILE))
+        return RunView(entries=comparison.entries_from_sarif(log))
+    return view_of_run(log, _record_of(findings.with_name(RECORD_FILE)), _carried(findings))
+
+
+def view_of_run(log: dict, record: Mapping[str, object], carried: list[Entry]) -> RunView:
+    """Builds the view of a finished run from its findings, its run.json, and the findings that it carried forward.
+
+    A run in a Git ref gives the same three files as a run folder, so both build their view here (#527).
+
+    Args:
+        log: The findings file, as sarif_input read it.
+        record: The run.json of the run, or an empty mapping when ForePass could not read it.
+        carried: The findings of the run's unchecked.sarif file, as sarif_input read it.
+    """
+    entries = comparison.entries_from_sarif(log)
     scope = record.get("scope") if isinstance(record.get("scope"), dict) else {}
     found_slice = record.get("slice") if isinstance(record.get("slice"), dict) else {}
     paths = found_slice.get("paths") if isinstance(found_slice.get("paths"), list) else []
@@ -208,7 +220,7 @@ def view_of_folder(findings: Path, log: dict) -> RunView:
             by_entry[index] = by_entry.get(index, 0) + 1
     return RunView(
         entries=entries,
-        carried=_carried(findings),
+        carried=carried,
         suppressed=frozenset(
             str(item["fingerprint"]) for item in suppressed if isinstance(item, dict) and "fingerprint" in item
         ) if isinstance(suppressed, list) else None,

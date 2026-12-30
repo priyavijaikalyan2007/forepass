@@ -221,7 +221,7 @@ The `code`, `mutate`, and `fuzz` commands take these options:
 | Option | What it does |
 |---|---|
 | `--out <DIR>` | Writes the run outside the target, in this folder |
-| `--baseline <LOCATION>` | Compares with this earlier run or findings file |
+| `--baseline <LOCATION>` | Compares with this earlier run, findings file, Git ref, or HTTPS address |
 | `--global-config <PATH>` | Reads this global file in place of `config/global.toml` |
 | `--allow-inline-suppressions <MODE>` | Honors fewer suppression comments: `forepass` or `never` |
 | `--force-fail-on-findings --finding-level <LEVEL>` | Fails the run on each new finding at `medium` or `low` too. The default level is `high` |

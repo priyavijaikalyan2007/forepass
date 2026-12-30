@@ -255,6 +255,17 @@ def read_json(path: Path, label: str) -> object:
         data = path.read_bytes()
     except OSError as error:
         raise UnreadableOutput(f"{label} could not be read.") from error
+    return read_json_bytes(data, label)
+
+
+def read_json_bytes(data: bytes, label: str) -> object:
+    """Reads JSON that an earlier run wrote, from a file, a Git ref, or an HTTPS address, as untrusted input (#527).
+
+    Raises:
+        UnreadableOutput: If the data is past the size limit, is not UTF-8 text, is not JSON, or nests too deeply.
+    """
+    if len(data) > MAX_LOG_BYTES:
+        raise UnreadableOutput(f"{label} is larger than {MAX_LOG_BYTES // (1024 * 1024)} MiB.")
     try:
         value = json.loads(data.decode("utf-8"))
     except UnicodeDecodeError as error:
@@ -287,9 +298,22 @@ def read_log_file(path: Path, label: str) -> dict:
     Raises:
         UnreadableOutput: If read_json or check_log refuses the file.
     """
-    log = read_json(path, label)
+    return _checked_log(read_json(path, label), label)
+
+
+def read_log_bytes(data: bytes, label: str) -> dict:
+    """Reads a SARIF log of an earlier run from bytes, and checks it as read_log_file does (#527).
+
+    Raises:
+        UnreadableOutput: If read_json_bytes or check_log refuses the data.
+    """
+    return _checked_log(read_json_bytes(data, label), label)
+
+
+def _checked_log(log: object, label: str) -> dict:
+    """Returns a parsed log after check_log, which refuses each log that is not a table."""
     check_log(log, label)
-    return log  # check_log refuses each log that is not a table.
+    return log  # type: ignore[return-value]
 
 
 def _check_result(result: dict, label: str) -> None:

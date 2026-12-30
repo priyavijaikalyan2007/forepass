@@ -66,7 +66,7 @@ _MOUNT_TARGET = "/scan"
 
 # The environment of git in the container. HOME is the container's own /tmp
 # tmpfs, not a folder on the host.
-_GIT_ENV = dict(container.TMP_HOME_ENV)
+GIT_ENV = dict(container.TMP_HOME_ENV)
 _TIMEOUT_SECONDS = 600.0
 
 # A path that holds one of these characters cannot be a container volume
@@ -346,9 +346,9 @@ def _ignored_scope(
         runtime=config.container_runtime(),
         image=locked.source or locked.digest,
         command=["-c", _IGNORED_SCRIPT],
-        mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *_linked_git_mounts(target)],
+        mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *linked_git_mounts(target)],
         network=container.NETWORK_NONE,
-        env=_GIT_ENV,
+        env=GIT_ENV,
         entrypoint="sh",
     )
     try:
@@ -402,9 +402,9 @@ def _with_patterns(
             "all" if config.scan_ignored_files() else "standard",
             *(f"--exclude={pattern}" for pattern in patterns),
         ],
-        mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *_linked_git_mounts(target)],
+        mounts=[container.Mount(source=target.resolve(), target=_MOUNT_TARGET), *linked_git_mounts(target)],
         network=container.NETWORK_NONE,
-        env=_GIT_ENV,
+        env=GIT_ENV,
         entrypoint="sh",
     )
     try:
@@ -493,7 +493,7 @@ def uri_of(result: dict) -> str:
     return uri if isinstance(uri, str) else ""
 
 
-def _linked_git_mounts(target: Path) -> list[container.Mount]:
+def linked_git_mounts(target: Path) -> list[container.Mount]:
     """Returns the read-only mounts of a linked worktree's git folders, or none.
 
     A linked worktree, or a submodule, has a `.git` file that names its git

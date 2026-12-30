@@ -222,8 +222,8 @@ This rule stops one global file from widening access to every target.
 7 days by default. The build scripts of the images read no setting, so each
 Python image checks a fixed seven days, with pip's `--uploaded-prior-to P7D`.
 
-No command reads these settings yet: `baseline_store`, `profiles`,
-`providers`, `install_consent`, `test_tenants`, `budget`, and `request_rate`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
+No command reads these settings yet: `profiles`, `providers`,
+`install_consent`, `test_tenants`, `budget`, and `request_rate`. They belong to commands that are not built yet. When a run finds one of them set, it names the setting in `summary.md`, under "Settings with no effect", and in `run.json`. So a setting that has no effect never goes unseen.
 
 ## The container runtime
 
@@ -1025,6 +1025,7 @@ and the error names the tool and its modes. So `true`, `false`, `"false"`, and
 
 | Grant | Its modes |
 |---|---|
+| `baseline` | `"https"` |
 | `dotnet` | `"restore"` |
 | `gradle` | `"resolve"` |
 | `maven` | `"resolve"` |
@@ -1033,8 +1034,8 @@ and the error names the tool and its modes. So `true`, `false`, `"false"`, and
 | `testcontainers` | `"pull"` |
 | `trufflehog` | `"bridge"` |
 
-The table takes seven names: `dotnet`, `gradle`, `maven`, `nvd`, `osv`,
-`testcontainers`, and `trufflehog`. Any other name stops the run with an error, so a typo cannot
+The table takes eight names: `baseline`, `dotnet`, `gradle`, `maven`, `nvd`,
+`osv`, `testcontainers`, and `trufflehog`. Any other name stops the run with an error, so a typo cannot
 leave a tool offline with no word. In TOML, each line under the `[network]`
 header belongs to the table. So put every other setting, such as
 `fuzz_minutes`, above that header.
@@ -1070,6 +1071,16 @@ that holds no copy of your project. See
 ```toml
 [network]
 gradle = "resolve"
+```
+
+The grant `baseline = "https"` lets a run read its baseline from an HTTPS
+address, such as a pre-signed address of a findings file in a bucket. The run
+reads only that address's host. See
+[Compare two runs](run-outputs.md#compare-two-runs).
+
+```toml
+[network]
+baseline = "https"
 ```
 
 osv-scanner needs the OSV database. The grant `osv = "download"` lets it

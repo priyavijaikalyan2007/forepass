@@ -36,7 +36,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import (
-    configuration, container, file_kinds, output_layout, process, resources, risk_register, tool_lock,
+    baseline_location, configuration, container, file_kinds, http_fetch, output_layout, process, resources,
+    risk_register, tool_lock,
 )
 from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
@@ -46,6 +47,7 @@ from forepass.normalizer import core as normalizer
 from forepass.reports import coverage, run_comparison, run_record, run_writer
 from forepass.runners import base, exclusions, sarif_input, scan_scope
 from forepass.runners.code_security import templates
+from forepass.tracks import baseline_store
 from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.archunit import ArchUnitRunner
 from forepass.runners.code_security.bandit import BanditRunner
@@ -125,14 +127,15 @@ def run_code_track(
     clock: Callable[[], dt.datetime] | None = None,
     progress: Callable[[str], None] | None = None,
     paths: Sequence[str] = (),
+    baseline_fetcher: http_fetch.Fetch | None = None,
 ) -> CodeRunOutcome:
     """Runs the code track against a folder.
 
     Args:
         target: The folder to examine.
         output_root: The output folder, or None for the default in the target.
-        baseline: A baseline run directory or findings file, or None to use the
-            latest previous run under the output folder.
+        baseline: A baseline location: a run identifier, a run folder, a findings file, git:<ref>:<path>, or
+            an HTTPS address. None uses the setting baseline_store, else the latest earlier run of the output folder.
         force_success: When true, the run always returns exit code zero.
         finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low".
         inline_suppressions: The inline suppression mode that the run option
@@ -144,6 +147,7 @@ def run_code_track(
             `config/global.toml` beside tools.lock, when it exists.
         clock: A clock for the run identifier, injected for tests.
         paths: The folders and files of the slice, which replace the setting paths when given.
+        baseline_fetcher: Reads an HTTPS baseline, injected for tests, or None for ForePass's own fetcher.
 
     Returns:
         The outcome, with the layout, the results, the report, and the exit code.
@@ -176,8 +180,11 @@ def run_code_track(
     # The run folder is made only after the configuration loads, so a bad file leaves no empty run.
     root = _output_root(target_path, output_root, resolved_config)
     track_root = root / SLICE_FOLDER / slice_key(slice_paths) if slice_paths else root
-    # An explicit baseline that ForePass cannot read stops the run before it writes anything (#506).
-    explicit = explicit_baseline(baseline, (track_root, root)) if baseline is not None else None
+    # A chosen baseline that ForePass cannot read stops the run before it writes anything (#506, #527).
+    explicit = chosen_baseline(
+        baseline, resolved_config, (track_root, root),
+        baseline_store.Context(target_path, resolved_config, resolved_lock, runner, baseline_fetcher),
+    )
     now = (clock or _utc_now)()
     layout = output_layout.new_run(track_root, now)
 
@@ -409,16 +416,26 @@ class Baseline:
     view: run_comparison.RunView | None = None
 
 
-def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | None, match: RunMatch) -> Baseline:
-    """Resolves the earlier findings, by fingerprint, from an explicit path or the last run of the same target."""
-    sarif_path, record = _baseline_sarif_path(output_root, current_run_id, explicit, match)
-    if sarif_path is None or not sarif_path.is_file():
-        return Baseline({}, None)
-    try:
-        log = sarif_input.read_log_file(sarif_path, f"The baseline '{sarif_path}'")
-        view = run_comparison.view_of_folder(sarif_path, log)
-    except base.UnreadableOutput as error:
-        raise _baseline_error(error) from error
+def _resolve_baseline(
+    output_root: Path, current_run_id: str, explicit: baseline_store.ReadBaseline | None, match: RunMatch
+) -> Baseline:
+    """Resolves the earlier findings, by fingerprint, from a chosen baseline or the last run of the same target.
+
+    An automatic baseline is the latest finished run of the same target, command, and slice.
+    """
+    if explicit is not None:
+        log, view, record = explicit.log, explicit.view, explicit.record
+    else:
+        previous = _latest_previous_run(output_root, current_run_id, match)
+        sarif_path = previous / FINDINGS_FILE if previous is not None else None
+        if sarif_path is None or not sarif_path.is_file():
+            return Baseline({}, None)
+        try:
+            log = sarif_input.read_log_file(sarif_path, f"The baseline '{sarif_path}'")
+            view = run_comparison.view_of_folder(sarif_path, log)
+        except base.UnreadableOutput as error:
+            raise _baseline_error(error) from error
+        record = {"how": "automatic", "run_id": previous.name}
     # The earlier run carried forward the findings that it did not look for. They join its baseline, so a finding
     # that a skipped runner omitted is not new when the runner runs again.
     entries: dict[str, comparison.Entry] = {}
@@ -471,19 +488,48 @@ def run_runner(runner: base.Runner, context: base.RunnerContext, guard: containe
     return result
 
 
-def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
-    """Returns the findings file that `--baseline` names, after it reads the file whole (#506).
+def chosen_baseline(
+    option: str | None, config: Configuration, run_folders: Sequence[Path], context: baseline_store.Context
+) -> baseline_store.ReadBaseline | None:
+    """Reads the baseline that --baseline names, else the one that the setting baseline_store names, or None (#527).
 
-    The value is a run identifier, such as run-20261229T100000Z, of a run in one of the folders. Otherwise it is a
-    run folder or a findings file. An explicit baseline may be of any target, so a user can compare two checkouts.
+    Either one is read whole before the run writes anything (#506). With neither, the run compares with the latest
+    earlier run of the output folder.
+    """
+    if option is not None:
+        return explicit_baseline(option, run_folders, context)
+    store = config.baseline_store()
+    if store is None:
+        return None
+    return explicit_baseline(store, run_folders, context, how="store")
+
+
+def explicit_baseline(
+    value: str | baseline_location.Location,
+    run_folders: Sequence[Path],
+    context: baseline_store.Context,
+    *,
+    how: str = "explicit",
+) -> baseline_store.ReadBaseline:
+    """Reads the baseline that a location names, whole (#506, #527).
+
+    A local value is a run identifier, such as run-20261229T100000Z, of a run in one of the folders. Otherwise it is
+    a run folder or a findings file. A value may also name a Git ref or an HTTPS address, which baseline_store reads.
+    An explicit baseline may be of any target, so a user can compare two checkouts.
 
     Args:
-        value: The value of `--baseline`.
+        value: The value of `--baseline`, or the location of the setting baseline_store.
         run_folders: The folders that hold the runs of the command, most specific first.
+        context: What a read of a Git ref or an HTTPS address needs.
+        how: "explicit" for --baseline, or "store" for the setting baseline_store.
 
     Raises:
         ForePassError: If the value names no findings file, or one that is not a whole SARIF log.
     """
+    location = value if isinstance(value, baseline_location.Location) else baseline_location.parse(value)
+    if location.kind != baseline_location.LOCAL:
+        return baseline_store.read(location, how, context)
+    value = location.value
     named = None
     if _run_order(value) is not None:
         runs = [folder / value for folder in run_folders]
@@ -496,26 +542,11 @@ def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
             " Name a run identifier, such as run-20261229T100000Z, a run folder, or a findings file."
         )
     try:
-        sarif_input.read_log_file(sarif_path, f"The baseline '{value}'")
+        log = sarif_input.read_log_file(sarif_path, f"The baseline '{value}'")
+        view = run_comparison.view_of_folder(sarif_path, log)
     except base.UnreadableOutput as error:
         raise _baseline_error(error) from error
-    return sarif_path
-
-
-def _baseline_sarif_path(
-    output_root: Path, current_run_id: str, explicit: Path | None, match: RunMatch
-) -> tuple[Path | None, dict[str, str] | None]:
-    """Returns the findings file to use as the baseline and what run.json records of it, or None twice.
-
-    An explicit baseline, which explicit_baseline has read, may be of any target. An automatic one is the latest
-    finished run of the same target, command, and slice.
-    """
-    if explicit is not None:
-        return explicit, {"how": "explicit", "path": str(explicit)}
-    previous = _latest_previous_run(output_root, current_run_id, match)
-    if previous is None:
-        return None, None
-    return previous / FINDINGS_FILE, {"how": "automatic", "run_id": previous.name}
+    return baseline_store.ReadBaseline(log, view, {"how": how, "path": str(sarif_path)})
 
 
 # The findings file of a run folder.

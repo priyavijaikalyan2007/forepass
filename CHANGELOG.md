@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- A baseline can live in a ref of the target's own repository, `git:<ref>:<path>`, or at an HTTPS address (#527). The setting `baseline_store` names it for each run, and `--baseline` still comes first. ForePass reads a ref with `git cat-file`, offline, and fetches no ref. An HTTPS address needs the grant `baseline = "https"`, and no output shows its query, which can hold a signature.
 - A code run detects the language and the kind of each file in its scope, from the file system alone (#305). The kinds are vendored, dependency manifest, generated, document, test, build file, and source. `summary.md` shows the counts, and `run.json` holds them in `files`. The setting `file_kinds` corrects a wrong detection.
 - `not-tested.md` names the categories, the languages, and the assets that a run did not examine (#517). It names each category that no check of the run can report, with the checks and languages of each category. It counts the files that no check read, by language. It names the planned commands for services, cloud accounts, and packages, and the race-detection limit. `report.html` and `run.json` carry the same facts.
 

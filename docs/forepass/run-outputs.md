@@ -273,7 +273,7 @@ runner reported can reach it.
 | `target.path` | The resolved path of the target folder |
 | `target.git` | The commit and the branch of the target's repository, or null when the target is in no Git repository. The branch is null for a detached head. The commit is null for a branch with no commit yet |
 | `target.identity` | Which target the run examined, for the choice of a baseline. `kind` is `git` for a repository with an `origin` remote, with `remote` and the target's `path` in the repository. Otherwise `kind` is `folder`, with the resolved `path` |
-| `baseline` | The baseline that the run compared with: `how` is `automatic`, with its `run_id`, or `explicit`, with its `path`. Null when the run had no baseline |
+| `baseline` | The baseline that the run compared with. `how` is `automatic`, with its `run_id`. It is `explicit` for `--baseline`, or `store` for the setting `baseline_store`. Then `path` names a local file, or `location` names a Git ref or an HTTPS address with no query. Null when the run had no baseline |
 | `finished` | True. ForePass writes `run.json` last, in one step, so a folder with no whole `run.json` holds a run that did not finish |
 | `tools` | Each pinned tool from `tools.lock`: its identifier, version, digest, license class, and source |
 | `images` | Each image that the run started a container from: its reference, its image ID, and `started_by`. That lists who started it: `scope` for the scope stage, which runs git, or a runner's tool. A self-built image also names `build_context`, the hash of the folder that it was built from. An image that ForePass runs in the test VM is listed too. The images that a target's own tests pull through the VM's mirrors are not, and PIT's and Jazzer's notes name each one with its digest. The pins of `tools.lock` stay under `tools` |
@@ -340,6 +340,40 @@ wrong type or size.
 Such a file stops the run, and the error names the file. Use `--baseline` to name another run,
 or move the broken run out of the output folder. A `run.json` that ForePass
 cannot read only makes its run no baseline.
+
+### Where the baseline lives
+
+`--baseline` and the setting `baseline_store` take one of these locations:
+
+| Location | What it names |
+|---|---|
+| `run-20261229T100000Z` | A run of the output folder |
+| A folder or a file | A run folder, or a `findings.sarif` file |
+| `git:<ref>:<path>` | A run folder, or a file that ends with `.sarif`, in a ref of the target's own repository |
+| `https://<host>/<path>` | A findings file at a public or pre-signed address |
+
+The run takes `--baseline` first, then `baseline_store`, then the latest
+earlier run of the output folder. `run.json` names the one that it used, with
+`how` set to `explicit`, `store`, or `automatic`. Set `baseline_store` when a
+job keeps its baseline outside the output folder:
+
+```toml
+baseline_store = "git:forepass-history:runs/latest"
+```
+
+ForePass reads a Git ref with `git cat-file`, in the pinned git image, with
+the network off and the target mounted read-only. It fetches no ref, so your
+job fetches the ref first, such as with `git fetch origin forepass-history`. A
+ref that the repository does not hold stops the run, and the error says so.
+
+An HTTPS address needs the grant `baseline = "https"` under `[network]`.
+ForePass reads it with its own fetcher, which reaches only that address's host
+and follows a redirect only to the same host. A pre-signed address holds a
+signature in its query. So `run.json`, each report, and each message show the
+address with no query. ForePass never writes to the store.
+
+ForePass cannot read an `s3://` or a `gs://` location yet. A pre-signed HTTPS
+address of the same file works today.
 
 `forepass diff` compares two finished runs with no new scan:
 
