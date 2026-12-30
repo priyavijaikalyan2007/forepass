@@ -150,6 +150,10 @@ and Temurin 17 JDKs, and git. Build the image with
 source, or target is 22 to 25 compiles with the javac of JDK 25. Any other
 module compiles with the javac of JDK 21. Only a Gradle build uses JDK 17.
 
+`containers/java-build/apt.txt` pins git and each Ubuntu package that it adds
+or changes by exact version, and the build fails when apt changes any other
+package.
+
 For each reactor root, that is each `pom.xml` that no other pom lists as a
 module, ForePass takes two steps.
 

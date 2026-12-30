@@ -174,7 +174,13 @@ On 30 December 2026 the user changed that rule for Python (#319). Each Python im
 
 On 30 December 2026 the user answered "Yes" to a question in #519, whose comment quotes it. The question asked whether to pin the ESLint image's npm packages, and to use the snapshot archives for apt. The other choice was to leave both unpinned. The pin meant a lock file written with npm's `--before`, set to seven days ago, and installed with `npm ci --ignore-scripts`.
 
-So each Node image locks every package by version and SHA-512, and its build runs no package's script. The apt installs read a snapshot of the archive that is at least seven days old. Whether each locked npm package is also a part is a separate question for the user.
+So each Node image locks every package by version and SHA-512, and its build runs no package's script. The user chose the same day that only the packages that `package.json` names are parts. The locks still pin every package by hash.
+
+Ubuntu's snapshot archive answers 401 for arm64, so the snapshot plan could not cover an arm64 build. On 30 December 2026 the user chose to pin each Ubuntu package that an apt install adds or changes, by exact version, on both architectures. Each image lists them in its `apt.txt`, and the build fails when apt changes any other package. A network test reads each version's publish time from Launchpad.
+
+The Java build image's git needs curl, libcurl4t64, and libcurl3t64-gnutls at 8.5.0-2ubuntu10.18. Ubuntu published that fix in its Security pocket on 28 December 2026. The only other version is from April 2024. On 30 December 2026 the user approved 10.18 as an exception to the seven-day rule. The approval is written above each of the three pins, and the test accepts a younger pin only with it.
+
+The plpgsql_check build upgraded the base image's PostgreSQL server when its package needed a newer one (#521). The user chose on 30 December 2026 that the build fails then, and names the version that the package needs. So the image always runs the user's own server version.
 
 `tools.parts.toml` records each part of each tool, beside `tools.lock` (#489, #490). A change that adds or updates a pin in a Dockerfile, a build script, or `tools.lock` updates the record in the same commit. A test fails until it does. Then `scripts/refresh_tool_parts.py` fills the part's baseline from primary sources: the part's own registry, `git ls-remote`, and GitHub's API. When GitHub names no SPDX license, write it from the license file at the tag. Only GitHub's API gives the IDs of a repository and its owner.
 

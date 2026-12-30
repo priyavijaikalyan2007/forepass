@@ -35,6 +35,8 @@ Created: 2026
 
 ### Fixed
 
+- The Java build and Infer images pin each Ubuntu package that apt adds or changes, by exact version, in `apt.txt` (#519). The build fails when apt changes any other package. A network test checks each publish time on Launchpad. The user approved curl 8.5.0-2ubuntu10.18, a security fix of 28 December 2026, as an exception to the seven-day rule.
+- The plpgsql_check build no longer upgrades the PostgreSQL server of the base image (#521). It fails and names the server version that the package needs. The images built before this change ran 17.12 on bases that held 17.11, and they were removed.
 - The ESLint image now installs a `package-lock.json` with `npm ci --ignore-scripts`, so each of its 99 packages is pinned by SHA-512 and no package's script runs (#519). The lock takes only versions at least seven days old. The image built on 30 December 2026 had five packages that were newer, such as minimatch 11.0.30. The template-js image runs no package's script either.
 - Each Python image now pins every package that it holds, by version and SHA-256 (#319). Its build fails on any file younger than seven days. The images install pip 26.3.1 first, which has `--uploaded-prior-to`, and keep pip's install report. The Bandit image had taken Pygments 2.21.1 at 6 days and 11 hours old. The pinned packages are now parts, so `forepass tools check` watches them. `./build.sh` checks the age of the dev extras too, and installs the pinned pip first when the pip of `.venv` is older than 26.1.
 - The watch of `forepass tools check` now reads `opendev.org`, so it checks the tag of a part hosted there, such as stevedore (#319).

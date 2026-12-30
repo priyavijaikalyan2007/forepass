@@ -28,6 +28,21 @@ least seven days old. The build runs `npm ci --ignore-scripts`, so it installs
 exactly the locked tree, and no package's install script runs. A network test,
 `test_node_images.py`, reads each locked version's time from npm's registry.
 
+An image that installs Ubuntu packages names each package that its apt install
+adds or changes, by exact version, in its `apt.txt` (#519). The build fails
+when apt changes any other package. Ubuntu's snapshot archive does not serve
+arm64, so the pins carry the age check. `scripts/pin_ubuntu_packages.py` writes
+each pin with the time that Ubuntu first published it, on arm64 and amd64, from
+Launchpad. It refuses a version younger than seven days.
+
+A younger version
+needs the user's approval, written above its pin. A network test,
+`test_apt_images.py`, reads each time from Launchpad again.
+
+The plpgsql_check image builds on the user's own PostgreSQL image, so it adds
+only the plpgsql_check package (#521). When that package needs a newer server
+than the base holds, the build fails, and names the version that it needs.
+
 A Python image pins every package that it holds, by exact version and SHA-256,
 in its `requirements.txt` (#319). That includes each package that the tool
 needs, such as the six that Bandit needs. pip installs binary wheels only, with

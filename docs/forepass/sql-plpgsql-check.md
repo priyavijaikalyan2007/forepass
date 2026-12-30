@@ -66,6 +66,13 @@ installs the package `postgresql-<version>-plpgsql-check` from the PostgreSQL
 apt repository (PGDG). apt checks the package's signature with the key that
 the base image holds. The build needs the network. The checks do not.
 
+The build adds only that package, so the check runs your server's own version.
+A PGDG build of plpgsql_check can need a newer PostgreSQL server than your
+image holds. apt would then upgrade the server, so the build fails instead, and
+names the version that the package needs. For example, plpgsql_check 2.12.1
+for PostgreSQL 17 needs a server newer than 17.12. Pull a base image whose
+server meets that need, and build again.
+
 The image is tagged `forepass/plpgsql-check:2.12.1-<image ID>`, where the ID
 is that of the base image. When you pull a new base image, build again.
 plpgsql_check is MIT, so it is class A. Version 2.12.1 was released on

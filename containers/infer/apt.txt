@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: eab8fdc7-be74-45a9-a522-91ff1f85631a
+# Created: 2026
+#
+# Each Ubuntu package that this image's apt install adds or changes, by exact
+# version, with the time that Ubuntu first published it on arm64 and amd64
+# (#519). The build fails when apt changes any other package.
+# scripts/pin_ubuntu_packages.py writes these lines.
+# xz-utils 5.6.1+really5.4.5-1ubuntu0.4: published 2026-10-20 15:54 UTC.
+xz-utils=5.6.1+really5.4.5-1ubuntu0.4

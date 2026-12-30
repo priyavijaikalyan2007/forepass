@@ -45,3 +45,29 @@ def test_the_postgres_user_of_each_plpgsql_check_image_is_not_root() -> None:
         done = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=True)
         uid, _, gid = done.stdout.strip().partition(":")
         assert uid.isdigit() and gid.isdigit() and int(uid) != 0 and int(gid) != 0, (image, done.stdout)
+
+
+def test_each_plpgsql_check_image_runs_the_server_version_of_its_base() -> None:
+    # The build adds only the plpgsql_check package, so the check runs the user's own server version (#521).
+    source = _LOCK.get("plpgsql_check").source
+    listed = subprocess.run(
+        ["docker", "images", "--format", "{{.Repository}}:{{.Tag}}", source.partition(":")[0]],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    images = [image for image in listed if image.startswith(f"{source}-")]
+    if not images:
+        pytest.skip(f"No image of {source} is built. Run containers/plpgsql_check/build.sh with a PostgreSQL image.")
+
+    def server(image: str) -> str:
+        argv = container.build_run_command(
+            runtime="docker", image=image, user="postgres", entrypoint="sh",
+            command=["-c", "dpkg-query -W -f '${Version}' \"postgresql-${PG_MAJOR}\""],
+        )
+        return subprocess.run(argv, capture_output=True, text=True, timeout=120, check=True).stdout.strip()
+
+    for image in images:
+        base = subprocess.run(
+            ["docker", "image", "inspect", "--format", '{{index .Config.Labels "org.forepass.base-id"}}', image],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        assert server(image) == server(base), image

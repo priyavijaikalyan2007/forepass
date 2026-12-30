@@ -24,9 +24,26 @@ ARG INFER_VERSION=1.3.0
 ARG INFER_SHA256=02be62ba931cb43e2d42bbf7abf4bd9a410cf8464cce5453934e25c90a825850
 ARG XZ_VERSION=5.6.1+really5.4.5-1ubuntu0.4
 
+# apt.txt pins xz-utils and each package that it adds or changes, and the build fails when apt changes any other
+# package (#519).
+COPY apt.txt /tmp/forepass-apt.txt
 RUN set -eu; \
+    grep -qx "xz-utils=${XZ_VERSION}" /tmp/forepass-apt.txt; \
+    sed -e '/^#/d' -e '/^$/d' /tmp/forepass-apt.txt > /tmp/forepass-pins; \
+    sort -o /tmp/forepass-pins /tmp/forepass-pins; \
+    dpkg-query -W -f '${Package}=${Version}\n' > /tmp/forepass-before; \
+    sort -o /tmp/forepass-before /tmp/forepass-before; \
     apt-get update; \
-    apt-get install --yes --no-install-recommends "xz-utils=${XZ_VERSION}"; \
+    xargs apt-get install --yes --no-install-recommends < /tmp/forepass-pins; \
+    dpkg-query -W -f '${Package}=${Version}\n' > /tmp/forepass-after; \
+    sort -o /tmp/forepass-after /tmp/forepass-after; \
+    comm -13 /tmp/forepass-before /tmp/forepass-after > /tmp/forepass-changed; \
+    if ! cmp -s /tmp/forepass-pins /tmp/forepass-changed; then \
+        echo 'apt changed other packages than apt.txt names:' >&2; \
+        diff /tmp/forepass-pins /tmp/forepass-changed >&2 || true; \
+        exit 1; \
+    fi; \
+    rm -rf /var/lib/apt/lists/* /tmp/forepass-*; \
     archive="infer-linux-x86_64-v${INFER_VERSION}.tar.xz"; \
     curl -fsSL --proto '=https' -o "/tmp/${archive}" \
         "https://github.com/facebook/infer/releases/download/v${INFER_VERSION}/${archive}"; \

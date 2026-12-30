@@ -22,23 +22,36 @@
 # the JDK that it runs on. The image also holds git, so a Gradle task that calls
 # git reads a repository of one commit (#475).
 #
-# The base image is pinned by digest. The user approved this digest on
-# 20 December 2026, four days after its build, as an exception to the
-# seven-day rule. Maven is pinned by version and SHA-512, and its PGP signature
-# must come from the release key checked in beside this file. That key is the
+# The base image is pinned by digest. The user approved this build on
+# 29 December 2026 (#500), and it meets the seven-day rule. Maven is pinned by
+# version and SHA-512, and its PGP signature must come from the release key checked in beside this file. That key is the
 # one that signed Maven 3.10.3, and it is in the Apache Maven KEYS file.
 
 FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630
 
 # Ubuntu's git package, pinned by version, from Ubuntu's signed archive. The user approved this version on
-# 24 December 2026. Ubuntu published it on 1 December 2026. Its dependencies, such as git-man, come from the same
-# signed archive at the versions of the build day.
+# 24 December 2026. Ubuntu published it on 1 December 2026. apt.txt pins git and each package that it adds or
+# changes, such as git-man, by exact version, and the build fails when apt changes any other package (#519).
 ARG GIT_VERSION=1:2.43.0-1ubuntu7.5
 
+COPY apt.txt /tmp/forepass-apt.txt
 RUN set -eu; \
+    grep -qx "git=${GIT_VERSION}" /tmp/forepass-apt.txt; \
+    sed -e '/^#/d' -e '/^$/d' /tmp/forepass-apt.txt > /tmp/forepass-pins; \
+    sort -o /tmp/forepass-pins /tmp/forepass-pins; \
+    dpkg-query -W -f '${Package}=${Version}\n' > /tmp/forepass-before; \
+    sort -o /tmp/forepass-before /tmp/forepass-before; \
     apt-get update; \
-    apt-get install --yes --no-install-recommends "git=${GIT_VERSION}"; \
-    rm -rf /var/lib/apt/lists/*; \
+    xargs apt-get install --yes --no-install-recommends < /tmp/forepass-pins; \
+    dpkg-query -W -f '${Package}=${Version}\n' > /tmp/forepass-after; \
+    sort -o /tmp/forepass-after /tmp/forepass-after; \
+    comm -13 /tmp/forepass-before /tmp/forepass-after > /tmp/forepass-changed; \
+    if ! cmp -s /tmp/forepass-pins /tmp/forepass-changed; then \
+        echo 'apt changed other packages than apt.txt names:' >&2; \
+        diff /tmp/forepass-pins /tmp/forepass-changed >&2 || true; \
+        exit 1; \
+    fi; \
+    rm -rf /var/lib/apt/lists/* /tmp/forepass-*; \
     git --version
 
 COPY --from=eclipse-temurin:25-jdk-noble@sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1 \

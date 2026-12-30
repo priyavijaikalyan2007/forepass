@@ -225,7 +225,9 @@ the Temurin 25 JDK, copied from the official Temurin 25 image and pinned by its
 digest. The build downloads
 Infer's release archive for Linux x86_64 from Infer's GitHub releases, and
 checks it by SHA-256. A first build stage unpacks the archive with Ubuntu's
-`xz-utils`, and the image keeps only Infer's folder.
+`xz-utils`, and the image keeps only Infer's folder. `containers/infer/apt.txt`
+pins `xz-utils` by exact version, and the build fails when apt changes any
+other package.
 
 Infer publishes no Linux build for arm64. So ForePass builds and runs this
 image for linux/amd64, and an arm64 host, such as a Mac with Apple silicon,

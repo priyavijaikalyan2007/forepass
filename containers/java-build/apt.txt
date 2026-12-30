@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 399425a3-d753-41a2-bebb-22aac7a0014f
+# Created: 2026
+#
+# Each Ubuntu package that this image's apt install adds or changes, by exact
+# version, with the time that Ubuntu first published it on arm64 and amd64
+# (#519). The build fails when apt changes any other package.
+# scripts/pin_ubuntu_packages.py writes these lines.
+# curl 8.5.0-2ubuntu10.18: published 2026-12-28 13:16 UTC.
+# Exception: the user approved this version on 2026-12-30, before the seven-day
+# rule allows it, since it is a fix in Ubuntu's Security pocket (#519).
+curl=8.5.0-2ubuntu10.18
+# git 1:2.43.0-1ubuntu7.5: published 2026-12-01 16:12 UTC.
+git=1:2.43.0-1ubuntu7.5
+# git-man 1:2.43.0-1ubuntu7.5: published 2026-12-01 16:12 UTC.
+git-man=1:2.43.0-1ubuntu7.5
+# libcurl3t64-gnutls 8.5.0-2ubuntu10.18: published 2026-12-28 13:16 UTC.
+# Exception: the user approved this version on 2026-12-30, before the seven-day
+# rule allows it, since it is a fix in Ubuntu's Security pocket (#519).
+libcurl3t64-gnutls=8.5.0-2ubuntu10.18
+# libcurl4t64 8.5.0-2ubuntu10.18: published 2026-12-28 13:16 UTC.
+# Exception: the user approved this version on 2026-12-30, before the seven-day
+# rule allows it, since it is a fix in Ubuntu's Security pocket (#519).
+libcurl4t64=8.5.0-2ubuntu10.18
+# liberror-perl 0.17029-2ubuntu0.1: published 2026-12-22 09:51 UTC.
+liberror-perl=0.17029-2ubuntu0.1
+# libgdbm-compat4t64 1.23-5.1build1: published 2024-03-31 18:35 UTC.
+libgdbm-compat4t64=1.23-5.1build1
+# libgdbm6t64 1.23-5.1build1: published 2024-03-31 18:35 UTC.
+libgdbm6t64=1.23-5.1build1
+# libperl5.38t64 5.38.2-3.2ubuntu0.9: published 2026-12-18 00:51 UTC.
+libperl5.38t64=5.38.2-3.2ubuntu0.9
+# perl 5.38.2-3.2ubuntu0.9: published 2026-12-18 00:51 UTC.
+perl=5.38.2-3.2ubuntu0.9
+# perl-base 5.38.2-3.2ubuntu0.9: published 2026-12-18 00:51 UTC.
+perl-base=5.38.2-3.2ubuntu0.9
+# perl-modules-5.38 5.38.2-3.2ubuntu0.9: published 2026-12-18 00:51 UTC.
+perl-modules-5.38=5.38.2-3.2ubuntu0.9
