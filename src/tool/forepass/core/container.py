@@ -21,6 +21,8 @@ privileges, a read-only root filesystem, and no network. A runner opens the
 network only when the target's configuration grants it for that tool.
 """
 
+import importlib.util
+import json
 import os
 import re
 import secrets
@@ -234,6 +236,18 @@ class ImageMissingError(ForePassError):
     """Raised when a container's image is not on the machine. A scan never pulls it, so the runner did not run."""
 
 
+class ImageStaleError(ImageMissingError):
+    """Raised when a self-built image lags the folder that ForePass ships for it, so it is not the pinned tool (#520).
+
+    It is an ImageMissingError, so the runner stops in the same way: the run names it and stays incomplete.
+    """
+
+
+# The label in which each build.sh records the hash of its folder (#520). containers/build_context.py names it too.
+BUILD_CONTEXT_LABEL = "org.forepass.build-context"
+_SELF_BUILT_PREFIX = "forepass/"
+
+
 def image_of(argv: Sequence[str]) -> str | None:
     """Returns the image of a run command that build_run_command made, or None for another command."""
     if len(argv) < 3 or argv[0] not in _SUPPORTED_RUNTIMES or argv[1] != "run":
@@ -261,14 +275,49 @@ def missing_image_message(runtime: str, image: str) -> str:
     return f"The image {image} is not on this machine, and a scan never pulls an image. {how}"
 
 
-def _build_hint(name: str) -> str:
-    """Returns how to build a self-built image: its build script in the checkout, or in the installation (#515)."""
+def build_folder(name: str) -> Path | None:
+    """Returns the folder that ForePass ships for a self-built image, such as containers/plpgsql_check for
+    forepass/plpgsql-check, or None when it ships none."""
     try:
         base_dir = resources.root()
     except ForePassError:
-        return "Build it with its build.sh under containers/ of the ForePass repository."
+        return None
     folders = [base_dir / "containers" / candidate for candidate in dict.fromkeys((name, name.replace("-", "_")))]
-    found = next((folder for folder in folders if (folder / "build.sh").is_file()), None)
+    return next((folder for folder in folders if (folder / "build.sh").is_file()), None)
+
+
+def self_built_name(image: str) -> str | None:
+    """Returns the name of a self-built image, such as "pmd" for forepass/pmd:7.30.0-jdk25, or None for another one.
+
+    A self-built image has a local tag under forepass/ and no digest, since a user builds it from its folder.
+    """
+    if _DIGEST_SEPARATOR in image or not image.startswith(_SELF_BUILT_PREFIX):
+        return None
+    repository = image.rpartition(":")[0] if ":" in image.rpartition("/")[2] else image
+    return repository.removeprefix(_SELF_BUILT_PREFIX)
+
+
+def context_hash(folder: Path) -> str:
+    """Returns the hash of an image's folder, with the same code that each build.sh runs (#520).
+
+    Raises:
+        ForePassError: If ForePass ships no containers/build_context.py, or the folder holds a link.
+    """
+    script = folder.parent / "build_context.py"
+    spec = importlib.util.spec_from_file_location("forepass_build_context", script)
+    if spec is None or spec.loader is None or not script.is_file():
+        raise ForePassError(f"ForePass ships no {script}, so it cannot check the image of {folder.name}.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.context_hash(folder)
+    except ValueError as error:
+        raise ForePassError(str(error)) from error
+
+
+def _build_hint(name: str) -> str:
+    """Returns how to build a self-built image: its build script in the checkout, or in the installation (#515)."""
+    found = build_folder(name)
     if found is None:
         return "Build it with its build.sh under containers/ of the ForePass repository."
     if resources.installed():
@@ -291,6 +340,8 @@ class ImageGuard:
         self._inner = inner
         self._ids: dict[tuple[str, str], str | None] = {}
         self._started: dict[tuple[str, str], list[str]] = {}
+        self._labels: dict[tuple[str, str], str] = {}
+        self._contexts: dict[Path, str] = {}
         self.stage = "scope"
 
     def run(self, args: Sequence[str], *, timeout: float | None = None):
@@ -305,8 +356,49 @@ class ImageGuard:
             image_id = self.image_id(argv[0], image)
             if image_id is None:
                 raise ImageMissingError(missing_image_message(argv[0], image))
+            self.check_build(argv[0], image)
             self.note(image, image_id)
         return self._inner.run(argv, timeout=timeout)
+
+    def check_build(self, runtime: str, image: str) -> None:
+        """Checks that a self-built image was built from the folder that ForePass ships for it (#520).
+
+        Each build.sh labels its image with the hash of its folder. A changed Dockerfile, pin file, or helper since
+        the build means that the image is not the tool that ForePass pins, so the runner stops.
+
+        Raises:
+            ImageStaleError: If the image has no label, or its label differs from the folder's hash.
+        """
+        name = self_built_name(image)
+        if name is None:
+            return
+        folder = build_folder(name)
+        if folder is None:
+            raise ImageStaleError(f"The image {image} is under forepass/, but ForePass ships no build folder for it,"
+                                  " so it cannot be a tool that ForePass pins.")
+        if folder not in self._contexts:
+            self._contexts[folder] = context_hash(folder)
+        label = self.build_label(runtime, image)
+        if label == self._contexts[folder]:
+            return
+        state = ("has no record of the folder that it was built from" if not label else
+                 f"was built from another version of containers/{folder.name}/")
+        raise ImageStaleError(f"The image {image} {state}, so it may not be the tool that ForePass pins. A scan never"
+                              f" builds an image. {_build_hint(name)}")
+
+    def build_label(self, runtime: str, image: str) -> str:
+        """Returns the build-context label of a local image, or "" when it has none. Each image is asked once."""
+        key = (runtime, image)
+        if key not in self._labels:
+            found = self._inner.run([runtime, "image", "inspect", "--format", "{{json .Config.Labels}}", image],
+                                    timeout=60)
+            try:
+                labels = json.loads(found.stdout) if found.exit_code == 0 else None
+            except json.JSONDecodeError:
+                labels = None
+            value = labels.get(BUILD_CONTEXT_LABEL) if isinstance(labels, dict) else None
+            self._labels[key] = value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else ""
+        return self._labels[key]
 
     def image_id(self, runtime: str, image: str) -> str | None:
         """Returns the ID of a local image, or None when it is not on the machine. Each image is asked for once."""
@@ -324,8 +416,13 @@ class ImageGuard:
             stages.append(self.stage)
 
     def record(self) -> list[dict]:
-        """Returns each image that the run started, with its ID and who started it, sorted by image."""
+        """Returns each image that the run started, with its ID and who started it, sorted by image.
+
+        A self-built image also names its build-context label, the hash of the folder that it was built from (#520).
+        """
+        labels = {image: label for (_runtime, image), label in self._labels.items() if label}
         return [
             {"image": image, "id": image_id, "started_by": list(stages)}
+            | ({"build_context": labels[image]} if image in labels else {})
             for (image, image_id), stages in sorted(self._started.items())
         ]

@@ -243,4 +243,11 @@ A scan never pulls an image. A tool's page names the command that pulls or
 builds its image. When an image is not on the machine, its check does not
 run, the message names that command, and the run exits with status 3.
 `run.json` names the image ID of each container that the run started.
+
+A scan never builds an image either. Each `build.sh` labels its image with the
+hash of its folder under `containers/`. Before a run uses a self-built image,
+ForePass compares that label with the folder that it ships. When the folder
+changed since the build, such as a new pin in its Dockerfile, the image may
+not be the tool that ForePass pins. Its check then does not run, the message
+names the build script, and the run exits with status 3.
 By default ForePass writes to `.forepass/history` inside the target.

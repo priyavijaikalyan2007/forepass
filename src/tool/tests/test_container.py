@@ -13,6 +13,8 @@
 """Tests for the ForePass container invocation builder."""
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -210,8 +212,10 @@ _ID = "sha256:" + "b" * 64
 class _Inspect:
     """Answers image inspect with an ID for the images that are on the machine, and records each command."""
 
-    def __init__(self, present: dict[str, str]) -> None:
+    def __init__(self, present: dict[str, str], labels: dict[str, str] | None = None) -> None:
         self.present = present
+        # The answer to the label query of each image, else the labels of a build from its current folder (#520).
+        self.labels = labels or {}
         self.calls: list[list[str]] = []
 
     def run(self, args, *, timeout=None):
@@ -220,6 +224,10 @@ class _Inspect:
         self.calls.append(list(args))
         if list(args[1:3]) == ["image", "inspect"]:
             found = self.present.get(args[-1])
+            if found and "{{json .Config.Labels}}" in args:
+                from tool_outputs import built_labels
+
+                return process.CommandResult(0, self.labels.get(args[-1], built_labels(args[-1])), "")
             return process.CommandResult(0 if found else 1, found or "", "" if found else "Error: No such image")
         return process.CommandResult(0, "tool output", "")
 
@@ -261,12 +269,86 @@ def test_the_guard_records_each_image_id_and_who_started_it_and_asks_once() -> N
     guard.run(_build())
     guard.stage = "pmd"
     guard.run(_build(image="forepass/pmd:7.30.0-jdk25"))
+    pmd_label = container.context_hash(container.build_folder("pmd"))
     assert guard.record() == [
-        {"image": "forepass/pmd:7.30.0-jdk25", "id": "c" * 64, "started_by": ["pmd"]},
+        {"image": "forepass/pmd:7.30.0-jdk25", "id": "c" * 64, "started_by": ["pmd"], "build_context": pmd_label},
         {"image": _IMAGE, "id": _ID, "started_by": ["scope", "trufflehog"]},
     ]
+    # Each image's ID is asked once, and a self-built image's labels once too.
     inspects = [call for call in inner.calls if call[1] == "image"]
-    assert len(inspects) == 2
+    assert len(inspects) == 3
     # Another command passes through with no lookup.
     guard.run(["docker", "image", "save", _IMAGE])
-    assert len([call for call in inner.calls if call[1] == "image" and call[2] == "inspect"]) == 2
+    assert len([call for call in inner.calls if call[1] == "image" and call[2] == "inspect"]) == 3
+
+
+# ---- An image that lags its folder (#520) ----
+
+_PMD = "forepass/pmd:7.30.0-jdk25"
+
+
+@pytest.mark.parametrize(("labels", "state"), [
+    ("null", "has no record of the folder that it was built from"),
+    ('{"org.forepass.build-context": "' + "0" * 64 + '"}', "was built from another version of containers/pmd/"),
+    ('{"org.forepass.build-context": "not a hash"}', "has no record of the folder that it was built from"),
+    ("not json", "has no record of the folder that it was built from"),
+])
+def test_a_self_built_image_that_lags_its_folder_stops_its_runner(labels: str, state: str) -> None:
+    inner = _Inspect({_PMD: _ID}, labels={_PMD: labels})
+    guard = container.ImageGuard(inner)
+    with pytest.raises(container.ImageStaleError) as raised:
+        guard.run(_build(image=_PMD))
+    assert str(raised.value).startswith(f"The image {_PMD} {state}, so it may not be the tool that ForePass pins.")
+    assert str(raised.value).endswith("Build it with containers/pmd/build.sh.")
+    # The stale image is an image that the runner cannot use, so the run stops it in the same way as a missing one.
+    assert isinstance(raised.value, container.ImageMissingError)
+    assert not any(call[1] == "run" for call in inner.calls) and guard.record() == []
+
+
+def test_an_upstream_image_by_digest_has_no_label_to_check() -> None:
+    inner = _Inspect({_IMAGE: _ID})
+    container.ImageGuard(inner).run(_build())
+    assert not any("{{json .Config.Labels}}" in call for call in inner.calls)
+
+
+def test_an_image_under_forepass_with_no_build_folder_is_not_a_pinned_tool() -> None:
+    image = "forepass/unknown:1.0"
+    with pytest.raises(container.ImageStaleError, match="ForePass ships no build folder for it"):
+        container.ImageGuard(_Inspect({image: _ID})).run(_build(image=image))
+
+
+def test_the_context_hash_follows_each_file_and_skips_what_no_build_reads(tmp_path: Path) -> None:
+    folder = tmp_path / "containers" / "demo"
+    folder.mkdir(parents=True)
+    (tmp_path / "containers" / "build_context.py").write_bytes(
+        (Path(__file__).resolve().parents[3] / "containers" / "build_context.py").read_bytes())
+    (folder / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    first = container.context_hash(folder)
+    (folder / "__pycache__").mkdir()
+    (folder / "__pycache__" / "helper.cpython-312.pyc").write_bytes(b"\0")
+    (folder / ".DS_Store").write_bytes(b"\0")
+    assert container.context_hash(folder) == first
+    (folder / "Dockerfile").write_text("FROM scratch\nUSER 1000\n", encoding="utf-8")
+    second = container.context_hash(folder)
+    assert second != first
+    (folder / "apt.txt").write_text("git=1\n", encoding="utf-8")
+    third = container.context_hash(folder)
+    assert third not in (first, second)
+    # A renamed file changes the hash, though its content is the same.
+    (folder / "apt.txt").rename(folder / "pins.txt")
+    assert container.context_hash(folder) not in (first, second, third)
+    (folder / "link").symlink_to(tmp_path)
+    with pytest.raises(ForePassError, match="is a link"):
+        container.context_hash(folder)
+
+
+def test_build_sh_and_forepass_compute_one_hash_for_each_image_folder() -> None:
+    containers = Path(__file__).resolve().parents[3] / "containers"
+    script = containers / "build_context.py"
+    for build in sorted(containers.glob("*/build.sh")):
+        text = build.read_text(encoding="utf-8")
+        assert 'context="$("${PYTHON:-python3}" -I "${here}/../build_context.py" "${here}")"' in text, build
+        assert text.count('"${runtime}" build --label "org.forepass.build-context=${context}" ') == 1, build
+    pmd = containers / "pmd"
+    printed = subprocess.run([sys.executable, "-I", str(script), str(pmd)], capture_output=True, text=True, check=True)
+    assert printed.stdout.strip() == container.context_hash(pmd)

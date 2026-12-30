@@ -68,6 +68,18 @@ test_scripts()
         fail "The test image ${test_image} is not present. Build it with ./containers/test/build.sh."
     fi
 
+    # The image must be built from containers/test/ as it is now, so the tests never run in an older image (#520).
+    local label wanted
+    label="$("${runtime}" image inspect --format '{{index .Config.Labels "org.forepass.build-context"}}' \
+        "${test_image}" 2> /dev/null || true)"
+    if ! wanted="$(python3 -I "${repository_root}/containers/build_context.py" \
+        "${repository_root}/containers/test")"; then
+        fail 'Could not compute the hash of containers/test/.'
+    fi
+    if [[ "${label}" != "${wanted}" ]]; then
+        fail "The test image ${test_image} lags containers/test/. Build it again with ./containers/test/build.sh."
+    fi
+
     log INFO "Running the root script tests with BATS in ${test_image}."
     if ! "${runtime}" run --rm --init \
         --user 1000:1000 \

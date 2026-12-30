@@ -26,6 +26,7 @@ from forepass.core import process, test_vm
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.tracks import test_vm_init
+from tool_outputs import built_labels
 
 _HELPER = Path(__file__).resolve().parents[3] / "containers" / "test-vm" / "forepass_vm.py"
 _TEMPLATE = _HELPER.parent / "forepass-tests.yaml"
@@ -250,6 +251,8 @@ class _Vm:
         if argv[-2:] == ["printenv", "HOME"]:
             return process.CommandResult(0, "/home/lima.guest\n", "")
         if argv[:3] == ["docker", "image", "inspect"]:
+            if "{{json .Config.Labels}}" in argv:
+                return process.CommandResult(0, built_labels(argv[-1]), "")
             return process.CommandResult(0, "sha256:" + "c" * 64 + "\n", "")
         if words[:2] == ("helper", "has-image"):
             return process.CommandResult(1, "", "")
@@ -341,7 +344,7 @@ def test_a_probe_that_finds_a_route_out_stops_the_session(tmp_path: Path) -> Non
 
 
 def test_a_missing_vm_points_to_forepass_init(tmp_path: Path) -> None:
-    runner = _Runner({("limactl", "list"): _ok("")})
+    runner = _Runner({("limactl", "list"): _ok(""), ("docker", "image", "inspect"): _ok("sha256:" + "c" * 64)})
     session = test_vm.Session(runner=runner, runtime="docker", pull=False, scratch=tmp_path)
     with pytest.raises(test_vm.TestVmError, match="forepass init creates it"):
         session.open("img", tmp_path)
@@ -559,4 +562,28 @@ def test_a_session_on_the_image_guard_records_the_image_that_the_vm_runs(tmp_pat
     session.close()
     inspected = next(call for call in vm.calls if call[:3] == ["docker", "image", "inspect"])
     image_id = vm.run(inspected).stdout.strip()
-    assert guard.record() == [{"image": "forepass/pit:1.31.0-jdk25", "id": image_id, "started_by": ["pit"]}]
+    label = json.loads(built_labels("forepass/pit:1.31.0-jdk25"))["org.forepass.build-context"]
+    assert guard.record() == [{"image": "forepass/pit:1.31.0-jdk25", "id": image_id, "started_by": ["pit"],
+                               "build_context": label}]
+
+
+def test_the_vm_never_runs_a_self_built_image_that_lags_its_folder(tmp_path: Path) -> None:
+    from forepass.core import container
+
+    class _StaleVm(_Vm):
+        def run(self, argv, *, timeout=None):
+            if argv[:3] == ["docker", "image", "inspect"] and "{{json .Config.Labels}}" in argv:
+                self.calls.append(list(argv))
+                return process.CommandResult(0, "null", "")
+            return super().run(argv, timeout=timeout)
+
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    vm = _StaleVm(tmp_path, _safe_probe())
+    guard = container.ImageGuard(vm)
+    session = test_vm.Session(runner=guard, runtime="docker", pull=False, scratch=tmp_path)
+    with pytest.raises(container.ImageStaleError, match="has no record of the folder that it was built from"):
+        session.open("forepass/pit:1.31.0-jdk25", work)
+    # The check comes first, so the run never starts, locks, or copies anything into the VM.
+    assert not any(argv[0] == "limactl" for argv in vm.calls)
+    assert guard.record() == []

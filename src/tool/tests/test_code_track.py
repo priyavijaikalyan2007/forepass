@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import configuration, process, tool_lock
+from forepass.core import configuration, container, process, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.runners import base
 from forepass.tracks import code
@@ -788,3 +788,28 @@ def test_the_summary_lists_the_three_failing_levels_of_the_low_level(tmp_path: P
     )
     summary = outcome.layout.report_path("summary").read_text(encoding="utf-8")
     assert "A new error, warning, or note fails this run, since its option is --finding-level low." in summary
+
+
+def test_a_self_built_image_that_lags_its_folder_stops_its_tool_and_leaves_the_run_incomplete(tmp_path: Path) -> None:
+    # The local Bandit image was built from another version of containers/bandit/ (#520).
+    class _Stale(RoutingRunner):
+        def run(self, args, *, timeout=None):
+            if list(args[1:3]) == ["image", "inspect"] and "{{json .Config.Labels}}" in args and "bandit" in args[-1]:
+                self.calls.append(list(args))
+                return process.CommandResult(0, '{"org.forepass.build-context": "' + "0" * 64 + '"}', "")
+            return super().run(args, timeout=timeout)
+
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    outcome = code.run_code_track(target=str(tmp_path), command_runner=_Stale({"trufflehog": ""}), lock=full_lock(),
+                                  config=configuration.Configuration(raw={}),
+                                  clock=lambda: dt.datetime(2026, 12, 12, 10, 0, 0, tzinfo=dt.timezone.utc))
+    bandit = next(item for item in outcome.results if item.tool_id == "bandit")
+    assert bandit.status.name == "SKIPPED"
+    assert "was built from another version of containers/bandit/" in bandit.message
+    assert outcome.exit_code == code.EXIT_INCOMPLETE
+    record = json.loads(outcome.layout.report_path("run").read_text(encoding="utf-8"))
+    images = {item["image"]: item for item in record["images"]}
+    assert full_lock().get("bandit").source not in images
+    # Every other self-built image that ran names the label of its build.
+    ruff = full_lock().get("ruff").source
+    assert images[ruff]["build_context"] == container.context_hash(container.build_folder("ruff"))

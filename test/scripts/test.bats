@@ -32,8 +32,18 @@ setup()
     [[ "$output" == *"containers/test/build.sh"* ]]
 }
 
+@test "test.sh scripts fails with status 1 when the image lags containers/test/" {
+    make_fake_runtime "$(printf '0%.0s' {1..64})"
+    export FOREPASS_CONTAINER_RUNTIME="${SCRATCH}/fake-runtime"
+    run "${SCRATCH}/test.sh" scripts
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"lags containers/test/. Build it again with ./containers/test/build.sh."* ]]
+    ! grep -qF "fake-runtime run " "${FAKE_LOG}"
+}
+
 @test "test.sh scripts runs the tests in the image without network or root" {
-    make_fake_command fake-runtime 0
+    make_fake_runtime ""
+    make_fake_runtime "$(python3 -I "${SCRATCH}/containers/build_context.py" "${SCRATCH}/containers/test")"
     export FOREPASS_CONTAINER_RUNTIME="${SCRATCH}/fake-runtime"
     run "${SCRATCH}/test.sh" scripts
     [ "$status" -eq 0 ]

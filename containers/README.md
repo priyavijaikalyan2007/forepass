@@ -18,7 +18,10 @@ user builds the image themselves. In the future these images may be published to
 a container registry, which would turn the local tag into a pinned digest.
 
 Each self-built image has its own folder here, with a `Dockerfile` and a
-`build.sh`. The Dockerfile pins the base image by digest and the tool by an
+`build.sh`. Each `build.sh` labels its image with the hash of its folder, as
+`org.forepass.build-context`, from `build_context.py` (#520). A run compares
+that label with the folder, so it never uses an image that lags its folder.
+Build the image again after each change to its folder. The Dockerfile pins the base image by digest and the tool by an
 exact version.
 
 A Node image pins every package by version and SHA-512 in its

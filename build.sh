@@ -61,13 +61,13 @@ build_package()
 
     # Each package must be at least seven days old, as for the tool images (#319). pip 26.1 or later reads the age,
     # so an older pip first installs the pip of pip.txt, pinned by hash, as each Python image does.
-    if ! "${venv}/bin/python" -m pip install --help | grep -q -- '--uploaded-prior-to'; then
+    if ! pip_checks_age "${venv}"; then
         log INFO "Installing the pinned pip of pip.txt, which checks the age of each package."
         if ! "${venv}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --no-deps \
             --require-hashes -r "${repository_root}/pip.txt"; then
             fail 'The install of the pinned pip failed. Check the network and the pip output above.'
         fi
-        if ! "${venv}/bin/python" -m pip install --help | grep -q -- '--uploaded-prior-to'; then
+        if ! pip_checks_age "${venv}"; then
             fail 'The pip of .venv has no --uploaded-prior-to, so it cannot check the seven-day rule.'
         fi
     fi
@@ -77,22 +77,38 @@ build_package()
     fi
 }
 
+# Succeeds when the pip of a virtual environment has --uploaded-prior-to. The help text is read whole first, since
+# grep -q in a pipe could end pip early, and pipefail would then fail the check (SC2337).
+pip_checks_age()
+{
+    local help
+    help="$("$1/bin/python" -m pip install --help)" || return 1
+    grep -q -- '--uploaded-prior-to' <<< "${help}"
+}
+
 build_images()
 {
     local script
     local found=0
+    local failed=()
 
+    # One image that cannot build, such as plpgsql_check on a PostgreSQL image whose server is too old, does not
+    # stop the others. The script names each failed build at the end.
     for script in "${repository_root}"/containers/*/build.sh; do
         [[ -e "${script}" ]] || continue
         found=1
         log INFO "Building the image in ${script#"${repository_root}/"}."
         if ! "${script}"; then
-            fail "The image build failed: ${script#"${repository_root}/"}."
+            log ERROR "The image build failed: ${script#"${repository_root}/"}."
+            failed+=("${script#"${repository_root}/"}")
         fi
     done
 
     if [[ "${found}" -eq 0 ]]; then
         fail 'No image build script was found under containers/.'
+    fi
+    if [[ "${#failed[@]}" -gt 0 ]]; then
+        fail "These image builds failed: ${failed[*]}. Each one's output above names its cause."
     fi
 }
 

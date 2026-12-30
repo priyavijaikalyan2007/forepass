@@ -17,10 +17,11 @@ SARIF, Bandit's report, and detect-secrets' report, which keep only the keys tha
 """
 
 import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from forepass.core import process, tool_lock
+from forepass.core import container, process, tool_lock
 
 # The clean output of each tool, by a part of its image reference.
 CLEAN: Mapping[str, str] = {
@@ -52,8 +53,19 @@ def image_id(image: str) -> str:
 def image_answer(args: Sequence[str]) -> process.CommandResult | None:
     """Answers `<runtime> image inspect` as for an image on the machine, or returns None for another command (#512)."""
     if list(args[1:3]) == ["image", "inspect"]:
+        if "{{json .Config.Labels}}" in args:
+            return process.CommandResult(exit_code=0, stdout=built_labels(str(args[-1])), stderr="")
         return process.CommandResult(exit_code=0, stdout=image_id(str(args[-1])), stderr="")
     return None
+
+
+def built_labels(image: str) -> str:
+    """Answers `image inspect --format {{json .Config.Labels}}` for an image built from its current folder (#520)."""
+    name = container.self_built_name(image)
+    folder = container.build_folder(name) if name else None
+    if folder is None:
+        return "null"
+    return json.dumps({container.BUILD_CONTEXT_LABEL: container.context_hash(folder)})
 
 
 class RoutingRunner:

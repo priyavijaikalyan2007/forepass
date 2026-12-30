@@ -35,6 +35,7 @@ Created: 2026
 
 ### Fixed
 
+- A run no longer uses a self-built image that lags its folder under `containers/` (#520). Each `build.sh` labels its image with the folder's hash. A run compares that label before it starts a container, on the host or in the test VM. A stale image stops its check with a hint to build it again. On 29 December 2026, 18 images had run on their older base images, since #500 changed their Dockerfiles without a rebuild. `./test.sh scripts` checks its image in the same way.
 - The Java build and Infer images pin each Ubuntu package that apt adds or changes, by exact version, in `apt.txt` (#519). The build fails when apt changes any other package. A network test checks each publish time on Launchpad. The user approved curl 8.5.0-2ubuntu10.18, a security fix of 28 December 2026, as an exception to the seven-day rule.
 - The plpgsql_check build no longer upgrades the PostgreSQL server of the base image (#521). It fails and names the server version that the package needs. The images built before this change ran 17.12 on bases that held 17.11, and they were removed.
 - The ESLint image now installs a `package-lock.json` with `npm ci --ignore-scripts`, so each of its 99 packages is pinned by SHA-512 and no package's script runs (#519). The lock takes only versions at least seven days old. The image built on 30 December 2026 had five packages that were newer, such as minimatch 11.0.30. The template-js image runs no package's script either.

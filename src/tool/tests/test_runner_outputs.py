@@ -28,7 +28,7 @@ from forepass.runners.code_security.jdeps import JdepsRunner
 from forepass.runners.code_security.pmd import PmdRunner
 from forepass.runners.code_security.spotbugs import SpotBugsRunner
 from forepass.tracks import code
-from tool_outputs import full_lock
+from tool_outputs import built_labels, full_lock
 
 # The runners that read the target's own files, or a report that the target holds, and start no tool. Each reason
 # says why the cases do not apply.
@@ -103,7 +103,9 @@ class _Answer:
         if any("git " in arg or "ls-files" in arg for arg in args):
             return process.CommandResult(exit_code=0, stdout="", stderr="")
         if args and args[0] in ("docker", "podman") and len(args) > 1 and args[1] == "image":
-            # An image inspection, such as plpgsql_check's, finds the image.
+            # An image inspection, such as plpgsql_check's, finds the image, built from its current folder (#520).
+            if "{{json .Config.Labels}}" in args:
+                return process.CommandResult(exit_code=0, stdout=built_labels(str(args[-1])), stderr="")
             return process.CommandResult(exit_code=0, stdout="sha256:" + "a" * 64, stderr="")
         return self.result
 

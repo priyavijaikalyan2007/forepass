@@ -17,5 +17,7 @@ runtime="${FOREPASS_CONTAINER_RUNTIME:-docker}"
 tag="forepass/osv-scanner:2.7.1"
 
 printf 'Building %s with %s\n' "${tag}" "${runtime}" >&2
-"${runtime}" build --tag "${tag}" "${here}"
+# The label records the hash of this folder, so a run can tell an image that lags its folder (#520).
+context="$("${PYTHON:-python3}" -I "${here}/../build_context.py" "${here}")"
+"${runtime}" build --label "org.forepass.build-context=${context}" --tag "${tag}" "${here}"
 printf 'Built %s\n' "${tag}" >&2

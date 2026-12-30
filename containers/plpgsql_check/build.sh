@@ -58,7 +58,9 @@ short_id="${short_id:0:12}"
 tag="forepass/plpgsql-check:${version}-${short_id}"
 
 printf 'Building %s on %s with %s\n' "${tag}" "${digest_ref}" "${runtime}" >&2
-"${runtime}" build \
+# The label records the hash of this folder, so a run can tell an image that lags its folder (#520).
+context="$("${PYTHON:-python3}" -I "${here}/../build_context.py" "${here}")"
+"${runtime}" build --label "org.forepass.build-context=${context}" \
     --pull=false \
     --build-arg "BASE_IMAGE=${digest_ref}" \
     --build-arg "PLPGSQL_CHECK_VERSION=${version}" \

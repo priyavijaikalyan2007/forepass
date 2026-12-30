@@ -77,3 +77,13 @@ setup()
     run "${SCRATCH}/build.sh" images
     [ "$status" -eq 1 ]
 }
+
+@test "build.sh images builds every other image after a failed build, and names each failed one" {
+    make_fake_command containers/alpha/build.sh 1
+    make_fake_command containers/beta/build.sh 0
+    make_fake_command containers/gamma/build.sh 1
+    run "${SCRATCH}/build.sh" images
+    [ "$status" -eq 1 ]
+    grep -qxF "containers/beta/build.sh " "${FAKE_LOG}"
+    [[ "$output" == *"These image builds failed: containers/alpha/build.sh containers/gamma/build.sh."* ]]
+}

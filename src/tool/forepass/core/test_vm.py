@@ -589,6 +589,9 @@ class Session:
         Raises:
             TestVmError: If the VM does not exist, a step fails, or the probe finds a route out.
         """
+        # The image is checked first, so an image that is missing or lags its folder stops the run before the VM
+        # starts or is locked (#520).
+        image_id = self._image_id(image)
         current = state(self.runner)
         if not current.exists:
             raise TestVmError(f"The test VM {VM_NAME} does not exist. forepass init creates it.")
@@ -607,7 +610,6 @@ class Session:
         self._local = Path(tempfile.mkdtemp(prefix="test-vm-", dir=self.scratch))
         job = self._local / self._job
         job.mkdir()
-        image_id = self._image_id(image)
         (job / "image-id").write_text(image_id + "\n", encoding="utf-8")
         (job / "image-ref").write_text(image + "\n", encoding="utf-8")
         self.left_out = build_tar(workdir, job / "work.tar")
@@ -648,8 +650,10 @@ class Session:
         image_id = result.stdout.strip()
         if not _IMAGE_ID.fullmatch(image_id):
             raise TestVmError(f"The container runtime gave an image ID that is not valid: {image_id[:80]!r}.")
-        # The VM runs this image, so the run record names its ID, as for a container on the host (#512).
+        # The VM runs this image, so the run record names its ID, as for a container on the host (#512), and the
+        # image must be built from the folder that ForePass ships for it (#520).
         if isinstance(self.runner, container.ImageGuard):
+            self.runner.check_build(self.runtime, image)
             self.runner.note(image, image_id)
         return image_id
 

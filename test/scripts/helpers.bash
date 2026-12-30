@@ -51,6 +51,20 @@ EOF
     chmod +x "${FAKE_PYTHON}"
 }
 
+# Copies containers/build_context.py and containers/test/ into the scratch
+# repository, and writes a fake runtime there. The fake answers the label query
+# of image inspect with the given label, and records every other call in
+# FAKE_LOG with the status 0.
+make_fake_runtime()
+{
+    export FAKE_LOG="${BATS_TEST_TMPDIR}/calls.log"
+    mkdir -p "${SCRATCH}/containers"
+    cp "${REPO_ROOT}/containers/build_context.py" "${SCRATCH}/containers/"
+    cp -R "${REPO_ROOT}/containers/test" "${SCRATCH}/containers/"
+    printf '#!/usr/bin/env bash\nif [[ "$*" == *org.forepass.build-context* ]]; then printf "%%s\\n" "%s"; exit 0; fi\nprintf "%%s\\n" "fake-runtime $*" >> "${FAKE_LOG}"\nexit 0\n' "$1" > "${SCRATCH}/fake-runtime"
+    chmod +x "${SCRATCH}/fake-runtime"
+}
+
 # Writes an executable at a path in the scratch repository. It records its
 # arguments in FAKE_LOG and exits with the given status.
 make_fake_command()
