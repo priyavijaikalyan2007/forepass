@@ -73,8 +73,9 @@ def write_run(
     written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs, compared))
     written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
     # What the run did not examine: the categories, the files, and the assets (#517).
-    examined = coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims)
-    written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results, examined))
+    examined = coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims, templates=inputs.templates)
+    narrowed = inputs.scope.has_exclusions()
+    written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results, examined, narrowed=narrowed))
     written["diff"] = _write(layout, "diff", diff_report.render_comparison(compared))
     written["report"] = _write(
         layout, "report", html_report.render(report, results, run_id=layout.run_id, examined=examined)
@@ -365,7 +366,9 @@ def _location(finding) -> str:
 _MAX_UNCHECKED = 50
 
 
-def _not_tested_markdown(results: Sequence[base.RunnerResult], examined: coverage.Coverage | None = None) -> str:
+def _not_tested_markdown(
+    results: Sequence[base.RunnerResult], examined: coverage.Coverage | None = None, *, narrowed: bool = False
+) -> str:
     """Lists what the run did not check: each incomplete check with its files and units, and each skip (#503).
 
     It also names each category that no check of the run can report, the files that no check read, the assets
@@ -416,12 +419,17 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult], examined: coverag
         lines += [f"- {result.tool_id}: {result.message}" for result in no_input]
         lines.append("")
     if examined is not None:
-        lines += coverage_lines(examined)
+        lines += coverage_lines(examined, narrowed=narrowed)
     return "\n".join(lines)
 
 
-def coverage_lines(examined: coverage.Coverage) -> list[str]:
-    """Builds the not-tested lines of the categories, the unread files, the assets, and the race limit (#517)."""
+def coverage_lines(examined: coverage.Coverage, *, narrowed: bool = False) -> list[str]:
+    """Builds the not-tested lines of the categories, the unread files, the assets, and the race limit (#517).
+
+    Args:
+        examined: What the run examined.
+        narrowed: Whether a slice, an exclusion, or an ignore file left paths out of the run's scope.
+    """
     missing = examined.unexamined()
     lines = ["## Categories that no check examined", ""]
     if missing:
@@ -432,17 +440,17 @@ def coverage_lines(examined: coverage.Coverage) -> list[str]:
     lines += [
         "## Checks by category",
         "",
-        "Each row names the checks that ran and can report the category, and the languages of the files that they"
-        " read. A check ran, but that does not mean it covers each defect of the category. A language of the"
-        " target that a row does not name had no check of that category.",
+        "Each row names the checks that ran and can report the category, and the files that they read. A check ran,"
+        " but that does not mean it covers each defect of the category. A language of the target that a row does"
+        " not name had no check of that category.",
         "",
-        "| Category | Checks that ran | Languages read |",
+        "| Category | Checks that ran | Files read |",
         "|---|---|---|",
     ]
     for row in examined.categories:
         checks = ", ".join(row.checks) or "None"
-        languages = ", ".join(row.languages) or "None"
-        lines.append(f"| {row.number}, {row.name} | {checks} | {languages} |")
+        read = ", ".join(row.read) or "None"
+        lines.append(f"| {row.number}, {row.name} | {checks} | {read} |")
     lines.append("")
     if examined.unread is not None:
         lines += ["## Files that no check read", ""]
@@ -461,7 +469,15 @@ def coverage_lines(examined: coverage.Coverage) -> list[str]:
                 more = len(examined.unread_suffixes) - len(shown)
                 lines.append(f"| No language, by suffix: {names}{f', and {more} more' if more else ''} |"
                              f" {sum(count for _s, count in examined.unread_suffixes)} |")
+            lines += ["", "| Kind | Files |", "|---|---|"]
+            lines += [f"| {kind} | {count} |" for kind, count in examined.unread_kinds]
             lines.append("")
+        if narrowed:
+            lines += [
+                "The run's scope leaves out some paths, which the summary lists under the scan scope. This report"
+                " counts none of them.",
+                "",
+            ]
     lines += ["## Assets that the run did not examine", ""]
     lines.append("This run read only the source tree. These commands are planned, and none ran:")
     lines += ["", *[f"- {asset}: `{command}`" for asset, command in coverage.ASSETS], ""]

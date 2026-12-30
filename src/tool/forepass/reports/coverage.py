@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +41,7 @@ import yaml
 from forepass.core import file_kinds, safe_yaml
 from forepass.normalizer import categories
 from forepass.runners import base
+from forepass.runners.code_security import dependency_check, osv_scanner
 
 # The tools whose findings a runner reports, where they differ from the runner's own name.
 FINDING_TOOLS: dict[str, tuple[str, ...]] = {
@@ -49,10 +50,21 @@ FINDING_TOOLS: dict[str, tuple[str, ...]] = {
 
 # The file names of a Docker Compose file, as the Compose runner reads them. A test checks it against the runner.
 COMPOSE_NAME = re.compile(r"^(?:docker-)?compose(?:\.[A-Za-z0-9_.-]+)?\.ya?ml$", re.IGNORECASE)
-# The suffixes of a shell script that ShellCheck reads. A test checks it against the runner.
+# The suffixes of a shell script that ShellCheck reads. A script with no suffix is read when its shebang names a
+# shell that ShellCheck checks, which file_kinds detects as Shell. A test checks both against the runner.
 SHELL_SUFFIXES = (".sh", ".bash", ".bats")
-# The suffixes of a file that OWASP Dependency-Check reads as an archive. A test checks it against the runner.
-ARCHIVE_SUFFIXES = (".jar", ".war", ".ear", ".aar")
+# The suffixes of a GitHub Actions workflow that actionlint reads. A test checks it against the runner.
+WORKFLOW_SUFFIXES = (".yml", ".yaml")
+# The Dependabot files. A test checks them against the runner.
+DEPENDABOT_FILES = (".github/dependabot.yml", ".github/dependabot.yaml")
+# A Java services file. A test checks it against the runner.
+SERVICES_FILE = re.compile(r"(?:^|/)META-INF/services/([^/]+)$")
+# The template engines of each template runner. A test checks them against the runners.
+TEMPLATE_ENGINES = {
+    "jinja": frozenset({"jinja"}),
+    "djlint": frozenset({"jinja", "nunjucks", "handlebars"}),
+    "template-js": frozenset({"nunjucks", "handlebars", "ejs"}),
+}
 
 
 def _name(path: str) -> str:
@@ -63,65 +75,76 @@ def _name(path: str) -> str:
 class Claim:
     """The files that a check reads.
 
-    A file is read when its language is one of `languages` or its kind is one of `kinds`, and `path` accepts it.
-    A claim with no language, no kind, and no path reads no file.
+    A language claim reads each file whose detected language is one of `languages`, when `path` accepts it. A path
+    claim reads each file that `path` accepts, and `label` names those files in the report, so one Compose file does
+    not stand for all of YAML. A template claim reads each template whose engine is one of `engines`. A tool picks
+    its files by their names and contents, so a claim reads the language that the detection found, before the
+    setting file_kinds corrects it.
 
     Attributes:
         languages: The languages of the files, as file_kinds names them.
-        kinds: The kinds of the files.
         path: A test of the file's target-relative path, or None for any path.
+        label: The name of a path claim's files, such as "Docker Compose files".
+        engines: The template engines whose templates the check reads.
         categories: The categories of this claim, when they differ from the check's own, as for Opengrep.
     """
 
     languages: frozenset[str] = frozenset()
-    kinds: frozenset[str] = frozenset()
     path: Callable[[str], bool] | None = None
+    label: str = ""
+    engines: frozenset[str] = frozenset()
     categories: frozenset[str] | None = None
 
-    def reads(self, path: str, detected: file_kinds.Detected) -> bool:
-        """Returns whether the check reads a file."""
-        if not self.languages and not self.kinds and self.path is None:
-            return False
-        typed = not self.languages and not self.kinds
-        typed = typed or detected.language in self.languages or detected.kind in self.kinds
-        return typed and (self.path is None or self.path(path))
+    def reads(self, path: str, detected: file_kinds.Detected, templates: Mapping[str, str]) -> bool:
+        """Returns whether the check reads a file, given the template engine of each template of the run."""
+        if self.engines:
+            return templates.get(path) in self.engines
+        if self.languages:
+            return detected.found_language in self.languages and (self.path is None or self.path(path))
+        return self.path is not None and self.path(path)
 
 
 def _langs(*names: str) -> Claim:
     return Claim(languages=frozenset(names))
 
 
+def _compose(path: str) -> bool:
+    return bool(COMPOSE_NAME.fullmatch(_name(path)))
+
+
 _JAVA = _langs("Java")
 _NOTHING = Claim()
+_COMPOSE = Claim(path=_compose, label="Docker Compose files")
 
-# The files that each check reads. A check that is not here reads no file of its own, so a language counts as unread
-# unless another check reads it. A test checks that each runner of each track is here.
+# The files that each check reads. A test checks that each runner of each track is here.
 CLAIMS: dict[str, tuple[Claim, ...]] = {
     # actionlint reads the workflows of each project folder, in its .github/workflows/.
     "actionlint": (
-        Claim(languages=frozenset({"YAML"}), path=lambda p: p.split("/")[-3:-1] == [".github", "workflows"]),
+        Claim(path=lambda p: p.split("/")[-3:-1] == [".github", "workflows"] and p.lower().endswith(WORKFLOW_SUFFIXES),
+              label="GitHub Actions workflows"),
     ),
     "archunit": (_JAVA,),
     "bandit": (_langs("Python"),),
-    # The Cloud Run check picks a YAML file by its content, which the claim cannot see.
+    # The Cloud Run check picks a YAML file by its content, which a claim cannot see.
     "cloud-run": (_NOTHING,),
-    "compose": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
-    "dclint": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
-    "kics": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
-    "dependabot-coverage": (Claim(path=lambda p: p in (".github/dependabot.yml", ".github/dependabot.yaml")),),
+    "compose": (_COMPOSE,),
+    "dclint": (_COMPOSE,),
+    "kics": (_COMPOSE,),
+    "dependabot-coverage": (Claim(path=lambda p: p in DEPENDABOT_FILES, label="the Dependabot file"),),
     "dependency-check": (
-        Claim(path=lambda p: _name(p) == "pom.xml" or _name(p).startswith("build.gradle")
-              or p.lower().endswith(ARCHIVE_SUFFIXES)),
+        Claim(path=lambda p: _name(p) == "pom.xml" or p.lower().endswith(dependency_check.ARCHIVE_SUFFIXES),
+              label="Maven builds and Java archives"),
     ),
     # The secret scanners read every file, so they say nothing about a language.
     "detect-secrets": (_NOTHING,),
     "gitleaks": (_NOTHING,),
     "trufflehog": (_NOTHING,),
     "forepass": (_NOTHING,),
-    "djlint": (_langs("Jinja", "Nunjucks", "Handlebars"),),
+    "djlint": (Claim(engines=TEMPLATE_ENGINES["djlint"]),),
     # Roslyn analyzers read C# and Visual Basic. They do not read F#.
     "dotnet": (_langs("C#", "Visual Basic"),),
     "errorprone": (_JAVA,),
+    # The suffixes of these two languages are the ones that ESLint's config names. A test checks them.
     "eslint": (_langs("JavaScript", "TypeScript"),),
     "freemarker": (_langs("FreeMarker"),),
     "freemarker-template": (_langs("FreeMarker"),),
@@ -131,21 +154,24 @@ CLAIMS: dict[str, tuple[Claim, ...]] = {
     "jacoco": (_NOTHING,),
     "java-build": (_NOTHING,),
     "java-properties": (_langs("Java properties"),),
-    "java-services": (Claim(path=lambda p: "META-INF/services/" in p),),
+    "java-services": (Claim(path=lambda p: bool(SERVICES_FILE.search(p)), label="Java services files"),),
     "jdeps": (_JAVA,),
-    "jinja": (_langs("Jinja"),),
+    "jinja": (Claim(engines=TEMPLATE_ENGINES["jinja"]),),
     # The version check reads names in build files and images, not a whole file.
     "keycloak-version": (_NOTHING,),
-    "maven-build": (Claim(path=lambda p: _name(p) == "pom.xml" or p.startswith(".mvn/") or "/.mvn/" in p),),
-    "osv-scanner": (Claim(kinds=frozenset({file_kinds.MANIFEST})),),
+    "maven-build": (
+        Claim(path=lambda p: _name(p) == "pom.xml" or p.startswith(".mvn/") or "/.mvn/" in p, label="Maven files"),
+    ),
+    "osv-scanner": (Claim(path=lambda p: _name(p) in osv_scanner.ECOSYSTEMS, label="dependency files"),),
     "plpgsql_check": (_langs("SQL"),),
     "pmd": (_JAVA,),
     "ruff": (_langs("Python"),),
-    "shellcheck": (Claim(languages=frozenset({"Shell"}),
-                         path=lambda p: "." not in _name(p) or p.lower().endswith(SHELL_SUFFIXES)),),
+    "shellcheck": (
+        Claim(languages=frozenset({"Shell"}), path=lambda p: "." not in _name(p) or p.lower().endswith(SHELL_SUFFIXES)),
+    ),
     "spotbugs": (_JAVA,),
     "sqlfluff": (_langs("SQL"),),
-    "template-js": (_langs("Nunjucks", "Handlebars", "EJS"),),
+    "template-js": (Claim(engines=TEMPLATE_ENGINES["template-js"]),),
     "velocity": (_langs("Velocity"),),
     "velocity-template": (_langs("Velocity"),),
     "pit": (_JAVA,),
@@ -216,13 +242,14 @@ class CategoryRow:
         name: The category name.
         checks: Each check that ran and can report the category. A check that could not read some files ends in
             " (in part)".
-        languages: The languages of the files that those checks read.
+        read: The languages of the files that those checks read by language, then the labels of the files that
+            they read by name, such as "Docker Compose files".
     """
 
     number: str
     name: str
     checks: tuple[str, ...]
-    languages: tuple[str, ...]
+    read: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -234,12 +261,14 @@ class Coverage:
         unread: The languages of the files that no check read, with their counts. None when the run did not detect
             its files.
         unread_suffixes: The suffixes of the unread files that no rule names a language for, with their counts.
+        unread_kinds: The kinds of the unread files, with their counts.
         unread_total: The number of files that no check read.
     """
 
     categories: tuple[CategoryRow, ...]
     unread: tuple[tuple[str, int], ...] | None = None
     unread_suffixes: tuple[tuple[str, int], ...] = ()
+    unread_kinds: tuple[tuple[str, int], ...] = ()
     unread_total: int = 0
 
     def unexamined(self) -> list[CategoryRow]:
@@ -248,14 +277,14 @@ class Coverage:
 
     def record(self) -> dict:
         """Returns the coverage for run.json, with counts and no file name."""
+        detected = self.unread is not None
         return {
             "unexamined_categories": [row.number for row in self.unexamined()],
-            "categories": {
-                row.number: {"checks": list(row.checks), "languages": list(row.languages)} for row in self.categories
-            },
-            "unread_files": self.unread_total if self.unread is not None else None,
-            "unread_languages": dict(self.unread) if self.unread is not None else None,
-            "unread_no_language": dict(self.unread_suffixes),
+            "categories": {row.number: {"checks": list(row.checks), "read": list(row.read)} for row in self.categories},
+            "unread_files": self.unread_total if detected else None,
+            "unread_languages": dict(self.unread) if detected else None,
+            "unread_no_language": dict(self.unread_suffixes) if detected else None,
+            "unread_kinds": dict(self.unread_kinds) if detected else None,
         }
 
 
@@ -264,6 +293,7 @@ def assess(
     detection: file_kinds.Detection | None = None,
     *,
     opengrep: tuple[Claim, ...] = (),
+    templates: Mapping[str, str] | None = None,
 ) -> Coverage:
     """Works out what a run examined from the results of its checks and the detected files.
 
@@ -271,17 +301,17 @@ def assess(
         results: The result of each runner.
         detection: The detected files of the run's scope, or None when the run did not detect them.
         opengrep: The claims of the Opengrep rules, from opengrep_claims.
+        templates: The template engine of each template of the run, by target-relative path.
     """
-    ran = [result for result in results if result.status is base.RunnerStatus.RAN]
+    engines = templates or {}
     files = detection.files if detection is not None else {}
     read: set[str] = set()
     checks_of: dict[str, list[str]] = {number: [] for number in categories.CATEGORY_NAMES}
-    languages_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
-    for result in ran:
+    read_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
+    labels_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
+    for result in (result for result in results if result.status is base.RunnerStatus.RAN):
         claims = opengrep if result.tool_id == "opengrep" else CLAIMS.get(result.tool_id, ())
         own = _categories_of(result.tool_id)
-        partial = base.incomplete(result)
-        label = f"{result.tool_id} (in part)" if partial else result.tool_id
         # A check that claims files counts for a category only when a claim of that category read one, so Opengrep's
         # Java rules do not count on a target with no Java. A check that claims no file, such as a secret scanner,
         # counts for each of its categories. So does each check of a run that did not detect its files.
@@ -291,30 +321,43 @@ def assess(
             if detection is None:
                 claimed |= claim_categories
             for path, detected in files.items():
-                if _unchecked(path, result) or not claim.reads(path, detected):
+                if _unchecked(path, result) or not claim.reads(path, detected, engines):
                     continue
                 read.add(path)
                 claimed |= claim_categories
                 for number in claim_categories:
-                    if detected.language:
-                        languages_of[number].add(detected.language)
+                    if claim.label:
+                        labels_of[number].add(claim.label)
+                    elif claim.engines:
+                        labels_of[number].add("templates")
+                    elif detected.found_language:
+                        read_of[number].add(detected.found_language)
+        label = f"{result.tool_id} (in part)" if base.incomplete(result) else result.tool_id
         for number in claimed:
             checks_of[number].append(label)
     rows = tuple(
-        CategoryRow(number, name, tuple(sorted(checks_of[number])), tuple(sorted(languages_of[number])))
+        CategoryRow(number, name, tuple(sorted(checks_of[number])),
+                    (*sorted(read_of[number]), *sorted(labels_of[number])))
         for number, name in categories.CATEGORY_NAMES.items()
     )
     if detection is None:
         return Coverage(categories=rows)
-    unread = [path for path in files if path not in read]
-    languages = Counter(files[path].language for path in unread if files[path].language)
-    suffixes = Counter(file_kinds.safe_suffix(path) for path in unread if not files[path].language)
+    # The report names an unread file by its corrected language and kind, as the user named it.
+    unread = {path: item for path, item in files.items() if path not in read}
+    kinds = Counter(item.kind for item in unread.values())
     return Coverage(
         categories=rows,
-        unread=tuple(sorted(languages.items(), key=lambda pair: (-pair[1], pair[0]))),
-        unread_suffixes=tuple(sorted(suffixes.items(), key=lambda pair: (-pair[1], pair[0]))),
+        unread=_ranked(Counter(item.language for item in unread.values() if item.language)),
+        unread_suffixes=_ranked(Counter(file_kinds.safe_suffix(path) for path, item in unread.items()
+                                        if not item.language)),
+        unread_kinds=tuple((kind, kinds[kind]) for kind in file_kinds.KINDS if kinds[kind]),
         unread_total=len(unread),
     )
+
+
+def _ranked(counts: Counter) -> tuple[tuple[str, int], ...]:
+    """Returns counts with the most first, then by name."""
+    return tuple(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
 
 
 def _categories_of(tool_id: str) -> frozenset[str]:

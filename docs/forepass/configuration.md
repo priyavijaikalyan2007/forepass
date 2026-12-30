@@ -962,10 +962,11 @@ A code run detects the language and the kind of each file in its scope. It
 reads only each file's name, its folders, and its first 8 KiB, and it follows
 no link. It never reads your documents or `PROJECT_PROFILE.md` for this.
 
-The kinds are vendored, generated, document, test, dependency manifest, build
+The kinds are vendored, dependency manifest, generated, document, test, build
 file, and source. When two kinds fit, the first one in that list wins. A
 vendored test is vendored, and a `README.md` in a test folder is a document.
-Some examples:
+A `yarn.lock` that says it is generated is a dependency manifest. Some
+examples:
 
 - A file under `vendor/` or `third_party/` is vendored.
 - A file named `*.min.js` is generated. So is a file whose first lines say
@@ -977,8 +978,11 @@ Some examples:
   `pom.xml` and a `.csproj` file are build files.
 
 A file's suffix names its language. A file with no suffix gets its language
-from its first line, such as `#!/usr/bin/env bash`. A file that no rule names
-has no language, and the summary counts it by its suffix.
+from its first line, such as `#!/usr/bin/env bash`. A shell script whose
+first line names zsh is Zsh, since ShellCheck cannot check it. A file that no
+rule names has no language, and the summary counts it by its suffix.
+`Dockerfile`, `dockerfile`, `Containerfile.prod`, and `api.Dockerfile` are
+Dockerfiles, as hadolint reads them.
 
 `summary.md` shows the counts in "Languages and file kinds", and `run.json`
 holds them in `files`. Neither lists a file's name.
@@ -1000,6 +1004,12 @@ language = "Shell"
 
 An entry that names a language or a kind that ForePass does not know stops
 the run before any tool starts. The message lists the names it knows.
+
+A correction changes how the reports name a file. It does not change which
+files a tool reads, since each tool picks its files by their names and
+contents. So `scripts/deploy` above stays unread by ShellCheck, unless its
+first line names a shell. `not-tested.md` then lists it as an unread Shell
+file.
 
 ## The network permission
 

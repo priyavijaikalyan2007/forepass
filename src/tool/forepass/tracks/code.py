@@ -316,6 +316,10 @@ def run_code_track(
         images=guard.record(),
         files=detection,
         opengrep_claims=coverage.opengrep_claims(_default_rules_dir()),
+        templates={
+            template.path: template.engine
+            for template in templates.template_files(target_path, scope, resolved_config.template_files())
+        },
         suppressed=run_comparison.suppressed_records(report, suppressions),
         suppression_entries=run_comparison.entry_records(
             resolved_config.suppressions(), resolved_config.suppression_sources

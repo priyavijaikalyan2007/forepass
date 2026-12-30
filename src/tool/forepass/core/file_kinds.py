@@ -33,8 +33,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The kinds of a file, in the order that decides between them: a vendored test is vendored, a generated manifest is
-# generated, and a document in a test folder is a document.
+# The kinds of a file, in the order that decides between them: a vendored test is vendored, a lock file that says it
+# is generated is a dependency manifest, and a document in a test folder is a document.
 VENDORED = "vendored"
 GENERATED = "generated"
 TEST = "test"
@@ -42,7 +42,7 @@ DOCUMENT = "document"
 MANIFEST = "dependency manifest"
 BUILD = "build file"
 SOURCE = "source"
-KINDS = (VENDORED, GENERATED, DOCUMENT, TEST, MANIFEST, BUILD, SOURCE)
+KINDS = (VENDORED, MANIFEST, GENERATED, DOCUMENT, TEST, BUILD, SOURCE)
 
 # Each language with its suffixes and its exact file names. A suffix is lower case, and a name matches exactly.
 LANGUAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -66,7 +66,8 @@ LANGUAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "R": ((".r",), ()),
     "JavaScript": ((".js", ".mjs", ".cjs", ".jsx"), ()),
     "TypeScript": ((".ts", ".mts", ".cts", ".tsx"), ()),
-    "Shell": ((".sh", ".bash", ".zsh", ".ksh", ".bats"), ()),
+    "Shell": ((".sh", ".bash", ".ksh", ".bats"), ()),
+    "Zsh": ((".zsh",), ()),
     "PowerShell": ((".ps1", ".psm1", ".psd1"), ()),
     "Batch": ((".bat", ".cmd"), ()),
     "SQL": ((".sql",), ()),
@@ -105,16 +106,14 @@ LANGUAGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "Nix": ((".nix",), ()),
     "Jupyter notebook": ((".ipynb",), ()),
 }
-# A Dockerfile is often named with a suffix or a prefix, such as api.Dockerfile or Dockerfile.dev.
-_DOCKERFILE_NAME = re.compile(r"^(?:.+\.)?(?:Dockerfile|Containerfile)(?:\..+)?$")
-# An executable script with no suffix names its interpreter on its first line.
-_SHEBANGS = (
-    (re.compile(rb"^#!\s*\S*/(?:env\s+)?(?:ba|z|k|da)?sh\b"), "Shell"),
-    (re.compile(rb"^#!\s*\S*/(?:env\s+)?python[0-9.]*\b"), "Python"),
-    (re.compile(rb"^#!\s*\S*/(?:env\s+)?node\b"), "JavaScript"),
-    (re.compile(rb"^#!\s*\S*/(?:env\s+)?ruby\b"), "Ruby"),
-    (re.compile(rb"^#!\s*\S*/(?:env\s+)?pwsh\b"), "PowerShell"),
-)
+# A Dockerfile is named Dockerfile or Containerfile, in any case, with a suffix such as Dockerfile.dev, or ends in
+# .dockerfile, such as api.Dockerfile. This is the rule of the hadolint runner, and a test checks that they agree.
+_DOCKERFILE_BASES = ("dockerfile", "containerfile")
+# The shells that ShellCheck checks, as a shebang names them. A test checks it against the ShellCheck runner.
+SHELL_PROGRAMS = frozenset({"sh", "bash", "dash", "ksh", "busybox", "bats"})
+# The language of each other program that a shebang can name.
+_SHEBANG_LANGUAGES = {"zsh": "Zsh", "node": "JavaScript", "ruby": "Ruby", "pwsh": "PowerShell"}
+_PYTHON_PROGRAM = re.compile(r"^python[0-9.]*$")
 
 # Folders that hold another project's code, copied in.
 _VENDORED_FOLDERS = frozenset({"vendor", "vendored", "third_party", "third-party", "thirdparty", "external",
@@ -173,11 +172,21 @@ class Detected:
         language: The language, or None when no rule names it.
         kind: One of KINDS.
         corrected: Whether the setting file_kinds set the language or the kind.
+        found_language: The language that the detection found, before a correction. A tool picks its files by their
+            names and contents, not by the setting, so the not-tested report reads this one (#517).
+        found_kind: The kind that the detection found, before a correction.
     """
 
     language: str | None
     kind: str
     corrected: bool = False
+    found_language: str | None = None
+    found_kind: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.corrected:
+            object.__setattr__(self, "found_language", self.language)
+            object.__setattr__(self, "found_kind", self.kind)
 
 
 @dataclass(frozen=True)
@@ -240,22 +249,56 @@ def suffix_of(path: str) -> str:
     return f".{suffix.lower()}" if dot and stem else ""
 
 
+def shebang_program(head: bytes) -> str | None:
+    """Returns the program that a file's first line names after "#!", as the ShellCheck runner reads it.
+
+    `#!/usr/bin/env -S bash -e` names bash. A file with no shebang gives None.
+    """
+    first = head.split(b"\n", 1)[0][:256]
+    if not first.startswith(b"#!"):
+        return None
+    words = first[2:].decode("utf-8", errors="replace").split()
+    program = words[0].rsplit("/", 1)[-1] if words else ""
+    if program == "env":
+        rest = [word for word in words[1:] if not word.startswith("-")]
+        program = rest[0].rsplit("/", 1)[-1] if rest else ""
+    return program or None
+
+
+def is_dockerfile(name: str) -> bool:
+    """Returns whether a file name is a Dockerfile's, as the hadolint runner picks one."""
+    lowered = name.lower()
+    named = lowered in _DOCKERFILE_BASES or lowered.startswith(tuple(f"{base}." for base in _DOCKERFILE_BASES))
+    return named or lowered.endswith(".dockerfile")
+
+
 def language_of(path: str, head: bytes = b"") -> str | None:
-    """Returns the language of a file from its name, else from its first line, or None when no rule names it."""
+    """Returns the language of a file from its name, else from its first line, or None when no rule names it.
+
+    A shell script whose shebang names another shell, such as zsh, takes that shell's language.
+    """
     name = path.rsplit("/", 1)[-1]
     for language, (_suffixes, names) in LANGUAGES.items():
         if name in names:
             return language
-    if _DOCKERFILE_NAME.fullmatch(name):
+    if is_dockerfile(name):
         return "Dockerfile"
+    program = shebang_program(head)
     suffix = suffix_of(path)
     if suffix:
-        for language, (suffixes, _names) in LANGUAGES.items():
-            if suffix in suffixes:
-                return language
-        return None
-    first = head.split(b"\n", 1)[0]
-    return next((language for pattern, language in _SHEBANGS if pattern.match(first)), None)
+        found = next((language for language, (suffixes, _n) in LANGUAGES.items() if suffix in suffixes), None)
+        if found == "Shell" and program and program not in SHELL_PROGRAMS:
+            return _shebang_language(program)
+        return found
+    return _shebang_language(program) if program else None
+
+
+def _shebang_language(program: str) -> str | None:
+    if program in SHELL_PROGRAMS:
+        return "Shell"
+    if _PYTHON_PROGRAM.fullmatch(program):
+        return "Python"
+    return _SHEBANG_LANGUAGES.get(program)
 
 
 def kind_of(path: str, language: str | None, head: bytes = b"") -> str:
@@ -264,14 +307,14 @@ def kind_of(path: str, language: str | None, head: bytes = b"") -> str:
     name = path.rsplit("/", 1)[-1]
     if any(folder in _VENDORED_FOLDERS for folder in folders):
         return VENDORED
+    if _MANIFEST_NAMES.fullmatch(name):
+        return MANIFEST
     if _generated(name, language, head):
         return GENERATED
     if language in _DOCUMENT_LANGUAGES or name.split(".", 1)[0] in _DOCUMENT_NAMES:
         return DOCUMENT
     if _test(folders, name):
         return TEST
-    if _MANIFEST_NAMES.fullmatch(name):
-        return MANIFEST
     if _BUILD_NAMES.fullmatch(name):
         return BUILD
     return SOURCE
@@ -313,15 +356,15 @@ def detect(
     found: dict[str, Detected] = {}
     for path in paths:
         head = _head(root / path)
-        language = language_of(path, head)
-        kind = kind_of(path, language, head)
+        language = found_language = language_of(path, head)
+        kind = found_kind = kind_of(path, language, head)
         corrected = False
         for compiled, item in patterns:
             if any(pattern.fullmatch(path) for pattern in compiled):
                 language = item.language or language
                 kind = item.kind or kind
                 corrected = True
-        found[path] = Detected(language, kind, corrected)
+        found[path] = Detected(language, kind, corrected, found_language, found_kind)
     return Detection(found)
 
 

@@ -92,6 +92,7 @@ class RunInputs:
             them (#305).
         opengrep_claims: The languages and the categories of the Opengrep rules, from coverage.opengrep_claims, for
             the not-tested report (#517).
+        templates: The template engine of each template of the run, by path, for the not-tested report (#517).
     """
 
     started_at: dt.datetime
@@ -114,6 +115,7 @@ class RunInputs:
     finding_level: str = "high"
     files: file_kinds.Detection | None = None
     opengrep_claims: tuple = ()
+    templates: Mapping[str, str] | None = None
 
 
 def build(
@@ -151,7 +153,10 @@ def build(
         # The counts of the detected languages and kinds of the files in the scope, with no file name (#305).
         "files": inputs.files.record() if inputs.files is not None else None,
         # The categories that no check can report, and the counts of the files that no check read (#517).
-        "coverage": (examined or coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims)).record(),
+        "coverage": (
+            examined
+            or coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims, templates=inputs.templates)
+        ).record(),
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
         "images": [dict(item) for item in inputs.images],
