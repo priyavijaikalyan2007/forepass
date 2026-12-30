@@ -124,6 +124,19 @@ def test_corrections_apply_in_order_and_the_record_names_no_file(tmp_path: Path)
     }
 
 
+def test_detection_never_opens_a_prose_document(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _write(tmp_path, {
+        "README.md": "<!-- @generated -->\n", "docs/notes.txt": "x\n", "LICENSE": "MIT\n", "app.py": "x = 1\n",
+        "requirements.txt": "pip==26.3.1\n",
+    })
+    opened: list[str] = []
+    real = file_kinds._head
+    monkeypatch.setattr(file_kinds, "_head", lambda path: opened.append(path.name) or real(path))
+    found = file_kinds.detect(tmp_path, paths, matcher=glob_pattern)
+    assert sorted(opened) == ["app.py", "requirements.txt"]
+    assert found.files["README.md"].kind == file_kinds.DOCUMENT
+
+
 def test_a_link_is_read_as_nothing(tmp_path: Path) -> None:
     (tmp_path / "secret.txt").write_text("#!/bin/sh\n", encoding="utf-8")
     (tmp_path / "tool").symlink_to(tmp_path / "secret.txt")

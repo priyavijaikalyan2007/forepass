@@ -960,7 +960,8 @@ folder itself, as before.
 
 A code run detects the language and the kind of each file in its scope. It
 reads only each file's name, its folders, and its first 8 KiB, and it follows
-no link. It never reads your documents or `PROJECT_PROFILE.md` for this.
+no link. It never opens a prose document, such as a Markdown file, a text
+file, or `LICENSE`, so it knows each one by its name alone.
 
 The kinds are vendored, dependency manifest, generated, document, test, build
 file, and source. When two kinds fit, the first one in that list wins. A

@@ -10,8 +10,8 @@
 # RELATES: [[ForePassScanScope]] [[ForePassRunRecord]] [[ForePassNotTested]]
 # FLOW: the scope's files -> names, suffixes, folders, and the first bytes of each file -> the target's corrections
 #       -> a language and a kind for each file -> the counts in the report
-# SECURITY: Reads at most the first 8 KiB of each file in the scope, and follows no link. A file name is target text,
-#           so the report escapes and caps each one that it shows.
+# SECURITY: Reads at most the first 8 KiB of each file in the scope, and follows no link. It never opens a prose
+#           document, as the brief asks. A file name is target text, so a report shows only counts and safe suffixes.
 
 """Detects the language and the kind of each file of a target.
 
@@ -242,6 +242,15 @@ def safe_suffix(path: str) -> str:
     return _UNSAFE.sub("?", suffix_of(path)[:_MAX_SUFFIX]) or "(no suffix)"
 
 
+def prose(path: str) -> bool:
+    """Returns whether a file is a prose document by its name, such as README.md, notes.txt, or LICENSE."""
+    name = path.rsplit("/", 1)[-1]
+    if _MANIFEST_NAMES.fullmatch(name) or name in LANGUAGES["CMake"][1]:
+        return False
+    named = language_of(path)
+    return named in _DOCUMENT_LANGUAGES or named == "Text" or name.split(".", 1)[0] in _DOCUMENT_NAMES
+
+
 def suffix_of(path: str) -> str:
     """Returns a path's last suffix in lower case, such as ".py", or "" when its name has none."""
     name = path.rsplit("/", 1)[-1]
@@ -355,7 +364,9 @@ def detect(
     patterns = [(tuple(matcher(glob) for glob in item.paths), item) for item in corrections]
     found: dict[str, Detected] = {}
     for path in paths:
-        head = _head(root / path)
+        # The brief says that ForePass does not read a target's prose documents, so a document is known by its
+        # name alone, and its content is never opened.
+        head = b"" if prose(path) else _head(root / path)
         language = found_language = language_of(path, head)
         kind = found_kind = kind_of(path, language, head)
         corrected = False
