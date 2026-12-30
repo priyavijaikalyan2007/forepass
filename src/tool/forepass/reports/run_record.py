@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from forepass import __version__
+from forepass.core import file_kinds
 from forepass.core.configuration import ConfigFile
 from forepass.core.tool_lock import ToolLock
 from forepass.runners import base
@@ -86,6 +87,8 @@ class RunInputs:
         images: Each image that the run started: the reference, the image ID, and who started it, "scope" or a
             runner's tool (#512). The pins of tools.lock stay apart, under tools.
         finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low" (#516).
+        files: The language and the kind of each file in the run's scope, or None when the track does not detect
+            them (#305).
     """
 
     started_at: dt.datetime
@@ -106,6 +109,7 @@ class RunInputs:
     suppression_entries: Sequence[Mapping[str, object]] = ()
     images: Sequence[Mapping[str, object]] = ()
     finding_level: str = "high"
+    files: file_kinds.Detection | None = None
 
 
 def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
@@ -132,6 +136,8 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "unread_settings": list(inputs.unread_settings),
         "note_categories": list(inputs.note_categories),
         "scope": scope_record(inputs),
+        # The counts of the detected languages and kinds of the files in the scope, with no file name (#305).
+        "files": inputs.files.record() if inputs.files is not None else None,
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
         "images": [dict(item) for item in inputs.images],

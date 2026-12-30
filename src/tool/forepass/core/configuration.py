@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 
+from forepass.core import file_kinds
 from forepass.core.errors import ForePassError
 
 # The default AI exploration budget, in United States dollars, per decision D20.
@@ -197,6 +198,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     # The template settings describe the target's templates, so the lists join.
     "template_files": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "template_tags": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
+    # Corrections of the detected language or kind of files (#305). They describe the target, so the lists join.
+    "file_kinds": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "template_filters": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     "template_tests": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.APPEND),
     # The Java properties settings describe the target's message bundles and Keycloak themes.
@@ -1396,6 +1399,37 @@ class Configuration:
         """
         return self._velocity_globs("velocity_html_templates", "src/main/resources/templates/**/*.vm")
 
+    def file_kinds(self) -> tuple[file_kinds.Correction, ...]:
+        """Returns the corrections of the detected language or kind of files, in order, so a later one wins (#305).
+
+        Each entry is a table with `paths`, a list of globs relative to the target root, and a `language`, a `kind`,
+        or both. For example: {paths = ["scripts/deploy"], language = "Shell"}.
+
+        Raises:
+            ForePassError: If an entry is not such a table, or names a language or a kind that ForePass does not know.
+        """
+        value = self.raw.get("file_kinds")
+        if value is None:
+            return ()
+        example = '[[file_kinds]] with paths = ["gen/**"] and kind = "generated"'
+        corrections = []
+        for entry in _as_list("file_kinds", value):
+            if not isinstance(entry, dict) or not set(entry) <= {"paths", "language", "kind"} or "paths" not in entry:
+                raise ForePassError(f"The setting 'file_kinds' expects tables such as {example}. It got {entry!r}.")
+            paths = Configuration(raw={"file_kinds.paths": entry["paths"]})._velocity_globs(
+                "file_kinds.paths", "gen/**")
+            language, kind = entry.get("language"), entry.get("kind")
+            if language is None and kind is None:
+                raise ForePassError("Each entry of the setting 'file_kinds' sets a language, a kind, or both.")
+            if language is not None and language not in file_kinds.NAMES:
+                raise ForePassError(f"The setting 'file_kinds' names the language {language!r}, which ForePass does"
+                                    f" not know. It knows: {', '.join(file_kinds.NAMES)}.")
+            if kind is not None and kind not in file_kinds.KINDS:
+                raise ForePassError(f"The setting 'file_kinds' names the kind {kind!r}. The kinds are:"
+                                    f" {', '.join(file_kinds.KINDS)}.")
+            corrections.append(file_kinds.Correction(paths=paths, language=language, kind=kind))
+        return tuple(corrections)
+
     def _velocity_globs(self, key: str, example: str) -> tuple[str, ...]:
         """Returns a setting's list of globs relative to the target root.
 
@@ -2047,6 +2081,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
 # adds to, and a value that a layer replaces.
 _SETTING_CHECKS: dict[str, Callable[["Configuration"], object]] = {
     "suppressions": lambda config: config.suppressions(),
+    "file_kinds": lambda config: config.file_kinds(),
     "template_files": lambda config: config.template_files(),
     "template_tags": lambda config: config.template_tags(),
     "template_filters": lambda config: config.template_filters(),

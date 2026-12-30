@@ -11,6 +11,21 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-30
+
+### Added
+
+- A code run detects the language and the kind of each file in its scope, from the file system alone (#305). The kinds are vendored, generated, document, test, dependency manifest, build file, and source. `summary.md` shows the counts, and `run.json` holds them in `files`. The setting `file_kinds` corrects a wrong detection.
+
+### Fixed
+
+- A run no longer uses a self-built image that lags its folder under `containers/` (#520). Each `build.sh` labels its image with the folder's hash. A run compares that label before it starts a container, on the host or in the test VM. A stale image stops its check with a hint to build it again. On 29 December 2026, 18 images had run on their older base images, since #500 changed their Dockerfiles without a rebuild. `./test.sh scripts` checks its image in the same way.
+- The Java build and Infer images pin each Ubuntu package that apt adds or changes, by exact version, in `apt.txt` (#519). The build fails when apt changes any other package. A network test checks each publish time on Launchpad. The user approved curl 8.5.0-2ubuntu10.18, a security fix of 28 December 2026, as an exception to the seven-day rule.
+- The plpgsql_check build no longer upgrades the PostgreSQL server of the base image (#521). It fails and names the server version that the package needs. The images built before this change ran 17.12 on bases that held 17.11, and they were removed.
+- The ESLint image now installs a `package-lock.json` with `npm ci --ignore-scripts`, so each of its 99 packages is pinned by SHA-512 and no package's script runs (#519). The lock takes only versions at least seven days old. The image built on 30 December 2026 had five packages that were newer, such as minimatch 11.0.30. The template-js image runs no package's script either.
+- Each Python image now pins every package that it holds, by version and SHA-256 (#319). Its build fails on any file younger than seven days. The images install pip 26.3.1 first, which has `--uploaded-prior-to`, and keep pip's install report. The Bandit image had taken Pygments 2.21.1 at 6 days and 11 hours old. The pinned packages are now parts, so `forepass tools check` watches them. `./build.sh` checks the age of the dev extras too, and installs the pinned pip first when the pip of `.venv` is older than 26.1.
+- The watch of `forepass tools check` now reads `opendev.org`, so it checks the tag of a part hosted there, such as stevedore (#319).
+
 ## 2026-12-29
 
 ### Added
@@ -35,12 +50,6 @@ Created: 2026
 
 ### Fixed
 
-- A run no longer uses a self-built image that lags its folder under `containers/` (#520). Each `build.sh` labels its image with the folder's hash. A run compares that label before it starts a container, on the host or in the test VM. A stale image stops its check with a hint to build it again. On 29 December 2026, 18 images had run on their older base images, since #500 changed their Dockerfiles without a rebuild. `./test.sh scripts` checks its image in the same way.
-- The Java build and Infer images pin each Ubuntu package that apt adds or changes, by exact version, in `apt.txt` (#519). The build fails when apt changes any other package. A network test checks each publish time on Launchpad. The user approved curl 8.5.0-2ubuntu10.18, a security fix of 28 December 2026, as an exception to the seven-day rule.
-- The plpgsql_check build no longer upgrades the PostgreSQL server of the base image (#521). It fails and names the server version that the package needs. The images built before this change ran 17.12 on bases that held 17.11, and they were removed.
-- The ESLint image now installs a `package-lock.json` with `npm ci --ignore-scripts`, so each of its 99 packages is pinned by SHA-512 and no package's script runs (#519). The lock takes only versions at least seven days old. The image built on 30 December 2026 had five packages that were newer, such as minimatch 11.0.30. The template-js image runs no package's script either.
-- Each Python image now pins every package that it holds, by version and SHA-256 (#319). Its build fails on any file younger than seven days. The images install pip 26.3.1 first, which has `--uploaded-prior-to`, and keep pip's install report. The Bandit image had taken Pygments 2.21.1 at 6 days and 11 hours old. The pinned packages are now parts, so `forepass tools check` watches them. `./build.sh` checks the age of the dev extras too, and installs the pinned pip first when the pip of `.venv` is older than 26.1.
-- The watch of `forepass tools check` now reads `opendev.org`, so it checks the tag of a part hosted there, such as stevedore (#319).
 - A run no longer lists `min_tool_age_days` under "Settings with no effect", since the check of a Gradle release reads it.
 - The user guide no longer lists `--profile` as a common option (#516). It marks the live, cloud, artifact, explore, and pack commands as planned, and it lists the real options of each command.
 - An installed wheel now scans outside the checkout (#515). The wheel holds `tools.lock`, `tools.parts.toml`, `tools.reviewed.toml`, `config/global.toml`, the Opengrep rules, and `containers/`. ForePass reads them from its installation, or from the root of its own checkout. It never reads them from the working folder, or from any other folder above the installation. The message for a missing self-built image names its build script in the installation. The build backend is pinned to setuptools 84.2.1.

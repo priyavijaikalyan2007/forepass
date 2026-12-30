@@ -35,7 +35,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import configuration, container, output_layout, process, resources, risk_register, tool_lock
+from forepass.core import (
+    configuration, container, file_kinds, output_layout, process, resources, risk_register, tool_lock,
+)
 from forepass.core.configuration import Configuration, stricter_inline_mode
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
@@ -43,6 +45,7 @@ from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import run_comparison, run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
+from forepass.runners.code_security import templates
 from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.archunit import ArchUnitRunner
 from forepass.runners.code_security.bandit import BanditRunner
@@ -247,6 +250,10 @@ def run_code_track(
     mode = stricter_inline_mode(resolved_config.inline_suppressions(), inline_suppressions)
     scope = dataclasses.replace(_without_output(scope, target_path, root), slice_paths=slice_paths)
     in_slice = scan_scope.ScanScope(slice_paths=slice_paths)
+    # The language and the kind of each file in the scope, from the file system alone, with the target's
+    # corrections (#305).
+    detection = file_kinds.detect(target_path, scan_scope.scoped_files(target_path, scope),
+                                  resolved_config.file_kinds(), matcher=templates.glob_pattern)
     context = base.RunnerContext(target_path=target_path, layout=layout, inline_suppressions=mode, scope=scope)
     emit = progress if progress is not None else _no_progress
     results: list[base.RunnerResult] = []
@@ -307,6 +314,7 @@ def run_code_track(
         run_slice=run_slice,
         baseline=chosen.record,
         images=guard.record(),
+        files=detection,
         suppressed=run_comparison.suppressed_records(report, suppressions),
         suppression_entries=run_comparison.entry_records(
             resolved_config.suppressions(), resolved_config.suppression_sources

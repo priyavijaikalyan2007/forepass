@@ -41,7 +41,7 @@ such as `mutate/all/gradle-dists/`. See
 |---|---|---|
 | `findings.sarif` | Tools | All findings in one SARIF file, with fingerprints and the baseline state of each finding |
 | `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
-| `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, and each setting with no effect yet. The status of each runner |
+| `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, the languages and file kinds, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, the tool's message, and a suggested remedy. The section "The agent brief" describes it |
 | `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that wait for a setting, the checks that your settings disable, and the checks with nothing to check |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
@@ -191,6 +191,7 @@ runner reported can reach it.
 | `unread_settings` | Each setting that a configuration file set and that no command reads yet, such as `budget`. Such a setting changed nothing |
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run omitted |
+| `files` | The counts of the files in the scope of a code run: `languages`, `kinds`, and `no_language` by suffix. `corrected` counts the files that the setting `file_kinds` changed. It holds no file name. A mutate or fuzz run has `null` |
 | `scope.exclude_patterns` | The patterns of the setting `exclude_patterns` |
 | `scope.forepass_ignore_files` | Each `.forepassignore` file in the target, relative to its root |
 | `scope.pattern_paths` | How many files and folders the patterns of those files and that setting omitted. A folder whose files all match counts once |

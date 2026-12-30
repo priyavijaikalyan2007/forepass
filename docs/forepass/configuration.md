@@ -144,6 +144,7 @@ This rule stops one global file from widening access to every target.
 | `container_runtime` | Neutral | Global or per-target | A later layer replaces the value. The variable `FOREPASS_CONTAINER_RUNTIME` wins over both |
 | `template_files` | Neutral | Global or per-target | The lists join |
 | `template_tags` | Neutral | Global or per-target | The lists join |
+| `file_kinds` | Neutral | Global or per-target | The lists join |
 | `template_filters` | Neutral | Global or per-target | The lists join |
 | `template_tests` | Neutral | Global or per-target | The lists join |
 | `message_format_files` | Neutral | Global or per-target | The lists join |
@@ -954,6 +955,51 @@ folder's name holds a short hash of the slice's paths. A run of a slice
 compares only with the last run of the same slice. So it never reports a
 finding of another slice as fixed. A run of the whole target keeps the output
 folder itself, as before.
+
+## Languages and file kinds
+
+A code run detects the language and the kind of each file in its scope. It
+reads only each file's name, its folders, and its first 8 KiB, and it follows
+no link. It never reads your documents or `PROJECT_PROFILE.md` for this.
+
+The kinds are vendored, generated, document, test, dependency manifest, build
+file, and source. When two kinds fit, the first one in that list wins. A
+vendored test is vendored, and a `README.md` in a test folder is a document.
+Some examples:
+
+- A file under `vendor/` or `third_party/` is vendored.
+- A file named `*.min.js` is generated. So is a file whose first lines say
+  "Code generated" or "DO NOT EDIT", and a script with a line longer than
+  1,000 characters.
+- `test_app.py`, `app_test.go`, `AppTest.java`, `app.spec.ts`, and any file
+  under `tests/` or a `.Tests` project folder are tests.
+- `package-lock.json` and `requirements-dev.txt` are dependency manifests.
+  `pom.xml` and a `.csproj` file are build files.
+
+A file's suffix names its language. A file with no suffix gets its language
+from its first line, such as `#!/usr/bin/env bash`. A file that no rule names
+has no language, and the summary counts it by its suffix.
+
+`summary.md` shows the counts in "Languages and file kinds", and `run.json`
+holds them in `files`. Neither lists a file's name.
+
+When a detection is wrong, correct it with the setting `file_kinds` in
+`forepass.toml`. Each entry has `paths`, a list of globs relative to the
+target root, and a `language`, a `kind`, or both. A later entry wins over an
+earlier one. For example:
+
+```toml
+[[file_kinds]]
+paths = ["src/generated/**"]
+kind = "generated"
+
+[[file_kinds]]
+paths = ["scripts/deploy"]
+language = "Shell"
+```
+
+An entry that names a language or a kind that ForePass does not know stops
+the run before any tool starts. The message lists the names it knows.
 
 ## The network permission
 

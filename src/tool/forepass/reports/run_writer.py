@@ -21,10 +21,11 @@ instructions/LANGUAGE.md.
 """
 
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import file_kinds, sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
@@ -163,12 +164,45 @@ def _summary_markdown(
     lines += _entry_lines(compared)
     lines += _accepted_risk_lines(report, inputs)
     lines += _scope_lines(inputs)
+    lines += file_kind_lines(inputs.files)
     lines += _findings_lines(merged)
     lines += ["## Runners", "", "| Tool | Status | Complete | Note |", "|---|---|---|---|"]
     for result in results:
         lines.append(f"| {result.tool_id} | {result.status.name} | {_completeness(result)} | {_cell(result.message)} |")
     lines.append("")
     return "\n".join(lines)
+
+
+# The most suffixes with no language that the summary names. run.json counts each one.
+_MAX_SUFFIXES = 20
+# The characters of a suffix that the summary shows. Each other one shows as a question mark.
+_SUFFIX_MARK = re.compile(r"[^\w.+()-]")
+
+
+def file_kind_lines(detection: file_kinds.Detection | None) -> list[str]:
+    """Builds the summary lines of the languages and the kinds of the files in the scope (#305)."""
+    if detection is None:
+        return []
+    lines = ["## Languages and file kinds", ""]
+    if not detection.files:
+        return [*lines, "The scope holds no file.", ""]
+    lines.append(f"ForePass detected these from the {len(detection.files)} file(s) in the scope, by their names, their"
+                 " folders, and their first bytes. The setting file_kinds corrects a wrong detection.")
+    lines += ["", "| Language | Files |", "|---|---|"]
+    lines += [f"| {language} | {count} |" for language, count in detection.languages()]
+    unnamed = detection.unnamed()
+    if unnamed:
+        shown = unnamed[:_MAX_SUFFIXES]
+        # A suffix is target text, so only word characters, dots, plus signs, and dashes show (#517).
+        names = ", ".join(f"{_SUFFIX_MARK.sub('?', suffix[:40])} ({count})" for suffix, count in shown)
+        more = f", and {len(unnamed) - len(shown)} more" if len(unnamed) > len(shown) else ""
+        lines += ["", f"No language rule names {sum(count for _s, count in unnamed)} file(s): {names}{more}."]
+    lines += ["", "| Kind | Files |", "|---|---|"]
+    lines += [f"| {kind} | {count} |" for kind, count in detection.kinds()]
+    if detection.corrected():
+        lines += ["", f"The setting file_kinds set the language or the kind of {detection.corrected()} file(s)."]
+    lines.append("")
+    return lines
 
 
 def _pattern_lines(scope: ScanScope) -> list[str]:
