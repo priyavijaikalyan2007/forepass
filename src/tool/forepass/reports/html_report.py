@@ -24,6 +24,7 @@ from html import escape
 
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import MergedFinding, NormalizationReport
+from forepass.reports import coverage
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
@@ -69,13 +70,20 @@ th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--lin
 """
 
 
-def render(report: NormalizationReport, results: Sequence[base.RunnerResult], *, run_id: str) -> str:
+def render(
+    report: NormalizationReport,
+    results: Sequence[base.RunnerResult],
+    *,
+    run_id: str,
+    examined: coverage.Coverage | None = None,
+) -> str:
     """Renders the run as a self-contained HTML document.
 
     Args:
         report: The normalized findings for the run.
         results: The raw runner results, used for the not-tested section.
         run_id: The run identifier, shown in the title and heading.
+        examined: What the run examined, for the categories that no check examined and the unread files (#517).
 
     Returns:
         The complete HTML document as a string.
@@ -93,6 +101,7 @@ def render(report: NormalizationReport, results: Sequence[base.RunnerResult], *,
         _findings_section(report.merged()),
         _suppressions_section(report),
         _not_tested_section(results),
+        _coverage_section(examined) if examined is not None else "",
         "</main></body></html>",
     ]
     return "\n".join(parts)
@@ -192,6 +201,24 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
             f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in chosen
         )
         parts.append(f"<h2>Checks that your settings disable</h2><ul>{items}</ul>")
+    return "".join(parts)
+
+
+def _coverage_section(examined: coverage.Coverage) -> str:
+    """Renders the categories that no check examined, the count of unread files, and the race limit (#517)."""
+    missing = examined.unexamined()
+    items = "".join(f"<li>{escape(row.number)}, {escape(row.name)}</li>" for row in missing)
+    parts = [
+        "<h2>Categories that no check examined</h2>",
+        f"<ul>{items}</ul>" if missing else "<p>A check of this run can report each of the 19 categories.</p>",
+    ]
+    if examined.unread is not None and examined.unread_total:
+        languages = ", ".join(f"{escape(name)} ({count})" for name, count in examined.unread) or "none"
+        parts.append(
+            f"<h2>Files that no check read</h2><p>{examined.unread_total} file(s). By language: {languages}."
+            " not-tested.md lists the rest by suffix, and the checks of each category.</p>"
+        )
+    parts.append(f"<h2>The race-detection limit</h2><p>{escape(coverage.RACE_LIMIT)}</p>")
     return "".join(parts)
 
 

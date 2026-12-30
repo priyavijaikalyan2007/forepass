@@ -1,0 +1,333 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: a93849c5-6989-470a-bf9f-b6745e636fa7
+# Created: 2026
+
+# COMPONENT: ForePassCoverage
+# PURPOSE: Works out which categories, languages, and assets a run did not examine, for not-tested.md (#517).
+# RELATES: [[ForePassFileKinds]] [[ForePassCategories]] [[ForePassNotTested]]
+# FLOW: each runner's result + its declared files and categories + the detected files -> the categories that a check
+#       ran for, and the files that no check read
+# SECURITY: Reads only the bundled Opengrep rules. A file name is target text, so the report shows only counts and
+#           the safe characters of a suffix.
+
+"""Works out what a run did not examine.
+
+The brief asks `not-tested.md` to name "the categories, languages, and assets
+that the run did not examine". This module declares, for each check, the files
+that it reads and the categories that it can report. A check counts only when
+it ran. A check that ran but could not read some files counts in part, and
+those files count as unread.
+
+A check that reads every file, such as a secret scanner, says nothing about a
+language, so it claims no file. Its categories still count. A check that
+claims files counts for a category only when it read a file of that
+category's claim. Opengrep's rules name their languages, so its claims come
+from the rule files.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from forepass.core import file_kinds, safe_yaml
+from forepass.normalizer import categories
+from forepass.runners import base
+
+# The tools whose findings a runner reports, where they differ from the runner's own name.
+FINDING_TOOLS: dict[str, tuple[str, ...]] = {
+    "template-js": ("nunjucks", "handlebars", "ejs-lint"),
+}
+
+# The file names of a Docker Compose file, as the Compose runner reads them. A test checks it against the runner.
+COMPOSE_NAME = re.compile(r"^(?:docker-)?compose(?:\.[A-Za-z0-9_.-]+)?\.ya?ml$", re.IGNORECASE)
+# The suffixes of a shell script that ShellCheck reads. A test checks it against the runner.
+SHELL_SUFFIXES = (".sh", ".bash", ".bats")
+# The suffixes of a file that OWASP Dependency-Check reads as an archive. A test checks it against the runner.
+ARCHIVE_SUFFIXES = (".jar", ".war", ".ear", ".aar")
+
+
+def _name(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
+
+
+@dataclass(frozen=True)
+class Claim:
+    """The files that a check reads.
+
+    A file is read when its language is one of `languages` or its kind is one of `kinds`, and `path` accepts it.
+    A claim with no language, no kind, and no path reads no file.
+
+    Attributes:
+        languages: The languages of the files, as file_kinds names them.
+        kinds: The kinds of the files.
+        path: A test of the file's target-relative path, or None for any path.
+        categories: The categories of this claim, when they differ from the check's own, as for Opengrep.
+    """
+
+    languages: frozenset[str] = frozenset()
+    kinds: frozenset[str] = frozenset()
+    path: Callable[[str], bool] | None = None
+    categories: frozenset[str] | None = None
+
+    def reads(self, path: str, detected: file_kinds.Detected) -> bool:
+        """Returns whether the check reads a file."""
+        if not self.languages and not self.kinds and self.path is None:
+            return False
+        typed = not self.languages and not self.kinds
+        typed = typed or detected.language in self.languages or detected.kind in self.kinds
+        return typed and (self.path is None or self.path(path))
+
+
+def _langs(*names: str) -> Claim:
+    return Claim(languages=frozenset(names))
+
+
+_JAVA = _langs("Java")
+_NOTHING = Claim()
+
+# The files that each check reads. A check that is not here reads no file of its own, so a language counts as unread
+# unless another check reads it. A test checks that each runner of each track is here.
+CLAIMS: dict[str, tuple[Claim, ...]] = {
+    # actionlint reads the workflows of each project folder, in its .github/workflows/.
+    "actionlint": (
+        Claim(languages=frozenset({"YAML"}), path=lambda p: p.split("/")[-3:-1] == [".github", "workflows"]),
+    ),
+    "archunit": (_JAVA,),
+    "bandit": (_langs("Python"),),
+    # The Cloud Run check picks a YAML file by its content, which the claim cannot see.
+    "cloud-run": (_NOTHING,),
+    "compose": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
+    "dclint": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
+    "kics": (Claim(path=lambda p: bool(COMPOSE_NAME.fullmatch(_name(p)))),),
+    "dependabot-coverage": (Claim(path=lambda p: p in (".github/dependabot.yml", ".github/dependabot.yaml")),),
+    "dependency-check": (
+        Claim(path=lambda p: _name(p) == "pom.xml" or _name(p).startswith("build.gradle")
+              or p.lower().endswith(ARCHIVE_SUFFIXES)),
+    ),
+    # The secret scanners read every file, so they say nothing about a language.
+    "detect-secrets": (_NOTHING,),
+    "gitleaks": (_NOTHING,),
+    "trufflehog": (_NOTHING,),
+    "forepass": (_NOTHING,),
+    "djlint": (_langs("Jinja", "Nunjucks", "Handlebars"),),
+    # Roslyn analyzers read C# and Visual Basic. They do not read F#.
+    "dotnet": (_langs("C#", "Visual Basic"),),
+    "errorprone": (_JAVA,),
+    "eslint": (_langs("JavaScript", "TypeScript"),),
+    "freemarker": (_langs("FreeMarker"),),
+    "freemarker-template": (_langs("FreeMarker"),),
+    "hadolint": (_langs("Dockerfile"),),
+    "infer": (_JAVA,),
+    # The JaCoCo import reads the target's coverage report, not its code.
+    "jacoco": (_NOTHING,),
+    "java-build": (_NOTHING,),
+    "java-properties": (_langs("Java properties"),),
+    "java-services": (Claim(path=lambda p: "META-INF/services/" in p),),
+    "jdeps": (_JAVA,),
+    "jinja": (_langs("Jinja"),),
+    # The version check reads names in build files and images, not a whole file.
+    "keycloak-version": (_NOTHING,),
+    "maven-build": (Claim(path=lambda p: _name(p) == "pom.xml" or p.startswith(".mvn/") or "/.mvn/" in p),),
+    "osv-scanner": (Claim(kinds=frozenset({file_kinds.MANIFEST})),),
+    "plpgsql_check": (_langs("SQL"),),
+    "pmd": (_JAVA,),
+    "ruff": (_langs("Python"),),
+    "shellcheck": (Claim(languages=frozenset({"Shell"}),
+                         path=lambda p: "." not in _name(p) or p.lower().endswith(SHELL_SUFFIXES)),),
+    "spotbugs": (_JAVA,),
+    "sqlfluff": (_langs("SQL"),),
+    "template-js": (_langs("Nunjucks", "Handlebars", "EJS"),),
+    "velocity": (_langs("Velocity"),),
+    "velocity-template": (_langs("Velocity"),),
+    "pit": (_JAVA,),
+    "jazzer": (_JAVA,),
+}
+
+# Opengrep's names of languages, as its rules write them, with the names of file_kinds. "generic" and "regex" rules
+# read any file that their paths select, so they claim no language.
+_OPENGREP_LANGUAGES = {
+    "python": "Python", "py": "Python", "java": "Java", "go": "Go", "golang": "Go", "javascript": "JavaScript",
+    "js": "JavaScript", "typescript": "TypeScript", "ts": "TypeScript", "csharp": "C#", "c#": "C#",
+    "kotlin": "Kotlin", "kt": "Kotlin", "scala": "Scala", "ruby": "Ruby", "php": "PHP", "rust": "Rust",
+    "swift": "Swift", "c": "C", "cpp": "C++", "c++": "C++", "bash": "Shell", "sh": "Shell", "yaml": "YAML",
+    "json": "JSON", "dockerfile": "Dockerfile", "docker": "Dockerfile", "html": "HTML", "terraform": "Terraform",
+    "hcl": "HCL", "lua": "Lua", "dart": "Dart", "r": "R",
+}
+
+# The kinds of asset beyond the source tree, each with the command that will examine it. None of them runs yet.
+ASSETS = (
+    ("A running service, such as a live URL", "forepass live"),
+    ("A cloud account", "forepass cloud"),
+    ("A built package, such as an app or a container image", "forepass artifact"),
+    ("AI exploration of a running service", "forepass explore"),
+)
+
+RACE_LIMIT = (
+    "No check finds a data race. No tool at level L1 in any language detects one, as the design brief records."
+    " A concurrency rule that a check reports, in category 4, finds a pattern such as a missing lock. It does not"
+    " prove that the code is free of races."
+)
+
+
+def opengrep_claims(rules_dir: Path) -> tuple[Claim, ...]:
+    """Returns a claim for each language of the Opengrep rules, with the categories of that language's rules."""
+    mapping = categories.opengrep_category_map(rules_dir)
+    by_language: dict[str, set[str]] = {}
+    if rules_dir.is_dir():
+        for path in sorted(rules_dir.rglob("*")):
+            if path.suffix not in (".yaml", ".yml") or not path.is_file():
+                continue
+            for rule in _rules(path):
+                category = mapping.category_of("opengrep", str(rule.get("id", "")))
+                for language in rule.get("languages") or ():
+                    name = _OPENGREP_LANGUAGES.get(str(language).lower())
+                    if name and category:
+                        by_language.setdefault(name, set()).add(category)
+    return tuple(
+        Claim(languages=frozenset({language}), categories=frozenset(found))
+        for language, found in sorted(by_language.items())
+    )
+
+
+def _rules(path: Path) -> list[dict]:
+    try:
+        loaded = safe_yaml.load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return []
+    rules = loaded.get("rules") if isinstance(loaded, dict) else None
+    return [rule for rule in rules if isinstance(rule, dict)] if isinstance(rules, list) else []
+
+
+@dataclass(frozen=True)
+class CategoryRow:
+    """One category of the taxonomy, with the checks of the run that can report it.
+
+    Attributes:
+        number: The category number, such as "1".
+        name: The category name.
+        checks: Each check that ran and can report the category. A check that could not read some files ends in
+            " (in part)".
+        languages: The languages of the files that those checks read.
+    """
+
+    number: str
+    name: str
+    checks: tuple[str, ...]
+    languages: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """What a run examined and did not examine.
+
+    Attributes:
+        categories: A row for each of the 19 categories.
+        unread: The languages of the files that no check read, with their counts. None when the run did not detect
+            its files.
+        unread_suffixes: The suffixes of the unread files that no rule names a language for, with their counts.
+        unread_total: The number of files that no check read.
+    """
+
+    categories: tuple[CategoryRow, ...]
+    unread: tuple[tuple[str, int], ...] | None = None
+    unread_suffixes: tuple[tuple[str, int], ...] = ()
+    unread_total: int = 0
+
+    def unexamined(self) -> list[CategoryRow]:
+        """Returns the categories that no check of the run can report."""
+        return [row for row in self.categories if not row.checks]
+
+    def record(self) -> dict:
+        """Returns the coverage for run.json, with counts and no file name."""
+        return {
+            "unexamined_categories": [row.number for row in self.unexamined()],
+            "categories": {
+                row.number: {"checks": list(row.checks), "languages": list(row.languages)} for row in self.categories
+            },
+            "unread_files": self.unread_total if self.unread is not None else None,
+            "unread_languages": dict(self.unread) if self.unread is not None else None,
+            "unread_no_language": dict(self.unread_suffixes),
+        }
+
+
+def assess(
+    results: Sequence[base.RunnerResult],
+    detection: file_kinds.Detection | None = None,
+    *,
+    opengrep: tuple[Claim, ...] = (),
+) -> Coverage:
+    """Works out what a run examined from the results of its checks and the detected files.
+
+    Args:
+        results: The result of each runner.
+        detection: The detected files of the run's scope, or None when the run did not detect them.
+        opengrep: The claims of the Opengrep rules, from opengrep_claims.
+    """
+    ran = [result for result in results if result.status is base.RunnerStatus.RAN]
+    files = detection.files if detection is not None else {}
+    read: set[str] = set()
+    checks_of: dict[str, list[str]] = {number: [] for number in categories.CATEGORY_NAMES}
+    languages_of: dict[str, set[str]] = {number: set() for number in categories.CATEGORY_NAMES}
+    for result in ran:
+        claims = opengrep if result.tool_id == "opengrep" else CLAIMS.get(result.tool_id, ())
+        own = _categories_of(result.tool_id)
+        partial = base.incomplete(result)
+        label = f"{result.tool_id} (in part)" if partial else result.tool_id
+        # A check that claims files counts for a category only when a claim of that category read one, so Opengrep's
+        # Java rules do not count on a target with no Java. A check that claims no file, such as a secret scanner,
+        # counts for each of its categories. So does each check of a run that did not detect its files.
+        claimed = set(own) if detection is None or all(claim == _NOTHING for claim in claims) else set()
+        for claim in claims:
+            claim_categories = claim.categories if claim.categories is not None else own
+            if detection is None:
+                claimed |= claim_categories
+            for path, detected in files.items():
+                if _unchecked(path, result) or not claim.reads(path, detected):
+                    continue
+                read.add(path)
+                claimed |= claim_categories
+                for number in claim_categories:
+                    if detected.language:
+                        languages_of[number].add(detected.language)
+        for number in claimed:
+            checks_of[number].append(label)
+    rows = tuple(
+        CategoryRow(number, name, tuple(sorted(checks_of[number])), tuple(sorted(languages_of[number])))
+        for number, name in categories.CATEGORY_NAMES.items()
+    )
+    if detection is None:
+        return Coverage(categories=rows)
+    unread = [path for path in files if path not in read]
+    languages = Counter(files[path].language for path in unread if files[path].language)
+    suffixes = Counter(file_kinds.safe_suffix(path) for path in unread if not files[path].language)
+    return Coverage(
+        categories=rows,
+        unread=tuple(sorted(languages.items(), key=lambda pair: (-pair[1], pair[0]))),
+        unread_suffixes=tuple(sorted(suffixes.items(), key=lambda pair: (-pair[1], pair[0]))),
+        unread_total=len(unread),
+    )
+
+
+def _categories_of(tool_id: str) -> frozenset[str]:
+    """Returns the categories that a runner's findings can have."""
+    if tool_id == "opengrep":
+        return frozenset()
+    tools: Iterable[str] = FINDING_TOOLS.get(tool_id, (tool_id,))
+    return frozenset().union(*(categories.tool_categories(tool) for tool in tools))
+
+
+def _unchecked(path: str, result: base.RunnerResult) -> bool:
+    """Returns whether a runner named a file, or a folder that holds it, as unchecked."""
+    for item in result.unchecked_paths:
+        if item == "/" or item == path or (item.endswith("/") and path.startswith(item)):
+            return True
+    return False

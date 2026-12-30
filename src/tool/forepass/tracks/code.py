@@ -43,7 +43,7 @@ from forepass.core.errors import ForePassError
 from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
-from forepass.reports import run_comparison, run_record, run_writer
+from forepass.reports import coverage, run_comparison, run_record, run_writer
 from forepass.runners import base, exclusions, scan_scope
 from forepass.runners.code_security import templates
 from forepass.runners.code_security.actionlint import ActionlintRunner
@@ -315,6 +315,7 @@ def run_code_track(
         baseline=chosen.record,
         images=guard.record(),
         files=detection,
+        opengrep_claims=coverage.opengrep_claims(_default_rules_dir()),
         suppressed=run_comparison.suppressed_records(report, suppressions),
         suppression_entries=run_comparison.entry_records(
             resolved_config.suppressions(), resolved_config.suppression_sources

@@ -21,7 +21,6 @@ instructions/LANGUAGE.md.
 """
 
 import json
-import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -29,7 +28,7 @@ from forepass.core import file_kinds, sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
-from forepass.reports import agent_brief, diff_report, html_report, run_comparison, run_record
+from forepass.reports import agent_brief, coverage, diff_report, html_report, run_comparison, run_record
 from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
 
@@ -73,11 +72,17 @@ def write_run(
         written["unchecked"] = _write(layout, "unchecked", _entries_sarif(report.unchecked_entries))
     written["summary"] = _write(layout, "summary", _summary_markdown(report, results, inputs, compared))
     written["agent_brief"] = _write(layout, "agent_brief", agent_brief.render(report))
-    written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results))
+    # What the run did not examine: the categories, the files, and the assets (#517).
+    examined = coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims)
+    written["not_tested"] = _write(layout, "not_tested", _not_tested_markdown(results, examined))
     written["diff"] = _write(layout, "diff", diff_report.render_comparison(compared))
-    written["report"] = _write(layout, "report", html_report.render(report, results, run_id=layout.run_id))
+    written["report"] = _write(
+        layout, "report", html_report.render(report, results, run_id=layout.run_id, examined=examined)
+    )
     # run.json hashes every other file, so it is written last.
-    record = run_record.build(inputs, run_id=layout.run_id, run_dir=layout.run_dir, results=results)
+    record = run_record.build(
+        inputs, run_id=layout.run_id, run_dir=layout.run_dir, results=results, examined=examined
+    )
     written["run"] = _write(layout, "run", record, atomic=True)
     return written
 
@@ -175,8 +180,6 @@ def _summary_markdown(
 
 # The most suffixes with no language that the summary names. run.json counts each one.
 _MAX_SUFFIXES = 20
-# The characters of a suffix that the summary shows. Each other one shows as a question mark.
-_SUFFIX_MARK = re.compile(r"[^\w.+()-]")
 
 
 def file_kind_lines(detection: file_kinds.Detection | None) -> list[str]:
@@ -193,8 +196,8 @@ def file_kind_lines(detection: file_kinds.Detection | None) -> list[str]:
     unnamed = detection.unnamed()
     if unnamed:
         shown = unnamed[:_MAX_SUFFIXES]
-        # A suffix is target text, so only word characters, dots, plus signs, and dashes show (#517).
-        names = ", ".join(f"{_SUFFIX_MARK.sub('?', suffix[:40])} ({count})" for suffix, count in shown)
+        # file_kinds shows only the safe characters of a suffix, since it is target text.
+        names = ", ".join(f"{suffix} ({count})" for suffix, count in shown)
         more = f", and {len(unnamed) - len(shown)} more" if len(unnamed) > len(shown) else ""
         lines += ["", f"No language rule names {sum(count for _s, count in unnamed)} file(s): {names}{more}."]
     lines += ["", "| Kind | Files |", "|---|---|"]
@@ -362,8 +365,12 @@ def _location(finding) -> str:
 _MAX_UNCHECKED = 50
 
 
-def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
-    """Lists what the run did not check: each incomplete check with its files and units, and each skip (#503)."""
+def _not_tested_markdown(results: Sequence[base.RunnerResult], examined: coverage.Coverage | None = None) -> str:
+    """Lists what the run did not check: each incomplete check with its files and units, and each skip (#503).
+
+    It also names each category that no check of the run can report, the files that no check read, the assets
+    beyond the source tree, and the race-detection limit (#517).
+    """
     lines = ["# What this run did not test", ""]
     incomplete = [result for result in results if base.incomplete(result)]
     waiting = [result for result in results if base.awaits_setting(result)]
@@ -408,7 +415,58 @@ def _not_tested_markdown(results: Sequence[base.RunnerResult]) -> str:
         lines += ["## Checks with nothing to check", ""]
         lines += [f"- {result.tool_id}: {result.message}" for result in no_input]
         lines.append("")
+    if examined is not None:
+        lines += coverage_lines(examined)
     return "\n".join(lines)
+
+
+def coverage_lines(examined: coverage.Coverage) -> list[str]:
+    """Builds the not-tested lines of the categories, the unread files, the assets, and the race limit (#517)."""
+    missing = examined.unexamined()
+    lines = ["## Categories that no check examined", ""]
+    if missing:
+        lines.append(f"No check of this run can report a finding in {len(missing)} of the 19 categories:")
+        lines += ["", *[f"- {row.number}, {row.name}" for row in missing], ""]
+    else:
+        lines += ["A check of this run can report each of the 19 categories.", ""]
+    lines += [
+        "## Checks by category",
+        "",
+        "Each row names the checks that ran and can report the category, and the languages of the files that they"
+        " read. A check ran, but that does not mean it covers each defect of the category. A language of the"
+        " target that a row does not name had no check of that category.",
+        "",
+        "| Category | Checks that ran | Languages read |",
+        "|---|---|---|",
+    ]
+    for row in examined.categories:
+        checks = ", ".join(row.checks) or "None"
+        languages = ", ".join(row.languages) or "None"
+        lines.append(f"| {row.number}, {row.name} | {checks} | {languages} |")
+    lines.append("")
+    if examined.unread is not None:
+        lines += ["## Files that no check read", ""]
+        if not examined.unread_total:
+            lines += ["A check of this run read each file in the scope by its language.", ""]
+        else:
+            lines.append(
+                f"No check of this run read {examined.unread_total} file(s) of the scope by its language. A secret"
+                " scanner reads every file, so it is not counted here."
+            )
+            lines += ["", "| Language | Files |", "|---|---|"]
+            lines += [f"| {language} | {count} |" for language, count in examined.unread]
+            if examined.unread_suffixes:
+                shown = examined.unread_suffixes[:_MAX_SUFFIXES]
+                names = ", ".join(f"{suffix} ({count})" for suffix, count in shown)
+                more = len(examined.unread_suffixes) - len(shown)
+                lines.append(f"| No language, by suffix: {names}{f', and {more} more' if more else ''} |"
+                             f" {sum(count for _s, count in examined.unread_suffixes)} |")
+            lines.append("")
+    lines += ["## Assets that the run did not examine", ""]
+    lines.append("This run read only the source tree. These commands are planned, and none ran:")
+    lines += ["", *[f"- {asset}: `{command}`" for asset, command in coverage.ASSETS], ""]
+    lines += ["## The race-detection limit", "", coverage.RACE_LIMIT, ""]
+    return lines
 
 
 def _entry_lines(compared: run_comparison.RunComparison) -> list[str]:

@@ -33,6 +33,7 @@ from forepass import __version__
 from forepass.core import file_kinds
 from forepass.core.configuration import ConfigFile
 from forepass.core.tool_lock import ToolLock
+from forepass.reports import coverage
 from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
 
@@ -89,6 +90,8 @@ class RunInputs:
         finding_level: The lowest level of a new finding that fails the run: "high", "medium", or "low" (#516).
         files: The language and the kind of each file in the run's scope, or None when the track does not detect
             them (#305).
+        opengrep_claims: The languages and the categories of the Opengrep rules, from coverage.opengrep_claims, for
+            the not-tested report (#517).
     """
 
     started_at: dt.datetime
@@ -110,9 +113,17 @@ class RunInputs:
     images: Sequence[Mapping[str, object]] = ()
     finding_level: str = "high"
     files: file_kinds.Detection | None = None
+    opengrep_claims: tuple = ()
 
 
-def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[base.RunnerResult]) -> str:
+def build(
+    inputs: RunInputs,
+    *,
+    run_id: str,
+    run_dir: Path,
+    results: Sequence[base.RunnerResult],
+    examined: coverage.Coverage | None = None,
+) -> str:
     """Builds the run record as JSON text.
 
     Args:
@@ -120,6 +131,7 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         run_id: The run identifier.
         run_dir: The run directory. Each file in it, except run.json, is hashed.
         results: The result of each runner, for its status.
+        examined: What the run examined, from coverage.assess, or None to work it out from the results (#517).
 
     Returns:
         The JSON text of run.json.
@@ -138,6 +150,8 @@ def build(inputs: RunInputs, *, run_id: str, run_dir: Path, results: Sequence[ba
         "scope": scope_record(inputs),
         # The counts of the detected languages and kinds of the files in the scope, with no file name (#305).
         "files": inputs.files.record() if inputs.files is not None else None,
+        # The categories that no check can report, and the counts of the files that no check read (#517).
+        "coverage": (examined or coverage.assess(results, inputs.files, opengrep=inputs.opengrep_claims)).record(),
         "target": target_identity(inputs.target_path),
         "tools": _tools(inputs.lock),
         "images": [dict(item) for item in inputs.images],

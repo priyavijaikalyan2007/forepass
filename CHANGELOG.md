@@ -16,6 +16,7 @@ Created: 2026
 ### Added
 
 - A code run detects the language and the kind of each file in its scope, from the file system alone (#305). The kinds are vendored, generated, document, test, dependency manifest, build file, and source. `summary.md` shows the counts, and `run.json` holds them in `files`. The setting `file_kinds` corrects a wrong detection.
+- `not-tested.md` names the categories, the languages, and the assets that a run did not examine (#517). It names each category that no check of the run can report, with the checks and languages of each category. It counts the files that no check read, by language. It names the planned commands for services, cloud accounts, and packages, and the race-detection limit. `report.html` and `run.json` carry the same facts.
 
 ### Fixed
 

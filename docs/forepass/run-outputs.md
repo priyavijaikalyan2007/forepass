@@ -43,9 +43,9 @@ such as `mutate/all/gradle-dists/`. See
 | `unchecked.sarif` | Tools | The earlier findings that this run did not look for. Only a run with such findings writes it |
 | `summary.md` | People | Counts by state, level, and category, and the findings. The active suppressions, the scan scope, the languages and file kinds, and each setting with no effect yet. The status of each runner |
 | `agent-brief.md` | Coding agents | Findings grouped by fix, each with file, line, rule, the tool's message, and a suggested remedy. The section "The agent brief" describes it |
-| `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that wait for a setting, the checks that your settings disable, and the checks with nothing to check |
+| `not-tested.md` | People and testers | Each check that did not complete, with each file and unit that it did not read. Then the checks that wait for a setting, the checks that your settings disable, and the checks with nothing to check. Then the categories, the languages, and the assets that the run did not examine, and the race-detection limit |
 | `diff.md` | People | The change from the baseline, by state. The section "Compare two runs" describes it |
-| `report.html` | People | A self-contained HTML view of the run |
+| `report.html` | People | A self-contained HTML view of the run. It names the categories that no check examined, and counts the files that no check read |
 | `run.json` | Tools and auditors | The run record. The next section describes it |
 
 ## Exit status
@@ -95,6 +95,32 @@ exception, as the section "The agent brief" describes. A report names the tool, 
 that failed, the exit status, and what to do next. Where a strict pattern
 matches, it also names a plain value, such as a Maven goal, a Gradle task, or a
 file and line.
+
+## What the run did not examine
+
+A clean run says only that its checks found nothing. `not-tested.md` says what
+those checks did not look at, in four parts:
+
+- "Categories that no check examined" names each of the 19 categories that no
+  check of the run can report. A table then shows, for each category, the
+  checks that ran and the languages of the files that they read. A check that
+  ran does not cover each defect of its category.
+- "Files that no check read" counts the files of the scope that no check read
+  by their language. An example is a Rust file, since no check reads Rust. A
+  file with no language counts by its suffix.
+- "Assets that the run did not examine" names the running service, the cloud
+  account, the built package, and AI exploration. Their commands are planned.
+- "The race-detection limit" says that no check finds a data race.
+
+A check counts only when it ran. A check that ran but could not read some
+files counts "in part", and those files count as unread. A check counts for a
+category only when it read a file for that category. For example, Opengrep's
+AI rules are Java rules, so on a target with no Java, AI-specific security
+counts as not examined.
+
+A secret scanner reads every file, so it says nothing about a language. It
+still counts for code security. A check that picks files by their content,
+such as the Cloud Run check, reads no file by its language.
 
 ## The agent brief
 
@@ -192,6 +218,7 @@ runner reported can reach it.
 | `note_categories` | The categories whose findings were notes, from the setting of the same name. The default is `["6", "8"]` |
 | `scope.exclude_paths` | The prefixes of the setting `exclude_paths` that the run omitted |
 | `files` | The counts of the files in the scope of a code run: `languages`, `kinds`, and `no_language` by suffix. `corrected` counts the files that the setting `file_kinds` changed. It holds no file name. A mutate or fuzz run has `null` |
+| `coverage` | What the run did not examine: `unexamined_categories`, and for each category its `checks` and `languages`. `unread_files` counts the files that no check read, and `unread_languages` and `unread_no_language` count them by language and by suffix. A mutate or fuzz run has `null` for the counts of files |
 | `scope.exclude_patterns` | The patterns of the setting `exclude_patterns` |
 | `scope.forepass_ignore_files` | Each `.forepassignore` file in the target, relative to its root |
 | `scope.pattern_paths` | How many files and folders the patterns of those files and that setting omitted. A folder whose files all match counts once |

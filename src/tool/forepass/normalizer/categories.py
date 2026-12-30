@@ -1650,6 +1650,70 @@ def opengrep_category_map(rules_dir: Path) -> CategoryMap:
     return CategoryMap(opengrep_packs=load_opengrep_packs(rules_dir), opengrep_rows=load_opengrep_rows(rules_dir))
 
 
+def tool_categories(tool_name: str) -> frozenset[str]:
+    """Returns each category that a finding of a tool can have in a default run, from the tables of category_of.
+
+    not-tested.md names a category as examined only when a check that completed can report it (#517). A test
+    checks this list against category_of in both directions, so neither can change alone. Opengrep's categories
+    depend on its rules and their languages, so the not-tested report reads them from the rule files.
+
+    Args:
+        tool_name: The tool, as a finding names it, such as "pmd" or "nunjucks".
+
+    Returns:
+        The category numbers, or an empty set for a tool that category_of does not map.
+    """
+    shellcheck = {_LOGIC, _SUPPLY_CHAIN, *_SHELLCHECK_OTHER_ROWS.values()}
+    if tool_name in _SECURITY_TOOLS:
+        return frozenset({_CODE_SECURITY})
+    fixed: dict[str, set[str]] = {
+        "forepass": {_GUIDE_CONFORMANCE},
+        "eslint": {_LOGIC, _CODE_SECURITY},
+        "dotnet": {_LOGIC, _PERFORMANCE, _MAINTAINABILITY, _CODE_SECURITY},
+        # Only the rules of a default run. The setting pmd_extra_rules adds the categories of PMD_EXTRA_CATEGORIES.
+        "pmd": {category for _pmd, row in PMD_RULES.values() if (category := row_category(row))},
+        "spotbugs": {*SPOTBUGS_CATEGORIES.values(), *SPOTBUGS_PATTERN_CATEGORIES.values()},
+        "errorprone": {
+            category
+            for row in (*ERRORPRONE_ROWS.values(), *_ERRORPRONE_LINT_ROWS.values(), *_ERRORPRONE_SEVERITY_ROWS.values())
+            if (category := row_category(row))
+        },
+        "infer": {category for row in (*INFER_ROWS.values(), _INFER_DEFAULT_ROW) if (category := row_category(row))},
+        "ruff": {_LOGIC},
+        "actionlint": {_LOGIC, *_ACTIONLINT_OTHER_ROWS.values(), *shellcheck},
+        "sqlfluff": {_LOGIC, _MAINTAINABILITY},
+        "osv-scanner": {_SUPPLY_CHAIN},
+        "dependency-check": {_SUPPLY_CHAIN},
+        "kics": {_SUPPLY_CHAIN, *KICS_RULE_CATEGORIES.values()},
+        "dclint": {_SUPPLY_CHAIN, _MAINTAINABILITY, _LOGIC, _GUIDE_CONFORMANCE},
+        "jinja": {_LOGIC},
+        "nunjucks": {_LOGIC},
+        "handlebars": {_LOGIC},
+        "ejs-lint": {_LOGIC},
+        "freemarker": {_LOGIC},
+        "java-properties": {_LOGIC},
+        "cloud-run": set(CLOUD_RUN_RULE_CATEGORIES.values()),
+        "jacoco": {_TEST_QUALITY},
+        "pit": {_TEST_QUALITY},
+        "jazzer": {_CODE_SECURITY, _INPUT_HANDLING},
+        "java-services": {_SUPPLY_CHAIN, _LOGIC},
+        "freemarker-template": {_CODE_SECURITY, _LOGIC, _ACCESSIBILITY},
+        "velocity-template": {_CODE_SECURITY, _LOGIC, _ACCESSIBILITY},
+        "maven-build": {_SUPPLY_CHAIN},
+        "velocity": {_LOGIC},
+        "keycloak-version": {_SUPPLY_CHAIN, _LOGIC},
+        "archunit": {_ARCHITECTURE},
+        "jdeps": {_ARCHITECTURE},
+        "dependabot-coverage": {_SUPPLY_CHAIN},
+        "djlint": {_LOGIC, _GUIDE_CONFORMANCE},
+        "compose": {_LOGIC, _PERFORMANCE},
+        "plpgsql_check": {_CODE_SECURITY, _MAINTAINABILITY, _LOGIC},
+        "hadolint": {_LOGIC, *_HADOLINT_OTHER_ROWS.values(), _SUPPLY_CHAIN, *shellcheck},
+        "shellcheck": shellcheck,
+    }
+    return frozenset(fixed.get(tool_name, ()))
+
+
 def row_category(row: str) -> str | None:
     """Returns the category of a taxonomy row, such as "8" for "T08-03", or None when the row is malformed."""
     match = _TAXONOMY_ROW.match(row)

@@ -203,9 +203,9 @@ class Detection:
     def unnamed(self) -> list[tuple[str, int]]:
         """Returns each suffix of the files that no rule names, with its count, the most files first.
 
-        A file with no suffix counts under "(no suffix)".
+        A file with no suffix counts under "(no suffix)". A suffix shows only safe characters.
         """
-        counts = Counter(suffix_of(path) or "(no suffix)" for path, item in self.files.items() if not item.language)
+        counts = Counter(safe_suffix(path) for path, item in self.files.items() if not item.language)
         return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
 
     def corrected(self) -> int:
@@ -220,6 +220,17 @@ class Detection:
             "no_language": dict(self.unnamed()),
             "corrected": self.corrected(),
         }
+
+
+# The characters of a suffix that a report shows. Each other one shows as a question mark, since a suffix is target
+# text (#517).
+_UNSAFE = re.compile(r"[^\w.+()-]")
+_MAX_SUFFIX = 40
+
+
+def safe_suffix(path: str) -> str:
+    """Returns a path's suffix as a report shows it: at most 40 safe characters, or "(no suffix)"."""
+    return _UNSAFE.sub("?", suffix_of(path)[:_MAX_SUFFIX]) or "(no suffix)"
 
 
 def suffix_of(path: str) -> str:
