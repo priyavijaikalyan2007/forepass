@@ -33,6 +33,14 @@ def test_runner_captures_stdout_and_zero_exit() -> None:
     assert "hello" in result.stdout
 
 
+def test_output_that_is_not_utf8_becomes_a_replacement_character() -> None:
+    # A file's name can hold any byte on Linux, and a command can print it (#526).
+    runner = process.SubprocessRunner()
+    script = "import sys; sys.stdout.buffer.write(b'a\\xffb'); sys.stderr.buffer.write(b'\\xfe')"
+    result = runner.run([sys.executable, "-c", script])
+    assert result.stdout == "a\ufffdb" and result.stderr == "\ufffd"
+
+
 def test_runner_reports_a_nonzero_exit_code() -> None:
     runner = process.SubprocessRunner()
     result = runner.run([sys.executable, "-c", "import sys; sys.exit(3)"])

@@ -184,7 +184,8 @@ def github_token(
         if not token:
             raise ForePassError(f"The setting github_login = \"token\" reads {TOKEN_VARIABLE}, which is not set.")
         return token
-    runner = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False))
+    runner = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                                                 errors="replace", timeout=60, check=False))
     try:
         result = runner(["gh", "auth", "token"])
     except (OSError, subprocess.SubprocessError) as error:

@@ -82,10 +82,13 @@ class SubprocessRunner:
             raise ForePassError("A command needs at least one argument.")
 
         try:
+            # A byte that is not UTF-8, such as one of a file's name, becomes U+FFFD, so it cannot stop a run (#526).
             completed = subprocess.run(
                 argv,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
                 check=False,
             )
@@ -112,7 +115,8 @@ def _stop_container(argv: Sequence[str]) -> None:
     if index + 1 >= len(argv):
         return
     try:
-        subprocess.run([argv[0], "kill", argv[index + 1]], capture_output=True, text=True, timeout=60, check=False)
+        subprocess.run([argv[0], "kill", argv[index + 1]], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=60, check=False)
     except (OSError, subprocess.TimeoutExpired):
         # The run already failed for its time limit. A failed stop leaves the container, and the error stays.
         pass

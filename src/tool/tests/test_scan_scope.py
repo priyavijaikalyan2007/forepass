@@ -19,6 +19,8 @@ and the code track drops each finding in the scope's exclusions.
 
 import datetime as dt
 import json
+import os
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -446,3 +448,19 @@ def test_the_scannable_files_after_the_marker_fold_the_matches(tmp_path: Path) -
     assert scope.pattern_paths == ("lib",)
     (argv,) = recorder.calls
     assert argv[argv.index("sh", argv.index("-c")) + 1] == "all"
+
+
+@pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run git.")
+def test_the_scope_reads_a_file_name_that_is_not_utf8_with_the_real_git(tmp_path: Path) -> None:
+    # Linux allows any byte in a file's name. macOS does not, so the name lives only in the git index (#526).
+    target = tmp_path / "t"
+    target.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=target, check=True)
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=target, input=b"x", check=True,
+                          capture_output=True).stdout.decode().strip()
+    name = b"dir/a\xffb.txt"
+    subprocess.run([b"git", b"update-index", b"--add", b"--cacheinfo", f"100644,{blob},".encode() + name],
+                   cwd=target, check=True)
+    config = configuration.Configuration(raw={"exclude_patterns": ["dir/"]})
+    scope = scan_scope.resolve(target, config=config, lock=_LOCK, command_runner=process.SubprocessRunner())
+    assert scope.pattern_paths == ("dir",), scope.pattern_paths
