@@ -80,27 +80,34 @@ class OpengrepRunner:
         except process.CommandTimeoutError as error:
             return self._failed(str(error))
 
-        category_map = categories.opengrep_category_map(self._rules_dir)
-        findings = opengrep_sarif.to_findings(
-            result.stdout,
-            mount_prefix=self._MOUNT_TARGET,
-            honor_in_source=base.honors_tool_comments(context),
-            source_root=context.target_path.resolve(),
-            category_of=lambda rule_id: category_map.category_of(self._TOOL_ID, rule_id),
-            note_categories=self._config.note_categories(),
-            row_of=category_map.opengrep_rows.get,
-        )
-        if not findings and not _looks_like_sarif(result.stdout):
+        if not result.stdout.strip():
             if _image_is_missing(result.stderr):
                 return self._skipped(f"The Opengrep image is not built. {self._BUILD_HINT}")
-            detail = base.exit_detail(result.exit_code)
-            return self._failed(f"Opengrep did not run: {detail}")
+            return self._failed(f"Opengrep did not run: {base.exit_detail(result.exit_code)}")
+        category_map = categories.opengrep_category_map(self._rules_dir)
+        try:
+            # The log is untrusted, so a log of the wrong shape fails the check, never the run (#522).
+            findings = opengrep_sarif.to_findings(
+                result.stdout,
+                mount_prefix=self._MOUNT_TARGET,
+                honor_in_source=base.honors_tool_comments(context),
+                source_root=context.target_path.resolve(),
+                category_of=lambda rule_id: category_map.category_of(self._TOOL_ID, rule_id),
+                note_categories=self._config.note_categories(),
+                row_of=category_map.opengrep_rows.get,
+            )
+            sites = tenant_filter.collected(result.stdout, mount_prefix=self._MOUNT_TARGET)
+            problems = opengrep_sarif.run_problems(
+                result.stdout, mount_prefix=self._MOUNT_TARGET, rules_prefix=self._MOUNT_RULES
+            )
+        except base.UnreadableOutput as error:
+            return base.unreadable(self._TOOL_ID, "Opengrep", error)
 
         # The collector rules of row T03-07 find each vector search. Their results stay out of the report, and the
         # tenant check compares them (#473).
         findings = [finding for finding in findings if not finding.rule_id.startswith(tenant_filter.COLLECTOR_PREFIX)]
         tenants = tenant_filter.check(
-            tenant_filter.collected(result.stdout, mount_prefix=self._MOUNT_TARGET),
+            sites,
             source_root=context.target_path.resolve(),
             tenancy=self._config.tenancy(),
             honor_in_source=base.honors_tool_comments(context),
@@ -109,9 +116,6 @@ class OpengrepRunner:
         derived = [dataclasses.replace(finding, level=level or finding.level) for finding in tenants.findings]
         findings += line_keys.with_line_keys(derived, context.target_path.resolve())
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
-        problems = opengrep_sarif.run_problems(
-            result.stdout, mount_prefix=self._MOUNT_TARGET, rules_prefix=self._MOUNT_RULES
-        )
         return base.RunnerResult(
             tool_id=self._TOOL_ID,
             status=base.RunnerStatus.RAN,
@@ -161,11 +165,6 @@ class OpengrepRunner:
     def _failed(self, message: str) -> base.RunnerResult:
         """Returns a failed result with no SARIF."""
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
-
-
-def _looks_like_sarif(stdout: str) -> bool:
-    """Returns whether stdout looks like a SARIF log, even with no findings."""
-    return '"runs"' in stdout and '"version"' in stdout
 
 
 def _image_is_missing(stderr: str) -> bool:

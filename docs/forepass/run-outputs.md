@@ -66,6 +66,13 @@ read some files, or when its image is not on your machine. A run that exits
 with status 3 cannot say that the code is clean. `not-tested.md` names each
 such check and each file that it did not read.
 
+ForePass reads a tool's output as untrusted. Opengrep and the .NET compiler
+write SARIF logs, and ForePass checks each field that it reads. A field of the
+wrong type makes the log unreadable. So does a value past a limit, such as
+more than 250,000 results or a message longer than 64 KiB. A path outside the
+target does too, such as `/etc/passwd` or one with `..`. Such a log never
+counts as clean, and no part of it reaches a report.
+
 These skips never give status 3:
 
 - A check with nothing to check, such as ESLint on a target with no JavaScript.

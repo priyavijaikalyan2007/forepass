@@ -16,6 +16,7 @@ import pytest
 
 from forepass.core.configuration import Configuration, Tenancy
 from forepass.core.errors import ForePassError
+from forepass.runners import base
 from forepass.runners.code_security import tenant_filter
 
 _SEARCH = "forepass.collect.ai.java.vector-search"
@@ -188,7 +189,9 @@ def test_collected_reads_only_the_collector_results() -> None:
     assert tenant_filter.collected(stdout, mount_prefix="/scan") == [
         tenant_filter.Site(_SEARCH, "A.java", 3, 5), tenant_filter.Site(_SEARCH, "A.java", 7, 7, suppressed=True)
     ]
-    assert tenant_filter.collected("not json", mount_prefix="/scan") == []
+    # A log that is not SARIF fails the check, so no search goes unchecked (#522).
+    with pytest.raises(base.UnreadableOutput, match="is not JSON"):
+        tenant_filter.collected("not json", mount_prefix="/scan")
 
 
 @pytest.mark.parametrize(

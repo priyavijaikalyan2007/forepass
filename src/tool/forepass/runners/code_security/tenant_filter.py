@@ -29,13 +29,13 @@ column are more than the share `outlier_share` of the searches in view, each sea
 is an outlier and a finding. A search whose filter is out of view is never a finding.
 """
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core import sarif
 from forepass.core.configuration import Tenancy
+from forepass.runners import sarif_input
 
 # The rule identifiers of the collectors. Their results stay out of the report.
 COLLECTOR_PREFIX = "forepass.collect."
@@ -103,29 +103,28 @@ class Outcome:
 
 
 def collected(stdout: str, *, mount_prefix: str) -> list[Site]:
-    """Returns each result of a collector rule in Opengrep's SARIF output."""
-    try:
-        log = json.loads(stdout)
-    except ValueError:
-        return []
+    """Returns each result of a collector rule in Opengrep's SARIF output.
+
+    Raises:
+        base.UnreadableOutput: If the log, or a field that ForePass reads, has the wrong shape (#522).
+    """
+    label = "The Opengrep log"
     sites: list[Site] = []
-    for run in log.get("runs", []) if isinstance(log, dict) else []:
-        for result in run.get("results", []) if isinstance(run, dict) else []:
-            rule_id = result.get("ruleId", "") if isinstance(result, dict) else ""
-            if not isinstance(rule_id, str) or not rule_id.startswith(COLLECTOR_PREFIX):
+    for run in sarif_input.read_runs(stdout, label):
+        for result in sarif_input.results_of(run, label):
+            rule_id = sarif_input.rule_id(result, label) or ""
+            if not rule_id.startswith(COLLECTOR_PREFIX):
                 continue
-            locations = result.get("locations") or [{}]
-            physical = locations[0].get("physicalLocation", {}) if isinstance(locations[0], dict) else {}
-            uri = physical.get("artifactLocation", {}).get("uri", "")
-            region = physical.get("region", {})
-            start = region.get("startLine")
-            end = region.get("endLine", start)
-            if not isinstance(uri, str) or not isinstance(start, int) or not isinstance(end, int):
+            physical = sarif_input.physical_location(result, label)
+            uri = sarif_input.artifact_uri(physical, label) if physical is not None else None
+            start = sarif_input.region_line(physical, "startLine", label) if physical is not None else None
+            if physical is None or uri is None or start is None:
                 continue
-            columns = (region.get("startColumn", 0), region.get("endColumn", 0))
-            first, last = (value if isinstance(value, int) else 0 for value in columns)
-            uri = uri.removeprefix(mount_prefix + "/")
-            sites.append(Site(rule_id, uri, start, max(start, end), sarif.suppressed_in_source(result), first, last))
+            end = sarif_input.region_line(physical, "endLine", label) or start
+            first = sarif_input.region_line(physical, "startColumn", label) or 0
+            last = sarif_input.region_line(physical, "endColumn", label) or 0
+            path = sarif_input.target_path(uri, mount_prefix, label)
+            sites.append(Site(rule_id, path, start, max(start, end), sarif.suppressed_in_source(result), first, last))
     return sites
 
 

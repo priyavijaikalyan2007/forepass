@@ -9,7 +9,8 @@
 # PURPOSE: Converts the Roslyn compiler SARIF (ErrorLog) into ForePass findings.
 # RELATES: [[ForePassDotnetRunner]] [[ForePassSarif]]
 # FLOW: compiler ErrorLog SARIF files -> to_findings_from_dir -> list of sarif.Finding
-# SECURITY: Reads the rule, file, line, and message. It never reads a region snippet.
+# SECURITY: Reads the rule, file, line, and message through sarif_input, which treats each log as untrusted (#522).
+#           It reads only regular files of the log folder, each under a size cap. It never reads a region snippet.
 
 """The .NET output converter.
 
@@ -31,12 +32,11 @@ A SARIF result region can carry a code snippet, which may hold a secret. This
 converter never reads the region snippet, so no source text reaches a report.
 """
 
-import json
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
 from forepass.normalizer import categories
-from forepass.runners import base
+from forepass.runners import base, sarif_input
 
 _SARIF_LEVELS = {"error", "warning", "note"}
 
@@ -47,7 +47,7 @@ _SARIF_LEVELS = {"error", "warning", "note"}
 # dropped.
 _CATEGORY_MAP = categories.CategoryMap()
 
-_FILE_SCHEME = "file://"
+_LABEL = "A SARIF log of the compiler"
 
 
 def to_findings_from_dir(
@@ -86,6 +86,9 @@ def to_findings_from_dir(
     findings: list[sarif.Finding] = []
     for path in sorted(directory.glob("*.sarif")):
         try:
+            # The build wrote the folder, so a link or a file past the size cap is not a log of the compiler.
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > sarif_input.MAX_LOG_BYTES:
+                raise base.UnreadableOutput(f"{_LABEL} is not a regular file under the size cap.")
             text = path.read_text(encoding="utf-8")
             read = to_findings(
                 text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories
@@ -128,59 +131,40 @@ def to_findings(
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes.
     """
     findings: list[sarif.Finding] = []
-    for run in _runs(text):
+    for run in sarif_input.read_runs(text, _LABEL):
         levels = sarif.rule_levels(run)
-        for result in run.get("results", []):
-            if isinstance(result, dict):
-                if honor_in_source and sarif.suppressed_in_source(result):
-                    continue
-                finding = _finding_from_result(result, mount_prefix, levels, note_categories)
-                if finding is not None:
-                    findings.append(finding)
+        for result in sarif_input.results_of(run, _LABEL):
+            if honor_in_source and sarif.suppressed_in_source(result):
+                continue
+            finding = _finding_from_result(result, mount_prefix, levels, note_categories)
+            if finding is not None:
+                findings.append(finding)
     return findings
-
-
-def _runs(text: str) -> list:
-    """Parses the SARIF log and returns its runs.
-
-    Raises:
-        base.UnreadableOutput: If the log is empty, is not JSON, or has no list of runs (#503).
-    """
-    try:
-        log = json.loads(text.strip())
-    except json.JSONDecodeError as error:
-        raise base.UnreadableOutput("A SARIF log of the compiler is not JSON.") from error
-    runs = log.get("runs") if isinstance(log, dict) else None
-    if not isinstance(runs, list):
-        raise base.UnreadableOutput("A SARIF log of the compiler has no list of runs.")
-    return runs
 
 
 def _finding_from_result(
     result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str]
 ) -> sarif.Finding | None:
-    """Builds a finding from one result, or None when it is dropped or has no file."""
-    rule_id = result.get("ruleId")
-    if not isinstance(rule_id, str) or not rule_id:
-        return None
+    """Builds a finding from one result, or None when it is dropped or names no file.
 
+    Raises:
+        base.UnreadableOutput: If a field that ForePass reads has the wrong shape, or the path leaves the target.
+    """
+    rule_id = sarif_input.rule_id(result, _LABEL)
+    if not rule_id:
+        return None
     level = _level_for(rule_id, sarif.result_level(result, levels), note_categories)
     if level is None:
         return None  # a rule prefix we do not report
-
-    location = _physical_location(result)
-    if location is None:
+    location = sarif_input.physical_location(result, _LABEL)
+    uri = sarif_input.artifact_uri(location, _LABEL) if location is not None else None
+    if location is None or uri is None:
         return None
-    uri = location.get("artifactLocation", {}).get("uri")
-    if not isinstance(uri, str) or not uri:
-        return None
-
-    message = result.get("message", {}).get("text")
     return sarif.Finding(
         rule_id=rule_id,
-        message=message if isinstance(message, str) and message else rule_id,
-        uri=_strip_prefix(uri, mount_prefix),
-        start_line=_start_line(location),
+        message=sarif_input.message_text(result, _LABEL) or rule_id,
+        uri=sarif_input.target_path(uri, mount_prefix, _LABEL),
+        start_line=sarif_input.region_line(location, "startLine", _LABEL),
         level=level,
     )
 
@@ -194,30 +178,3 @@ def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str])
         return "note"
     # A category that the setting took off the note list keeps the tool's level.
     return raw_level if raw_level in _SARIF_LEVELS else "warning"
-
-
-def _physical_location(result: dict) -> dict | None:
-    """Returns the first physical location of a result, or None."""
-    locations = result.get("locations", [])
-    if not locations:
-        return None
-    physical = locations[0].get("physicalLocation")
-    return physical if isinstance(physical, dict) else None
-
-
-def _start_line(location: dict) -> int | None:
-    """Returns the start line of a location, or None."""
-    line = location.get("region", {}).get("startLine")
-    if isinstance(line, bool):
-        return None
-    return line if isinstance(line, int) and line > 0 else None
-
-
-def _strip_prefix(path: str, mount_prefix: str) -> str:
-    """Removes the file scheme, the mount prefix, and any leading slash."""
-    without_scheme = path[len(_FILE_SCHEME):] if path.startswith(_FILE_SCHEME) else path
-    without_scheme = without_scheme.lstrip("/")
-    prefix = mount_prefix.lstrip("/")
-    if without_scheme.startswith(prefix):
-        without_scheme = without_scheme[len(prefix):]
-    return without_scheme.lstrip("/")

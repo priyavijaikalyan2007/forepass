@@ -9,7 +9,8 @@
 # PURPOSE: Converts the Opengrep SARIF output into ForePass findings.
 # RELATES: [[ForePassOpengrepRunner]] [[ForePassSarif]]
 # FLOW: Opengrep SARIF stdout -> to_findings -> list of sarif.Finding
-# SECURITY: Reads the rule, file, line, and message. It escapes nothing here; the writers escape.
+# SECURITY: Reads the rule, file, line, and message through sarif_input, which treats the log as untrusted (#522). A
+#           log of the wrong shape raises UnreadableOutput. It escapes nothing here; the writers escape.
 
 """The Opengrep output converter.
 
@@ -20,13 +21,15 @@ to a warning. A finding in a note category, such as maintainability, is a note.
 """
 
 import dataclasses
-import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 
 from forepass.core import line_keys, sarif
 from forepass.normalizer.categories import NOTE_CATEGORIES
+from forepass.runners import sarif_input
+
+_LABEL = "The Opengrep log"
 
 _LEVELS = {"error", "warning", "note"}
 
@@ -61,22 +64,23 @@ def to_findings(
             row.
 
     Returns:
-        The findings parsed from the SARIF. Malformed output yields no findings.
+        The findings parsed from the SARIF.
+
+    Raises:
+        base.UnreadableOutput: If the output is empty, is not a SARIF log, or has a result of the wrong shape (#522).
     """
-    runs = _runs(stdout)
     findings: list[sarif.Finding] = []
-    for run in runs:
+    for run in sarif_input.read_runs(stdout, _LABEL):
         levels = sarif.rule_levels(run)
-        for result in run.get("results", []):
-            if isinstance(result, dict):
-                if honor_in_source and sarif.suppressed_in_source(result):
-                    continue
-                finding = _finding_from_result(result, mount_prefix, levels)
-                if finding is not None and row_of is not None and (row := row_of(finding.rule_id)):
-                    properties = {**(finding.properties or {}), "forepass/row": row}
-                    finding = dataclasses.replace(finding, properties=properties)
-                if finding is not None:
-                    findings.append(_capped(finding, category_of, note_categories))
+        for result in sarif_input.results_of(run, _LABEL):
+            if honor_in_source and sarif.suppressed_in_source(result):
+                continue
+            finding = _finding_from_result(result, mount_prefix, levels)
+            if finding is not None and row_of is not None and (row := row_of(finding.rule_id)):
+                properties = {**(finding.properties or {}), "forepass/row": row}
+                finding = dataclasses.replace(finding, properties=properties)
+            if finding is not None:
+                findings.append(_capped(finding, category_of, note_categories))
     return line_keys.with_line_keys(findings, source_root)
 
 
@@ -122,7 +126,7 @@ def run_problems(stdout: str, *, mount_prefix: str, rules_prefix: str) -> RunPro
     rule_files: list[str] = []
     parse_errors: list[tuple[str, int]] = []
     other = 0
-    for run in _runs(stdout):
+    for run in sarif_input.read_runs(stdout, _LABEL):
         invocations = run.get("invocations") if isinstance(run, dict) else None
         for invocation in invocations if isinstance(invocations, list) else []:
             notes = invocation.get("toolExecutionNotifications") if isinstance(invocation, dict) else None
@@ -139,69 +143,40 @@ def run_problems(stdout: str, *, mount_prefix: str, rules_prefix: str) -> RunPro
                     if name not in rule_files:
                         rule_files.append(name)
                 elif text.startswith("Syntax error") and path.startswith(mount_prefix + "/") and place:
-                    parse_errors.append((_strip_prefix(path, mount_prefix), int(place["line"])))
+                    parse_errors.append((_parsed_path(path, mount_prefix), int(place["line"])))
                 elif note.get("level") == "error":
                     other += 1
     return RunProblems(tuple(rule_files), tuple(dict.fromkeys(parse_errors)), other)
 
 
-def _runs(stdout: str) -> list:
-    """Parses the SARIF log and returns its runs, or an empty list."""
-    text = stdout.strip()
-    if not text:
-        return []
-    try:
-        log = json.loads(text)
-    except json.JSONDecodeError:
-        return []
-    runs = log.get("runs") if isinstance(log, dict) else None
-    return runs if isinstance(runs, list) else []
-
-
 def _finding_from_result(result: dict, mount_prefix: str, levels: dict[str, str]) -> sarif.Finding | None:
-    """Builds a finding from one Opengrep SARIF result, or None when it has no location.
+    """Builds a finding from one Opengrep SARIF result, or None when it names no file.
 
     Opengrep leaves the level off each result, so the level comes from the rule.
+
+    Raises:
+        base.UnreadableOutput: If a field that ForePass reads has the wrong shape, or the path leaves the target.
     """
-    location = _physical_location(result)
-    if location is None:
+    location = sarif_input.physical_location(result, _LABEL)
+    uri = sarif_input.artifact_uri(location, _LABEL) if location is not None else None
+    if location is None or uri is None:
         return None
-
-    uri = location.get("artifactLocation", {}).get("uri")
-    if not isinstance(uri, str) or not uri:
-        return None
-
-    rule_id = str(result.get("ruleId") or "opengrep.unknown")
-    message = result.get("message", {}).get("text")
+    rule_id = sarif_input.rule_id(result, _LABEL) or "opengrep.unknown"
+    message = sarif_input.message_text(result, _LABEL)
     level = sarif.result_level(result, levels)
-
     return sarif.Finding(
         rule_id=rule_id,
-        message=message if isinstance(message, str) and message else rule_id,
-        uri=_strip_prefix(uri, mount_prefix),
-        start_line=_start_line(location),
+        message=message or rule_id,
+        uri=sarif_input.target_path(uri, mount_prefix, _LABEL),
+        start_line=sarif_input.region_line(location, "startLine", _LABEL),
         level=level if level in _LEVELS else "warning",
     )
 
 
-def _physical_location(result: dict) -> dict | None:
-    """Returns the first physical location of a result, or None."""
-    locations = result.get("locations", [])
-    if not locations:
-        return None
-    physical = locations[0].get("physicalLocation")
-    return physical if isinstance(physical, dict) else None
+def _parsed_path(path: str, prefix: str) -> str:
+    """Returns the target path of a file that Opengrep could not parse, from a notification's text.
 
-
-def _start_line(location: dict) -> int | None:
-    """Returns the start line of a location, or None."""
-    line = location.get("region", {}).get("startLine")
-    if isinstance(line, bool):
-        return None
-    return line if isinstance(line, int) and line > 0 else None
-
-
-def _strip_prefix(path: str, prefix: str) -> str:
-    """Removes the mount prefix and any leading slash from a path."""
-    trimmed = path[len(prefix):] if path.startswith(prefix) else path
-    return trimmed.lstrip("/")
+    Raises:
+        base.UnreadableOutput: If the path leaves the target.
+    """
+    return sarif_input.target_path(path, prefix, _LABEL)
