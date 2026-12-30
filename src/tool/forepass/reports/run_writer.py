@@ -28,7 +28,7 @@ from forepass.core import file_kinds, sarif
 from forepass.core.output_layout import OutputLayout
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import NormalizationReport
-from forepass.reports import agent_brief, coverage, diff_report, html_report, run_comparison, run_record
+from forepass.reports import agent_brief, coverage, diff_report, escape, html_report, run_comparison, run_record
 from forepass.runners import base
 from forepass.runners.scan_scope import ScanScope
 
@@ -164,7 +164,9 @@ def _summary_markdown(
     lines.append("")
     for suppressed in report.suppressed:
         source = "a ForePass comment" if suppressed.origin == "comment" else "the suppression list"
-        lines.append(f"- {suppressed.tool_name} {suppressed.rule_id} {suppressed.uri}, by {source}")
+        lines.append(
+            f"- {_cell(suppressed.tool_name)} {_cell(suppressed.rule_id)} {_cell(suppressed.uri)}, by {source}"
+        )
     if report.suppressed:
         lines.append("")
     lines += _entry_lines(compared)
@@ -213,10 +215,10 @@ def _pattern_lines(scope: ScanScope) -> list[str]:
     """Builds the scan scope lines for the `.forepassignore` files and the setting exclude_patterns."""
     if not (scope.ignore_files or scope.exclude_patterns):
         return ["- No .forepassignore file or setting exclude_patterns leaves out a path."]
-    sources = [f"`{_cell(path)}`" for path in scope.ignore_files]
+    sources = [escape.code(path) for path in scope.ignore_files]
     if scope.exclude_patterns:
         sources.append(f"the setting exclude_patterns ({len(scope.exclude_patterns)} pattern(s))")
-    return [f"- ForePass patterns from {', '.join(sources)}. {scope.pattern_message}"]
+    return [f"- ForePass patterns from {', '.join(sources)}. {_cell(scope.pattern_message)}"]
 
 
 def _slice_lines(inputs: run_record.RunInputs) -> list[str]:
@@ -227,7 +229,7 @@ def _slice_lines(inputs: run_record.RunInputs) -> list[str]:
     for key, label in (("paths", "path(s)"), ("modules", "module(s)"), ("classes", "class glob(s)")):
         values = inputs.run_slice.get(key, ())
         if values:
-            parts.append(f"the {label} " + ", ".join(f"`{_cell(value)}`" for value in values))
+            parts.append(f"the {label} " + ", ".join(escape.code(value) for value in values))
     lines = [f"- The run covered a slice, with the command forepass {inputs.track}: {' and '.join(parts)}."]
     if "paths" in inputs.run_slice:
         lines.append(
@@ -242,12 +244,12 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     scope = inputs.scope
     lines = ["## Scan scope", ""]
     if scope.exclude_paths:
-        excluded = ", ".join(f"`{_cell(path)}`" for path in scope.exclude_paths)
+        excluded = ", ".join(escape.code(path) for path in scope.exclude_paths)
         lines.append(f"- The setting exclude_paths and an output folder inside the target leave out: {excluded}.")
     else:
         lines.append("- The setting exclude_paths and the output folder leave out nothing more.")
     lines += _pattern_lines(scope)
-    lines.append(f"- Files that git ignores: {scope.ignored_state}. {scope.message}")
+    lines.append(f"- Files that git ignores: {scope.ignored_state}. {_cell(scope.message)}")
     lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
     lines += _slice_lines(inputs)
     if inputs.unmasked:
@@ -257,7 +259,7 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
         )
     lines.append("")
     if inputs.unread_settings:
-        names = ", ".join(f"`{_cell(name)}`" for name in inputs.unread_settings)
+        names = ", ".join(escape.code(name) for name in inputs.unread_settings)
         lines += ["## Settings with no effect", ""]
         pronoun = "it" if len(inputs.unread_settings) == 1 else "them"
         lines.append(
@@ -295,7 +297,7 @@ def _accepted_risk_lines(report: NormalizationReport, inputs: run_record.RunInpu
             location = _finding_location(finding)
             new = "yes" if finding.fingerprint in newly else "no"
             review = entry.review_date.isoformat()
-            lines.append(f"| {finding.rule_id} | {location} | {_cell(entry.reason)} | {review} | {new} |")
+            lines.append(f"| {_cell(finding.rule_id)} | {_cell(location)} | {_cell(entry.reason)} | {review} | {new} |")
         lines.append("")
     if report.expired_risks:
         lines.append(f"Expired entries: {len(report.expired_risks)}. Their findings are active again.")
@@ -337,8 +339,8 @@ def _completeness(result: base.RunnerResult) -> str:
 
 
 def _cell(text: str) -> str:
-    """Makes text safe for one Markdown table cell."""
-    return text.replace("|", "\\|").replace("\n", " ").replace("<", "&lt;")
+    """Makes untrusted text safe for Markdown prose or one table cell (#524)."""
+    return escape.text(text)
 
 
 def _findings_lines(merged: Sequence) -> list[str]:
@@ -349,9 +351,10 @@ def _findings_lines(merged: Sequence) -> list[str]:
         return lines
     lines += ["| State | Level | Rule | Location | Tools |", "|---|---|---|---|---|"]
     for finding in merged:
-        tools = ", ".join(finding.tools)
+        tools = _cell(", ".join(finding.tools))
         lines.append(
-            f"| {finding.state.value} | {finding.level} | {finding.rule_id} | {_location(finding)} | {tools} |"
+            f"| {finding.state.value} | {_cell(finding.level)} | {_cell(finding.rule_id)} | {_cell(_location(finding))}"
+            f" | {tools} |"
         )
     lines.append("")
     return lines
@@ -390,7 +393,7 @@ def _not_tested_markdown(
             "",
         ]
         for result in incomplete:
-            lines.append(f"- {result.tool_id} ({result.status.name}): {result.message}")
+            lines.append(f"- {result.tool_id} ({result.status.name}): {_cell(result.message)}")
             for label, items in (("file or folder", result.unchecked_paths), ("unit", result.unchecked_units)):
                 if items:
                     shown = sorted(items)[:_MAX_UNCHECKED]
@@ -408,15 +411,15 @@ def _not_tested_markdown(
             " checked.",
             "",
         ]
-        lines += [f"- {result.tool_id}: {result.message}" for result in waiting]
+        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in waiting]
         lines.append("")
     if chosen:
         lines += ["## Checks that your settings disable", ""]
-        lines += [f"- {result.tool_id}: {result.message}" for result in chosen]
+        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in chosen]
         lines.append("")
     if no_input:
         lines += ["## Checks with nothing to check", ""]
-        lines += [f"- {result.tool_id}: {result.message}" for result in no_input]
+        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in no_input]
         lines.append("")
     if examined is not None:
         lines += coverage_lines(examined, narrowed=narrowed)
@@ -495,7 +498,8 @@ def _entry_lines(compared: run_comparison.RunComparison) -> list[str]:
     if compared.new_entries is None:
         lines += ["The baseline did not record its entries, so this run cannot tell which are new.", ""]
     lines += [
-        f"- {entry.get('source', 'settings')}: {run_comparison.entry_scope(entry)}. It removed {count} finding(s)."
+        f"- {_cell(entry.get('source', 'settings'))}: {_cell(run_comparison.entry_scope(entry))}. It removed"
+        f" {count} finding(s)."
         for entry, count in entries
     ]
     return [*lines, ""]

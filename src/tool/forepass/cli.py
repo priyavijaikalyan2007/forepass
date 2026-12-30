@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 
 from forepass import __version__
 from forepass.core.errors import ForePassError
+from forepass.reports import escape
 
 # COMMANDS lists each command, its help line, and the positional names it takes.
 # A command with no track yet still parses, so the interface is stable early.
@@ -69,7 +70,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _NOT_IMPLEMENTED_EXIT
     problem = _exit_option_problem(args)
     if problem is not None:
-        print(problem, file=sys.stderr)
+        print(escape.terminal(problem), file=sys.stderr)
         return _NOT_IMPLEMENTED_EXIT
 
     return handler(args)
@@ -232,7 +233,7 @@ def _handle_code(args: argparse.Namespace) -> int:
             paths=args.path,
         )
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
 
     _print_code_outcome(outcome, _finding_level(args))
@@ -257,7 +258,7 @@ def _handle_mutate(args: argparse.Namespace) -> int:
             progress=_print_progress,
         )
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
 
     _print_code_outcome(outcome, _finding_level(args))
@@ -282,7 +283,7 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
             progress=_print_progress,
         )
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
 
     _print_code_outcome(outcome, _finding_level(args))
@@ -302,9 +303,10 @@ def _handle_tools(args: argparse.Namespace) -> int:
     try:
         outcome = tools_check.run_tools_check(out=args.out, global_config=args.global_config, sources=args.source)
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
-    print(outcome.report, end="")
+    # The report quotes advisory text from the network, so no control or hidden character reaches the terminal.
+    print(escape.terminal(outcome.report), end="")
     for path in outcome.written:
         print(f"Wrote {path}", file=sys.stderr)
     return outcome.exit_code
@@ -324,9 +326,9 @@ def _handle_init(args: argparse.Namespace) -> int:
             progress=lambda line: print(line, file=sys.stderr, flush=True),
         )
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
-    print(message)
+    print(escape.terminal(message))
     return 0
 
 
@@ -338,7 +340,7 @@ def _handle_diff(args: argparse.Namespace) -> int:
     try:
         outcome = diff_command.run_diff(previous=args.previous, current=args.current, out=args.out)
     except ForePassError as error:
-        print(str(error), file=sys.stderr)
+        print(escape.terminal(error), file=sys.stderr)
         return 1
 
     counts = outcome.counts()
@@ -361,7 +363,8 @@ def _print_code_outcome(outcome: object, finding_level: str = "high") -> None:
     run_dir = getattr(outcome, "layout").run_dir
     print(f"ForePass wrote the run to {run_dir}")
     for result in getattr(outcome, "results"):
-        print(f"  {result.tool_id}: {result.status.name} - {result.message}")
+        # A runner's message can name a file of the target, so no control or hidden character reaches the terminal.
+        print(f"  {result.tool_id}: {result.status.name} - {escape.terminal(result.message)}")
     from forepass.tracks import code  # noqa: PLC0415
 
     if getattr(outcome, "exit_code") == 1:

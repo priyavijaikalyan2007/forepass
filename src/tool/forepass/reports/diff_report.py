@@ -28,6 +28,7 @@ from collections.abc import Sequence
 from forepass.core import sarif
 from forepass.normalizer.comparison import ComparedFinding, DiffState, fingerprint_of
 from forepass.normalizer.core import FindingState, NormalizationReport
+from forepass.reports import escape
 from forepass.reports.run_comparison import RunComparison, entry_scope
 
 # The diff.md sections, in order, with the heading word for each state.
@@ -106,7 +107,8 @@ def render_comparison(compared: RunComparison, *, header: Sequence[str] = ()) ->
         # A new entry can hide a finding, so each one shows, even when it matches nothing (D27).
         extra += [f"## {title} ({len(entries)})", ""]
         extra += [
-            f"- {entry.get('source', 'settings')}: {_suppression_scope(entry)}. It removed {count} finding(s)."
+            f"- {escape.text(entry.get('source', 'settings'))}: {escape.text(_suppression_scope(entry))}. It removed"
+            f" {count} finding(s)."
             for entry, count in entries
         ]
         extra.append("")
@@ -246,8 +248,12 @@ def _location_of(result: dict) -> tuple[str, int | None]:
 
 def _line(item: ComparedFinding) -> str:
     """Formats one finding as a list line: level, rule, location, tool, and changes."""
+    # The rule, the path, and the tool come from a tool or the target, so each is escaped (#524).
     where = f"{item.uri}:{item.start_line}" if item.start_line is not None else item.uri
-    text = f"- {item.level} `{item.rule_id}` {where} ({item.tool_name})"
+    text = (
+        f"- {escape.text(item.level)} {escape.code(item.rule_id)} {escape.text(where)}"
+        f" ({escape.text(item.tool_name)})"
+    )
     if item.changes:
         text += f": the {_join(item.changes)} changed"
     return text

@@ -341,7 +341,7 @@ def _services_lines(relative: str, interface: str, text: str) -> list[ServicesLi
     """
     lines = []
     for number, raw in enumerate(text.splitlines(), start=1):
-        provider = raw.split("#", 1)[0].strip(" \t\r﻿")
+        provider = raw.split("#", 1)[0].strip(" \t\r\ufeff")
         if provider:
             lines.append(ServicesLine(relative, number, interface, provider))
     return lines

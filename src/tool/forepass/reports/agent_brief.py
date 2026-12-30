@@ -25,6 +25,7 @@ import re
 from forepass.core import masking
 from forepass.normalizer import rule_docs
 from forepass.normalizer.core import FindingState, MergedFinding, NormalizationReport
+from forepass.reports import escape
 
 # The longest message that an item shows. findings.sarif keeps the whole message.
 _MAX_MESSAGE = 200
@@ -58,17 +59,19 @@ def render(report: NormalizationReport) -> str:
     groups = _group_by_rule(merged)
     for rule_id in sorted(groups):
         findings = groups[rule_id]
-        lines.append(f"## {rule_id} ({len(findings)})")
+        # A rule, a path, a tool, and a message come from a tool or the target, so each is escaped (#524).
+        lines.append(f"## {escape.text(rule_id)} ({len(findings)})")
         lines.append("")
-        lines.append(f"Fix: {rule_docs.remedy(findings[0])}")
+        lines.append(f"Fix: {escape.text(rule_docs.remedy(findings[0]))}")
         documentation = next((url for finding in findings if (url := rule_docs.address(finding)) is not None), None)
         if documentation is not None:
             lines.append("")
-            lines.append(f"The rule's documentation: <{documentation}>")
+            lines.append(f"The rule's documentation: {escape.link(documentation)}")
         lines.append("")
         for finding in findings:
             lines.append(
-                f"- {_location(finding)}{_state_suffix(finding)} [{', '.join(finding.tools)}]{_message(finding)}"
+                f"- {escape.text(_location(finding))}{_state_suffix(finding)}"
+                f" [{escape.text(', '.join(finding.tools))}]{_message(finding)}"
             )
         lines.append("")
     return "\n".join(lines)
@@ -95,9 +98,9 @@ def _state_suffix(finding: MergedFinding) -> str:
 def _message(finding: MergedFinding) -> str:
     """Returns the item's message as one capped code span, so that no text of it reads as Markdown or a new line."""
     # findings.sarif holds no secret, and the mask guards the brief again, as it guards a message from the target.
-    text = " ".join(masking.mask_secrets(_UNSAFE.sub(" ", finding.message)).replace("`", "'").split())
+    text = " ".join(escape.visible(masking.mask_secrets(_UNSAFE.sub(" ", finding.message))).replace("`", "'").split())
     if not text:
         return ""
     if len(text) > _MAX_MESSAGE:
         text = text[: _MAX_MESSAGE - 3].rstrip() + "..."
-    return f": `{text}`"
+    return f": {escape.code(text)}"

@@ -93,7 +93,8 @@ _POCKETS = ("Release", "Security", "Updates", "Proposed", "Backports")
 # checked on 28 December 2026. A build only in Proposed cannot install there.
 _INSTALLABLE = ("Release", "Security", "Updates", "Backports")
 # The characters of an error's text that may reach the report. The text can hold a host or a reason from the network.
-_PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%&?!_-]")
+# An ampersand is left out, since "&#8238;" would show as a character that turns text around in a Markdown viewer.
+_PLAIN = re.compile(r"[^A-Za-z0-9 .,:;/'()+=~@#%?!_-]")
 _MAX_PAGES = 5
 # Lima's names of the processors, and Ubuntu's.
 _ARCHES = {"aarch64": "arm64", "x86_64": "amd64"}

@@ -164,10 +164,13 @@ def test_a_pin_published_only_in_proposed_is_replaced_since_the_vm_does_not_read
 def test_the_text_of_an_error_reaches_the_report_only_as_plain_text(tmp_path: Path) -> None:
     class _Evil(_Launchpad):
         def get(self, url: str, **kwargs: object) -> bytes:
-            raise http_fetch.FetchError("api.launchpad.net redirected to another host, <img src=x>`|*[a](b)\x1b[31m.")
+            raise http_fetch.FetchError(
+                "api.launchpad.net redirected to another host, <img src=x>`|*[a](b)\x1b[31m &#8238; \u202e."
+            )
 
     outcome = tools_check.run_tools_check(sources=["ubuntu"], global_config=_global(tmp_path), fetcher=_Evil({}))
-    for char in "<>`|*[]\x1b":
+    # An entity such as &#8238; would show as a character that turns text around, so no ampersand passes (#524).
+    for char in "<>`|*[]\x1b&\u202e":
         assert char not in outcome.report.split("## Not checked")[1], char
     assert tools_check.plain("x" * 400).endswith("...") and len(tools_check.plain("x" * 400)) == 300
 

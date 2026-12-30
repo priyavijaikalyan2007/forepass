@@ -19,12 +19,13 @@ text is escaped, because tool output is untrusted. The page supports a light and
 a dark color scheme.
 """
 
+import html
 from collections.abc import Sequence
-from html import escape
 
 from forepass.normalizer.categories import category_counts
 from forepass.normalizer.core import MergedFinding, NormalizationReport
 from forepass.reports import coverage
+from forepass.reports import escape as untrusted
 from forepass.runners import base
 
 _LEVELS = ("error", "warning", "note")
@@ -68,6 +69,11 @@ th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--lin
 .level-error { color: var(--error); font-weight: 600; } .level-warning { color: var(--warning); }
 .muted { color: var(--muted); } code { font-family: ui-monospace, monospace; }
 """
+
+
+def escape(value: object) -> str:
+    """Escapes text for HTML, with each control and hidden character shown as a question mark (#524)."""
+    return html.escape(untrusted.visible(value))
 
 
 def render(

@@ -78,6 +78,15 @@ them. A result of the wrong shape fails that check alone. An error inside
 ForePass while a check runs fails that check too. The report names the type of
 the error, such as `KeyError`, and asks you to report it.
 
+A rule name, a message, a file path, and a reason come from a tool or from the
+target. So each report shows such text only as text. In a Markdown report, a
+backslash escapes each character that could start a link, an image, HTML, a
+code span, or a table cell. A message in the agent brief sits in a code span.
+The HTML report escapes each character of HTML.
+
+The terminal output and each report show a control character as `?`. So does
+a character that hides text or turns it around, such as U+202E.
+
 These skips never give status 3:
 
 - A check with nothing to check, such as ESLint on a target with no JavaScript.
