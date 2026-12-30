@@ -73,6 +73,11 @@ more than 250,000 results or a message longer than 64 KiB. A path outside the
 target does too, such as `/etc/passwd` or one with `..`. Such a log never
 counts as clean, and no part of it reaches a report.
 
+ForePass also checks the results of each check before it compares or reports
+them. A result of the wrong shape fails that check alone. An error inside
+ForePass while a check runs fails that check too. The report names the type of
+the error, such as `KeyError`, and asks you to report it.
+
 These skips never give status 3:
 
 - A check with nothing to check, such as ESLint on a target with no JavaScript.

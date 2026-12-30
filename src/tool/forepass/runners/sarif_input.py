@@ -205,3 +205,59 @@ def target_path(uri: str, mount_prefix: str, label: str) -> str:
         raise UnreadableOutput(problem)
     return normalized
 
+
+
+# The levels of a SARIF result.
+_LEVELS = frozenset({"error", "warning", "note", "none"})
+
+
+def check_log(log: object, label: str) -> None:
+    """Checks a SARIF log that a runner built, before the normalizer and the reports read it (#523).
+
+    Each runner builds its log with `sarif.build_log`, so a log of the wrong shape is a defect of ForePass. The gate
+    checks each field that the normalizer and the reports read, so such a defect fails one check, not the run.
+
+    Raises:
+        UnreadableOutput: If a field has the wrong type or size, or a path is not a relative path inside the target.
+    """
+    if not isinstance(log, dict):
+        raise UnreadableOutput(f"{label} is not a table.")
+    runs = log.get("runs")
+    if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
+        raise UnreadableOutput(f"{label} has no list of runs.")
+    for run in runs:
+        tool = run.get("tool")
+        driver = tool.get("driver") if isinstance(tool, dict) else None
+        name = driver.get("name") if isinstance(driver, dict) else None
+        if not isinstance(name, str) or not name or len(name) > MAX_RULE_ID or _CONTROL.search(name):
+            raise UnreadableOutput(f"{label} has a run with no valid tool name.")
+        for result in results_of(run, label):
+            _check_result(result, label)
+
+
+def _check_result(result: dict, label: str) -> None:
+    """Checks the fields of one result that the normalizer and the reports read."""
+    if not rule_id(result, label):
+        raise UnreadableOutput(f"{label} has a result with no rule identifier.")
+    message_text(result, label)
+    if result.get("level") is not None and result.get("level") not in _LEVELS:
+        raise UnreadableOutput(f"{label} has a result whose level is not valid.")
+    location = physical_location(result, label)
+    uri = artifact_uri(location, label) if location is not None else None
+    if location is not None:
+        region_line(location, "startLine", label)
+    # ForePass writes each path relative to the target root, so a log that it built holds no mount folder.
+    if uri is not None and target_path(uri, "/", label) != uri:
+        raise UnreadableOutput(f"{label} has a result whose path is not relative to the target.")
+    for key in ("partialFingerprints", "properties"):
+        value = result.get(key)
+        if value is not None and not isinstance(value, dict):
+            raise UnreadableOutput(f"{label} has a result whose {key} is not a table.")
+    fingerprints = result.get("partialFingerprints") or {}
+    if not all(isinstance(key, str) and isinstance(value, str) for key, value in fingerprints.items()):
+        raise UnreadableOutput(f"{label} has a result whose fingerprints are not text.")
+    suppressions = result.get("suppressions")
+    if suppressions is not None and (
+        not isinstance(suppressions, list) or not all(isinstance(item, dict) for item in suppressions)
+    ):
+        raise UnreadableOutput(f"{label} has a result whose suppressions are not a list of tables.")

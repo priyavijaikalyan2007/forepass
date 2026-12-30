@@ -44,7 +44,7 @@ from forepass.normalizer import categories as category_map
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.reports import coverage, run_comparison, run_record, run_writer
-from forepass.runners import base, exclusions, scan_scope
+from forepass.runners import base, exclusions, sarif_input, scan_scope
 from forepass.runners.code_security import templates
 from forepass.runners.code_security.actionlint import ActionlintRunner
 from forepass.runners.code_security.archunit import ArchUnitRunner
@@ -432,14 +432,35 @@ def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | N
 def run_runner(runner: base.Runner, context: base.RunnerContext, guard: container.ImageGuard) -> base.RunnerResult:
     """Runs one runner, and turns an image that is not on the machine into its skip, which leaves the run incomplete.
 
-    The guard records each image that the runner starts under the runner's tool (#512).
+    The guard records each image that the runner starts under the runner's tool (#512). Each runner's SARIF log
+    passes one gate before the normalizer reads it, so a log of the wrong shape fails that check, not the run (#523).
+    An error that a runner raises fails its check too, with the error's type and no text, since the text can quote
+    the target or the tool's output. A ForePassError still stops the run, since a runner raises it on purpose.
     """
     guard.stage = runner.tool_id
     try:
-        return runner.run(context)
+        result = runner.run(context)
     except container.ImageMissingError as error:
         return base.RunnerResult(tool_id=runner.tool_id, status=base.RunnerStatus.SKIPPED, sarif=None,
                                  message=str(error))
+    except ForePassError:
+        raise
+    except Exception as error:  # noqa: BLE001 - each runner fails alone, as #523 asks.
+        return base.RunnerResult(
+            tool_id=runner.tool_id, status=base.RunnerStatus.FAILED, sarif=None,
+            message=f"ForePass stopped this check on an error of its own, {type(error).__name__}. So its check did not"
+            " complete. Please report it.",
+        )
+    if result.sarif is None:
+        return result
+    try:
+        sarif_input.check_log(result.sarif, f"The SARIF log of {runner.tool_id}")
+    except base.UnreadableOutput as error:
+        return dataclasses.replace(
+            result, status=base.RunnerStatus.FAILED, sarif=None,
+            message=f"ForePass could not use the results of {runner.tool_id}: {error} So its check did not complete.",
+        )
+    return result
 
 
 def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
