@@ -39,7 +39,7 @@ Draft 5 folds in the five review comments of 12 December 2026 and records one ne
 
 ## Amendments to Draft 5
 
-These decisions of 16 to 22 December 2026 change Draft 5. Decisions D26, D29 to D38, and D41 to D44 record them.
+These changes of 16 to 30 December 2026 change Draft 5. Decisions D26, D29 to D38, D41 to D44, D46, and D47 record changes 1 to 19. Change 20 corrects a fact from research step 8 and needs no decision.
 
 | # | Section | Change |
 |---|---|---|

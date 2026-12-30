@@ -286,6 +286,9 @@ File the Tasks for a Feature when the Feature starts.
 Before filing or closing an issue, check the brief, the taxonomy, the coverage matrix, and the open issues for the whole category.
 Do not close an issue after one slice of its scope.
 Fix a gap or a defect when it is found. Do not defer it to a later step as debt. A known gap in a check is a defect of ForePass.
+
+Never excuse a defect as older than the current change. Claude wrote each file of this repository, code and docs alike, so each defect is Claude's to fix. The user set this rule on 30 December 2026.
+
 Write each issue in the style of [the language guide](<instructions/LANGUAGE.md>).
 Use the GitHub account `priyavijaikalyan2007` for every GitHub action in this repository: issues, comments, edits, and closing. The user decided this on 19 December 2026.
 
