@@ -37,7 +37,8 @@ from forepass.core import sarif
 from forepass.normalizer import comparison
 from forepass.normalizer import core as normalizer
 from forepass.normalizer.comparison import ComparedFinding, DiffState, Entry
-from forepass.runners import scan_scope
+from forepass.runners import sarif_input, scan_scope
+from forepass.runners.base import UnreadableOutput
 
 FINDINGS_FILE = "findings.sarif"
 UNCHECKED_FILE = "unchecked.sarif"
@@ -185,7 +186,10 @@ def view_of_folder(findings: Path, log: dict) -> RunView:
 
     Args:
         findings: The findings file. Only a file named findings.sarif in a run folder has records beside it.
-        log: The parsed findings file.
+        log: The findings file, as sarif_input.read_log_file read it.
+
+    Raises:
+        UnreadableOutput: If the unchecked.sarif file beside the findings file is unreadable (#525).
     """
     entries = comparison.entries_from_sarif(log)
     if findings.name != FINDINGS_FILE:
@@ -320,23 +324,23 @@ def _unique(entries: Sequence[Entry]) -> list[Entry]:
 
 
 def _record_of(path: Path) -> dict:
-    """Reads a run.json beside a findings file, or an empty mapping."""
-    if not path.is_file() or path.is_symlink():
+    """Reads a run.json beside a findings file, or an empty mapping, which the comparison names as a limit."""
+    if not (path.is_file() or path.is_symlink()):
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        data = sarif_input.read_json(path, "A run record")
+    except UnreadableOutput:
         return {}
     return data if isinstance(data, dict) else {}
 
 
 def _carried(findings: Path) -> list[Entry]:
-    """Returns the earlier findings that a run carried forward, from unchecked.sarif beside its findings file."""
+    """Returns the earlier findings that a run carried forward, from unchecked.sarif beside its findings file.
+
+    Raises:
+        UnreadableOutput: If the file is a link, or sarif_input.read_log_file refuses it (#525).
+    """
     carried = findings.with_name(UNCHECKED_FILE)
-    if not carried.is_file() or carried.is_symlink():
+    if not (carried.is_file() or carried.is_symlink()):
         return []
-    try:
-        log = json.loads(carried.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return []
-    return comparison.entries_from_sarif(log) if isinstance(log, dict) else []
+    return comparison.entries_from_sarif(sarif_input.read_log_file(carried, f"The file {carried}"))

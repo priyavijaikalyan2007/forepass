@@ -24,13 +24,14 @@ refuses a folder that exists, and a folder inside a run folder, so it never
 changes an earlier output.
 """
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from forepass.core.errors import ForePassError
 from forepass.normalizer.comparison import ComparedFinding, DiffState
 from forepass.reports import diff_report, run_comparison
+from forepass.runners import sarif_input
+from forepass.runners.base import UnreadableOutput
 
 _FINDINGS_FILE = "findings.sarif"
 
@@ -78,16 +79,13 @@ def run_diff(*, previous: str, current: str, out: str | None = None) -> DiffOutc
     """
     previous_file, previous_label = _findings_file(previous)
     current_file, current_label = _findings_file(current)
-    previous_log = _read_sarif(previous_file)
-    current_log = _read_sarif(current_file)
+    previous_view = _view(previous_file)
+    current_view = _view(current_file)
 
     out_dir = _output_folder(out, current_file, previous_label, current_label)
 
     # The scan writes its diff.md with the same comparison, so the two agree (#505).
-    compared_runs = run_comparison.compare_runs(
-        run_comparison.view_of_folder(previous_file, previous_log),
-        run_comparison.view_of_folder(current_file, current_log),
-    )
+    compared_runs = run_comparison.compare_runs(previous_view, current_view)
     compared = compared_runs.compared
     out_dir.mkdir(parents=True, exist_ok=False)
     header = [f"Previous run: {previous_label}", f"Current run: {current_label}"]
@@ -107,15 +105,14 @@ def _findings_file(argument: str) -> tuple[Path, str]:
     return findings, findings.parent.name
 
 
-def _read_sarif(path: Path) -> dict:
-    """Reads and parses a SARIF file, or raises a literate error."""
+def _view(path: Path) -> run_comparison.RunView:
+    """Reads a findings file, and the files beside it, as untrusted input, or raises a literate error (#525)."""
     try:
-        log = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ForePassError(f"'{path}' is not a SARIF file that ForePass can read: {error}.") from error
-    if not isinstance(log, dict) or not isinstance(log.get("runs"), list):
-        raise ForePassError(f"'{path}' is not a SARIF file. It has no list of runs.")
-    return log
+        return run_comparison.view_of_folder(path, sarif_input.read_log_file(path, f"'{path}'"))
+    except UnreadableOutput as error:
+        raise ForePassError(
+            f"{error} So it is not a SARIF file that ForePass can read. Name a findings file of a ForePass run."
+        ) from error
 
 
 def _output_folder(out: str | None, current_file: Path, previous_label: str, current_label: str) -> Path:

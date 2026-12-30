@@ -20,6 +20,7 @@ Created: 2026
 
 ### Fixed
 
+- ForePass reads a baseline, and each file that `forepass diff` compares, as untrusted SARIF (#525). A file that is a link, too large, not UTF-8 JSON, or of the wrong shape stops the run with an error that names it. Before, a run entry that was not a table, or a file that was not UTF-8, stopped the run with a Python error.
 - Each report and the terminal show the text of a tool or a target only as text (#524). Such text can no longer add a link, an image, HTML, a heading, or a table cell to a report. A control character, or one that hides text or turns it around, shows as `?`. A test checks that no file in the repository holds such a character. It found and fixed two: a byte-order mark typed into a Java check and 478 vertical tabs in a component list.
 - The reports show each rule, path, and suppression value in a code span, and they stop the links that GitHub makes of a bare address, a `www.` name, or an email address (#524). A line break or a tab in a message becomes a space, and no longer a `?`. The terminal escapes each line that a command prints, such as the progress of `forepass init` and each path that a command wrote.
 - One gate checks the results of each check before the normalizer reads them (#523). A result of the wrong shape fails that check alone, and the run exits with status 3. An error inside ForePass while a check runs fails that check too, with the type of the error and no other text. Before, such an error stopped the whole run.

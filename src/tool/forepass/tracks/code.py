@@ -414,19 +414,27 @@ def _resolve_baseline(output_root: Path, current_run_id: str, explicit: Path | N
     sarif_path, record = _baseline_sarif_path(output_root, current_run_id, explicit, match)
     if sarif_path is None or not sarif_path.is_file():
         return Baseline({}, None)
-    entries = _entries_from_sarif(sarif_path)
+    try:
+        log = sarif_input.read_log_file(sarif_path, f"The baseline '{sarif_path}'")
+        view = run_comparison.view_of_folder(sarif_path, log)
+    except base.UnreadableOutput as error:
+        raise _baseline_error(error) from error
     # The earlier run carried forward the findings that it did not look for. They join its baseline, so a finding
     # that a skipped runner omitted is not new when the runner runs again.
-    carried = sarif_path.with_name("unchecked.sarif")
-    if sarif_path.name == FINDINGS_FILE and carried.is_file() and not carried.is_symlink():
-        for fingerprint, entry in _entries_from_sarif(carried).items():
-            entries.setdefault(fingerprint, entry)
-    try:
-        log = json.loads(sarif_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        log = {}
-    view = run_comparison.view_of_folder(sarif_path, log if isinstance(log, dict) else {})
+    entries: dict[str, comparison.Entry] = {}
+    for tool_name, result in [*comparison.entries_from_sarif(log), *view.carried]:
+        fingerprint = comparison.fingerprint_of(result)
+        if fingerprint is not None:
+            entries.setdefault(fingerprint, (tool_name, result))
     return Baseline(entries, record, view)
+
+
+def _baseline_error(error: base.UnreadableOutput) -> ForePassError:
+    """Returns the error that stops a run whose baseline is a file that ForePass cannot use (#525)."""
+    return ForePassError(
+        f"{error} So ForePass cannot compare with it. Name another run with --baseline, or move that run folder out"
+        " of the output folder."
+    )
 
 
 def run_runner(runner: base.Runner, context: base.RunnerContext, guard: container.ImageGuard) -> base.RunnerResult:
@@ -488,13 +496,9 @@ def explicit_baseline(value: str, run_folders: Sequence[Path]) -> Path:
             " Name a run identifier, such as run-20261229T100000Z, a run folder, or a findings file."
         )
     try:
-        log = json.loads(sarif_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ForePassError(
-            f"The baseline '{value}' is not a whole JSON file, so ForePass cannot compare with it."
-        ) from error
-    if not isinstance(log, dict) or not isinstance(log.get("runs"), list):
-        raise ForePassError(f"The baseline '{value}' is not a SARIF log: it has no list of runs.")
+        sarif_input.read_log_file(sarif_path, f"The baseline '{value}'")
+    except base.UnreadableOutput as error:
+        raise _baseline_error(error) from error
     return sarif_path
 
 
@@ -551,11 +555,9 @@ def _latest_previous_run(output_root: Path, current_run_id: str, match: RunMatch
 
 def _same_run_kind(record_path: Path, match: RunMatch) -> bool:
     """Returns whether a run's record shows a finished run of the same target, command, and slice."""
-    if record_path.is_symlink() or not record_path.is_file():
-        return False
     try:
-        record = json.loads(record_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        record = sarif_input.read_json(record_path, "A run record")
+    except base.UnreadableOutput:
         return False
     if not isinstance(record, dict):
         return False
@@ -568,22 +570,6 @@ def _same_run_kind(record_path: Path, match: RunMatch) -> bool:
         and record.get("slice") == wanted_slice
         and run_record.same_target(record.get("target"), match.target)
     )
-
-
-def _entries_from_sarif(path: Path) -> dict[str, comparison.Entry]:
-    """Reads the earlier findings from a findings file, keyed by ForePass fingerprint."""
-    try:
-        log = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if not isinstance(log, dict):
-        return {}
-    entries: dict[str, comparison.Entry] = {}
-    for tool_name, result in comparison.entries_from_sarif(log):
-        fingerprint = comparison.fingerprint_of(result)
-        if fingerprint is not None:
-            entries.setdefault(fingerprint, (tool_name, result))
-    return entries
 
 
 def _load_config_and_scope(

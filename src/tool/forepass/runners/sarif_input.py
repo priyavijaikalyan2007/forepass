@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import posixpath
 import re
+from pathlib import Path
 
 from forepass.runners.base import UnreadableOutput
 
@@ -233,6 +234,45 @@ def check_log(log: object, label: str) -> None:
             raise UnreadableOutput(f"{label} has a run with no valid tool name.")
         for result in results_of(run, label):
             _check_result(result, label)
+
+
+def read_json(path: Path, label: str) -> object:
+    """Reads a JSON file that an earlier run wrote, as untrusted input (#525).
+
+    Raises:
+        UnreadableOutput: If the file is a link or not a file, is past the size limit, is not UTF-8 text, is not
+            JSON, or nests too deeply.
+    """
+    if path.is_symlink() or not path.is_file():
+        raise UnreadableOutput(f"{label} is not a regular file.")
+    try:
+        if path.stat().st_size > MAX_LOG_BYTES:
+            raise UnreadableOutput(f"{label} is larger than {MAX_LOG_BYTES // (1024 * 1024)} MiB.")
+        data = path.read_bytes()
+    except OSError as error:
+        raise UnreadableOutput(f"{label} could not be read.") from error
+    try:
+        return json.loads(data.decode("utf-8"))
+    except UnicodeDecodeError as error:
+        raise UnreadableOutput(f"{label} is not UTF-8 text.") from error
+    except json.JSONDecodeError as error:
+        raise UnreadableOutput(f"{label} is not JSON.") from error
+    except RecursionError as error:
+        raise UnreadableOutput(f"{label} nests too deeply.") from error
+
+
+def read_log_file(path: Path, label: str) -> dict:
+    """Reads a SARIF file that an earlier run wrote, such as a baseline, and checks it as the gate checks a log (#525).
+
+    A baseline can be any file, since `--baseline` and `forepass diff` take a path. So each field that the comparison
+    and the reports read must have its type and size.
+
+    Raises:
+        UnreadableOutput: If read_json or check_log refuses the file.
+    """
+    log = read_json(path, label)
+    check_log(log, label)
+    return log  # check_log refuses each log that is not a table.
 
 
 def _check_result(result: dict, label: str) -> None:
