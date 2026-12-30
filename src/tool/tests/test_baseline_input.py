@@ -36,6 +36,22 @@ _BROKEN = {
     "a result with no rule": json.dumps({"runs": [{"tool": {"driver": {"name": "t"}}, "results": [{}]}]}).encode(),
     "text that is not UTF-8": b'{"runs": [] \xff}',
     "a half file": b'{"runs": [{"tool"',
+    # Python 3.15 reads this nesting, and 3.11 does not, so ForePass refuses it in each version (#525).
+    "a property that nests too deeply": json.dumps({"runs": [{"tool": {"driver": {"name": "t"}}, "results": [
+        {"ruleId": "r", "message": {"text": "m"}, "properties": {"deep": "@@"}}]}]}).replace(
+        '"@@"', "[" * 300 + "]" * 300).encode(),
+}
+# A run record of valid JSON whose fields have the wrong types, as a broken or hostile run.json holds them.
+_WRONG_RECORDS = {
+    "wrong top-level types": {"suppressed": "x", "scope": "x", "suppression_entries": "x", "slice": "x"},
+    "wrong inner types": {"suppressed": [1, {"entry": "x"}, {"fingerprint": {}}], "scope": {"excluded": "x"},
+                          "suppression_entries": [1, {"rule": {}, "paths": "x", "source": []}],
+                          "slice": {"paths": "x"}},
+    # A number is not a list, and iterating it raises a Python error.
+    "numbers for lists": {"suppressed": 5, "scope": {"excluded": 5}, "slice": {"paths": 5},
+                          "suppression_entries": [{"rule": "r", "paths": 5}]},
+    "wrong list items": {"scope": {"excluded": [{}, 1]}, "slice": {"paths": [{}, 1, None]},
+                         "suppression_entries": [{"rule": "r", "paths": [{}, 1], "tool": [], "version": {}}]},
 }
 
 
@@ -92,6 +108,18 @@ def test_read_json_names_json_that_nests_too_deeply(tmp_path: Path, monkeypatch:
         sarif_input.read_json(path, "The file")
 
 
+def test_read_json_refuses_deep_nesting_in_each_version_of_python(tmp_path: Path) -> None:
+    path = tmp_path / "deep.json"
+    path.write_text("[" * 201 + "]" * 201, encoding="utf-8")
+    with pytest.raises(UnreadableOutput, match="nests too deeply"):
+        sarif_input.read_json(path, "The file")
+    path.write_text("[" * 200 + "]" * 200, encoding="utf-8")
+    assert sarif_input.read_json(path, "The file") is not None
+    # The log of a tool gets the same limit.
+    with pytest.raises(UnreadableOutput, match="nests too deeply"):
+        sarif_input.read_runs(_BROKEN["a property that nests too deeply"].decode(), "The log")
+
+
 def test_read_log_file_keeps_a_findings_file_that_forepass_wrote(tmp_path: Path) -> None:
     outcome = _scan(tmp_path / "t", tmp_path / "out", 1)
     log = sarif_input.read_log_file(outcome.layout.run_dir / "findings.sarif", "The log")
@@ -142,6 +170,19 @@ def test_a_run_record_that_is_not_json_makes_no_baseline_and_no_error(tmp_path: 
     assert json.loads(second.layout.report_path("run").read_text(encoding="utf-8"))["baseline"] is None
 
 
+@pytest.mark.parametrize("kind", sorted(_WRONG_RECORDS))
+def test_a_baseline_record_with_wrong_types_never_stops_a_scan(tmp_path: Path, kind: str) -> None:
+    target, out = tmp_path / "t", tmp_path / "out"
+    first = _scan(target, out, 1)
+    path = first.layout.run_dir / "run.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    # The slice must match for the run to be the baseline, so a scan reads the other fields only.
+    record.update({key: value for key, value in _WRONG_RECORDS[kind].items() if key != "slice"})
+    path.write_text(json.dumps(record), encoding="utf-8")
+    second = _scan(target, out, 2)
+    assert json.loads(second.layout.report_path("run").read_text(encoding="utf-8"))["baseline"] is not None
+
+
 def _diff_runs(tmp_path: Path) -> tuple[Path, Path]:
     runs = []
     for name in ("run-1", "run-2"):
@@ -162,6 +203,29 @@ def test_diff_refuses_a_broken_findings_file_or_unchecked_file(tmp_path: Path, k
     (current / "findings.sarif").write_bytes(_BROKEN[kind])
     with pytest.raises(ForePassError, match="not a SARIF file that ForePass can read"):
         diff_command.run_diff(previous=str(current), current=str(current))
+
+
+@pytest.mark.parametrize("kind", sorted(_WRONG_RECORDS))
+def test_diff_reads_a_run_record_with_wrong_types(tmp_path: Path, kind: str) -> None:
+    previous, current = _diff_runs(tmp_path)
+    record = _WRONG_RECORDS[kind]
+    # The current run's entries are new, so diff.md describes each one.
+    earlier = {key: value for key, value in record.items() if key != "suppression_entries"}
+    (previous / "run.json").write_text(json.dumps(earlier), encoding="utf-8")
+    (current / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    outcome = diff_command.run_diff(previous=str(previous), current=str(current))
+    text = (outcome.out_dir / "diff.md").read_text(encoding="utf-8")
+    if isinstance(record.get("suppression_entries"), list):
+        assert "suppression entries" in text.lower()
+
+
+def test_diff_writes_the_name_of_each_run_folder_only_as_text(tmp_path: Path) -> None:
+    from test_escape import _check_markdown
+
+    previous, current = _diff_runs(tmp_path)
+    names = [previous.rename(tmp_path / "p|<b>[l](u)_em_"), current.rename(tmp_path / "c`|<i>![i](u)")]
+    outcome = diff_command.run_diff(previous=str(names[0]), current=str(names[1]), out=str(tmp_path / "d"))
+    _check_markdown("diff.md", (outcome.out_dir / "diff.md").read_text(encoding="utf-8"))
 
 
 def test_diff_names_a_run_record_that_is_not_json_as_a_limit(tmp_path: Path) -> None:

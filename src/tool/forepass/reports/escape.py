@@ -36,10 +36,11 @@ _BREAKS = re.compile(r"[\t\n\r\f\v\x85\u2028\u2029]+")
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>|!~&])")
 # GitHub also links a bare address, a name that starts with "www.", and an email address: the extended autolinks
 # of GFM. An escaped colon or dot stops the first two, as GitHub's renderer showed on 30 December 2026. An email
-# link forms after the escapes, so its "@" goes in a code span of its own.
+# link forms after the escapes, so an "@" after any character but a space goes in a code span of its own. A "www."
+# after a character such as "_" or "(" still links, so only a letter or a digit before it leaves it alone.
 _SCHEME = re.compile(r"://")
-_WWW = re.compile(r"(?i)\b(www)\.")
-_EMAIL_AT = re.compile(r"(?<=[A-Za-z0-9._+-])@(?=[A-Za-z0-9_-])")
+_WWW = re.compile(r"(?i)(?<![A-Za-z0-9])(www)\.")
+_EMAIL_AT = re.compile(r"(?<=\S)@")
 
 
 def visible(value: object) -> str:

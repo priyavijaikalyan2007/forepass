@@ -284,6 +284,9 @@ def test_each_line_that_a_command_prints_has_no_control_character(
     ("see https://e.example", "see https\\://e.example"),
     ("WWW.e.example", "WWW\\.e.example"),
     ("a@e.example and @scope/name", "a`@`e.example and @scope/name"),
+    # An escaped "_" next to a name still let GitHub link it, so an "@" after any character splits.
+    ("x _www.e.example a@_b.example", "x \\_www\\.e.example a`@`\\_b.example"),
+    ("(www.e.example) awww.e.example", "(www\\.e.example) awww.e.example"),
     ("a\nb\u202ec\td\u2028e", "a b?c d e"),
 ])
 def test_text_escapes_each_special_character(value: str, shown: str) -> None:

@@ -29,7 +29,7 @@ from pathlib import Path
 
 from forepass.core.errors import ForePassError
 from forepass.normalizer.comparison import ComparedFinding, DiffState
-from forepass.reports import diff_report, run_comparison
+from forepass.reports import diff_report, escape, run_comparison
 from forepass.runners import sarif_input
 from forepass.runners.base import UnreadableOutput
 
@@ -88,7 +88,8 @@ def run_diff(*, previous: str, current: str, out: str | None = None) -> DiffOutc
     compared_runs = run_comparison.compare_runs(previous_view, current_view)
     compared = compared_runs.compared
     out_dir.mkdir(parents=True, exist_ok=False)
-    header = [f"Previous run: {previous_label}", f"Current run: {current_label}"]
+    # A label is the name of a folder that the user named, so it is a code span (#524).
+    header = [f"Previous run: {escape.code(previous_label)}", f"Current run: {escape.code(current_label)}"]
     (out_dir / "diff.md").write_text(diff_report.render_comparison(compared_runs, header=header), encoding="utf-8")
     (out_dir / "diff.sarif").write_text(diff_report.render_sarif(compared), encoding="utf-8")
     return DiffOutcome(out_dir=out_dir, compared=compared)

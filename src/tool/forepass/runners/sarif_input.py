@@ -42,6 +42,9 @@ MAX_RULE_ID = 512
 MAX_TEXT = 64 * 1024
 MAX_URI = 4096
 MAX_LINE = 10_000_000
+# The deepest nesting of a JSON file. Python 3.11's reader stops near 1000 levels and a later one reads far more, so
+# this limit makes each version refuse the same files (#525). A SARIF log nests about 12 levels.
+MAX_DEPTH = 200
 
 _FILE_SCHEME = "file://"
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -72,6 +75,7 @@ def read_runs(text: str, label: str) -> list[dict]:
     except RecursionError as error:
         # Python's JSON reader stops at its recursion limit, so a deeply nested log fails here, not the run.
         raise UnreadableOutput(f"{label} nests too deeply.") from error
+    _check_depth(log, label)
     runs = log.get("runs") if isinstance(log, dict) else None
     if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
         raise UnreadableOutput(f"{label} has no list of runs.")
@@ -252,13 +256,26 @@ def read_json(path: Path, label: str) -> object:
     except OSError as error:
         raise UnreadableOutput(f"{label} could not be read.") from error
     try:
-        return json.loads(data.decode("utf-8"))
+        value = json.loads(data.decode("utf-8"))
     except UnicodeDecodeError as error:
         raise UnreadableOutput(f"{label} is not UTF-8 text.") from error
     except json.JSONDecodeError as error:
         raise UnreadableOutput(f"{label} is not JSON.") from error
     except RecursionError as error:
         raise UnreadableOutput(f"{label} nests too deeply.") from error
+    _check_depth(value, label)
+    return value
+
+
+def _check_depth(value: object, label: str) -> None:
+    """Refuses JSON that nests deeper than MAX_DEPTH. It walks with a list, so a deep value cannot exhaust the stack."""
+    pending = [(value, 1)]
+    while pending:
+        item, depth = pending.pop()
+        children = item.values() if isinstance(item, dict) else item if isinstance(item, list) else ()
+        if children and depth >= MAX_DEPTH:
+            raise UnreadableOutput(f"{label} nests too deeply.")
+        pending.extend((child, depth + 1) for child in children)
 
 
 def read_log_file(path: Path, label: str) -> dict:

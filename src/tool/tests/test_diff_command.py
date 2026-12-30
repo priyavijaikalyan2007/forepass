@@ -72,7 +72,7 @@ def test_diff_markdown_names_each_finding_and_no_message(tmp_path: Path) -> None
     previous, current = _two_runs(tmp_path)
     outcome = diff_command.run_diff(previous=str(previous), current=str(current))
     text = (outcome.out_dir / "diff.md").read_text(encoding="utf-8")
-    assert "Previous run: run-1" in text and "Current run: run-2" in text
+    assert "Previous run: `run-1`" in text and "Current run: `run-2`" in text
     assert "## New findings (1)" in text and "secret.new" in text
     assert "## Updated findings (1)" in text and "a.py:5" in text
     assert "## Fixed findings (1)" in text and "secret.gcp" in text

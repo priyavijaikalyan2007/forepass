@@ -328,8 +328,9 @@ and every finding is then new.
 ForePass reads a baseline as it reads a tool's output: as untrusted. The
 automatic baseline and the files that `forepass diff` compares get the same
 checks. So does the `unchecked.sarif` file beside each of them. A file fails
-if it is a link, larger than 512 MiB, or not UTF-8 JSON. It also fails if a
-field that the comparison reads has the wrong type or size.
+if it is a link, larger than 512 MiB, or not UTF-8 JSON. It also fails if it
+nests deeper than 200 levels, or if a field that the comparison reads has the
+wrong type or size.
 
 Such a file stops the run, and the error names the file. Use `--baseline` to name another run,
 or move the broken run out of the output folder. A `run.json` that ForePass
