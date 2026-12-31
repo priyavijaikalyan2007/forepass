@@ -13,6 +13,7 @@
 tool = "ruff"
 rule = "ruff.F621"
 version = "0.17.6"
-reason = """Ruff reported no F621 for 257, 1,000, or 70,000 targets before a starred one, at module and function \
-level, with every rule selected. CPython refuses the same code with "too many expressions in star-unpacking \
-assignment". Tested on 31 December 2026."""
+reason = """In Ruff 0.17.6, the function starred_expressions of \
+crates/ruff_linter/src/rules/pyflakes/rules/starred_expressions.rs sets starred_index to None and never changes it, \
+so F621 cannot fire. With F621 selected, Ruff reported none for 257, 1,000, or 70,000 targets before a starred one. \
+Tested on 31 December 2026."""

@@ -171,6 +171,43 @@ def test_the_common_set_runs_no_case_of_a_file_marked_full(tmp_path: Path) -> No
     assert "The run used the case set `common`." in outcome.report
 
 
+def _bandit_files(*records: tuple[str, int]) -> str:
+    """Returns Bandit's JSON report with a B602 record for each file and line."""
+    return json.dumps({"errors": [], "metrics": {}, "results": [
+        {"filename": f"/scan/{name}", "line_number": line, "test_id": "B602", "issue_severity": "HIGH",
+         "issue_text": "A finding.", "more_info": ""} for name, line in records]})
+
+
+def _generator(text: str):
+    def generate(language: str, folder: Path, case_set: str) -> list[str]:
+        assert language == "python" and case_set in ("full", "common")
+        (folder / "generated").mkdir()
+        (folder / "generated" / "made.py").write_text(text, encoding="utf-8")
+        return ["generated/made.py"]
+    return generate
+
+
+@pytest.mark.parametrize("case_set", ["full", "common"])
+def test_a_generated_case_runs_from_the_copy_alone(tmp_path: Path, case_set: str) -> None:
+    root = _corpus(tmp_path)
+    bandit = _bandit_files(("bandit/shell.py", 6), ("generated/made.py", 2))
+    outcome = corpus.run_corpus(out=str(tmp_path / "out"), corpus=root, lock=full_lock(),
+                                command_runner=RoutingRunner({"forepass/bandit": bandit}), inventory=_inventory(),
+                                case_set=case_set, generate=_generator("# ruleid: bandit:bandit.B602\nx = 1\n"))
+    assert outcome.exit_code == corpus.EXIT_PASSED, outcome.report
+    assert outcome.languages[0].cases == 3
+    assert not (root / "python" / "generated").exists()
+
+
+def test_the_common_set_drops_a_generated_file_marked_full(tmp_path: Path) -> None:
+    outcome = corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
+                                command_runner=RoutingRunner({"forepass/bandit": _bandit(("B602", 6))}),
+                                inventory=_inventory(), case_set="common",
+                                generate=_generator("# corpus-set: full\n# ruleid: bandit:bandit.B602\nx = 1\n"))
+    assert outcome.exit_code == corpus.EXIT_PASSED, outcome.report
+    assert outcome.languages[0].cases == 2
+
+
 @pytest.mark.parametrize(("kwargs", "message"), [
     ({"case_set": "most"}, "must be one of full, common"),
     ({"languages": ["cobol"]}, "has no folder cobol"),
