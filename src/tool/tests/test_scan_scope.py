@@ -418,7 +418,8 @@ def test_the_patterns_are_matched_by_git_in_a_sandboxed_container(tmp_path: Path
 def test_a_git_failure_on_the_patterns_scans_the_paths_and_says_why(tmp_path: Path) -> None:
     recorder = _Recorder(stderr="fatal: boom", exit_code=128)
     scope = scan_scope.resolve(
-        tmp_path, config=_config(exclude_patterns=["*.gen"], scan_ignored_files=True), lock=_LOCK, command_runner=recorder
+        tmp_path, config=_config(exclude_patterns=["*.gen"], scan_ignored_files=True), lock=_LOCK,
+        command_runner=recorder
     )
     assert scope.pattern_paths == ()
     assert "scanned the paths that the ForePass patterns name" in scope.pattern_message
@@ -431,7 +432,8 @@ def test_the_pattern_paths_are_masked_and_filtered(tmp_path: Path) -> None:
     assert scope.has_exclusions()
     mounts = scope.mask_mounts(tmp_path, "/scan", tmp_path / "e", tmp_path / "f")
     assert [mount.target for mount in mounts] == ["/scan/lib"]
-    log = {"runs": [{"results": [{"ruleId": "r", "locations": [{"physicalLocation": {"artifactLocation": {"uri": "lib/a.sh"}}}]}]}]}
+    location = {"physicalLocation": {"artifactLocation": {"uri": "lib/a.sh"}}}
+    log = {"runs": [{"results": [{"ruleId": "r", "locations": [location]}]}]}
     assert scope.filter_sarif(log)[1] == 1
 
 

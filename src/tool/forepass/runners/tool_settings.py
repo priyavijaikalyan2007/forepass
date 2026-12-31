@@ -6,8 +6,10 @@
 # Created: 2026
 
 # COMPONENT: ForePassToolSettings
-# PURPOSE: Reads a target's own tool settings files and splits each into the settings that ForePass honors and the ones that hide findings.
-# RELATES: [[ForePassHadolintRunner]] [[ForePassActionlintRunner]] [[ForePassShellCheckRunner]] [[ForePassRuffRunner]] [[ForePassGitleaksRunner]] [[ForePassSuppressionComments]]
+# PURPOSE: Reads a target's own tool settings files and splits each into the settings that ForePass honors and the
+#          ones that hide findings.
+# RELATES: [[ForePassHadolintRunner]] [[ForePassActionlintRunner]] [[ForePassShellCheckRunner]] [[ForePassRuffRunner]]
+#          [[ForePassGitleaksRunner]] [[ForePassSuppressionComments]]
 # FLOW: target settings file -> reader -> (settings ForePass passes to the tool, Review)
 # SECURITY: Parses untrusted files with ForePass's safe YAML loader and tomllib only, caps their size, and keeps
 #   only values of the expected types.
@@ -312,7 +314,8 @@ def actionlint_config(text: str) -> tuple[dict, Review]:
     if isinstance(variables, list):
         config["config-variables"] = _strings(variables)
     paths = data.get("paths")
-    ignores = isinstance(paths, dict) and any(isinstance(entry, dict) and entry.get("ignore") for entry in paths.values())
+    ignores = isinstance(paths, dict) and any(
+        isinstance(entry, dict) and entry.get("ignore") for entry in paths.values())
     kept = [key if key != "self-hosted-runner" else "self-hosted-runner.labels" for key in config]
     return config, Review("actionlint", kept=tuple(kept), hiding=("paths.ignore",) if ignores else ())
 
@@ -436,7 +439,8 @@ def sqlfluff_config(name: str, text: str) -> tuple[str, Review | None]:
         return "", None
     core = dict(parser.items("sqlfluff"))
     placeholder = (
-        dict(parser.items("sqlfluff:templater:placeholder")) if parser.has_section("sqlfluff:templater:placeholder") else None
+        dict(parser.items("sqlfluff:templater:placeholder"))
+        if parser.has_section("sqlfluff:templater:placeholder") else None
     )
     kept_core, placeholder_values, hiding = _sqlfluff_split(core, placeholder)
     lines = ["[sqlfluff]"] + [f"{key} = {value}" for key, value in kept_core.items()]

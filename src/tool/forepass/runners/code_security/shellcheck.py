@@ -206,7 +206,8 @@ class ShellCheckRunner:
         try:
             copied = self._copy_scripts(target, scripts, workdir, strip=not base.honors_tool_comments(context))
             if copied is None:
-                return self._skipped("ShellCheck could not copy the shell scripts to a scratch folder, so it did not run.")
+                return self._skipped(
+                    "ShellCheck could not copy the shell scripts to a scratch folder, so it did not run.")
             not_checked = _with_oversized(_with_unsupported("", unsupported), len(scripts) - len(copied))
             if not copied:
                 return self._skipped(f"Each shell script was too large, so ShellCheck did not run.{not_checked}")
@@ -356,7 +357,8 @@ def _with_unsupported(message: str, unsupported: int) -> str:
     """Adds the count of scripts for a shell that ShellCheck does not support."""
     if not unsupported:
         return message
-    return f"{message} {unsupported} script(s) are for a shell that ShellCheck does not support, such as zsh, so they were not checked."
+    return (f"{message} {unsupported} script(s) are for a shell that ShellCheck does not support, such as zsh,"
+            " so they were not checked.")
 
 
 def _with_oversized(message: str, oversized: int) -> str:

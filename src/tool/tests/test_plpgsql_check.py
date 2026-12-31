@@ -47,7 +47,8 @@ END;
 $$;
 """
 
-_BODY = "\nDECLARE\n  v text;\n  unused_v int;\nBEGIN\n  SELECT emial INTO v FROM users WHERE id = p_id;\n  RETURN v;\nEND;\n"
+_BODY = ("\nDECLARE\n  v text;\n  unused_v int;\nBEGIN\n  SELECT emial INTO v FROM users WHERE id = p_id;\n"
+         "  RETURN v;\nEND;\n")
 
 
 def _function(**fields: object) -> dict:
@@ -189,7 +190,8 @@ def test_a_set_schema_setting_runs_without_a_plpgsql_file(tmp_path: Path) -> Non
 def test_without_an_order_or_a_command_the_runner_skips_and_says_how(tmp_path: Path) -> None:
     target = _target(tmp_path)
     fake = _FakeCommandRunner()
-    runner = plpgsql_check.PlpgsqlCheckRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=fake)
+    runner = plpgsql_check.PlpgsqlCheckRunner(lock=_LOCK, config=configuration.Configuration(raw={}),
+                                              command_runner=fake)
     result = runner.run(_context(target, tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
     assert "Set sql_schema_order or sql_schema_command" in result.message
@@ -283,7 +285,8 @@ def test_the_command_mode_passes_the_command(tmp_path: Path) -> None:
 def test_a_finding_points_at_the_line_in_the_file(tmp_path: Path) -> None:
     target = _target(tmp_path)
     function = _function(
-        issues=[_issue('column "emial" does not exist'), _issue('unused variable "unused_v"', "warning", 4, sqlstate="00000")]
+        issues=[_issue('column "emial" does not exist'),
+                _issue('unused variable "unused_v"', "warning", 4, sqlstate="00000")]
     )
     result = _runner(_FakeCommandRunner(_output([function]))).run(_context(target, tmp_path))
     results = result.sarif["runs"][0]["results"]
@@ -325,7 +328,8 @@ def test_the_parser_reads_only_marked_lines() -> None:
     ("message", "level", "sqlstate", "rule"),
     [
         ("column u.emial does not exist", "error", "42703", "plpgsql_check.undefined-column"),
-        ("function no_such_helper(integer, unknown) does not exist", "error", "42883", "plpgsql_check.undefined-function"),
+        ("function no_such_helper(integer, unknown) does not exist", "error", "42883",
+         "plpgsql_check.undefined-function"),
         ("operator does not exist: text > integer", "error", "42883", "plpgsql_check.undefined-function"),
         ('record "new" has no field "emails"', "error", "42703", "plpgsql_check.undefined-column"),
         ("control reached end of function without RETURN", "warning extra", "2F005",
@@ -344,7 +348,8 @@ def test_a_rule_is_the_error_condition_or_the_warning_without_its_names(
 
 
 def test_a_key_shaped_value_is_masked_and_a_file_name_stays() -> None:
-    text = "seed failed for AKIAZ7Q4KX2M9TPLWR3N in 20261022_0001_rbac_rows.sql, id 3f2b1c4d-aaaa-bbbb-cccc-1234567890ab"
+    text = ("seed failed for AKIAZ7Q4KX2M9TPLWR3N in 20261022_0001_rbac_rows.sql,"
+            " id 3f2b1c4d-aaaa-bbbb-cccc-1234567890ab")
     masked = masking.mask_secrets(text)
     assert "AKIAZ7Q4KX2M9TPLWR3N" not in masked and "[masked]" in masked
     assert "20261022_0001_rbac_rows.sql" in masked and "3f2b1c4d-aaaa-bbbb-cccc-1234567890ab" in masked
@@ -381,11 +386,13 @@ def test_the_categories_of_the_rules() -> None:
     assert category_map.category_of("plpgsql_check", "plpgsql_check.unused-variable") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.parameter-is-never-read") == "6"
     assert category_map.category_of("plpgsql_check", "plpgsql_check.unreachable-code") == "6"
-    assert category_map.category_of("plpgsql_check", "plpgsql_check.security-text-type-variable-is-not-sanitized") == "1"
+    rule = "plpgsql_check.security-text-type-variable-is-not-sanitized"
+    assert category_map.category_of("plpgsql_check", rule) == "1"
 
 
 def test_the_body_is_found_after_its_dollar_quote_in_the_last_file_applied() -> None:
-    later = plpgsql_check_report.SourceFile("db/009.sql", "-- x\nCREATE OR REPLACE FUNCTION f() AS $fn$" + _BODY + "$fn$;\n")
+    later = plpgsql_check_report.SourceFile("db/009.sql",
+                                            "-- x\nCREATE OR REPLACE FUNCTION f() AS $fn$" + _BODY + "$fn$;\n")
     earlier = plpgsql_check_report.SourceFile("db/002.sql", _FUNCTIONS_SQL)
     assert plpgsql_check_report.locate(_function(), [later, earlier]) == ("db/009.sql", 2, True)
     assert plpgsql_check_report.locate(_function(prosrc="other"), [earlier]) == ("db/002.sql", 2, False)
@@ -393,7 +400,8 @@ def test_the_body_is_found_after_its_dollar_quote_in_the_last_file_applied() -> 
 
 
 def test_a_failed_schema_file_is_a_note_at_its_line() -> None:
-    output = plpgsql_check_report.parse("@@apply\t1\t3\tpsql:/scan/db/001.sql:4: ERROR:  relation \"x\" does not exist\n")
+    output = plpgsql_check_report.parse(
+        "@@apply\t1\t3\tpsql:/scan/db/001.sql:4: ERROR:  relation \"x\" does not exist\n")
     (finding,) = plpgsql_check_report.to_findings(output, files=[], applied_files=["db/001.sql"])
     assert finding.rule_id == plpgsql_check_report.SCHEMA_FILE_FAILED_RULE
     assert (finding.uri, finding.start_line, finding.level) == ("db/001.sql", 4, "note")
@@ -403,8 +411,10 @@ def test_a_failed_schema_file_is_a_note_at_its_line() -> None:
 
 
 def test_a_function_that_cannot_be_checked_is_a_note() -> None:
-    output = plpgsql_check_report.Output(functions=(_function(error="no trigger uses this trigger function."),), checked=True)
-    (finding,) = plpgsql_check_report.to_findings(output, files=[plpgsql_check_report.SourceFile("db/002.sql", _FUNCTIONS_SQL)])
+    output = plpgsql_check_report.Output(functions=(_function(error="no trigger uses this trigger function."),),
+                                         checked=True)
+    files = [plpgsql_check_report.SourceFile("db/002.sql", _FUNCTIONS_SQL)]
+    (finding,) = plpgsql_check_report.to_findings(output, files=files)
     assert finding.rule_id == plpgsql_check_report.NOT_CHECKED_RULE
     assert finding.level == "note" and finding.uri == "db/002.sql"
     assert "No trigger uses this trigger function, so it has no table to check." in finding.message

@@ -682,7 +682,8 @@ def test_a_compile_scope_is_a_warning_only_when_the_build_bundles(tmp_path: Path
 
 def test_a_parent_outside_the_target_counts_as_bundling(tmp_path: Path) -> None:
     root = _target(tmp_path)
-    parent = "<parent>\n    <groupId>com.example</groupId>\n    <artifactId>base</artifactId>\n    <version>1</version>\n"
+    parent = ("<parent>\n    <groupId>com.example</groupId>\n    <artifactId>base</artifactId>\n"
+              "    <version>1</version>\n")
     pom = _POM.replace("<scope>provided</scope>", "<scope>compile</scope>").replace(
         "  <groupId>com.example</groupId>",
         f"  {parent}    <relativePath/>\n  </parent>\n  <groupId>com.example</groupId>",

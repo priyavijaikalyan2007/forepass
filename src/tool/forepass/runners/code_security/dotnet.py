@@ -9,7 +9,8 @@
 # PURPOSE: Runs the .NET analyzers against a C# target in a build and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassDotnetConverter]] [[ForePassDotnetSuppressions]]
 # FLOW: code track -> DotnetRunner.run -> copy -> restore -> build -> ErrorLog SARIF -> converter -> SARIF
-# SECURITY: The target stays read-only. The runner copies it to a scratch, restores with the network once, then builds offline.
+# SECURITY: The target stays read-only. The runner copies it to a scratch, restores with the network once, then
+#           builds offline.
 
 """The .NET code-security runner.
 

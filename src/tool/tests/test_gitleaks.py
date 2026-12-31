@@ -173,7 +173,8 @@ def test_an_ignored_gitleaksignore_is_mounted_over_once(tmp_path: Path) -> None:
     (tmp_path / ".gitleaksignore").write_text("x\n", encoding="utf-8")
     fake = _FakeCommandRunner()
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
-    context = base.RunnerContext(target_path=tmp_path, layout=layout, scope=ScanScope(ignored_paths=(".gitleaksignore",)))
+    context = base.RunnerContext(target_path=tmp_path, layout=layout,
+                                 scope=ScanScope(ignored_paths=(".gitleaksignore",)))
     _runner(fake).run(context)
     assert sum(part.endswith(":/scan/.gitleaksignore:ro") for part in fake.argv) == 1
 
@@ -186,7 +187,8 @@ class _ConfigRecorder:
         self.configs: list[str] = []
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
-        inputs = next(part for part in args if part.endswith(":/forepass-inputs:ro")).rsplit(":/forepass-inputs:ro", 1)[0]
+        mounted = next(part for part in args if part.endswith(":/forepass-inputs:ro"))
+        inputs = mounted.rsplit(":/forepass-inputs:ro", 1)[0]
         self.configs.append((Path(inputs) / "gitleaks.toml").read_text(encoding="utf-8"))
         if self._fail_first and len(self.configs) == 1:
             return process.CommandResult(exit_code=1, stdout="", stderr="failed to load config")
@@ -206,9 +208,8 @@ def test_the_rules_of_a_target_config_are_added_without_its_allowlists(tmp_path:
 
     (tmp_path / ".gitleaks.toml").write_text(_TARGET_CONFIG, encoding="utf-8")
     recorder = _ConfigRecorder()
-    result = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder).run(
-        _context(tmp_path)
-    )
+    runner = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder)
+    result = runner.run(_context(tmp_path))
     config = tomllib.loads(recorder.configs[0])
     assert config["extend"] == {"useDefault": True}
     assert config["rules"] == [
@@ -221,9 +222,8 @@ def test_the_rules_of_a_target_config_are_added_without_its_allowlists(tmp_path:
 def test_a_target_rule_that_gitleaks_cannot_load_falls_back_to_the_default_rules(tmp_path: Path) -> None:
     (tmp_path / ".gitleaks.toml").write_text(_TARGET_CONFIG, encoding="utf-8")
     recorder = _ConfigRecorder(fail_first=True)
-    result = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder).run(
-        _context(tmp_path)
-    )
+    runner = gitleaks.GitleaksRunner(lock=_LOCK, config=configuration.Configuration(raw={}), command_runner=recorder)
+    result = runner.run(_context(tmp_path))
     assert result.status is base.RunnerStatus.RAN
     assert "target-acme-token" in recorder.configs[0]
     assert "target-acme-token" not in recorder.configs[1]

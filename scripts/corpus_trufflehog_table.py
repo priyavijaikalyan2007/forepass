@@ -353,8 +353,8 @@ def _expression_at(text: str, start: int) -> str:
     return text[start:position].strip()
 
 
-_TOKEN = re.compile(r'\s*(?:(`[^`]*`)|("(?:[^"\\]|\\.)*")|([A-Za-z_][\w.]*)|(\+)|(\()|(\))|(,)|(\[\]string\{)|(\})|(\d+)'
-                    r'|(//[^\n]*))')
+_TOKEN = re.compile(r'\s*(?:(`[^`]*`)|("(?:[^"\\]|\\.)*")|([A-Za-z_][\w.]*)|(\+)|(\()|(\))|(,)'
+                    r'|(\[\]string\{)|(\})|(\d+)|(//[^\n]*))')
 _KINDS = ("raw", "str", "name", "plus", "open", "close", "comma", "list", "end", "number", "comment")
 
 

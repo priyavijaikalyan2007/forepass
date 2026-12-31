@@ -144,7 +144,8 @@ DETECT_SECRETS = (
     Recipe("detect-secrets", "secret.ibm-cloud-iam-key", _pair(
         "ibm_cloud_iam_api_key", lambda rng: _draw(rng, _URLSAFE, 44), lambda rng: _draw(rng, _URLSAFE, 43))),
     Recipe("detect-secrets", "secret.json-web-token", _pair(
-        "value", _jwt, lambda rng: f"eyJub3QganNvbg.eyJub3Q.{_draw(rng, _URLSAFE, 20)}"), also=("gitleaks:secret.jwt",)),
+        "value", _jwt, lambda rng: f"eyJub3QganNvbg.eyJub3Q.{_draw(rng, _URLSAFE, 20)}"),
+        also=("gitleaks:secret.jwt",)),
     Recipe("detect-secrets", "secret.mailchimp-access-key", _pair(
         "value", lambda rng: _draw(rng, _LOWER_DIGITS, 32) + "-us12",
         lambda rng: _draw(rng, _LOWER_DIGITS, 31) + "-us12")),

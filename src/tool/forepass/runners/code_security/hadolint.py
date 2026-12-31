@@ -132,7 +132,9 @@ class HadolintRunner:
         argv = self._build_argv(locked, context, files, config_text)
         try:
             result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)
-            if config_text != _EMPTY_CONFIG and (result.exit_code != 0 or not hadolint_json.is_json_list(result.stdout)):
+            if config_text != _EMPTY_CONFIG and (
+                result.exit_code != 0 or not hadolint_json.is_json_list(result.stdout)
+            ):
                 # hadolint rejects a whole config that it cannot read. Scan with no target settings.
                 argv = self._build_argv(locked, context, files, _EMPTY_CONFIG)
                 result = self._command_runner.run(argv, timeout=self._TIMEOUT_SECONDS)

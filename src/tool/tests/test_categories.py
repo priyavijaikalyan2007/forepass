@@ -52,7 +52,8 @@ def test_an_unknown_rule_is_uncategorized() -> None:
 
 
 def test_an_opengrep_rule_takes_the_category_of_its_pack() -> None:
-    category_map = categories.CategoryMap(opengrep_packs={"sprintf-unescaped": "elttam", "bad-exponentiation": "dgryski-semgrep-go"})
+    category_map = categories.CategoryMap(
+        opengrep_packs={"sprintf-unescaped": "elttam", "bad-exponentiation": "dgryski-semgrep-go"})
     assert category_map.category_of("opengrep", "sprintf-unescaped") == "1"
     # The Go pack maps each rule on its own.
     assert category_map.category_of("opengrep", "bad-exponentiation") == "19"
@@ -174,7 +175,8 @@ def test_each_category_has_a_name() -> None:
 
 def _eslint_config_rules() -> dict[str, str]:
     """Reads each rule and level of the ForePass ESLint config from its logicRules table."""
-    config = (Path(__file__).resolve().parents[3] / "containers" / "eslint" / "eslint.config.mjs").read_text(encoding="utf-8")
+    config_path = Path(__file__).resolve().parents[3] / "containers" / "eslint" / "eslint.config.mjs"
+    config = config_path.read_text(encoding="utf-8")
     table = config[config.index("const logicRules = {"):config.index("};", config.index("const logicRules = {"))]
     return dict(re.findall(r'^\s*"([^"]+)": "(error|warn)",$', table, flags=re.MULTILINE))
 

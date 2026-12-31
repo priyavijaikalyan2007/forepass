@@ -99,7 +99,8 @@ def _target(tmp_path: Path) -> Path:
     return target
 
 
-def _context(target: Path, tmp_path: Path, mode: str = "always", scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
+def _context(target: Path, tmp_path: Path, mode: str = "always",
+             scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
     return base.RunnerContext(
         target_path=target, layout=layout, inline_suppressions=mode, scope=scope or scan_scope.ScanScope()

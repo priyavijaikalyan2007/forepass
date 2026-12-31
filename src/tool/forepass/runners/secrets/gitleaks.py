@@ -81,7 +81,8 @@ class GitleaksRunner:
             if rules and result.exit_code != 0 and not result.stdout.strip():
                 # A target rule that gitleaks cannot load stops the scan. Scan with the default rules alone.
                 result = self._command_runner.run(self._build_argv(locked, context, []), timeout=self._TIMEOUT_SECONDS)
-                note = "gitleaks could not load the rules of .gitleaks.toml, so it scanned with its default rules alone."
+                note = ("gitleaks could not load the rules of .gitleaks.toml, so it scanned with its default rules"
+                        " alone.")
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:

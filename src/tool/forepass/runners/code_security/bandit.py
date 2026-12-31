@@ -9,7 +9,8 @@
 # PURPOSE: Runs the self-built Bandit image against a folder and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassBanditConverter]]
 # FLOW: code track -> BanditRunner.run -> container -> CommandRunner -> converter -> SARIF
-# SECURITY: Scans offline in a hardened container. ForePass supplies the ini file, so a target .bandit file cannot silence findings.
+# SECURITY: Scans offline in a hardened container. ForePass supplies the ini file, so a target .bandit file cannot
+#           silence findings.
 
 """The Bandit static-analysis runner.
 

@@ -38,12 +38,14 @@ def _record(code: str, line: int, level: str, message: str = "m", file: str = "D
 
 _CANNED_OUTPUT = json.dumps(
     [
-        _record("DL3061", 1, "error", "Invalid instruction order. Dockerfile must begin with `FROM`, `ARG` or comment."),
+        _record("DL3061", 1, "error",
+                "Invalid instruction order. Dockerfile must begin with `FROM`, `ARG` or comment."),
         _record("DL4000", 4, "error", "MAINTAINER is deprecated"),
         _record("DL3008", 7, "warning", "Pin versions in apt get install."),
         _record("DL3009", 7, "info", "Delete the apt lists (/var/lib/apt/lists) after installing something"),
         _record("DL4003", 15, "warning", "Multiple `CMD` instructions found."),
-        _record("SC2066", 18, "error", "Since you double quoted this, it will not word split, and the loop will only run once."),
+        _record("SC2066", 18, "error",
+                "Since you double quoted this, it will not word split, and the loop will only run once."),
         _record("DL1000", 2, "error", "unexpected 'F'", file="svc/broken.dockerfile"),
         _record("DL3048", 3, "style", "Invalid Label Key"),
     ]
@@ -60,7 +62,8 @@ def _category(rule_id: str) -> str | None:
 
 
 class _FakeCommandRunner:
-    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "", raises: Exception | None = None) -> None:
+    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "",
+                 raises: Exception | None = None) -> None:
         self._result = process.CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
         self._raises = raises
         self.argv: list[str] = []
@@ -68,7 +71,8 @@ class _FakeCommandRunner:
 
     def run(self, args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
         self.argv = list(args)
-        inputs = next(part for part in args if part.endswith(":/forepass-inputs:ro")).rsplit(":/forepass-inputs:ro", 1)[0]
+        mounted = next(part for part in args if part.endswith(":/forepass-inputs:ro"))
+        inputs = mounted.rsplit(":/forepass-inputs:ro", 1)[0]
         self.config = (Path(inputs) / "hadolint-config.yaml").read_text(encoding="utf-8")
         if self._raises is not None:
             raise self._raises
@@ -79,16 +83,19 @@ def _target(tmp_path: Path) -> Path:
     target = tmp_path / "target"
     (target / "svc").mkdir(parents=True)
     (target / "node_modules" / "x").mkdir(parents=True)
-    for name in ("Dockerfile", "svc/Dockerfile.dev", "svc/app.dockerfile", "svc/Containerfile", "node_modules/x/Dockerfile"):
+    for name in ("Dockerfile", "svc/Dockerfile.dev", "svc/app.dockerfile", "svc/Containerfile",
+                 "node_modules/x/Dockerfile"):
         (target / name).write_text("FROM alpine:3.20\n", encoding="utf-8")
     (target / "svc" / "dockerfile-notes.md").write_text("not a Dockerfile\n", encoding="utf-8")
     (target / ".hadolint.yaml").write_text("ignored:\n  - DL3008\n", encoding="utf-8")
     return target
 
 
-def _context(target: Path, tmp_path: Path, mode: str = "always", scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
+def _context(target: Path, tmp_path: Path, mode: str = "always",
+             scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
-    return base.RunnerContext(target_path=target, layout=layout, inline_suppressions=mode, scope=scope or scan_scope.ScanScope())
+    return base.RunnerContext(target_path=target, layout=layout, inline_suppressions=mode,
+                              scope=scope or scan_scope.ScanScope())
 
 
 def _runner(fake: _FakeCommandRunner) -> hadolint.HadolintRunner:
@@ -118,7 +125,10 @@ def test_a_dockerfile_that_does_not_parse_is_counted() -> None:
     assert hadolint_json.unparsed_paths(_CANNED_OUTPUT) == frozenset({"svc/broken.dockerfile"})
 
 
-@pytest.mark.parametrize("stdout", ["", "not json", "{}", "[1]", '[{"code": "DL3008", "level": "warning"}]', '[{"code": "XX1", "file": "a", "level": "error"}]'])
+@pytest.mark.parametrize("stdout", [
+    "", "not json", "{}", "[1]", '[{"code": "DL3008", "level": "warning"}]',
+    '[{"code": "XX1", "file": "a", "level": "error"}]',
+])
 def test_malformed_output_gives_no_findings(stdout: str) -> None:
     assert hadolint_json.to_findings(stdout) == []
 
@@ -170,7 +180,8 @@ def test_run_converts_output_and_keeps_hadolint_offline_with_its_own_config(tmp_
     assert argv[argv.index("--network") + 1] == "none"
     assert argv[argv.index("--workdir") + 1] == "/scan"
     tool_args = argv[argv.index(f"hadolint/hadolint@{_DIGEST}") + 1:]
-    assert tool_args[:7] == ["/bin/hadolint", "--no-fail", "--no-color", "--format", "json", "--config", "/forepass-inputs/hadolint-config.yaml"]
+    assert tool_args[:7] == ["/bin/hadolint", "--no-fail", "--no-color", "--format", "json", "--config",
+                             "/forepass-inputs/hadolint-config.yaml"]
     assert tool_args[7:] == ["Dockerfile", "svc/Containerfile", "svc/Dockerfile.dev", "svc/app.dockerfile"]
     assert fake.config == "{}\n"
 
@@ -190,7 +201,8 @@ def test_the_settings_of_a_target_config_that_add_checks_are_kept(tmp_path: Path
         "strict-labels": True,
         "override": {"error": ["DL3059"]},
     }
-    assert "used these settings of .hadolint.yaml: trustedRegistries, label-schema, strict-labels, override.error" in result.message
+    assert ("used these settings of .hadolint.yaml: trustedRegistries, label-schema, strict-labels, override.error"
+            in result.message)
 
 
 def test_values_that_hadolint_would_reject_are_dropped() -> None:

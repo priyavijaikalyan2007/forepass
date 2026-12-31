@@ -33,10 +33,12 @@ _CANNED_OUTPUT = json.dumps(
         "version": "1.5.0",
         "results": {
             "throwaway.pem": [
-                {"type": "Private Key", "filename": "throwaway.pem", "hashed_secret": "1348b1", "is_verified": False, "line_number": 1}
+                {"type": "Private Key", "filename": "throwaway.pem", "hashed_secret": "1348b1", "is_verified": False,
+                 "line_number": 1}
             ],
             "config.py": [
-                {"type": "Secret Keyword", "filename": "config.py", "hashed_secret": "ab99cd", "is_verified": True, "line_number": 3}
+                {"type": "Secret Keyword", "filename": "config.py", "hashed_secret": "ab99cd", "is_verified": True,
+                 "line_number": 3}
             ],
         },
     }
@@ -119,7 +121,9 @@ def test_run_builds_an_all_files_command_in_the_target_workdir(tmp_path: Path) -
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/detect-secrets:1.5.0")
+        process.CommandResult(
+            exit_code=125, stdout="",
+            stderr="docker: Error response from daemon: No such image: forepass/detect-secrets:1.5.0")
     )
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED
@@ -141,7 +145,8 @@ def _argv_in_mode(tmp_path: Path, mode: str) -> list[str]:
 
 def test_the_default_mode_honors_the_tool_comments(tmp_path: Path) -> None:
     argv = _argv_in_mode(tmp_path, "always")
-    assert not any(flag in argv for flag in ['--disable-filter', 'detect_secrets.filters.allowlist.is_line_allowlisted'])
+    assert not any(flag in argv
+                   for flag in ['--disable-filter', 'detect_secrets.filters.allowlist.is_line_allowlisted'])
 
 
 @pytest.mark.parametrize("mode", ["forepass", "never"])

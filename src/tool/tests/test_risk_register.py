@@ -50,7 +50,8 @@ def test_a_json_register_loads_into_the_same_model(tmp_path: Path) -> None:
     toml = risk_register.load_toml(
         _write(tmp_path, f'[[risk]]\nfingerprint = "{_FP}"\nreason = "R."\nreview_date = 2027-03-01\n')
     )
-    document = {"$schema": "forepass-risks.schema.json", "risk": [{"fingerprint": _FP, "reason": "R.", "review_date": "2027-03-01"}]}
+    document = {"$schema": "forepass-risks.schema.json",
+                "risk": [{"fingerprint": _FP, "reason": "R.", "review_date": "2027-03-01"}]}
     assert risk_register.loads_json(json.dumps(document)) == toml
 
 

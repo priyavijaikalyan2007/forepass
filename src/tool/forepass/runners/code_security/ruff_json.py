@@ -127,7 +127,8 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
 def _is_version_syntax(record: dict) -> bool:
     """Returns whether a record is syntax that the declared Python version does not have."""
     message = record.get("message")
-    return record.get("code") == "invalid-syntax" and isinstance(message, str) and _VERSION_SYNTAX.search(message) is not None
+    return (record.get("code") == "invalid-syntax" and isinstance(message, str)
+            and _VERSION_SYNTAX.search(message) is not None)
 
 
 def _is_rule_code(code: object) -> bool:

@@ -9,7 +9,8 @@
 # PURPOSE: Runs the self-built Ruff image for the Python logic rules and returns SARIF.
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassRuffConverter]]
 # FLOW: code track -> RuffRunner.run -> container -> CommandRunner -> converter -> SARIF
-# SECURITY: Scans offline in a hardened container. A ForePass file lies over each Ruff config file in the target and keeps only its Python version.
+# SECURITY: Scans offline in a hardened container. A ForePass file lies over each Ruff config file in the target and
+#           keeps only its Python version.
 
 """The Ruff runner for the Python logic rules.
 

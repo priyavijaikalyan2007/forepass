@@ -244,7 +244,8 @@ def test_converter_lowers_the_dispose_rules_to_a_note() -> None:
             "ruleId": rule,
             "level": "warning",
             "message": {"text": "Dispose the object."},
-            "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Leak.cs"}, "region": {"startLine": line}}}],
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Leak.cs"},
+                                                "region": {"startLine": line}}}],
         }
         for line, rule in enumerate(("CA2000", "CA2213", "CA1001"), start=1)
     ]
@@ -263,7 +264,8 @@ def test_a_category_off_the_note_list_keeps_the_compiler_level(rule: str, catego
         "ruleId": rule,
         "level": "warning",
         "message": {"text": "m"},
-        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"}, "region": {"startLine": 1}}}],
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"},
+                                            "region": {"startLine": 1}}}],
     }
     log = json.dumps({"version": "2.1.0", "runs": [{"results": [result]}]})
     others = frozenset({"6", "8"}) - {category}
@@ -354,13 +356,16 @@ def test_disabled_reader_finds_a_disabled_logic_warning(tmp_path: Path) -> None:
     assert "CS1591" not in mentioned
 
 
-@pytest.mark.parametrize(("rule", "level"), [("CA2242", "warning"), ("RCS1215", "warning"), ("CS1718", "warning"), ("CS0168", None)])
+@pytest.mark.parametrize(("rule", "level"), [
+    ("CA2242", "warning"), ("RCS1215", "warning"), ("CS1718", "warning"), ("CS0168", None),
+])
 def test_a_logic_rule_keeps_the_compiler_level_and_a_plain_warning_is_dropped(rule: str, level: str | None) -> None:
     result = {
         "ruleId": rule,
         "level": "warning",
         "message": {"text": "m"},
-        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"}, "region": {"startLine": 1}}}],
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/A.cs"},
+                                            "region": {"startLine": 1}}}],
     }
     log = json.dumps({"version": "2.1.0", "runs": [{"results": [result]}]})
     findings = dotnet_sarif.to_findings(log, mount_prefix="/work/src")
@@ -370,7 +375,8 @@ def test_a_logic_rule_keeps_the_compiler_level_and_a_plain_warning_is_dropped(ru
 def test_rule_selection_file_turns_on_each_logic_rule() -> None:
     image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
     selection = (image / "forepass.globalconfig").read_text(encoding="utf-8")
-    turned_on = set(re.findall(r"^dotnet_diagnostic\.((?:CA|RCS)\d+)\.severity = warning$", selection, flags=re.MULTILINE))
+    turned_on = set(
+        re.findall(r"^dotnet_diagnostic\.((?:CA|RCS)\d+)\.severity = warning$", selection, flags=re.MULTILINE))
     logic = {rule for rule in categories.DOTNET_LOGIC_RULES if not rule.startswith("CS")}
     assert logic <= turned_on
     assert turned_on - logic == {"CA2000", "CA2213", "CA1001"}
@@ -564,13 +570,16 @@ _SUPPRESSED_SARIF = json.dumps({
     "version": "2.1.0",
     "runs": [{"results": [
         {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 8}}}]},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"},
+                                             "region": {"startLine": 8}}}]},
         {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
          "suppressions": [{"kind": "inSource", "properties": {"suppressionType": "Pragma Directive"}}],
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 11}}}]},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"},
+                                             "region": {"startLine": 11}}}]},
         {"ruleId": "CA5351", "level": "warning", "message": {"text": "MD5"},
          "suppressions": [{"kind": "inSource", "justification": "A cache key only"}],
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"}, "region": {"startLine": 15}}}]},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Hash.cs"},
+                                             "region": {"startLine": 15}}}]},
     ]}],
 })
 
@@ -590,6 +599,7 @@ def test_a_dotnet_result_without_a_level_takes_the_level_of_its_rule() -> None:
     log = json.dumps({"version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "csc", "rules": [{"id": "CA5351", "defaultConfiguration": {"level": "error"}}]}},
         "results": [{"ruleId": "CA5351", "message": {"text": "m"}, "locations": [
-            {"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Program.cs"}, "region": {"startLine": 8}}}]}],
+            {"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Program.cs"},
+                                  "region": {"startLine": 8}}}]}],
     }]})
     assert [finding.level for finding in dotnet_sarif.to_findings(log)] == ["error"]

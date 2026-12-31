@@ -29,16 +29,21 @@ from forepass.runners.code_security import actionlint, actionlint_json
 
 
 def _record(kind: str, line: int, message: str, path: str = ".github/workflows/ci.yml") -> dict:
-    return {"message": message, "filepath": path, "line": line, "column": 1, "kind": kind, "snippet": "", "end_column": 2}
+    return {"message": message, "filepath": path, "line": line, "column": 1, "kind": kind, "snippet": "",
+            "end_column": 2}
 
 
 _CANNED = [
-    _record("if-cond", 10, 'if: condition "${{ a }} && true" is always evaluated to true because extra characters are around ${{ }}'),
+    _record("if-cond", 10, 'if: condition "${{ a }} && true" is always evaluated to true because extra characters'
+                           ' are around ${{ }}'),
     _record("job-needs", 8, 'job "build" needs job "lint" which does not exist in this workflow'),
-    _record("expression", 19, '"github.event.pull_request.title" is potentially untrusted. avoid using it directly in inline scripts.'),
+    _record("expression", 19, '"github.event.pull_request.title" is potentially untrusted. avoid using it directly'
+                              ' in inline scripts.'),
     _record("expression", 43, 'property "nope" is not defined in object type {}'),
-    _record("shellcheck", 20, "shellcheck reported issue in this script: SC2066:error:1:10: Since you double quoted this, it will not word split"),
-    _record("shellcheck", 21, "shellcheck reported issue in this script: SC2086:info:1:6: Double quote to prevent globbing"),
+    _record("shellcheck", 20, "shellcheck reported issue in this script: SC2066:error:1:10: Since you double quoted"
+                              " this, it will not word split"),
+    _record("shellcheck", 21, "shellcheck reported issue in this script: SC2086:info:1:6: Double quote to prevent"
+                              " globbing"),
     _record("pyflakes", 26, "pyflakes reported issue in this script: 1:1: 'os' imported but unused"),
     _record("pyflakes", 26, "pyflakes reported issue in this script: 2:7: undefined name 'undefined_name'"),
     _record("deprecated-commands", 29, 'workflow command "set-output" was deprecated.'),
@@ -72,7 +77,8 @@ class _FakeCommandRunner:
             if rest.endswith(":ro") and source.endswith((".yml", ".yaml")) and "/scratch/" in source:
                 self.overlays[rest.removesuffix(":ro")] = Path(source).read_text(encoding="utf-8")
         config = args[args.index("-config-file") + 1]
-        inputs = next(part for part in args if part.endswith(":/forepass-inputs:ro")).rsplit(":/forepass-inputs:ro", 1)[0]
+        mounted = next(part for part in args if part.endswith(":/forepass-inputs:ro"))
+        inputs = mounted.rsplit(":/forepass-inputs:ro", 1)[0]
         self.configs.append((Path(inputs) / Path(config).name).read_text(encoding="utf-8"))
         return self._result
 
@@ -92,9 +98,11 @@ def _target(tmp_path: Path) -> Path:
     return target
 
 
-def _context(target: Path, tmp_path: Path, mode: str = "always", scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
+def _context(target: Path, tmp_path: Path, mode: str = "always",
+             scope: scan_scope.ScanScope | None = None) -> base.RunnerContext:
     layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
-    return base.RunnerContext(target_path=target, layout=layout, inline_suppressions=mode, scope=scope or scan_scope.ScanScope())
+    return base.RunnerContext(target_path=target, layout=layout, inline_suppressions=mode,
+                              scope=scope or scan_scope.ScanScope())
 
 
 def _runner(fake: _FakeCommandRunner) -> actionlint.ActionlintRunner:
@@ -175,7 +183,8 @@ def test_run_scans_each_project_offline_with_a_forepass_config(tmp_path: Path) -
     assert first[first.index("--workdir") + 1] == "/scan"
     assert second[second.index("--workdir") + 1] == "/scan/sub"
     tool_args = first[first.index("forepass/actionlint:1.7.12") + 1:]
-    assert tool_args == ["-no-color", "-format", "{{json .}}", "-config-file", "/forepass-inputs/actionlint-config-0.json", ".github/workflows/ci.yml"]
+    assert tool_args == ["-no-color", "-format", "{{json .}}", "-config-file",
+                         "/forepass-inputs/actionlint-config-0.json", ".github/workflows/ci.yml"]
     assert fake.configs == ["{}", "{}"]
 
 

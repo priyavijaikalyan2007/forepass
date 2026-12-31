@@ -140,8 +140,10 @@ def test_two_identical_lines_keep_two_fingerprints(tmp_path: Path) -> None:
     root.mkdir()
     (root / "app.py").write_text(f"{_FLAGGED}\nx = 1\n{_FLAGGED}\n", encoding="utf-8")
     output = json.dumps({"results": [
-        {"filename": "/scan/app.py", "test_id": "B602", "issue_severity": "HIGH", "issue_text": "Shell.", "line_number": 1},
-        {"filename": "/scan/app.py", "test_id": "B602", "issue_severity": "HIGH", "issue_text": "Shell.", "line_number": 3},
+        {"filename": "/scan/app.py", "test_id": "B602", "issue_severity": "HIGH", "issue_text": "Shell.",
+         "line_number": 1},
+        {"filename": "/scan/app.py", "test_id": "B602", "issue_severity": "HIGH", "issue_text": "Shell.",
+         "line_number": 3},
     ]})
     fingerprints = _fingerprints("bandit", bandit_json.to_findings(output, mount_prefix="/scan", source_root=root))
     assert len(set(fingerprints)) == 2

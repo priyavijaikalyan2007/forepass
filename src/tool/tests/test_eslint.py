@@ -160,7 +160,9 @@ def test_run_builds_a_config_locked_command_in_the_target_workdir(tmp_path: Path
 
 def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -> None:
     fake = _FakeCommandRunner(
-        process.CommandResult(exit_code=125, stdout="", stderr="docker: Error response from daemon: No such image: forepass/eslint:10.16.0")
+        process.CommandResult(
+            exit_code=125, stdout="",
+            stderr="docker: Error response from daemon: No such image: forepass/eslint:10.16.0")
     )
     result = _runner(fake).run(_context(tmp_path))
     assert result.status is base.RunnerStatus.SKIPPED

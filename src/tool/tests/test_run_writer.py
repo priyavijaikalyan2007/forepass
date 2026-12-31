@@ -112,7 +112,8 @@ def _finding(key: str, *, line: int = 1, rule: str = "secret.aws", uri: str = "a
 
 def _ran(*findings: sarif.Finding) -> base.RunnerResult:
     return base.RunnerResult(
-        tool_id="trufflehog", status=base.RunnerStatus.RAN, sarif=sarif.build_log("trufflehog", list(findings)), message=""
+        tool_id="trufflehog", status=base.RunnerStatus.RAN, sarif=sarif.build_log("trufflehog", list(findings)),
+        message=""
     )
 
 
@@ -164,7 +165,8 @@ def test_diff_lists_unchanged_findings(tmp_path: Path) -> None:
 
 def test_diff_never_prints_a_message(tmp_path: Path) -> None:
     layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
-    secret = sarif.Finding(rule_id="secret.aws", message="Key AKIASECRETVALUE.", uri="a.py", start_line=1, level="error", fingerprint_key="K")
+    secret = sarif.Finding(rule_id="secret.aws", message="Key AKIASECRETVALUE.", uri="a.py", start_line=1,
+                           level="error", fingerprint_key="K")
     results = [_ran(secret)]
     run_writer.write_run(layout, _report(results), results, inputs=_inputs(tmp_path))
     assert "AKIASECRETVALUE" not in layout.report_path("diff").read_text(encoding="utf-8")
@@ -189,8 +191,10 @@ def test_summary_counts_an_uncategorized_finding(tmp_path: Path) -> None:
 
     layout = output_layout.OutputLayout(output_root=tmp_path, run_id="run-20261230T120000Z")
     finding = sarif.Finding(rule_id="odd", message="m", uri="a.py", start_line=1, level="note", fingerprint_key="K")
-    results = [base.RunnerResult(tool_id="other", status=base.RunnerStatus.RAN, sarif=sarif.build_log("other", [finding]), message="")]
-    run_writer.write_run(layout, _report(results, categories=categories.CategoryMap()), results, inputs=_inputs(tmp_path))
+    results = [base.RunnerResult(tool_id="other", status=base.RunnerStatus.RAN,
+                                 sarif=sarif.build_log("other", [finding]), message="")]
+    run_writer.write_run(layout, _report(results, categories=categories.CategoryMap()), results,
+                         inputs=_inputs(tmp_path))
     summary = layout.report_path("summary").read_text(encoding="utf-8")
     assert "| uncategorized | 0 | 0 | 1 | 1 |" in summary
 

@@ -216,7 +216,9 @@ def _base62(number: int, width: int) -> str:
 
 
 def reallysimplesystems(rng: random.Random) -> tuple[str, str]:
-    """A token of two parts that each start with ey: 155 characters, a dot, and 918. The near miss's second part has 100.
+    """A token of two parts that each start with ey: 155 characters, a dot, and 918.
+
+    The near miss's second part has 100.
 
     TruffleHog gives a detector the 512 bytes on each side of each keyword, and joins the spans that overlap. This
     token is longer than one span, so the keyword comes before the token and twice inside its second part.
@@ -312,7 +314,9 @@ def couchbase(rng: random.Random) -> tuple[str, str]:
 
 
 def _ec_key(rng: random.Random) -> str:
-    """Returns the PEM of a P-256 private key in SEC1 form, with each line break written as a backslash and the letter n.
+    """Returns the PEM of a P-256 private key in SEC1 form.
+
+    Each line break of the PEM is written as a backslash and the letter n.
 
     The key has its version, its 32 private bytes, and the curve's name, and no public key, which is optional.
     """

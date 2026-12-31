@@ -43,7 +43,8 @@ def test_render_lists_a_finding() -> None:
 
 
 def test_render_escapes_untrusted_text() -> None:
-    findings = [sarif.Finding(rule_id="secret.x", message="m", uri="<script>evil.py", start_line=1, fingerprint_key="1")]
+    findings = [sarif.Finding(rule_id="secret.x", message="m", uri="<script>evil.py", start_line=1,
+                              fingerprint_key="1")]
     html = html_report.render(_report(findings), [_result(findings)], run_id="run-1")
     assert "<script>evil.py" not in html
     assert "&lt;script&gt;" in html

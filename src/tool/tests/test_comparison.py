@@ -100,7 +100,8 @@ def test_a_compared_finding_names_its_tool_rule_file_and_line() -> None:
 def test_an_updated_finding_names_what_changed() -> None:
     before = _finding("K1", line=3, level="warning", message="Old.")
     after = _finding("K1", line=9, level="error", message="New.")
-    item = comparison.compare(comparison.entries_from_sarif(_log(before)), comparison.entries_from_sarif(_log(after)))[0]
+    item = comparison.compare(comparison.entries_from_sarif(_log(before)),
+                              comparison.entries_from_sarif(_log(after)))[0]
     assert item.changes == ("level", "line", "message")
 
 

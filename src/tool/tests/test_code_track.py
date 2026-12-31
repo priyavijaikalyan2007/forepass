@@ -312,7 +312,8 @@ _OPENGREP_LOCK = tool_lock.loads(
 
 def _opengrep_output(rule_id: str) -> str:
     return json.dumps({"version": "2.1.0", "runs": [{
-        "tool": {"driver": {"name": "Opengrep OSS", "rules": [{"id": rule_id, "defaultConfiguration": {"level": "error"}}]}},
+        "tool": {"driver": {"name": "Opengrep OSS",
+                            "rules": [{"id": rule_id, "defaultConfiguration": {"level": "error"}}]}},
         "results": [{"ruleId": rule_id, "message": {"text": "m"}, "locations": [
             {"physicalLocation": {"artifactLocation": {"uri": "/scan/main.go"}, "region": {"startLine": 1}}}]}],
     }]})

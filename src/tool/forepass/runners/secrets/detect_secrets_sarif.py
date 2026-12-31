@@ -9,7 +9,8 @@
 # PURPOSE: Converts detect-secrets JSON output into ForePass findings.
 # RELATES: [[ForePassDetectSecretsRunner]] [[ForePassSarif]] [[ForePassPlaceholderCredentials]]
 # FLOW: detect-secrets stdout -> to_findings -> list of sarif.Finding
-# SECURITY: Reads the type, line, and hashed secret only. A connection-string line is read in memory to drop a placeholder.
+# SECURITY: Reads the type, line, and hashed secret only. A connection-string line is read in memory to drop a
+#           placeholder.
 
 """The detect-secrets output converter.
 

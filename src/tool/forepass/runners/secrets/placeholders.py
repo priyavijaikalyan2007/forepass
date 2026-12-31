@@ -81,7 +81,8 @@ def without_placeholder_credentials(findings: Sequence[Finding], source_root: Pa
             if finding.uri not in lines_by_uri:
                 lines_by_uri[finding.uri] = line_keys.read_lines(root, finding.uri)
             lines = lines_by_uri[finding.uri]
-            if lines is not None and finding.start_line <= len(lines) and is_placeholder_only(lines[finding.start_line - 1]):
+            if (lines is not None and finding.start_line <= len(lines)
+                    and is_placeholder_only(lines[finding.start_line - 1])):
                 continue
         kept.append(finding)
     return kept

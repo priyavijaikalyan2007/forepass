@@ -72,7 +72,8 @@ fail() { printf '@@fail\t%s\t%s\n' "$1" "$(tail -c 1500 "$2" 2>/dev/null | one_l
 export PGDATA="$W/data" PGHOST="$W" PGUSER=postgres PGDATABASE=forepass
 initdb -D "$PGDATA" -U postgres --auth=trust -E UTF8 --no-sync >"$W/initdb.log" 2>&1 || fail initdb "$W/initdb.log"
 pg_ctl -D "$PGDATA" -w -t 120 -l "$W/server.log" \
-  -o "-c listen_addresses= -k $W -c fsync=off -c full_page_writes=off" start >/dev/null 2>&1 || fail start "$W/server.log"
+  -o "-c listen_addresses= -k $W -c fsync=off -c full_page_writes=off" start >/dev/null 2>&1 \
+  || fail start "$W/server.log"
 createdb forepass >"$W/createdb.log" 2>&1 || fail createdb "$W/createdb.log"
 psql -X -q -c 'CREATE EXTENSION plpgsql_check' >"$W/extension.log" 2>&1 || fail extension "$W/extension.log"
 export PGOPTIONS="-c statement_timeout=300s"
@@ -175,7 +176,8 @@ BEGIN
             INSERT INTO forepass_result VALUES (r.oid, r.nspname, r.proname, r.args, r.kind, r.prosrc,
                 CASE WHEN rels = ARRAY[0::oid] THEN 0 ELSE cardinality(rels) END, found, NULL);
         EXCEPTION WHEN OTHERS THEN
-            INSERT INTO forepass_result VALUES (r.oid, r.nspname, r.proname, r.args, r.kind, r.prosrc, 0, NULL, SQLERRM);
+            INSERT INTO forepass_result VALUES (r.oid, r.nspname, r.proname, r.args, r.kind, r.prosrc,
+                0, NULL, SQLERRM);
         END;
     END LOOP;
 END
@@ -208,7 +210,8 @@ def read_order_file(target: Path, relative: str) -> list[str]:
     path = root / relative
     text = _read(path) if path.is_file() and path.resolve().is_relative_to(root) else None
     if text is None:
-        raise ForePassError(f"The setting 'sql_schema_order' names '{relative}', which is not a readable file in the target.")
+        raise ForePassError(
+            f"The setting 'sql_schema_order' names '{relative}', which is not a readable file in the target.")
     entries: list[str] = []
     for number, raw in enumerate(text.splitlines(), start=1):
         entry = raw.strip()
@@ -277,7 +280,8 @@ class PlpgsqlCheckRunner:
                 "plpgsql_check did not run, because the setting plpgsql_check = false skips it."
             ), declined=True)
         if order and command:
-            return self._failed("Set only one of sql_schema_order and sql_schema_command, so the schema is built one way.")
+            return self._failed(
+                "Set only one of sql_schema_order and sql_schema_command, so the schema is built one way.")
         if not order and not command:
             # A set schema setting always runs, since a schema can define a
             # function that no SQL file shows, such as through a command.

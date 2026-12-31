@@ -41,7 +41,8 @@ from forepass.normalizer.categories import NOTE_CATEGORIES, SHELLCHECK_RULE_PREF
 
 RULE_PREFIX = "actionlint."
 
-_SHELLCHECK = re.compile(r"^shellcheck reported issue in this script: SC(?P<code>\d+):(?P<level>\w+):\d+:\d+: (?P<text>.*)$", re.DOTALL)
+_SHELLCHECK = re.compile(
+    r"^shellcheck reported issue in this script: SC(?P<code>\d+):(?P<level>\w+):\d+:\d+: (?P<text>.*)$", re.DOTALL)
 _PYFLAKES = re.compile(r"^pyflakes reported issue in this script: (?P<text>.*)$", re.DOTALL)
 _PYFLAKES_UNUSED = ("imported but unused", "is assigned to but never used", "redefinition of unused")
 _UNTRUSTED = "is potentially untrusted"

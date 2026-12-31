@@ -52,7 +52,8 @@ _CREATE = r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+(?:(?:\"?{sc
 
 # A missing relation, and a temporary table that a function body creates.
 _MISSING_RELATION = re.compile(r'relation "([^"]+)" does not exist')
-_CREATE_TEMP = r"\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?TEMP(?:ORARY)?\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\"?{name}\"?(?![\w$])"
+_CREATE_TEMP = (r"\bCREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?TEMP(?:ORARY)?\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+                r"\"?{name}\"?(?![\w$])")
 
 # The codes of plpgsql_check's own warnings, which are not errors.
 _NO_ERROR_CODES = frozenset({"00000", "01000"})
@@ -340,7 +341,8 @@ def _merged(issues: list) -> list[tuple[dict, list[str]]]:
     return list(merged.values())
 
 
-def _with_known_limits(finding: sarif.Finding, issue: dict, body: str, seen_in: list[str], tables: int) -> sarif.Finding:
+def _with_known_limits(finding: sarif.Finding, issue: dict, body: str, seen_in: list[str],
+                       tables: int) -> sarif.Finding:
     """Turns an issue that a known limit of plpgsql_check explains into a note that says so.
 
     - A trigger function on several tables can choose its branch by
