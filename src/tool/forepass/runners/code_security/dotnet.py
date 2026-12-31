@@ -37,6 +37,7 @@ as a .NET Framework target, is skipped with a clear reason.
 """
 
 import os
+import posixpath
 import shutil
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -488,11 +489,13 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
     only C#, so a Visual Basic project needs only the baseline's Security Code Scan rules and some CA rule. A rule of
     the baseline that the project's build reports at a lower level, or not at all, was lowered or hidden by the
     build's configuration. So was a rule that the log marks as hidden by an "external" source, such as by a warning
-    level of 0.
+    level of 0. The log shows no trace of a compiler warning that the build hid, so the build's record of the
+    compiler's inputs beside the log names those.
     """
     notes: dict[tuple[str, str], sarif.Finding] = {}
     not_run: set[str] = set()
     logged: set[str] = set()
+    read = _build_file_reader(out_dir.parent)
     for path, project in dotnet_sarif.logs_with_projects(out_dir, target) if out_dir.is_dir() else []:
         if project is None:
             continue
@@ -515,10 +518,48 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             continue
         lowered = {rule for rule, level in baseline.levels.items() if rule in evidence.descriptors
                    and _RANK[levels.get(rule, "none")] < _RANK[level]}
-        for rule in sorted((evidence.hidden & set(baseline.levels)) | lowered):
+        try:
+            record = path.with_suffix(".inputs").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            # A compile that fails writes no record, and the build's failure is already in the result.
+            record = ""
+        compiler = dotnet_suppressions.compiler_input_rules(record, read, csharp=project.endswith(".csproj"))
+        for rule in sorted((evidence.hidden & set(baseline.levels)) | lowered | compiler):
             if not _statically_noted(rule, project, static_notes):
                 notes[(rule, project)] = _hidden_note(rule, project)
     return _LogCheck(notes=list(notes.values()), not_run=sorted(not_run), logged=frozenset(logged))
+
+
+# The most of a file of the build that the reader of the compiler's inputs reads.
+_MAX_INPUT_BYTES = 1_000_000
+
+
+def _build_file_reader(workdir: Path):
+    """Returns a function that reads a file of the build by its path in the container, from the scratch (#541).
+
+    Only the copy of the target and the package cache come from the target. Any other path is the image's own, such
+    as ForePass's configuration, so it reads as missing. A path never leaves its folder of the scratch, even through
+    a link.
+    """
+    root = workdir.resolve()
+
+    def read(container_path: str) -> str | None:
+        path = posixpath.normpath(container_path)
+        for folder in ("src", "nuget"):
+            mount = f"{WORK_MOUNT}/{folder}"
+            if path != mount and not path.startswith(f"{mount}/"):
+                continue
+            try:
+                host = (root / folder / path[len(mount):].lstrip("/")).resolve()
+                if not host.is_relative_to(root / folder) or not host.is_file():
+                    return None
+                with host.open("rb") as stream:
+                    return stream.read(_MAX_INPUT_BYTES).decode("utf-8", errors="replace")
+            except OSError:
+                return None
+        return None
+
+    return read
 
 
 # The order of the levels, with "none" for a rule that the build does not report.

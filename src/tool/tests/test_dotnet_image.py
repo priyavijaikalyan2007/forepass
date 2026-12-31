@@ -102,6 +102,8 @@ _CODE = ("namespace P;\n\npublic static class Digest\n{\n"
          "    public static int Roll() => new System.Random().Next();\n}\n")
 _SILENT = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA5351.severity = silent\n"
 _LOWER = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA5351.severity = suggestion\n"
+# A compiler logic warning, CS1718, beside the planted findings.
+_SAME = _CODE.replace("}\n", "    public static bool Same(int x) => x == x;\n}\n")
 
 
 @pytest.mark.parametrize(("properties", "files", "found", "noted", "unchecked"), [
@@ -117,6 +119,18 @@ _LOWER = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA5351.severity = suggestion\
     ("", {"Digest.cs": _CODE.replace("public static class", '[System.CodeDom.Compiler.GeneratedCode("t", "1")]\n'
                                                           "public static class")},
      {"CA5351"}, {"dotnet.generated-code"}, set()),
+    # The log shows no trace of a compiler warning that the build hid, so the record of the compiler's inputs names
+    # it: NoWarn through a property, and a global config with a name that no static read finds (#541).
+    ("<Quiet>1718</Quiet><NoWarn>$(Quiet)</NoWarn>", {"Digest.cs": _SAME}, {"CA5351", "SCS0005"},
+     {"dotnet.analyzer-disabled"}, set()),
+    ("</PropertyGroup><ItemGroup><GlobalAnalyzerConfigFiles Include=\"rules.txt\" /></ItemGroup><PropertyGroup>",
+     {"Digest.cs": _SAME, "rules.txt": "is_global = true\ndotnet_diagnostic.CS1718.severity = none\n"},
+     {"CA5351", "SCS0005"}, {"dotnet.analyzer-disabled"}, set()),
+    # A Directory.Build.targets loads after ForePass's hook, so its target can lower the warning level below the
+    # floor. The record still shows the level that the compiler received.
+    ("", {"Digest.cs": _SAME, "Directory.Build.targets": '<Project><Target Name="Low" BeforeTargets="CoreCompile">'
+          "<PropertyGroup><WarningLevel>2</WarningLevel></PropertyGroup></Target></Project>\n"},
+     {"CA5351", "SCS0005"}, {"dotnet.analyzer-disabled"}, set()),
 ])
 def test_a_target_setting_that_hides_findings_is_overridden_noted_or_shown_as_not_checked(
         tmp_path: Path, properties: str, files: dict[str, str], found: set[str], noted: set[str],
@@ -139,6 +153,10 @@ def test_a_target_setting_that_hides_findings_is_overridden_noted_or_shown_as_no
     rules = {item["ruleId"] for item in results}
     assert found <= rules and not ({"CA5351", "SCS0005"} - found) & rules
     assert {rule for rule in rules if rule.startswith("dotnet.")} == noted
+    if "Same(" in files.get("Digest.cs", ""):
+        # Each case with CS1718 hides it, and the note names it.
+        assert "CS1718" not in rules
+        assert any("analyzer CS1718," in item["message"]["text"] for item in results)
     # A finding keeps the level of ForePass's own configuration (#541).
     assert all(item["level"] == "warning" for item in results if item["ruleId"] in ("CA5351", "SCS0005"))
     assert result.unchecked_paths == frozenset(unchecked)

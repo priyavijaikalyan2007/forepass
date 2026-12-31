@@ -21,15 +21,20 @@ static read of the target's configuration and reports each one as a note.
 
 It reads four places: the severity "none" or "silent" in an .editorconfig or a
 global config, the NoWarn list in a project file or a props file, and the actions
-"None" and "Hidden" in a rule set. The compiler's log shows no trace of its own
-warnings once they are hidden, so this reader is the only check of them (#541). It reports only the rules
-in the families the runner injects and the compiler's logic warnings, so a
-disabled plain compiler warning is not noise.
+"None" and "Hidden" in a rule set. It reports only the rules in the families
+the runner injects and the compiler's logic warnings, so a disabled plain
+compiler warning is not noise.
+
+The compiler's log shows no trace of its own warnings once they are hidden. A
+static read cannot follow MSBuild, so the build also records the inputs that
+the compiler received, and `compiler_input_rules` reads them (#541).
 """
 
 import os
+import posixpath
 import re
-from pathlib import Path
+from collections.abc import Callable
+from pathlib import Path, PurePosixPath
 
 from forepass.core import sarif
 from forepass.normalizer import categories
@@ -60,7 +65,9 @@ _EDITORCONFIG_NAMES = (".editorconfig", ".globalconfig")
 _GLOBALCONFIG_SUFFIX = ".globalconfig"
 _RULE_SET_SUFFIX = ".ruleset"
 # A rule that a rule set turns off or hides.
-_RULE_SET_OFF = re.compile(r"<Rule\s+Id\s*=\s*\"([A-Za-z]+\d+)\"\s+Action\s*=\s*\"(?:None|Hidden)\"", re.IGNORECASE)
+_RULE_SET_ELEMENT = re.compile(r"<\s*(Rule|Include)\b([^>]*)>", re.IGNORECASE)
+_XML_ATTRIBUTE = re.compile(r"""([A-Za-z]+)\s*=\s*(["'])(.*?)\2""", re.DOTALL)
+_OFF_ACTIONS = frozenset({"none", "hidden"})
 _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj", ".props", ".targets")
 _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 
@@ -120,21 +127,164 @@ def _disabled_rules(file_name: str, text: str) -> list[str]:
     rules: list[str] = []
     kind = _config_kind(file_name)
     if kind == "rule set":
-        rules += [rule for rule in _RULE_SET_OFF.findall(text) if _tracked(rule)]
+        rules += [rule for rule in _rule_set_rules(text) if _tracked(rule)]
     elif kind == "config":
         rules += [rule for rule in _PER_RULE_NONE.findall(text) if _tracked(rule)]
         if _BULK_NONE.search(text):
             rules.append("all-analyzers")
     else:
         for block in _NOWARN.findall(text):
-            for token in re.split(r"[;,\s]+", block):
-                token = token.strip()
-                # NoWarn takes a compiler warning by its number alone, such as 1718.
-                if token.isdigit():
-                    token = f"CS{int(token):04d}"
-                if _tracked(token):
-                    rules.append(token)
+            rules += _nowarn_rules(block)
     return rules
+
+
+def _nowarn_rules(value: str, csharp: bool = True) -> list[str]:
+    """Returns the tracked rules in a NoWarn list, which can name a compiler warning by its number, such as 1718."""
+    rules = []
+    for token in re.split(r"[;,\s]+", value):
+        token = token.strip().upper()
+        if token.isdigit():
+            if not csharp:
+                continue
+            token = f"CS{int(token):04d}"
+        if _tracked(token):
+            rules.append(token)
+    return rules
+
+
+def _attributes(text: str) -> dict[str, str]:
+    """Returns the attributes of one XML start tag, by their names in lower case."""
+    return {name.lower(): value for name, _, value in _XML_ATTRIBUTE.findall(text)}
+
+
+def _rule_set_rules(text: str) -> list[str]:
+    """Returns each rule that a rule set turns off or hides, in any order of the attributes and either quote."""
+    rules = []
+    for kind, body in _RULE_SET_ELEMENT.findall(text):
+        attributes = _attributes(body)
+        if kind.lower() == "rule" and attributes.get("action", "").lower() in _OFF_ACTIONS:
+            rules.append(attributes.get("id", "").upper())
+    return rules
+
+
+# The lowest warning level at which the compiler reports each of its logic warnings that ForePass tracks. A probe
+# of the image's compiler confirmed each one (#541).
+COMPILER_WARNING_LEVELS = {"CS0472": 2, "CS1717": 3, "CS1718": 3}
+# How deep a rule set or a response file can include another one before the reader stops.
+_MAX_DEPTH = 8
+
+
+def compiler_input_rules(record: str, read: Callable[[str], str | None], csharp: bool) -> set[str]:
+    """Returns each tracked rule that the inputs of one compile turn off or hide (#541).
+
+    The build records the inputs as lines of a key, a tab, and a value: the project's folder, the NoWarn list, the
+    warning level, the rule set, the response files, and each config file. The paths are paths of the build, so a
+    file outside the build's own copy reads as missing.
+
+    Args:
+        record: The text of the record.
+        read: Returns the text of a file of the build by its path, or None when it is missing or out of reach.
+        csharp: Whether the project is C#, since NoWarn names a C# compiler warning by its number alone.
+    """
+    entries = [line.split("\t", 1) for line in record.splitlines() if "\t" in line]
+    folder = next((value for key, value in entries if key == "project"), "/")
+    reader = _InputReader(read, folder, csharp)
+    for key, value in entries:
+        if key == "nowarn":
+            reader.rules.update(_nowarn_rules(value, csharp))
+        elif key == "warn":
+            reader.warning_level(value)
+        elif key == "ruleset" and value:
+            reader.rule_set(value, 0)
+        elif key == "rsp":
+            for path in filter(None, value.split(";")):
+                reader.response_file(path, 0)
+        elif key == "config" and value:
+            reader.config(value)
+    return reader.rules
+
+
+class _InputReader:
+    """Follows the files that one compile reads, and gathers the tracked rules that they turn off or hide."""
+
+    def __init__(self, read: Callable[[str], str | None], folder: str, csharp: bool) -> None:
+        self._read = read
+        self._folder = folder
+        self._csharp = csharp
+        self.rules: set[str] = set()
+
+    def _path(self, path: str, base: str) -> str:
+        """Returns a path of the build, from one that can be relative to a folder."""
+        return posixpath.normpath(posixpath.join(base, path.strip().strip('"').replace("\\", "/")))
+
+    def warning_level(self, value: str) -> None:
+        """Gathers each logic warning that a warning level hides."""
+        if self._csharp and value.strip().isdigit():
+            self.rules.update(rule for rule, level in COMPILER_WARNING_LEVELS.items() if int(value) < level)
+
+    def config(self, path: str) -> None:
+        """Gathers each rule that an .editorconfig or a global config of any name sets to "none" or "silent"."""
+        text = self._read(self._path(path, self._folder))
+        if text is not None:
+            self.rules.update(rule.upper() for rule in _PER_RULE_NONE.findall(text) if _tracked(rule))
+
+    def rule_set(self, path: str, depth: int) -> None:
+        """Gathers each rule that a rule set, or a rule set that it includes, turns off or hides."""
+        full = self._path(path, self._folder)
+        text = self._read(full) if depth < _MAX_DEPTH else None
+        if text is None:
+            return
+        for kind, body in _RULE_SET_ELEMENT.findall(text):
+            attributes = _attributes(body)
+            if kind.lower() == "include" and attributes.get("path"):
+                included = self._path(attributes["path"], str(PurePosixPath(full).parent))
+                if attributes.get("action", "").lower() in _OFF_ACTIONS:
+                    # An include with the action None or Hidden turns off each rule that the file names.
+                    child = self._read(included) if depth + 1 < _MAX_DEPTH else None
+                    self.rules.update(rule.upper() for rule in _attribute_values(child or "", "Rule", "id")
+                                      if _tracked(rule))
+                else:
+                    self.rule_set(included, depth + 1)
+        self.rules.update(rule for rule in _rule_set_rules(text) if _tracked(rule))
+
+    def response_file(self, path: str, depth: int) -> None:
+        """Gathers each rule that the switches of a response file, or of one that it names, turn off or hide."""
+        full = self._path(path, self._folder)
+        text = self._read(full) if depth < _MAX_DEPTH else None
+        if text is None:
+            return
+        for token in _RESPONSE_TOKEN.findall(text):
+            token = token.strip('"')
+            if token.startswith("@"):
+                self.response_file(token[1:], depth + 1)
+                continue
+            name, _, value = token.lstrip("/-").partition(":")
+            name = name.lower()
+            if name == "nowarn":
+                self.rules.update(_nowarn_rules(value, self._csharp))
+            elif name in ("warn", "w"):
+                self.warning_level(value)
+            elif name == "ruleset":
+                self.rule_set(value, depth + 1)
+            elif name == "analyzerconfig":
+                for item in re.split(r"[,;]", value):
+                    if item:
+                        self.config(item)
+
+
+# One switch of a response file: a run of characters with no space, or a quoted part.
+_RESPONSE_TOKEN = re.compile(r'(?:"[^"]*"|[^\s"])+')
+
+
+def _attribute_values(text: str, element: str, attribute: str) -> list[str]:
+    """Returns one attribute of each element of a name in an XML text."""
+    values = []
+    for kind, body in _RULE_SET_ELEMENT.findall(text):
+        if kind.lower() == element.lower():
+            value = _attributes(body).get(attribute)
+            if value:
+                values.append(value)
+    return values
 
 
 def _note(rule: str, relative_path: str) -> sarif.Finding:

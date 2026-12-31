@@ -214,8 +214,9 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
     Args:
         text: The SARIF log of a build.
         defaults: Each rule's default severity and enabled state, from `read_rule_defaults`.
-        known_only: Whether to leave out a rule that the table does not describe, as a target's own analyzer can be,
-            in place of failing.
+        known_only: Whether to read a rule that the table does not place by the log's own level, in place of
+            failing. A target can bring its own analyzer, or its own version of one, which the table does not
+            describe. Such a rule keeps the log's level, since only the table tells Info from Hidden.
 
     Raises:
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes, or
@@ -231,11 +232,11 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
             default = rule.get("defaultConfiguration")
             default = default if isinstance(default, dict) else {}
             try:
-                severity = _default_severity(rule["id"], default, defaults)
+                severity: str | None = _default_severity(rule["id"], default, defaults)
             except base.UnreadableOutput:
-                if known_only:
-                    continue
-                raise
+                if not known_only:
+                    raise
+                severity = None
             configuration = overrides.get(rule["id"])
             if configuration is None:
                 configuration = default

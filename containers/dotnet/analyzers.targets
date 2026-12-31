@@ -11,12 +11,15 @@ Created: 2026
 AGENT: The SARIF log path and the warning level floor for the .NET code-security runner (#542, #541).
 
 scan.rsp imports this file through the hook CustomAfterMicrosoftCommonTargets,
-which MSBuild reads after the project body. The target below runs just before
-the compile, so it sets the log path after any static setting of the project.
+which MSBuild reads after the project body. The first target below runs just
+before the compile, so it sets the log path after any static setting of the
+project. A later target that moves the log leaves the project with no log, so
+the runner lists it as not checked.
 
-Each project writes its log to /work/out/<project path>/<framework>.sarif. The
-folder names the project file exactly, so two projects with one name never
-share a log. The logs sit outside the copy of the target, so a SARIF file that
+Each project writes its log to /work/out/<project path>/<framework>.sarif. It
+writes the compiler's inputs that can hide a finding to <framework>.inputs
+beside the log. The folder names the project file exactly, so two projects with
+one name never share a log. The logs sit outside the copy of the target, so a SARIF file that
 the target holds cannot pass as the compiler's log.
 -->
 
@@ -31,10 +34,29 @@ the target holds cannot pass as the compiler's log.
     </PropertyGroup>
     <!-- A low warning level hides findings: 0 hides every analyzer warning, and a level below 3 hides the
          compiler's logic warnings, such as CS1718. The floor is 4, the compiler's classic default. The SDK's
-         default is higher, so the floor changes nothing for a project that keeps it (#541). -->
+         default is higher, so the floor changes nothing for a project that keeps it (#541). A target that loads
+         later can still lower the level, and the record of ForePassCompilerInputs then shows it. -->
     <PropertyGroup>
       <WarningLevel Condition="'$(WarningLevel)' != '' and $(WarningLevel) &lt; 4">4</WarningLevel>
     </PropertyGroup>
     <MakeDir Directories="$(ForePassLogFolder)" />
+  </Target>
+
+  <!-- The compiler's own inputs that can hide a finding, as the compile received them. The log shows no trace of a
+       compiler warning that they hide, such as CS1718, so the runner reads them from here (#541). A package's targets
+       and a Directory.Build.targets load after this file, so a target of theirs can run between ForePassLogPath and
+       the compile. This target runs after the compile, so it records the final values. -->
+  <Target Name="ForePassCompilerInputs" AfterTargets="CoreCompile" Condition="'$(ForePassLogFolder)' != ''">
+    <ItemGroup>
+      <ForePassInput Remove="@(ForePassInput)" />
+      <ForePassInput Include="project%09$([MSBuild]::Escape('$(MSBuildProjectDirectory)'))" />
+      <ForePassInput Include="nowarn%09$([MSBuild]::Escape('$(NoWarn)'))" />
+      <ForePassInput Include="warn%09$([MSBuild]::Escape('$(WarningLevel)'))" />
+      <ForePassInput Include="ruleset%09$([MSBuild]::Escape('$(ResolvedCodeAnalysisRuleSet)'))" />
+      <ForePassInput Include="rsp%09$([MSBuild]::Escape('$(CompilerResponseFile)'))" />
+      <ForePassInput Include="@(EditorConfigFiles->'config%09%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(ForePassLogFolder)/$(TargetFramework).inputs" Lines="@(ForePassInput)"
+                      Overwrite="true" />
   </Target>
 </Project>

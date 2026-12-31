@@ -849,9 +849,10 @@ _HIDDEN = {"isEverSuppressed": "true", "suppressionKinds": ["external"]}
 class _Logs(_FakeCommandRunner):
     """Writes one log for each project that the test names, under the folder that names its project file."""
 
-    def __init__(self, logs: dict[str, str], **kwargs) -> None:
+    def __init__(self, logs: dict[str, str], inputs: dict[str, str] | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self.logs = logs
+        self.inputs = inputs or {}
         self.editorconfigs: dict[str, str] = {}
 
     def _write_sarif(self, argv: Sequence[str]) -> None:
@@ -859,6 +860,9 @@ class _Logs(_FakeCommandRunner):
         for project, text in self.logs.items():
             (work / "out" / project).mkdir(parents=True, exist_ok=True)
             (work / "out" / project / "net10.0.sarif").write_text(text, encoding="utf-8")
+        # The build's record of the compiler's inputs sits beside the log.
+        for project, text in self.inputs.items():
+            (work / "out" / project / "net10.0.inputs").write_text(text, encoding="utf-8")
         self.editorconfigs = {path.relative_to(work / "src").as_posix(): path.read_text(encoding="utf-8")
                               for path in (work / "src").rglob(".editorconfig")}
 
@@ -1080,9 +1084,10 @@ def test_the_reported_levels_read_an_override_by_the_rules_default_and_can_skip_
         {"descriptor": {"id": "RCS1033", "index": 0}, "configuration": {"level": "note"}},
         {"descriptor": {"id": "CA5351", "index": 2}, "configuration": {"level": "note"}}]}]
     defaults = dotnet_sarif.read_rule_defaults("RCS1033\tInfo\tTrue\nRCS1032\tInfo\tTrue\nCA5351\tHidden\tTrue\n")
-    # An Info rule with an override of "note" is Hidden, and a Hidden rule with one is Info.
+    # An Info rule with an override of "note" is Hidden, and a Hidden rule with one is Info. A rule that the table
+    # does not place keeps the log's level, so a target's own version of an analyzer gets no untrue note.
     assert dotnet_sarif.reported_levels(json.dumps(log), defaults, known_only=True) == {
-        "RCS1032": "note", "CA5351": "note"}
+        "RCS1032": "note", "CA5351": "note", "RCS9999": "note"}
     # A target's own analyzer can describe a rule that the table lacks, which only a project's log may hold.
     with pytest.raises(base.UnreadableOutput):
         dotnet_sarif.reported_levels(json.dumps(log), defaults)
@@ -1098,3 +1103,45 @@ def test_a_rule_that_a_project_lowers_gets_a_note_even_when_it_hides_no_finding(
     assert [(item["ruleId"], item["message"]["text"]) for item in result.sarif["runs"][0]["results"]] == [
         ("dotnet.analyzer-disabled", "The build configuration of App.csproj lowers or disables analyzer SCS0002, so "
                                      "this scan may not report all of its findings.")]
+
+
+def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> None:
+    files = {
+        "/work/src/P/r.ruleset": "<RuleSet><Include Path='base.ruleset' Action='Default' />"
+                                 "<Include Path=\"off.ruleset\" Action=\"None\" /><Rules>"
+                                 "<Rule Action='Hidden' Id='CA5350' /></Rules></RuleSet>",
+        "/work/src/P/base.ruleset": "<RuleSet><Rules><Rule Action=\"None\"\n Id=\"SCS0005\" /></Rules></RuleSet>",
+        "/work/src/P/off.ruleset": "<RuleSet><Rules><Rule Id=\"CA2100\" Action=\"Warning\" /></Rules></RuleSet>",
+        "/work/src/P/q.rsp": '/nowarn:CS0472 "@/work/src/P/more.rsp"\n',
+        "/work/src/P/more.rsp": "-ruleset:none.ruleset /analyzerconfig:quiet.txt\n",
+        "/work/src/P/quiet.txt": "is_global = true\ndotnet_diagnostic.CA5394.severity = silent\n",
+        "/work/src/P/rules.txt": "is_global = true\ndotnet_diagnostic.cs1717.severity = none\n",
+    }
+    record = ("project\t/work/src/P\nnowarn\t1701;1702;CA5351\nwarn\t4\nruleset\tr.ruleset\nrsp\tq.rsp\n"
+              "config\t/work/src/P/rules.txt\nconfig\t/forepass/forepass.globalconfig\n")
+    found = dotnet_suppressions.compiler_input_rules(record, files.get, csharp=True)
+    # NoWarn, a rule set and the ones it includes, nested response files, and a global config of any name (#541).
+    assert found == {"CA5351", "CA5350", "SCS0005", "CA2100", "CS0472", "CA5394", "CS1717"}
+    # A warning level hides each logic warning by its own level, and NoWarn names only a C# warning by number.
+    assert dotnet_suppressions.compiler_input_rules("warn\t2\nnowarn\t1718\n", files.get, csharp=True) == {
+        "CS1717", "CS1718"}
+    assert dotnet_suppressions.compiler_input_rules("warn\t1\nnowarn\t1718\n", files.get, csharp=False) == set()
+
+
+def test_the_runner_notes_the_rules_that_the_compiler_inputs_hide_and_reads_only_the_build_s_own_files(
+        tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    (target / "quiet.txt").write_text("dotnet_diagnostic.CS1718.severity = none\n", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("dotnet_diagnostic.CS0472.severity = none\n", encoding="utf-8")
+    (target / "link.txt").symlink_to(outside)
+    record = ("project\t/work/src\nnowarn\t\nwarn\t2\nruleset\t\nrsp\t\nconfig\t/work/src/quiet.txt\n"
+              "config\t/work/src/link.txt\nconfig\t/work/src/../../etc/passwd\n")
+    fake = _Logs({"App.csproj": _COMPILER_SARIF}, inputs={"App.csproj": record})
+    result = _runner(fake).run(_context(tmp_path, target))
+    notes = sorted(item["message"]["text"] for item in result.sarif["runs"][0]["results"]
+                   if item["ruleId"] == "dotnet.analyzer-disabled")
+    # The warning level 2 hides CS1717 and CS1718, and the config hides CS1718. A link out of the copy reads as
+    # missing, so CS0472 gets no note.
+    assert notes == [f"The build configuration of App.csproj lowers or disables analyzer {rule}, so this scan may "
+                     "not report all of its findings." for rule in ("CS1717", "CS1718")]

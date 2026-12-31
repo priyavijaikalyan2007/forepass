@@ -196,8 +196,15 @@ ForePass's own configuration.
 
 ForePass also reads each `.editorconfig`, global config, rule set, and `NoWarn`
 list of the target. A note then names the file that disables a rule, and the
-log adds no second note for that rule. The log keeps no trace of the compiler's
-own logic warnings once a setting hides them, so this read is their only check.
+log adds no second note for that rule.
+
+The log keeps no trace of the compiler's own logic warnings, such as `CS1718`,
+once a setting hides them. So after each compile, the build records the inputs
+that the compiler received. These are the final `NoWarn` list, the warning
+level, the rule set, the response files, and each config file. ForePass reads
+those files, and the rule sets and response files that they name. Each rule that
+they hide gets a note on the project file. A file outside the copy of the
+target, such as a link that points elsewhere, is not read.
 
 A project can still keep the analyzers out of its build, such as with
 `TreatAsLocalProperty`. Its log then lacks the rules of the stub's log, so
