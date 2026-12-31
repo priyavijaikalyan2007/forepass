@@ -103,9 +103,11 @@ A future `forepass tools upgrade` runs the same check with a candidate
 
 The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
 Opengrep rules of ForePass. It also covers ForePass's own two rules, which
-report a suppression comment and a file that hides findings. The cases for
-the secret scanners, and for C# and TypeScript, follow. Until then, the
-command exits with status 3 and lists each rule that has no case.
+report a suppression comment and a file that hides findings. Each plugin of
+detect-secrets has a planted secret, and so do some detectors of gitleaks and
+TruffleHog. The cases for each other detector of gitleaks and TruffleHog, and
+for C# and TypeScript, follow. Until then, the command exits with status 3 and
+lists each rule that has no case.
 
 ## Exemptions
 
@@ -119,3 +121,23 @@ reason.
 Some cases cannot live in a file of the repository, such as a Trojan Source
 case, which needs a character that turns text around. The command writes each
 such case into its copy of the corpus, under `generated/`.
+
+## Planted secrets
+
+A secret case needs a value in a provider's format, and GitHub's push
+protection refuses such a value in a commit. So the command builds each value
+when it runs, from a generator seeded by the rule's name. Each run writes the
+same values, and no service issued any of them. The run grants no network, so
+no scanner sends a value to a live service.
+
+Each detector gets a file with a planted secret and a near miss, such as a
+token one character short. A planted secret often sets off the same
+provider's detector in another scanner, and the file names that detector too.
+
+A few rules report a secret of any provider: detect-secrets' high-entropy
+strings and secret keyword, gitleaks' `generic-api-key`, and Bandit's B105.
+In a file of planted secrets, a finding of such a rule on a line that no case
+names fails nothing. The report counts these findings by rule.
+
+The run reads none of your settings, so each case sees ForePass's defaults.
+The command refuses a corpus folder that holds a `forepass.toml`.

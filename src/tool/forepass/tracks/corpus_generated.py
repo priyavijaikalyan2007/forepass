@@ -16,13 +16,17 @@
 
 Some cases cannot live in the repository. A Trojan Source case needs a
 character that changes the direction of text, and a test of the repository
-refuses each such character in a tracked file. Each generated file goes to
-`generated/` in the copy, with the same annotations as a file of the corpus.
+refuses each such character in a tracked file. A secret case needs a value in
+a provider's format, and push protection refuses each such value. Each
+generated file goes to `generated/` in the copy, with the same annotations as
+a file of the corpus.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+
+from forepass.tracks import corpus_secrets
 
 GENERATED_FOLDER = "generated"
 
@@ -39,8 +43,8 @@ def write(language: str, folder: Path, case_set: str) -> list[str]:
         folder: The copy of the language folder.
         case_set: "full" or "common". A case of an uncommon provider is written only for "full".
     """
-    del case_set  # Each generated case so far belongs to the common set.
     files = _python_files() if language == "python" else {}
+    files.update(corpus_secrets.secret_files(language, case_set))
     written = []
     for name, text in files.items():
         path = folder / GENERATED_FOLDER / name

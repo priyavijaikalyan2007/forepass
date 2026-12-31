@@ -13,7 +13,15 @@
 tool = "ruff"
 rule = "ruff.F621"
 version = "0.17.6"
-reason = """In Ruff 0.17.6, the function starred_expressions of \
-crates/ruff_linter/src/rules/pyflakes/rules/starred_expressions.rs sets starred_index to None and never changes it, \
-so F621 cannot fire. With F621 selected, Ruff reported none for 257, 1,000, or 70,000 targets before a starred one. \
+reason = """In Ruff 0.17.6, the function starred_expressions sets starred_index to None and never changes it, so \
+F621 cannot fire. The function is in crates/ruff_linter/src/rules/pyflakes/rules/starred_expressions.rs. With F621 selected, Ruff reported none for 257, 1,000, or 70,000 targets before a starred one. \
 Tested on 31 December 2026."""
+
+[[exemption]]
+tool = "detect-secrets"
+rule = "secret.public-ip-ipv4"
+version = "1.5.0"
+reason = """detect-secrets 1.5.0 applies the filter is_not_alphanumeric_string of \
+detect_secrets/filters/heuristic.py to each secret in a scan. The filter drops a secret with no ASCII letter, and an \
+IPv4 address holds none, so the public IP plugin never reports. Called alone, the plugin matched 203.0.113.50 and \
+8.8.8.8. A scan of each found nothing. Tested on 31 December 2026."""

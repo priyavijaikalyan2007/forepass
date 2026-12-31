@@ -32,6 +32,7 @@ from pathlib import Path
 from forepass.core import configuration, container, process, resources, safe_yaml, tool_lock
 from forepass.runners import suppression_comments
 from forepass.runners.code_security import ruff, ruff_json
+from forepass.runners.secrets import detect_secrets_sarif
 
 # The Opengrep languages of each corpus folder.
 _OPENGREP_LANGUAGES = {
@@ -39,6 +40,12 @@ _OPENGREP_LANGUAGES = {
     "typescript": {"typescript", "ts", "javascript", "js"},
     "csharp": {"csharp", "c#"},
 }
+# Prints the secret type of each plugin that the image holds.
+_DETECT_SECRETS_TYPES = (
+    "import json\n"
+    "from detect_secrets.core.plugins.util import get_mapping_from_secret_type_to_class as types\n"
+    "print(json.dumps(sorted(types())))\n"
+)
 _BANDIT_TEST = re.compile(r"^\s+(B\d{3})\s", re.MULTILINE)
 _TIMEOUT = 120
 
@@ -74,6 +81,8 @@ class Inventory:
                     [f"ruff.{code}" for code in ruff.LOGIC_RULES] + [ruff_json.UNSUPPORTED_SYNTAX_RULE])
             elif tool == "opengrep":
                 self._cache[key] = opengrep_rules(language)
+            elif tool == "detect-secrets":
+                self._cache[key] = self._detect_secrets()
             elif tool == suppression_comments.TOOL_ID:
                 # ForePass's own finder reads each file of each language, for a comment or a file that hides findings.
                 self._cache[key] = frozenset({suppression_comments.RULE_ID, suppression_comments.FILE_RULE_ID})
@@ -94,6 +103,20 @@ class Inventory:
         """Returns Bandit's tests, from the `--help` of its image."""
         tests = _BANDIT_TEST.findall(self._image_output("bandit", ["--help"], entrypoint="bandit"))
         return frozenset(f"bandit.{test}" for test in tests) or None
+
+    def _detect_secrets(self) -> frozenset[str] | None:
+        """Returns the rule of each plugin of detect-secrets, from the secret types of its image.
+
+        A scan with no baseline enables each plugin, and ForePass names a rule by the slug of its secret type.
+        """
+        text = self._image_output("detect-secrets", ["-c", _DETECT_SECRETS_TYPES], entrypoint="python")
+        try:
+            types = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(types, list) or not types:
+            return None
+        return frozenset(detect_secrets_sarif.rule_id(str(name)) for name in types)
 
     def _eslint(self, language: str) -> frozenset[str] | None:
         """Returns each rule that ESLint's resolved config turns to warn or error, for a file of the language."""

@@ -219,6 +219,29 @@ def test_a_generated_case_runs_from_the_copy_alone(tmp_path: Path, case_set: str
     assert not (root / "python" / "generated").exists()
 
 
+def test_a_corpus_run_reads_no_setting_of_the_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = []
+    real = corpus.code.run_code_track
+
+    def run(**kwargs):
+        seen.append(Path(kwargs["global_config"]))
+        return real(**kwargs)
+
+    monkeypatch.setattr(corpus.code, "run_code_track", run)
+    _run(tmp_path, _bandit(("B602", 6)))
+    # The run's own file, in its output folder, and never the shipped config/global.toml that the user can edit.
+    assert seen and all(path.parent == tmp_path / "out" for path in seen)
+    assert all(line.startswith("#") for path in seen for line in path.read_text(encoding="utf-8").splitlines())
+
+
+def test_a_corpus_folder_with_a_forepass_toml_is_refused(tmp_path: Path) -> None:
+    root = _corpus(tmp_path)
+    (root / "python" / "forepass.toml").write_text('[network]\ntrufflehog = "bridge"\n', encoding="utf-8")
+    with pytest.raises(ForePassError, match="holds a forepass.toml"):
+        corpus.run_corpus(out=str(tmp_path / "out"), corpus=root, lock=full_lock(), command_runner=RoutingRunner(),
+                          inventory=_inventory(), generate=_none)
+
+
 def test_the_common_set_drops_a_generated_file_marked_full(tmp_path: Path) -> None:
     outcome = corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
                                 command_runner=RoutingRunner({"forepass/bandit": _bandit(("B602", 6))}),
@@ -336,11 +359,12 @@ def test_a_generated_case_goes_only_into_the_copy(tmp_path: Path) -> None:
     from forepass.tracks import corpus_generated
 
     written = corpus_generated.write("python", tmp_path, "full")
-    assert written == ["generated/b613_trojan_source.py"]
+    assert written[0] == "generated/b613_trojan_source.py"
+    assert written[1:] and all(path.startswith("generated/secrets/") for path in written[1:])
     text = (tmp_path / written[0]).read_text(encoding="utf-8")
     assert chr(0x202E) in text and "# ruleid: bandit:bandit.B613" in text
     assert corpus.read_cases(tmp_path)[0] == corpus.Case(written[0], 6, "bandit", "bandit.B613", True)
-    assert corpus_generated.write("typescript", tmp_path / "ts", "full") == []
+    assert all(path.endswith(".ts") for path in corpus_generated.write("typescript", tmp_path / "ts", "full"))
     # No file of the shipped corpus holds the character, since the repository refuses it.
     assert not any(chr(0x202E) in path.read_text(encoding="utf-8")
                    for path in corpus.corpus_root().rglob("*.py"))
@@ -378,8 +402,17 @@ def test_the_report_names_each_exemption_and_each_that_lapsed(tmp_path: Path) ->
                                 command_runner=RoutingRunner({"forepass/bandit": _bandit(("B602", 6))}),
                                 inventory=_inventory(frozenset({"bandit.B602", "bandit.B101"})), generate=_none)
     assert outcome.exit_code == corpus.EXIT_PASSED, outcome.report
-    assert "- `bandit:bandit.B101`, version 1.9.4: It cannot fire." in outcome.report
-    assert "- `bandit:bandit.B103`, version 0.1: tools.lock pins another version" in outcome.report
+    assert "- `bandit:bandit.B101` in version 1.9.4. It cannot fire." in outcome.report
+    assert "- `bandit:bandit.B103` in version 0.1. tools.lock pins another version" in outcome.report
+
+
+def test_the_report_of_the_shipped_exemptions_follows_the_language_rules(tmp_path: Path) -> None:
+    from test_report_language import _problems
+
+    exemptions = corpus.read_exemptions(corpus.corpus_root() / corpus.EXEMPTIONS_NAME)
+    report = tmp_path / "corpus.md"
+    report.write_text(corpus.render_report(corpus.CorpusOutcome(exempted=exemptions), "full"), encoding="utf-8")
+    assert exemptions and _problems(report) == []
 
 
 def test_each_exemption_of_the_shipped_corpus_holds_for_the_pinned_tools() -> None:

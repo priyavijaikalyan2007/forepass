@@ -86,13 +86,18 @@ def _finding_from_record(record: dict, mount_prefix: str) -> sarif.Finding | Non
     status = "verified" if verified else "unverified"
 
     return sarif.Finding(
-        rule_id=f"secret.{slug}",
+        rule_id=rule_id(secret_type),
         message=f"{secret_type} detected ({status}).",
         uri=_strip_prefix(file_path, mount_prefix),
         start_line=_line_number(record),
         level="error" if verified else "warning",
         fingerprint_key=f"{slug}:{hashed}" if isinstance(hashed, str) else None,
     )
+
+
+def rule_id(secret_type: str) -> str:
+    """Returns ForePass's rule for a secret type of detect-secrets, such as secret.github-token."""
+    return f"secret.{_slug(secret_type)}"
 
 
 def _slug(text: str) -> str:

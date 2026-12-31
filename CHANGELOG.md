@@ -19,6 +19,7 @@ Created: 2026
 - The Python corpus has a defective case and a clean case for each of Bandit's 75 tests (#300). No file of the repository may hold a character that turns text around. So a corpus run writes the Trojan Source case of B613 into its copy.
 - The Python corpus has a defective case and a clean case for each of the 130 Ruff rules that ForePass selects (#300). Ruff 0.17.6 never reports F621, so `corpus/exemptions.toml` exempts it, with how it was tested. An exemption holds only while `tools.lock` pins its version.
 - The Python corpus covers ForePass's own rules for a suppression comment and for a file that hides findings (#300). Where a comment sits on a line that its tool would flag, the corpus also proves that the tool honors it. An annotation `file-ruleid:` or `file-ok:` names a file itself, for a finding with no line.
+- The Python corpus plants a secret and a near miss for each plugin of detect-secrets (#300). Each file also names the detectors of gitleaks and TruffleHog that report the same secret. Each value comes from a seeded generator when the run starts, so no commit holds one. In a file of planted secrets, a finding of a generic secret rule fails nothing, and the report counts it. A corpus run reads none of the user's settings, and refuses a corpus folder with a `forepass.toml`. detect-secrets 1.5.0 never reports a public IP address, so `corpus/exemptions.toml` exempts that plugin.
 
 ### Fixed
 

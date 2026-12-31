@@ -91,7 +91,7 @@ A setting of the corpus run chooses `full`, each case, or `common`, the cases of
 
 Push protection is on for the repository. So a secret case builds its value when the test runs, and no file of the repository holds one.
 
-A rule that the pinned tool cannot report gets no defective case. `corpus/exemptions.toml` names it, with the tool version and the evidence: the tool's source at the pinned tag, and the runs that found nothing. An exemption holds only while `tools.lock` pins that version, so an upgrade checks the rule again. A secret detector never gets an exemption, since a miss there means the generated value is wrong. Claude decided this on 31 December 2026 (#300).
+A rule that the pinned tool cannot report gets no defective case. `corpus/exemptions.toml` names it, with the tool version and the evidence: the tool's source at the pinned tag, and the runs that found nothing. An exemption holds only while `tools.lock` pins that version, so an upgrade checks the rule again. A secret detector gets one only when the tool's source shows that no value can pass. A miss there almost always means that the generated value is wrong. Claude decided this on 31 December 2026 (#300).
 
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
