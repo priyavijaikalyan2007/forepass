@@ -286,3 +286,45 @@ def test_a_generated_case_goes_only_into_the_copy(tmp_path: Path) -> None:
     # No file of the shipped corpus holds the character, since the repository refuses it.
     assert not any(chr(0x202E) in path.read_text(encoding="utf-8")
                    for path in corpus.corpus_root().rglob("*.py"))
+
+
+# ---- Exemptions ----
+
+def test_an_exemption_holds_only_for_its_version_and_excuses_its_rule(tmp_path: Path) -> None:
+    path = tmp_path / "exemptions.toml"
+    path.write_text('[[exemption]]\ntool = "bandit"\nrule = "bandit.B101"\nversion = "1.9.4"\nreason = "R."\n\n'
+                    '[[exemption]]\ntool = "bandit"\nrule = "bandit.B102"\nversion = "0.1"\nreason = "R."\n',
+                    encoding="utf-8")
+    held, lapsed = corpus.holding(corpus.read_exemptions(path), full_lock())
+    assert [item.rule for item in held] == ["bandit.B101"] and [item.rule for item in lapsed] == ["bandit.B102"]
+    outcome = corpus.compare("python", [], [], {"bandit": "RAN"},
+                             lambda _language, _tool: frozenset({"bandit.B101", "bandit.B102"}), held)
+    assert outcome.gaps == {"bandit": (["bandit.B102"], ["bandit.B102"])}
+    assert corpus.read_exemptions(tmp_path / "none.toml") == []
+
+
+def test_an_exemption_with_no_reason_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "exemptions.toml"
+    path.write_text('[[exemption]]\ntool = "bandit"\nrule = "bandit.B101"\nversion = "1.9.4"\n', encoding="utf-8")
+    with pytest.raises(ForePassError, match="needs a tool, a rule, a version, and a reason"):
+        corpus.read_exemptions(path)
+
+
+def test_the_report_names_each_exemption_and_each_that_lapsed(tmp_path: Path) -> None:
+    root = _corpus(tmp_path)
+    (root / "exemptions.toml").write_text(
+        '[[exemption]]\ntool = "bandit"\nrule = "bandit.B101"\nversion = "1.9.4"\nreason = "It cannot fire."\n\n'
+        '[[exemption]]\ntool = "bandit"\nrule = "bandit.B103"\nversion = "0.1"\nreason = "Old."\n',
+        encoding="utf-8")
+    outcome = corpus.run_corpus(out=str(tmp_path / "out"), corpus=root, lock=full_lock(),
+                                command_runner=RoutingRunner({"forepass/bandit": _bandit(("B602", 6))}),
+                                inventory=_inventory(frozenset({"bandit.B602", "bandit.B101"})), generate=_none)
+    assert outcome.exit_code == corpus.EXIT_PASSED, outcome.report
+    assert "- `bandit:bandit.B101`, version 1.9.4: It cannot fire." in outcome.report
+    assert "- `bandit:bandit.B103`, version 0.1: tools.lock pins another version" in outcome.report
+
+
+def test_each_exemption_of_the_shipped_corpus_holds_for_the_pinned_tools() -> None:
+    exemptions = corpus.read_exemptions(corpus.corpus_root() / corpus.EXEMPTIONS_NAME)
+    held, lapsed = corpus.holding(exemptions, full_lock())
+    assert exemptions and lapsed == [], lapsed

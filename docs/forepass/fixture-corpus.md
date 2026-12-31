@@ -98,9 +98,19 @@ A future `forepass tools upgrade` runs the same check with a candidate
 
 ## Coverage today
 
-The corpus is new. The Python folder covers each of Bandit's tests. The cases
-for each other rule of C#, TypeScript, and Python follow. Until then, the
-command exits with status 3 and lists each rule that has no case.
+The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
+Opengrep rules of ForePass. The cases for the secret scanners, for ForePass's
+own rules, and for C# and TypeScript follow. Until then, the command exits
+with status 3 and lists each rule that has no case.
+
+## Exemptions
+
+Some rules cannot fire in the pinned version of their tool, so no defective
+case can prove them. `corpus/exemptions.toml` names each such rule, with the
+tool version and how the rule was tested. An exemption holds only while
+`tools.lock` pins that version. After an upgrade, the rule shows as a gap
+again, so the corpus checks it again. The report lists each exemption and its
+reason.
 
 Some cases cannot live in a file of the repository, such as a Trojan Source
 case, which needs a character that turns text around. The command writes each

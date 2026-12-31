@@ -39,6 +39,7 @@ import datetime as dt
 import json
 import re
 import shutil
+import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +54,7 @@ CORPUS_FOLDER = "corpus"
 # The case sets: each case, or the cases of common providers only, for a shorter run. The default is each case.
 SETS = ("full", "common")
 DEFAULT_SET = "full"
+EXEMPTIONS_NAME = "exemptions.toml"
 REPORT_NAME = "corpus.md"
 DATA_NAME = "corpus.json"
 
@@ -87,6 +89,23 @@ class Case:
     tool: str
     rule: str
     defective: bool
+
+
+@dataclass(frozen=True, order=True)
+class Exemption:
+    """A rule that a pinned tool enables but cannot report, so no defective case can prove it.
+
+    Attributes:
+        tool: The tool's name.
+        rule: The rule's identifier.
+        version: The tool version that the exemption covers. It holds only while tools.lock pins that version.
+        reason: How the rule was tested, and why no case can prove it.
+    """
+
+    tool: str
+    rule: str
+    version: str
+    reason: str
 
 
 @dataclass(frozen=True, order=True)
@@ -128,9 +147,16 @@ class LanguageOutcome:
 
 @dataclass
 class CorpusOutcome:
-    """The result of a corpus run: one outcome for each language, the report, and the exit status."""
+    """The result of a corpus run: one outcome for each language, the exemptions, the report, and the exit status.
+
+    Attributes:
+        exempted: Each exemption that holds, since tools.lock pins its version.
+        lapsed: Each exemption of another version, which no longer holds.
+    """
 
     languages: list[LanguageOutcome] = field(default_factory=list)
+    exempted: list[Exemption] = field(default_factory=list)
+    lapsed: list[Exemption] = field(default_factory=list)
     report: str = ""
     written: list[str] = field(default_factory=list)
     exit_code: int = EXIT_PASSED
@@ -206,8 +232,39 @@ def read_hits(findings: Path) -> list[Hit]:
     return sorted(hits)
 
 
+def read_exemptions(path: Path) -> list[Exemption]:
+    """Reads the exemptions file of the corpus, or none when it does not exist.
+
+    Raises:
+        ForePassError: If an entry lacks a field or has one of the wrong type.
+    """
+    if not path.is_file():
+        return []
+    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("exemption", [])
+    exemptions = []
+    for entry in entries if isinstance(entries, list) else []:
+        values = {key: entry.get(key) if isinstance(entry, dict) else None
+                  for key in ("tool", "rule", "version", "reason")}
+        if not all(isinstance(value, str) and value.strip() for value in values.values()):
+            raise ForePassError(f"Each exemption of {path.name} needs a tool, a rule, a version, and a reason.")
+        exemptions.append(Exemption(**values))
+    return exemptions
+
+
+def holding(exemptions: Sequence[Exemption], lock: tool_lock.ToolLock) -> tuple[list[Exemption], list[Exemption]]:
+    """Splits the exemptions into those that hold, since tools.lock pins their version, and those that lapsed."""
+    held, lapsed = [], []
+    for exemption in exemptions:
+        try:
+            version = lock.get(exemption.tool).version
+        except ForePassError:
+            version = None
+        (held if version == exemption.version else lapsed).append(exemption)
+    return held, lapsed
+
+
 def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: Mapping[str, str],
-            inventory: Inventory) -> LanguageOutcome:
+            inventory: Inventory, exempted: Sequence[Exemption] = ()) -> LanguageOutcome:
     """Compares the findings of a language folder with its cases.
 
     Args:
@@ -216,6 +273,7 @@ def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: 
         hits: The findings of the run.
         runners: The status of each runner that ran, such as RAN or FAILED, by its tool's name.
         inventory: The rules that each tool enables, or None when the inventory cannot list them.
+        exempted: The exemptions that hold. A rule that one names needs no case.
     """
     outcome = LanguageOutcome(language=language, cases=len(cases))
     named = {(case.tool, case.rule, case.path, case.line) for case in cases}
@@ -242,8 +300,9 @@ def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: 
         if enabled is None:
             outcome.uninventoried.append(tool)
             continue
-        proven = {case.rule for case in cases if case.tool == tool and case.defective}
-        cleared = {case.rule for case in cases if case.tool == tool and not case.defective}
+        excused = {exemption.rule for exemption in exempted if exemption.tool == tool}
+        proven = {case.rule for case in cases if case.tool == tool and case.defective} | excused
+        cleared = {case.rule for case in cases if case.tool == tool and not case.defective} | excused
         outcome.gaps[tool] = (sorted(enabled - proven), sorted(enabled - cleared))
     return outcome
 
@@ -291,6 +350,7 @@ def run_corpus(
     guard = container.ImageGuard(command_runner or process.SubprocessRunner())
     inventory = inventory or corpus_inventory.for_lock(lock, guard)
     outcome = CorpusOutcome()
+    outcome.exempted, outcome.lapsed = holding(read_exemptions(root / EXEMPTIONS_NAME), lock)
     for language in languages or known:
         copy = out_dir / "targets" / language
         shutil.copytree(root / language, copy, symlinks=True)
@@ -304,7 +364,7 @@ def run_corpus(
         )
         runners = {result.tool_id: result.status.name for result in run.results}
         hits = read_hits(run.layout.report_path("findings"))
-        outcome.languages.append(compare(language, cases, hits, runners, inventory))
+        outcome.languages.append(compare(language, cases, hits, runners, inventory, outcome.exempted))
     outcome.exit_code = _exit_code(outcome.languages)
     outcome.report = render_report(outcome, case_set)
     for name, text in ((REPORT_NAME, outcome.report), (DATA_NAME, json.dumps(_data(outcome, case_set), indent=2))):
@@ -328,6 +388,15 @@ def _exit_code(languages: Iterable[LanguageOutcome]) -> int:
 def render_report(outcome: CorpusOutcome, case_set: str) -> str:
     """Returns corpus.md."""
     lines = ["# Fixture corpus", "", f"The run used the case set `{case_set}`.", ""]
+    if outcome.exempted or outcome.lapsed:
+        lines += ["## Exemptions", "",
+                  "These rules need no case, since the pinned tool cannot report them. An exemption holds only for"
+                  " its version.", ""]
+        lines += [f"- {_rule(item)}, version {escape.text(item.version)}: {escape.text(item.reason)}"
+                  for item in outcome.exempted]
+        lines += [f"- {_rule(item)}, version {escape.text(item.version)}: tools.lock pins another version, so the"
+                  " exemption no longer holds. Write a case for the rule, or test it again." for item in outcome.lapsed]
+        lines.append("")
     for item in outcome.languages:
         lines += [f"## {item.language}", "", f"The folder holds {item.cases} case(s).", ""]
         lines += ["| Tool | Status |", "|---|---|"]
@@ -357,6 +426,10 @@ def render_report(outcome: CorpusOutcome, case_set: str) -> str:
     return "\n".join(lines)
 
 
+def _rule(item: Exemption) -> str:
+    return escape.code(f"{item.tool}:{item.rule}")
+
+
 def _where(item: Case | Hit) -> str:
     """Returns a case or a finding as its tool and rule, and its file and line, each a code span (#524)."""
     return f"{escape.code(f'{item.tool}:{item.rule}')} at {escape.code(f'{item.path}:{item.line}')}"
@@ -373,6 +446,9 @@ def _data(outcome: CorpusOutcome, case_set: str) -> dict:
     return {
         "case_set": case_set,
         "exit_code": outcome.exit_code,
+        "exempted": [{"tool": item.tool, "rule": item.rule, "version": item.version, "reason": item.reason}
+                     for item in outcome.exempted],
+        "lapsed": [{"tool": item.tool, "rule": item.rule, "version": item.version} for item in outcome.lapsed],
         "languages": [
             {
                 "language": item.language,

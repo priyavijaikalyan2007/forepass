@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 5f297318-5046-4984-acf5-1ecc4ed18f81
+# Created: 2026
+
+# The rules that a pinned tool enables but cannot report, so no defective case can prove them (#300).
+# An exemption holds only while tools.lock pins its version. A new version brings the rule back as a gap, so a
+# corpus run checks it again. Each reason says how the rule was tested.
+
+[[exemption]]
+tool = "ruff"
+rule = "ruff.F621"
+version = "0.17.6"
+reason = """Ruff reported no F621 for 257, 1,000, or 70,000 targets before a starred one, at module and function \
+level, with every rule selected. CPython refuses the same code with "too many expressions in star-unpacking \
+assignment". Tested on 31 December 2026."""

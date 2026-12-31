@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 2a13c675-c54f-425d-8c24-1dbcb4862cbf
+# Created: 2026
+
+# The project of the Python 3.7 cases. Ruff checks the folder for the version that it declares (#300).
+
+[project]
+name = "old-python"
+version = "1.0"
+requires-python = ">=3.7"
