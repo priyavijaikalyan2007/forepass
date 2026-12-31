@@ -366,6 +366,10 @@ def test_each_case_of_the_shipped_corpus_holds_with_the_pinned_tools(tmp_path: P
     outcome = corpus.run_corpus(out=str(tmp_path / "out"))
     for item in outcome.languages:
         assert (item.missed, item.false, item.unexpected, item.unchecked) == ([], [], [], []), outcome.report
+    # Each rule of each tool that runs on Python has both cases, so a case that stops holding shows as a gap here.
+    python = next(item for item in outcome.languages if item.language == "python")
+    assert python.uninventoried == [] and python.left_out == {}, outcome.report
+    assert {tool: gap for tool, gap in python.gaps.items() if gap != ([], [])} == {}, outcome.report
 
 
 def test_the_report_follows_the_language_rules(tmp_path: Path) -> None:

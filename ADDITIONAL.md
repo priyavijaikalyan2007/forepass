@@ -99,6 +99,8 @@ TruffleHog's binary cannot list its detectors, so `corpus/trufflehog-detectors.t
 
 During each corpus run, the pinned binary decides which TruffleHog draws hold. A detector checks a value in ways that its patterns do not show. A committed seed would not do, because Python keeps only `random()` the same across versions. Claude decided this on 31 December 2026 (#300).
 
+Some TruffleHog detectors check a value in ways that a drawn line rarely meets, such as a checksum. For each one, `corpus_trufflehog_recipes.py` writes a value in the provider's form. Claude wrote each recipe in its own words after reading the detector's source. The module stays GPL-3.0-or-later, as no code of TruffleHog is copied. It holds a few short facts from that source, such as the marker `YXdz` of an AWS session token. Claude decided this on 31 December 2026 (#300), and the user can choose otherwise.
+
 A file of planted secrets tolerates some findings on a line that no case names. Those are the findings of a secret scanner or of Bandit's B105. They fail nothing, and the report counts them. Each of those rules has its own cases. Claude decided this on 31 December 2026 (#300).
 
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.

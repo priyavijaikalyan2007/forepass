@@ -167,7 +167,8 @@ Some detectors report a value that is not in the text, such as a URL that they
 build from its parts. TruffleHog then names the first line of the file. So
 some attempts put the planted line first in a file of its own, and the near
 miss in a second file. A scan that reads fewer bytes than the draws hold runs
-again, since a container can see new files late.
+again. On macOS, a container can see a folder as empty for a moment when it
+was deleted and made again at the same path.
 
 A drawn line rarely meets some checks, such as a checksum or a part that must
 decode to a known form. For each such detector, a recipe in

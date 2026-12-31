@@ -59,8 +59,8 @@ _TIMEOUT = 120
 # A scan of the draws: about a thousand small files.
 _SCAN_TIMEOUT = 900
 _SCAN_MOUNT = "/scan"
-# The scans of one folder of draws, when TruffleHog reads fewer bytes than the folder holds. A file that the host has
-# just written can reach a container's view of the folder late, so a scan can find no file at all.
+# The scans of one folder of draws, when TruffleHog reads fewer bytes than the folder holds. On macOS, a container can
+# see a folder as empty for a moment when the host deleted it and made it again at the same path.
 _SCAN_TRIES = 5
 
 
