@@ -85,6 +85,12 @@ ForePass also passes the standard credential variables by name and never by valu
 
 `GOOGLE_APPLICATION_CREDENTIALS` names a key file, which ForePass mounts read-only. The target's `forepass.toml` never names a credential or a path to one. The user decided this on 30 December 2026 (#528).
 
+The fixture corpus gives each rule that runs on C#, TypeScript, or Python a defective case and a clean case.
+That covers each detector of TruffleHog, gitleaks, and detect-secrets too. The user decided this on 31 December 2026 (#297).
+A setting of the corpus run chooses `full`, each case, or `common`, the cases of common providers, for a shorter run. The default is `full`.
+
+Push protection is on for the repository. So a secret case builds its value when the test runs, and no file of the repository holds one.
+
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers
