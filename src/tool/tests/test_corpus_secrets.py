@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ def _cases(language: str = "python") -> dict[str, list[corpus.Case]]:
 
 def test_each_recipe_writes_a_defective_case_and_a_clean_case_of_its_rule() -> None:
     cases = _cases()
-    assert len(cases) == len(corpus_secrets.RECIPES)
+    assert len([name for name in cases if not name.startswith("secrets/markers/")]) == len(corpus_secrets.RECIPES)
     for recipe in corpus_secrets.RECIPES:
         name = f"secrets/{recipe.tool}/{recipe.rule.removeprefix('secret.').replace('-', '_')}.py"
         named = {(case.tool, case.rule, case.defective) for case in cases[name]}
@@ -39,6 +40,27 @@ def test_each_recipe_writes_a_defective_case_and_a_clean_case_of_its_rule() -> N
         for other in recipe.also:
             tool, rule = other.split(":", 1)
             assert (tool, rule, True) in named, (name, other)
+
+
+@pytest.mark.parametrize(("name", "marker", "owner", "line"), [
+    ("trufflehog_ignore", "# trufflehog:ignore", "trufflehog", 5),
+    ("gitleaks_allow", "# gitleaks:allow", "gitleaks", 5),
+    ("allowlist_secret", "# pragma: allowlist secret", "detect-secrets", 5),
+    ("allowlist_nextline", "# pragma: allowlist nextline secret", "detect-secrets", 5),
+])
+def test_a_marker_of_a_secret_scanner_hides_the_secret_from_its_own_scanner_alone(
+        name: str, marker: str, owner: str, line: int) -> None:
+    path = f"secrets/markers/{name}.py"
+    text = corpus_secrets.secret_files("python", "full")[path]
+    cases = {(case.tool, case.rule, case.line, case.defective) for case in _cases()[path]}
+    scanners = {("detect-secrets", "secret.github-token"), ("gitleaks", "secret.github-pat"),
+                ("trufflehog", "secret.github")}
+    # The tool honors its own marker by default, so only that scanner drops the secret, and ForePass reports the marker.
+    assert cases == {(tool, rule, line, tool != owner) for tool, rule in scanners} | {
+        ("forepass", "forepass.suppression-comment", text.splitlines().index(
+            next(item for item in text.splitlines() if marker in item)) + 1, True)}
+    planted = text.splitlines()[line - 1]
+    assert re.search(r'"ghp_[A-Za-z0-9]{36}"', planted)
 
 
 def test_each_value_is_the_same_in_each_run_and_differs_from_its_near_miss() -> None:

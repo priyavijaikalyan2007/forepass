@@ -31,22 +31,14 @@ def comments(value, command, items):
     fourth = eval(command)  # nosem: forepass.python.dangerous-eval
     # ruleid: forepass:forepass.suppression-comment, bandit:bandit.B307
     fifth = eval(command)  # noopengrep
-    # ruleid: forepass:forepass.suppression-comment
-    note = "a value"  # trufflehog:ignore
-    # ruleid: forepass:forepass.suppression-comment
-    label = "a value"  # gitleaks:allow
-    # ruleid: forepass:forepass.suppression-comment
-    title = "a value"  # pragma: allowlist secret
-    # ruleid: forepass:forepass.suppression-comment
-    # pragma: allowlist nextline secret
-    caption = "a value"
+    # The markers of the secret scanners stand on planted secrets, under generated/secrets/markers/.
     # ruleid: forepass:forepass.suppression-comment
     name = "a value"  # forepass:ignore bandit.B101 -- A plain example.
     # ok: forepass:forepass.suppression-comment
     plain = "a value"  # A comment that hides nothing, such as one about nosecurity.
     # ok: forepass:forepass.suppression-comment
     listed = subprocess.list2cmdline(items)  # The noqa_like name hides nothing.
-    return first, second, third, fourth, fifth, note, label, title, caption, name, plain, listed
+    return first, second, third, fourth, fifth, name, plain, listed
 
 
 # ruleid: forepass:forepass.suppression-comment

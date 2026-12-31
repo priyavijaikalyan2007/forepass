@@ -140,6 +140,11 @@ token one character short. A planted secret of detect-secrets names the same
 provider's detector in each other scanner, and that detector must report it
 too.
 
+Each secret scanner's own marker, such as `trufflehog:ignore`, sits on a
+planted secret that all three scanners report. By default, a tool honors its
+own marker. So only that scanner drops the secret, the other two still report
+it, and ForePass reports the marker.
+
 gitleaks compiles its default rules into its binary. The command reads them
 from the pinned image when it runs, so no rule is copied into ForePass. For
 each rule, it draws a value that the rule's pattern matches. It then checks

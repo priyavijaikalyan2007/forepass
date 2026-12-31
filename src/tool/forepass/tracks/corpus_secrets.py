@@ -251,11 +251,48 @@ def secret_files(language: str, case_set: str, gitleaks: dict | None = None,
         ]
         slug = recipe.rule.removeprefix("secret.")
         files[f"secrets/{recipe.tool}/{slug.replace('-', '_')}{suffix}"] = "\n".join(lines) + "\n"
+    files.update(_marker_files(comment, assignment, suffix))
     if gitleaks is not None:
         files.update(_gitleaks_files(gitleaks, comment, suffix))
     if trufflehog is not None:
         files.update(_trufflehog_files(*trufflehog, comment, suffix))
     del case_set  # The marker in each file decides, so the common set drops the file after it is written.
+    return files
+
+
+# The marker of each secret scanner that hides a secret on its line, the scanner that reads it, and whether it stands
+# on the line above.
+_MARKERS = (
+    ("trufflehog_ignore", "trufflehog:ignore", "trufflehog", False),
+    ("gitleaks_allow", "gitleaks:allow", "gitleaks", False),
+    ("allowlist_secret", "pragma: allowlist secret", "detect-secrets", False),
+    ("allowlist_nextline", "pragma: allowlist nextline secret", "detect-secrets", True),
+)
+
+
+def _marker_files(comment: str, assignment: str, suffix: str) -> dict[str, str]:
+    """Returns a file for each secret scanner's marker, on a secret that each scanner reports.
+
+    ForePass reports the marker. By default, a tool honors its own marker, so only the marker's scanner drops the
+    secret, and each other scanner still reports it.
+    """
+    recipe = next(item for item in DETECT_SECRETS if item.rule == "secret.github-token")
+    scanners = [f"{recipe.tool}:{recipe.rule}", *recipe.also]
+    files = {}
+    for name, marker, owner, above in _MARKERS:
+        planted, _clean = recipe.build(random.Random(f"marker:{name}"))
+        line = assignment.format(name=planted.name, value=planted.value)
+        hidden = ", ".join(item for item in scanners if item.startswith(f"{owner}:"))
+        shown = ", ".join(item for item in scanners if not item.startswith(f"{owner}:"))
+        lines = [f"{comment} A planted secret for the fixture corpus. The value is random, and no service issued it.",
+                 f"{comment} corpus-allow: generic-secrets"]
+        if above:
+            lines += [f"{comment} ruleid: forepass:forepass.suppression-comment", f"{comment} {marker}",
+                      f"{line}  {comment} here-ruleid: {shown} here-ok: {hidden}"]
+        else:
+            lines += [f"{comment} ruleid: forepass:forepass.suppression-comment, {shown}", f"{comment} ok: {hidden}",
+                      f"{line}  {comment} {marker}"]
+        files[f"secrets/markers/{name}{suffix}"] = "\n".join(lines) + "\n"
     return files
 
 
