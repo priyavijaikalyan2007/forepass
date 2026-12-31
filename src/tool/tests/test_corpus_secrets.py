@@ -75,16 +75,18 @@ def _hit(tool: str, rule: str, path: str = "secrets/a.py", line: int = 3) -> cor
     return corpus.Hit(tool, rule, path, line)
 
 
-def test_a_generic_rule_on_a_marked_file_fails_nothing_and_the_report_counts_it() -> None:
+def test_a_secret_rule_on_a_marked_file_fails_nothing_and_the_report_counts_it() -> None:
     hits = [_hit("detect-secrets", "secret.base64-high-entropy-string"), _hit("gitleaks", "secret.generic-api-key"),
-            _hit("gitleaks", "secret.github-pat"), _hit("bandit", "bandit.B105", path="other.py")]
+            _hit("trufflehog", "secret.github"), _hit("bandit", "bandit.B105"),
+            _hit("bandit", "bandit.B105", path="other.py"), _hit("ruff", "ruff.F821")]
     outcome = corpus.compare("python", [], hits, {}, lambda _language, _tool: frozenset(),
                              generic=frozenset({"secrets/a.py"}))
-    assert [hit.rule for hit in outcome.tolerated] == ["secret.base64-high-entropy-string", "secret.generic-api-key"]
-    # A provider's own rule, and a generic rule outside a marked file, still count as unexpected.
-    assert [hit.rule for hit in outcome.unexpected] == ["secret.github-pat", "bandit.B105"]
+    assert [hit.rule for hit in outcome.tolerated] == [
+        "secret.base64-high-entropy-string", "secret.generic-api-key", "secret.github", "bandit.B105"]
+    # A rule of another tool, and a secret rule outside a marked file, still count as unexpected.
+    assert [hit.rule for hit in outcome.unexpected] == ["bandit.B105", "ruff.F821"]
     report = corpus.render_report(corpus.CorpusOutcome(languages=[outcome]), "full")
-    assert "Generic secret rules reported 2 line(s) of planted secrets" in report
+    assert "Secret rules reported 4 line(s) of planted secrets that no case names." in report
     assert "| `gitleaks:secret.generic-api-key` | 1 |" in report
 
 

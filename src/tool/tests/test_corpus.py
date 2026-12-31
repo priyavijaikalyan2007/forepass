@@ -65,7 +65,7 @@ def _run(tmp_path: Path, bandit: str, rules: frozenset[str] | None = frozenset({
                              case_set=case_set, generate=_none)
 
 
-def _none(_language: str, _folder: Path, _case_set: str) -> list[str]:
+def _none(_language: str, _folder: Path, _case_set: str, _inventory: object = None) -> list[str]:
     return []
 
 
@@ -96,6 +96,17 @@ def test_a_file_annotation_names_the_file_as_line_0_and_leaves_the_next_line_alo
         corpus.Case(".bandit", 0, "forepass", "forepass.suppression-file", True),
         corpus.Case(".bandit", 3, "bandit", "bandit.B101", True),
         corpus.Case("base.json", 0, "forepass", "forepass.suppression-file", False),
+    ]
+
+
+def test_a_here_annotation_names_its_own_line_and_leaves_the_pending_ones_for_it(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text(
+        "# ruleid: ruff:ruff.F821\nx = y  # here-ruleid: bandit:bandit.B101\n# z = 1 # here-ok: bandit:bandit.B101\n",
+        encoding="utf-8")
+    assert corpus.read_cases(tmp_path) == [
+        corpus.Case("a.py", 2, "bandit", "bandit.B101", True),
+        corpus.Case("a.py", 2, "ruff", "ruff.F821", True),
+        corpus.Case("a.py", 3, "bandit", "bandit.B101", False),
     ]
 
 
@@ -189,6 +200,15 @@ def test_the_common_set_runs_no_case_of_a_file_marked_full(tmp_path: Path) -> No
     outcome = _run(tmp_path, _bandit(), text="# corpus-set: full\n" + _CASE, case_set="common")
     assert outcome.languages[0].cases == 0
     assert "The run used the case set `common`." in outcome.report
+    # A rule whose cases the common set skipped is no gap, so the run passes, and the report counts it.
+    assert outcome.exit_code == corpus.EXIT_PASSED and outcome.languages[0].gaps["bandit"] == ([], [])
+    assert "The common set skipped the cases of 1 rule(s) of uncommon providers." in outcome.report
+
+
+def test_the_report_lists_each_rule_with_no_case_on_a_line_of_its_own(tmp_path: Path) -> None:
+    rules = frozenset({"bandit.B602", "bandit.B101", "bandit.B102"})
+    outcome = _run(tmp_path, _bandit(("B602", 6)), rules=rules)
+    assert "  - These rules have no defective case:\n    - `bandit.B101`\n    - `bandit.B102`" in outcome.report
 
 
 def _bandit_files(*records: tuple[str, int]) -> str:
@@ -199,7 +219,7 @@ def _bandit_files(*records: tuple[str, int]) -> str:
 
 
 def _generator(text: str):
-    def generate(language: str, folder: Path, case_set: str) -> list[str]:
+    def generate(language: str, folder: Path, case_set: str, _inventory: object = None) -> list[str]:
         assert language == "python" and case_set in ("full", "common")
         (folder / "generated").mkdir()
         (folder / "generated" / "made.py").write_text(text, encoding="utf-8")

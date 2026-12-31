@@ -33,7 +33,8 @@ or empty.
   several. The default is each folder.
 - `--set full` runs each case, and it is the default. `--set common` skips
   the cases of uncommon providers, such as the secret detectors of rare
-  services, for a shorter run.
+  services, for a shorter run. A rule whose cases it skips is no gap, and the
+  report counts these rules.
 
 ## How a case is written
 
@@ -60,6 +61,9 @@ def run_list(arguments):
 - `file-ruleid:` and `file-ok:` name the file itself, for a finding with no
   line. ForePass reports a tool's ignore file this way. The annotation can
   stand anywhere in the file, such as in a string of a JSON file.
+- `here-ruleid:` and `here-ok:` name their own line. A pattern that spans
+  lines can start its match at the annotation above a case. That happens when
+  the rule's name holds the pattern's keyword, such as `curl`.
 
 The form follows the test comments of Opengrep and Semgrep. It adds the tool's
 name, because TruffleHog, gitleaks, and detect-secrets all name their rules
@@ -104,10 +108,9 @@ A future `forepass tools upgrade` runs the same check with a candidate
 The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
 Opengrep rules of ForePass. It also covers ForePass's own two rules, which
 report a suppression comment and a file that hides findings. Each plugin of
-detect-secrets has a planted secret, and so do some detectors of gitleaks and
-TruffleHog. The cases for each other detector of gitleaks and TruffleHog, and
-for C# and TypeScript, follow. Until then, the command exits with status 3 and
-lists each rule that has no case.
+detect-secrets and each rule of gitleaks has a planted secret. The cases for
+the detectors of TruffleHog, and for C# and TypeScript, follow. Until then,
+the command exits with status 3 and lists each rule that has no case.
 
 ## Exemptions
 
@@ -131,13 +134,23 @@ same values, and no service issued any of them. The run grants no network, so
 no scanner sends a value to a live service.
 
 Each detector gets a file with a planted secret and a near miss, such as a
-token one character short. A planted secret often sets off the same
-provider's detector in another scanner, and the file names that detector too.
+token one character short. A planted secret of detect-secrets names the same
+provider's detector in each other scanner, and that detector must report it
+too.
 
-A few rules report a secret of any provider: detect-secrets' high-entropy
-strings and secret keyword, gitleaks' `generic-api-key`, and Bandit's B105.
-In a file of planted secrets, a finding of such a rule on a line that no case
-names fails nothing. The report counts these findings by rule.
+gitleaks compiles its default rules into its binary. The command reads them
+from the pinned image when it runs, so no rule is copied into ForePass. For
+each rule, it draws a value that the rule's pattern matches. It then checks
+the whole file with the steps that gitleaks takes: the keyword, the pattern,
+the entropy, and each allowlist. The rule must report the planted line and no
+other. A rule that asks for a kind of file, such as `nuget.config`, gets a
+file of that name, with its case in a comment.
+
+A planted secret sets off rules beyond its own. The same provider's detector
+in each other scanner reports it, and so do rules that report a secret of any
+provider, such as Bandit's B105. In a file of planted secrets, a finding of a secret scanner
+or of B105 on a line that no case names fails nothing. Each of those rules has
+its own cases, and the report counts these findings by rule.
 
 The run reads none of your settings, so each case sees ForePass's defaults.
 The command refuses a corpus folder that holds a `forepass.toml`.

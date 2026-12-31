@@ -93,6 +93,10 @@ Push protection is on for the repository. So a secret case builds its value when
 
 A rule that the pinned tool cannot report gets no defective case. `corpus/exemptions.toml` names it, with the tool version and the evidence: the tool's source at the pinned tag, and the runs that found nothing. An exemption holds only while `tools.lock` pins that version, so an upgrade checks the rule again. A secret detector gets one only when the tool's source shows that no value can pass. A miss there almost always means that the generated value is wrong. Claude decided this on 31 December 2026 (#300).
 
+A corpus run reads the rules of a secret scanner from its pinned image when the scanner holds them, as gitleaks does. ForePass then copies nothing of the scanner.
+
+A file of planted secrets tolerates some findings on a line that no case names. Those are the findings of a secret scanner or of Bandit's B105. They fail nothing, and the report counts them. Each of those rules has its own cases. Claude decided this on 31 December 2026 (#300).
+
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.
 
 ## Tools and containers

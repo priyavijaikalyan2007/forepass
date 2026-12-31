@@ -33,6 +33,9 @@ import string
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from forepass.core.errors import ForePassError
+from forepass.tracks import corpus_gitleaks
+
 _UPPER_DIGITS = string.ascii_uppercase + string.digits
 _LOWER_DIGITS = string.ascii_lowercase + string.digits
 _ALNUM = string.ascii_letters + string.digits
@@ -184,6 +187,24 @@ DETECT_SECRETS = (
 
 RECIPES = DETECT_SECRETS
 
+# The providers whose cases run in the common set: the clouds, code hosts, package registries, and services that many
+# projects use, and the generic rules. A rule of another provider runs only in the full set, to keep the common run
+# short. A rule belongs to a provider when its id starts with the provider's name.
+COMMON_PROVIDERS = (
+    "adafruit", "age", "algolia", "alibaba", "anthropic", "artifactory", "asana", "atlassian", "auth0", "authress",
+    "aws", "azure", "bitbucket", "cloudflare", "confluent", "curl", "databricks", "datadog", "digitalocean",
+    "discord", "docker", "doppler", "dropbox", "facebook", "fastly", "firebase", "gcp", "generic", "github", "gitlab",
+    "google", "grafana", "hashicorp", "heroku", "huggingface", "jfrog", "jwt", "kubernetes", "linear", "linkedin",
+    "mailchimp", "mailgun", "microsoft", "new-relic", "newrelic", "notion", "npm", "nuget", "okta", "openai",
+    "pkcs12", "postman", "private-key", "pulumi", "pypi", "sendgrid", "sentry", "shopify", "slack", "snyk",
+    "sonar", "square", "stripe", "telegram", "twilio", "twitter", "vault", "vercel",
+)
+
+
+def is_common(rule_id: str) -> bool:
+    """Returns whether a rule, such as github-pat, belongs to a common provider."""
+    return any(rule_id == name or rule_id.startswith(f"{name}-") for name in COMMON_PROVIDERS)
+
 # The comment and the assignment of each language folder.
 _SYNTAX = {
     "python": ("#", '{name} = "{value}"'),
@@ -192,12 +213,13 @@ _SYNTAX = {
 }
 
 
-def secret_files(language: str, case_set: str) -> dict[str, str]:
+def secret_files(language: str, case_set: str, gitleaks: dict | None = None) -> dict[str, str]:
     """Returns the secret case files of a language folder, by their path in the copy.
 
     Args:
         language: The language folder, such as python.
         case_set: "full" or "common". A file of an uncommon provider is marked to run only in the full set.
+        gitleaks: The default config of the pinned gitleaks, or None when its image could not give it.
     """
     comment, assignment = _SYNTAX.get(language, _SYNTAX["python"])
     suffix = {"python": ".py", "typescript": ".ts", "csharp": ".cs"}.get(language, ".py")
@@ -217,5 +239,78 @@ def secret_files(language: str, case_set: str) -> dict[str, str]:
         ]
         slug = recipe.rule.removeprefix("secret.")
         files[f"secrets/{recipe.tool}/{slug.replace('-', '_')}{suffix}"] = "\n".join(lines) + "\n"
+    if gitleaks is not None:
+        files.update(_gitleaks_files(gitleaks, comment, suffix))
     del case_set  # The marker in each file decides, so the common set drops the file after it is written.
     return files
+
+
+# The comment of each kind of file that a gitleaks rule asks for by its name: its opener, its closer, and a first line.
+_COMMENTS = {
+    ".php": ("//", "", "<?php"),
+    ".hcl": ("#", "", ""),
+    ".tf": ("#", "", ""),
+    ".yaml": ("#", "", ""),
+    ".yml": ("#", "", ""),
+    ".config": ("<!--", " -->", '<?xml version="1.0" encoding="utf-8"?>'),
+}
+
+
+def render_gitleaks(comment: str, rule: str, defective: str, clean: str, here: bool,
+                    name: str) -> tuple[str, int, int] | None:
+    """Builds the file of a gitleaks rule, with the comment of its kind of file.
+
+    Returns:
+        The text and the number of each case's line, or None when the text does not read as its two cases.
+    """
+    opener, closer, first = _COMMENTS.get("." + name.rsplit(".", 1)[-1], (comment, "", ""))
+    annotation = f"gitleaks:{rule}"
+    lines = [first] if first else []
+    lines += [f"{opener} A planted secret for the fixture corpus. The value is random, and no service issued it."
+              f"{closer}", f"{opener} corpus-allow: generic-secrets{closer}"]
+    if not is_common(rule.removeprefix("secret.")):
+        lines.append(f"{opener} corpus-set: full{closer}")
+    if here:
+        lines += [f"{opener} {defective} {comment} here-ruleid: {annotation}{closer}",
+                  f"{opener} {clean} {comment} here-ok: {annotation}{closer}"]
+    else:
+        lines += [f"{opener} ruleid: {annotation}{closer}", f"{opener} {defective}{closer}",
+                  f"{opener} ok: {annotation}{closer}", f"{opener} {clean}{closer}"]
+    text = "\n".join(lines) + "\n"
+    defective_line, clean_line = (len(lines) - 1, len(lines)) if here else (len(lines) - 2, len(lines))
+    # A drawn line could read as an annotation by chance, so a file counts only when it names its two cases.
+    try:
+        named = [(item.line, item.rule, item.defective) for item in _read("case", text)]
+    except ForePassError:
+        return None  # The text ends after an annotation, so the draw read as one.
+    if named != [(defective_line, rule, True), (clean_line, rule, False)]:
+        return None
+    return text, defective_line, clean_line
+
+
+def _gitleaks_files(config: dict, comment: str, suffix: str) -> dict[str, str]:
+    """Returns the files of each gitleaks rule. Each case is a comment, since its text can hold quotes."""
+
+    def render(rule: str, defective: str, clean: str, here: bool, name: str) -> tuple[str, int, int] | None:
+        return render_gitleaks(comment, rule, defective, clean, here, name)
+
+    def render_names(rule: str, reported: str, other: str) -> dict[str, str]:
+        header = "# A planted file for the fixture corpus. gitleaks reports a file with this name."
+        marker = "" if is_common(rule.removeprefix("secret.")) else "# corpus-set: full\n"
+        return {reported: f"{header}\n{marker}# file-ruleid: gitleaks:{rule}\n",
+                other: f"{header}\n{marker}# file-ok: gitleaks:{rule}\n"}
+
+    built, _failed = corpus_gitleaks.cases(config, f"generated/secrets/gitleaks/case{suffix}", render, render_names)
+    files = {}
+    for case in built:
+        for name, text in case.files.items():
+            if name.endswith(f"/case{suffix}"):
+                name = name.replace(f"/case{suffix}", f"/{case.rule.removeprefix('secret.').replace('-', '_')}{suffix}")
+            files[name.removeprefix("generated/")] = text
+    return files
+
+
+def _read(name: str, text: str) -> list:
+    from forepass.tracks import corpus
+
+    return corpus.read_cases_of_text(name, text)

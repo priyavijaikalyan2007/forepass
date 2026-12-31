@@ -35,16 +35,18 @@ _RIGHT_TO_LEFT_OVERRIDE = chr(0x202E)
 _POP_DIRECTION = chr(0x202C)
 
 
-def write(language: str, folder: Path, case_set: str) -> list[str]:
+def write(language: str, folder: Path, case_set: str, inventory: object = None) -> list[str]:
     """Writes the generated cases of a language folder into its copy, and returns their paths.
 
     Args:
         language: The language folder, such as python.
         folder: The copy of the language folder.
         case_set: "full" or "common". A case of an uncommon provider is written only for "full".
+        inventory: The corpus run's inventory, which reads the rules of gitleaks from its image, or None.
     """
     files = _python_files() if language == "python" else {}
-    files.update(corpus_secrets.secret_files(language, case_set))
+    reader = getattr(inventory, "gitleaks_config", None)
+    files.update(corpus_secrets.secret_files(language, case_set, gitleaks=reader() if callable(reader) else None))
     written = []
     for name, text in files.items():
         path = folder / GENERATED_FOLDER / name

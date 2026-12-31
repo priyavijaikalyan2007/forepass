@@ -33,6 +33,7 @@ from forepass.core import configuration, container, process, resources, safe_yam
 from forepass.runners import suppression_comments
 from forepass.runners.code_security import ruff, ruff_json
 from forepass.runners.secrets import detect_secrets_sarif
+from forepass.tracks import corpus_gitleaks
 
 # The Opengrep languages of each corpus folder.
 _OPENGREP_LANGUAGES = {
@@ -40,6 +41,8 @@ _OPENGREP_LANGUAGES = {
     "typescript": {"typescript", "ts", "javascript", "js"},
     "csharp": {"csharp", "c#"},
 }
+# Prints the default config of gitleaks from its binary: the text from the config's first line, which a NUL byte ends.
+_GITLEAKS_CONFIG = f"sed -n '/^{corpus_gitleaks.CONFIG_START}$/,$p' /usr/bin/gitleaks | head -c 400000"
 # Prints the secret type of each plugin that the image holds.
 _DETECT_SECRETS_TYPES = (
     "import json\n"
@@ -64,6 +67,8 @@ class Inventory:
         self._runner = command_runner
         self._runtime = runtime
         self._cache: dict[tuple[str, str], frozenset[str] | None] = {}
+        self._gitleaks: dict | None = None
+        self._gitleaks_read = False
 
     def __call__(self, language: str, tool: str) -> frozenset[str] | None:
         """Returns the rules that a tool enables for a language folder, or None when no inventory lists them."""
@@ -81,6 +86,9 @@ class Inventory:
                     [f"ruff.{code}" for code in ruff.LOGIC_RULES] + [ruff_json.UNSUPPORTED_SYNTAX_RULE])
             elif tool == "opengrep":
                 self._cache[key] = opengrep_rules(language)
+            elif tool == "gitleaks":
+                config = self.gitleaks_config()
+                self._cache[key] = None if config is None else corpus_gitleaks.rule_ids(config)
             elif tool == "detect-secrets":
                 self._cache[key] = self._detect_secrets()
             elif tool == suppression_comments.TOOL_ID:
@@ -103,6 +111,14 @@ class Inventory:
         """Returns Bandit's tests, from the `--help` of its image."""
         tests = _BANDIT_TEST.findall(self._image_output("bandit", ["--help"], entrypoint="bandit"))
         return frozenset(f"bandit.{test}" for test in tests) or None
+
+    def gitleaks_config(self) -> dict | None:
+        """Returns the default config that the pinned gitleaks compiles into its binary, or None when it cannot."""
+        if not self._gitleaks_read:
+            self._gitleaks_read = True
+            text = self._image_output("gitleaks", ["-c", _GITLEAKS_CONFIG], entrypoint="sh")
+            self._gitleaks = corpus_gitleaks.read_config(text)
+        return self._gitleaks
 
     def _detect_secrets(self) -> frozenset[str] | None:
         """Returns the rule of each plugin of detect-secrets, from the secret types of its image.

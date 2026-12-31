@@ -28,9 +28,10 @@ The runner copies each language folder to the output folder and runs the code
 track on the copy, with the pinned images. It then compares the findings with
 the annotations. A finding on a line that no annotation names is unexpected,
 so a case shows each rule that it sets off. A planted secret is the one
-exception: a few generic rules report any value with high entropy, or any name
-such as `password`. In a file marked `corpus-allow: generic-secrets`, the
-report counts their findings, and they fail nothing. The inventory names each rule that
+exception: it sets off the same provider's detector in each other scanner, and
+rules that report any value with high entropy, or any name such as `password`.
+In a file marked `corpus-allow: generic-secrets`, the report counts those
+findings, and they fail nothing. The inventory names each rule that
 a tool enables, and the report lists each rule with no defective case or no
 clean case. `forepass tools upgrade` will run the same check with a candidate
 tools.lock.
@@ -73,20 +74,19 @@ EXIT_INCOMPLETE = 3
 _FULL_ONLY = re.compile(r"(?<![\w-])corpus-set:\s*full\b")
 _MARKER_LINES = 20
 # An annotation names the next line that holds none. One that starts with "file-" names the file itself, as line 0,
-# for a finding with no line, such as a tool's ignore file. A rule never holds a quote, so JSON can carry one.
+# for a finding with no line, such as a tool's ignore file. One that starts with "here-" names its own line, for a
+# pattern that would start its match at an annotation above, since the rule's name holds the pattern's keyword. A rule
+# never holds a quote, so JSON can carry one.
 _ANNOTATION = re.compile(
-    r"(?<![\w-])(file-)?(ruleid|ok):\s*([\w-]+:[^\s,\"']+(?:\s*,\s*[\w-]+:[^\s,\"']+)*)"
+    r"(?<![\w-])(file-|here-)?(ruleid|ok):\s*([\w-]+:[^\s,\"']+(?:\s*,\s*[\w-]+:[^\s,\"']+)*)"
 )
 _LARGEST_FILE = 1_000_000
-# The rules that report a secret of any provider: a value with high entropy, or a value whose name holds a word such as
-# "password". In a file with the marker below, their findings on a line that no case names fail nothing.
-GENERIC_SECRET_RULES = frozenset({
-    ("detect-secrets", "secret.base64-high-entropy-string"),
-    ("detect-secrets", "secret.hex-high-entropy-string"),
-    ("detect-secrets", "secret.secret-keyword"),
-    ("gitleaks", "secret.generic-api-key"),
-    ("bandit", "bandit.B105"),
-})
+# A planted secret sets off rules beyond its own: the same provider's detector in each other scanner, and the rules
+# that report a secret of any provider, by its entropy or a name such as "password". Each of those rules has its own
+# cases. In a file with the marker below, their findings on a line that no case names fail nothing, and the report
+# counts them.
+SECRET_TOOLS = frozenset({"detect-secrets", "gitleaks", "trufflehog"})
+GENERIC_SECRET_RULES = frozenset({("bandit", "bandit.B105")})
 _ALLOW_GENERIC = re.compile(r"(?<![\w-])corpus-allow:\s*generic-secrets\b")
 
 
@@ -145,11 +145,12 @@ class LanguageOutcome:
         missed: Each defective case with no finding.
         false: Each finding that a clean case names.
         unexpected: Each finding on a line that no annotation of its rule names.
-        tolerated: Each finding of a generic secret rule on a line of a planted secret that no annotation names.
+        tolerated: Each finding of a secret rule on a line of a planted secret that no annotation names.
         unchecked: Each case of a tool that did not run, or did not complete.
         gaps: For each tool, its enabled rules with no defective case, and those with no clean case.
         runners: The status of each tool that a case names.
         uninventoried: Each tool that ran or that a case names, whose rules no inventory lists yet.
+        left_out: For each tool, the number of its rules whose cases the common set skipped.
         cases: The number of cases.
     """
 
@@ -162,6 +163,7 @@ class LanguageOutcome:
     gaps: dict[str, tuple[list[str], list[str]]] = field(default_factory=dict)
     runners: dict[str, str] = field(default_factory=dict)
     uninventoried: list[str] = field(default_factory=list)
+    left_out: dict[str, int] = field(default_factory=dict)
     cases: int = 0
 
 
@@ -220,14 +222,17 @@ def read_cases_of_text(relative: str, text: str) -> list[Case]:
     pending: list[tuple[str, str, bool]] = []
     for number, line in enumerate(text.splitlines(), 1):
         found = list(_ANNOTATION.finditer(line))
-        if found:
-            for match in found:
-                for item in match.group(3).split(","):
-                    tool, rule = item.strip().split(":", 1)
-                    if match.group(1):
-                        cases.append(Case(relative, 0, tool, rule, match.group(2) == "ruleid"))
-                    else:
-                        pending.append((tool, rule, match.group(2) == "ruleid"))
+        for match in found:
+            for item in match.group(3).split(","):
+                tool, rule = item.strip().split(":", 1)
+                defective = match.group(2) == "ruleid"
+                if match.group(1) == "file-":
+                    cases.append(Case(relative, 0, tool, rule, defective))
+                elif match.group(1) == "here-":
+                    cases.append(Case(relative, number, tool, rule, defective))
+                else:
+                    pending.append((tool, rule, defective))
+        if any(match.group(1) != "here-" for match in found):
             continue
         cases += [Case(relative, number, tool, rule, defective) for tool, rule, defective in pending]
         pending = []
@@ -253,6 +258,12 @@ def _marked(folder: Path, marker: re.Pattern[str]) -> list[Path]:
         if any(marker.search(line) for line in head):
             found.append(path)
     return found
+
+
+def _full_only_cases(folder: Path) -> list[Case]:
+    """Returns the cases of each file that runs only in the full set."""
+    return [case for path in _marked(folder, _FULL_ONLY)
+            for case in read_cases_of_text(path.relative_to(folder).as_posix(), path.read_text(encoding="utf-8"))]
 
 
 def drop_full_only(folder: Path) -> list[str]:
@@ -311,7 +322,8 @@ def holding(exemptions: Sequence[Exemption], lock: tool_lock.ToolLock) -> tuple[
 
 def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: Mapping[str, str],
             inventory: Inventory, exempted: Sequence[Exemption] = (),
-            generic: frozenset[str] = frozenset()) -> LanguageOutcome:
+            generic: frozenset[str] = frozenset(),
+            left_out: frozenset[tuple[str, str]] = frozenset()) -> LanguageOutcome:
     """Compares the findings of a language folder with its cases.
 
     Args:
@@ -322,6 +334,7 @@ def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: 
         inventory: The rules that each tool enables, or None when the inventory cannot list them.
         exempted: The exemptions that hold. A rule that one names needs no case.
         generic: The files where a generic secret rule may report a line that no case names.
+        left_out: The tool and rule of each case that the common set skipped. Such a rule is no gap.
     """
     outcome = LanguageOutcome(language=language, cases=len(cases))
     named = {(case.tool, case.rule, case.path, case.line) for case in cases}
@@ -340,7 +353,7 @@ def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: 
         if key in clean:
             outcome.false.append(hit)
         elif key not in named:
-            if hit.path in generic and (hit.tool, hit.rule) in GENERIC_SECRET_RULES:
+            if hit.path in generic and (hit.tool in SECRET_TOOLS or (hit.tool, hit.rule) in GENERIC_SECRET_RULES):
                 outcome.tolerated.append(hit)
             else:
                 outcome.unexpected.append(hit)
@@ -352,6 +365,10 @@ def compare(language: str, cases: Sequence[Case], hits: Sequence[Hit], runners: 
             outcome.uninventoried.append(tool)
             continue
         excused = {exemption.rule for exemption in exempted if exemption.tool == tool}
+        skipped = {rule for owner, rule in left_out if owner == tool} - excused
+        if skipped:
+            outcome.left_out[tool] = len(skipped)
+        excused |= skipped
         proven = {case.rule for case in cases if case.tool == tool and case.defective} | excused
         cleared = {case.rule for case in cases if case.tool == tool and not case.defective} | excused
         outcome.gaps[tool] = (sorted(enabled - proven), sorted(enabled - cleared))
@@ -368,7 +385,7 @@ def run_corpus(
     command_runner: process.CommandRunner | None = None,
     inventory: Inventory | None = None,
     clock: Callable[[], dt.datetime] | None = None,
-    generate: Callable[[str, Path, str], list[str]] = corpus_generated.write,
+    generate: Callable[[str, Path, str, Inventory], list[str]] = corpus_generated.write,
 ) -> CorpusOutcome:
     """Runs the corpus and writes corpus.md and corpus.json to the output folder.
 
@@ -381,7 +398,8 @@ def run_corpus(
         command_runner: The subprocess boundary, injected for tests.
         inventory: The rules that each tool enables, or None to read them from the pinned tools.
         clock: The clock of each run, injected for tests.
-        generate: Writes the generated cases of a language into its copy, injected for tests.
+        generate: Writes the generated cases of a language into its copy, with the inventory, which reads the rules
+            of gitleaks from its image. Injected for tests.
 
     Raises:
         ForePassError: If the case set or a language is unknown, or the output folder is not empty.
@@ -412,8 +430,10 @@ def run_corpus(
             raise ForePassError(f"The corpus folder {language} holds a forepass.toml. A corpus run uses the defaults.")
         copy = out_dir / "targets" / language
         shutil.copytree(root / language, copy, symlinks=True)
-        generate(language, copy, case_set)
+        generate(language, copy, case_set, inventory)
+        left_out: frozenset[tuple[str, str]] = frozenset()
         if case_set == "common":
+            left_out = frozenset((case.tool, case.rule) for case in _full_only_cases(copy))
             drop_full_only(copy)
         cases = read_cases(copy)
         run = code.run_code_track(
@@ -423,7 +443,7 @@ def run_corpus(
         runners = {result.tool_id: result.status.name for result in run.results}
         hits = read_hits(run.layout.report_path("findings"))
         outcome.languages.append(
-            compare(language, cases, hits, runners, inventory, outcome.exempted, generic_files(copy)))
+            compare(language, cases, hits, runners, inventory, outcome.exempted, generic_files(copy), left_out))
     outcome.exit_code = _exit_code(outcome.languages)
     outcome.report = render_report(outcome, case_set)
     for name, text in ((REPORT_NAME, outcome.report), (DATA_NAME, json.dumps(_data(outcome, case_set), indent=2))):
@@ -473,9 +493,9 @@ def render_report(outcome: CorpusOutcome, case_set: str) -> str:
             lines.append("")
         if item.tolerated:
             counts = Counter(f"{hit.tool}:{hit.rule}" for hit in item.tolerated)
-            lines += ["### Generic findings on planted secrets", "",
-                      f"Generic secret rules reported {len(item.tolerated)} line(s) of planted secrets that no case"
-                      " names. They fail nothing, since such a rule reports a secret of any provider.", "",
+            lines += ["### Other findings on planted secrets", "",
+                      f"Secret rules reported {len(item.tolerated)} line(s) of planted secrets that no case names."
+                      " They fail nothing, since a planted secret sets off rules beyond its own.", "",
                       "| Rule | Lines |", "|---|---|"]
             lines += [f"| {escape.code(rule)} | {count} |" for rule, count in sorted(counts.items())]
             lines.append("")
@@ -486,9 +506,14 @@ def render_report(outcome: CorpusOutcome, case_set: str) -> str:
         for tool, (defective, clean) in item.gaps.items():
             lines.append(f"- {escape.text(tool)}: {len(defective)} rule(s) with no defective case, and {len(clean)}"
                          " with no clean case.")
-            for label, rules in (("No defective case", defective), ("No clean case", clean)):
+            if tool in item.left_out:
+                lines.append(f"  - The common set skipped the cases of {item.left_out[tool]} rule(s) of uncommon"
+                             " providers.")
+            for label, rules in (("These rules have no defective case:", defective),
+                                 ("These rules have no clean case:", clean)):
                 if rules:
-                    lines.append(f"  - {label}: {', '.join(escape.code(rule) for rule in rules)}.")
+                    lines.append(f"  - {label}")
+                    lines += [f"    - {escape.code(rule)}" for rule in rules]
         lines.append("")
     return "\n".join(lines)
 
@@ -528,6 +553,7 @@ def _data(outcome: CorpusOutcome, case_set: str) -> dict:
                 "unchecked": [case(entry) for entry in item.unchecked],
                 "gaps": {tool: {"defective": gaps[0], "clean": gaps[1]} for tool, gaps in item.gaps.items()},
                 "uninventoried": item.uninventoried,
+                "left_out": item.left_out,
             }
             for item in outcome.languages
         ],
