@@ -17,9 +17,12 @@ ENV DOTNET_NOLOGO=1 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
-# The ForePass analyzer injection. ForePass imports this into every project in
-# the target at scan time, so a project cannot override the settings.
+# The ForePass analyzer injection. scan.rsp holds the MSBuild switches of each
+# restore and build, and it imports analyzers.props before the project body and
+# analyzers.targets after it.
 COPY analyzers.props /forepass/analyzers.props
+COPY analyzers.targets /forepass/analyzers.targets
+COPY scan.rsp /forepass/scan.rsp
 COPY forepass.globalconfig /forepass/forepass.globalconfig
 # The source of the tool that lists each rule's default severity (#540). The
 # image keeps only the table it writes.
@@ -40,10 +43,13 @@ COPY descriptors /tmp/descriptors
 # the default severity of each of their rules to /forepass/rule-defaults.tsv.
 # The compiler's SARIF log writes a Hidden rule as "note", the same as an Info
 # rule, and the build never reports a Hidden rule, so the corpus inventory
-# reads this table (#540).
+# reads this table (#540). The stub sits under /work/src, as a target's copy
+# does, so the build fails unless its log is where analyzers.targets puts it
+# (#542).
 RUN set -eux; \
-    mkdir -p /work/out /forepass/fallback /tmp/stub; \
-    dotnet new classlib -o /tmp/stub -n ForePassStub; \
+    stub=/work/src/ForePassStub; \
+    mkdir -p /work/out /forepass/fallback "${stub}"; \
+    dotnet new classlib -o "${stub}" -n ForePassStub; \
     printf '%s\n' \
         'namespace ForePassStub;' \
         'public class Holder' \
@@ -64,22 +70,21 @@ RUN set -eux; \
         '        var reader = new System.IO.StreamReader(path);' \
         '        return reader.ReadLine() ?? string.Empty;' \
         '    }' \
-        '}' > /tmp/stub/Leak.cs; \
+        '}' > "${stub}/Leak.cs"; \
     printf '%s\n' \
         '<configuration>' \
         '  <system.web>' \
         '    <pages validateRequest="false" />' \
         '  </system.web>' \
-        '</configuration>' > /tmp/stub/Web.config; \
+        '</configuration>' > "${stub}/Web.config"; \
     printf '%s\n' \
         '<Project>' \
         '  <Target Name="ForePassListAnalyzers" AfterTargets="CoreCompile">' \
         '    <WriteLinesToFile File="/tmp/analyzers.txt" Lines="@(Analyzer)" Overwrite="true" />' \
         '  </Target>' \
-        '</Project>' > /tmp/stub/Directory.Build.targets; \
+        '</Project>' > "${stub}/Directory.Build.targets"; \
     if ! HOME=/tmp NUGET_PACKAGES=/forepass/fallback \
-        dotnet build /tmp/stub/ForePassStub.csproj -c Release \
-        -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props \
+        dotnet build "${stub}/ForePassStub.csproj" -c Release -noAutoResponse @/forepass/scan.rsp \
         > /tmp/stub-build.log 2>&1; then \
         cat /tmp/stub-build.log; echo 'The analyzer stub build failed.' >&2; exit 1; \
     fi; \
@@ -95,8 +100,13 @@ RUN set -eux; \
             exit 1; \
         fi; \
     done; \
+    log=/work/out/ForePassStub/ForePassStub.csproj/net10.0.sarif; \
+    if [ ! -f "${log}" ]; then \
+        echo "The stub wrote no log at ${log}. analyzers.targets is not applied." >&2; \
+        exit 1; \
+    fi; \
     HOME=/tmp dotnet build /tmp/descriptors/Descriptors.csproj -o /tmp/descriptors-bin; \
-    HOME=/tmp dotnet /tmp/descriptors-bin/Descriptors.dll /tmp/analyzers.txt /work/out/*.sarif \
+    HOME=/tmp dotnet /tmp/descriptors-bin/Descriptors.dll /tmp/analyzers.txt "${log}" \
         > /forepass/rule-defaults.tsv; \
     for rule in CA5351 SCS0005 RCS1001 RCS1005; do \
         if ! awk -F '\t' -v rule="${rule}" '$1 == rule { found = 1 } END { exit !found }' \

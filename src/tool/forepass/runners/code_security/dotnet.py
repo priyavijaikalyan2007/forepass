@@ -58,8 +58,10 @@ _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj")
 
 # The writable mount of a build: the copy under src, the SARIF logs under out, and the package cache under nuget.
 WORK_MOUNT = "/work"
-# The MSBuild hook that imports ForePass's analyzers into each project.
-PROPS_ARG = "-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props"
+# The MSBuild switches of each restore and build, from the image's response file (#542). MSBuild refuses
+# -noAutoResponse inside a response file, so it comes first, and it stops MSBuild from reading a Directory.Build.rsp
+# of the target.
+SCAN_ARGS = ("-noAutoResponse", "@/forepass/scan.rsp")
 # The image's table of each analyzer rule's default severity, which the image build writes (#540).
 RULE_DEFAULTS = "/forepass/rule-defaults.tsv"
 # The environment the build toolchain needs. The user is not in the image's
@@ -83,8 +85,6 @@ class DotnetRunner:
     _TOOL_ID = "dotnet"
     _WORK_TARGET = WORK_MOUNT
     _SRC_TARGET = f"{WORK_MOUNT}/src"
-    _PROPS_PATH = "/forepass/analyzers.props"
-    _PROPS_ARG = PROPS_ARG
     _INFO_URI = "https://learn.microsoft.com/dotnet/fundamentals/code-analysis/overview"
     _BUILD_HINT = "Build it with containers/dotnet/build.sh."
     _TIMEOUT_SECONDS = 3600.0
@@ -177,7 +177,7 @@ class DotnetRunner:
         try:
             for relative in build_targets:
                 container_path = f"{self._SRC_TARGET}/{relative}"
-                restore = self._invoke(image, workdir, ["restore", container_path, self._PROPS_ARG],
+                restore = self._invoke(image, workdir, ["restore", container_path, *SCAN_ARGS],
                                        network=None if online else container.NETWORK_NONE)
                 image_skip = self._image_skip(restore)
                 if image_skip is not None:
@@ -190,7 +190,7 @@ class DotnetRunner:
                 build = self._invoke(
                     image,
                     workdir,
-                    ["build", "--no-restore", container_path, self._PROPS_ARG],
+                    ["build", "--no-restore", container_path, *SCAN_ARGS],
                     network=container.NETWORK_NONE,
                 )
                 image_skip = self._image_skip(build)
@@ -204,7 +204,7 @@ class DotnetRunner:
             return self._failed(str(error))
 
         unreadable: list[str] = []
-        logs = sorted(out_dir.glob("*.sarif")) if out_dir.is_dir() else []
+        logs = [path for path, _ in dotnet_sarif.logs_with_projects(out_dir, None)] if out_dir.is_dir() else []
         findings = dotnet_sarif.to_findings_from_dir(
             out_dir,
             mount_prefix=self._SRC_TARGET,
@@ -239,9 +239,11 @@ class DotnetRunner:
         # A project that did not build was not checked, so its earlier findings are not fixed (#503).
         unchecked = {_folder_of(relative) for relative in failed_targets}
         if unreadable:
-            # A log names its project by MSBuild's name, not its folder, so ForePass cannot tell which code it held.
-            message += f" {len(unreadable)} SARIF log(s) did not parse, so ForePass cannot tell which code was checked."
-            unchecked = {"/"}
+            # A log's folder names its project, so only that project was not checked (#542). A log that names no
+            # project of the target leaves ForePass unable to tell which code it held.
+            projects = [dotnet_sarif.project_of_log(relative, target) for relative in unreadable]
+            message += f" {len(unreadable)} SARIF log(s) did not parse, so the code they cover was not checked."
+            unchecked |= {"/"} if None in projects else {_folder_of(project) for project in projects if project}
         log = sarif.build_log(self._TOOL_ID, findings, information_uri=self._INFO_URI)
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
                                  unchecked_paths=frozenset(unchecked))

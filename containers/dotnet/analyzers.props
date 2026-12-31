@@ -11,10 +11,10 @@ Created: 2026
 AGENT: The analyzer injection for the .NET code-security runner.
 
 ForePass imports this file into every project in the target through the MSBuild
-hook CustomAfterMicrosoftCommonProps, so a project cannot override it with its
-own Directory.Build.props. It turns on the security analyzers, adds the two
-package analyzers, and writes one SARIF file per project and per target
-framework, so nothing is overwritten.
+hook CustomAfterMicrosoftCommonProps, which scan.rsp sets. MSBuild reads it
+after a Directory.Build.props of the target, but before the project body. It
+turns on the security analyzers and adds the two package analyzers.
+analyzers.targets sets the path of each SARIF log.
 
 The target cannot be forced into a build failure by its own warning-as-error
 settings, because that would skip the scan. The settings below neutralize them.
@@ -46,11 +46,6 @@ settings, because that would skip the scan. The settings below neutralize them.
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <WarningsAsErrors></WarningsAsErrors>
     <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
-
-    <!-- Emit SARIF to the writable output mount, one file per project and per
-         target framework, so a multi-project or multi-framework build does not
-         overwrite a single file. The runner reads every file in the folder. -->
-    <ErrorLog>/work/out/$(MSBuildProjectName).$(TargetFramework).sarif,version=2.1</ErrorLog>
 
     <!-- Do not keep a compilation server alive past the command. -->
     <UseSharedCompilation>false</UseSharedCompilation>

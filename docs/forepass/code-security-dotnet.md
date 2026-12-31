@@ -103,11 +103,13 @@ The setting `note_categories` can keep the compiler's level for two categories. 
 
 Design, style, and naming rules stay off, so they add no noise.
 
-Each project that builds writes a SARIF log, even with no finding. When no log
-parses, the check did not complete. A project whose restore or build failed is
-named as not checked, so an earlier finding in it is not reported as fixed. When
-one log does not parse, the whole target counts as not checked, since a log
-names its project and not its folder.
+Each project that builds writes a SARIF log, even with no finding. The image
+writes each log into a folder that names its project file, outside the copy of
+the target. So two projects with one name keep their own findings, and a SARIF
+file in the target cannot pass as a log. When no log parses, the check did not
+complete. A project whose restore or build failed is named as not checked, so an
+earlier finding in it is not reported as fixed. When one log does not parse, its
+project counts as not checked.
 
 ## Logic rules
 
@@ -155,10 +157,8 @@ file.
 
 An analyzer can report a finding about the whole assembly, with no file. For
 example, CA1824 reports an assembly that holds a strongly typed resource class
-and has no `NeutralResourcesLanguage` attribute. The build writes one log for
-each project, so ForePass names the project file of that log, with no line.
-When two project files share the project's name, ForePass cannot tell which one
-the log belongs to, and it drops such a finding.
+and has no `NeutralResourcesLanguage` attribute. The folder of each log names
+its project file, so ForePass names that project file, with no line.
 
 ## Razor files
 

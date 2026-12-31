@@ -30,6 +30,7 @@ Created: 2026
 
 ### Fixed
 
+- Two .NET projects with one name no longer share a SARIF log, which lost the first project's findings (#542). The image's `analyzers.targets` writes each log into a folder that names its project file, outside the copy of the target. The runner, the corpus inventory, and the image's stub build pass one response file, `scan.rsp`, with `-noAutoResponse`. A log that does not parse now leaves only its own project unchecked.
 - The corpus inventory for .NET no longer counts a rule that is Hidden by default, which a build never reports (#540). The SARIF log writes Hidden as `note`, like Info, so the image now holds a table of each rule's default severity. The table drops 61 Roslynator rules and FadeOut descriptors.
 - A .NET finding about the whole assembly, such as CA1824, now names the project file of its build log (#539). The converter used to drop each result with no location.
 - The .NET runner now reports Security Code Scan's rules for Web.config files and .aspx pages, SCS0021 to SCS0024 and SCS0030 (#538). The build now passes those files to the analyzer, and ForePass reads each finding's file and line from its message.

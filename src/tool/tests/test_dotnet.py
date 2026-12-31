@@ -161,9 +161,10 @@ class _FakeCommandRunner:
         work_host = _work_mount_source(argv)
         if work_host is None:
             return
-        out_dir = work_host / "out"
+        # The image writes each log into a folder that names its project file (#542).
+        out_dir = work_host / "out" / "App.csproj"
         out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "App.net10.0.sarif").write_text(self._sarif_text, encoding="utf-8")
+        (out_dir / "net10.0.sarif").write_text(self._sarif_text, encoding="utf-8")
 
 
 def _work_mount_source(argv: Sequence[str]) -> Path | None:
@@ -280,29 +281,36 @@ def test_a_web_config_finding_at_no_location_takes_the_file_and_line_from_its_me
         dotnet_sarif.to_findings(json.dumps(escape))
 
 
-def test_a_finding_about_the_whole_assembly_names_the_project_file_of_its_log(tmp_path: Path) -> None:
-    def log(rule: str) -> str:
-        return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [
-            {"ruleId": rule, "level": "warning", "message": {"text": "Mark assemblies with a neutral language."}}]}]})
+def test_each_log_names_its_project_file_by_its_folder_so_two_projects_with_one_name_keep_their_findings(
+        tmp_path: Path) -> None:
+    def log(rule: str, uri: str | None = None) -> str:
+        result = {"ruleId": rule, "level": "warning", "message": {"text": "Mark assemblies with a neutral language."}}
+        if uri is not None:
+            result["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": 5}}}]
+        return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [result]}]})
 
     target = tmp_path / "target"
-    for project in ("Web/Web.csproj", "Web.App/Web.App.csproj", "Twice/A/Twice.csproj", "Twice/B/Twice.csproj",
-                    "Lib/bin/Shadow.csproj"):
+    for project in ("A/App.csproj", "B/App.csproj", "Web.App/Web.App.csproj"):
         (target / project).parent.mkdir(parents=True, exist_ok=True)
         (target / project).write_text("<Project />\n", encoding="utf-8")
     out = tmp_path / "out"
-    out.mkdir()
-    # A project name can hold a dot, and the framework part can be empty.
-    (out / "Web.App.net10.0.sarif").write_text(log("CA1824"), encoding="utf-8")
-    (out / "Web..sarif").write_text(log("CA1001"), encoding="utf-8")
-    # Two projects with one name, a project file in build output, and no project leave the project unknown.
-    (out / "Twice.net10.0.sarif").write_text(log("CA2000"), encoding="utf-8")
-    (out / "Shadow.net10.0.sarif").write_text(log("CA2213"), encoding="utf-8")
-    (out / "Gone.net10.0.sarif").write_text(log("CA1508"), encoding="utf-8")
+    logs = {
+        # Two projects with one name write two logs, each under its own project file (#542).
+        "A/App.csproj/net10.0.sarif": log("CA5351", "file:///work/src/A/Digest.cs"),
+        "B/App.csproj/net10.0.sarif": log("CA5351", "file:///work/src/B/Digest.cs"),
+        # A result with no location names the project file of its log, with no line (#539).
+        "Web.App/Web.App.csproj/net10.0.sarif": log("CA1824"),
+        # A log at the top, under a folder that is no project file, or under a project the target lacks, has none.
+        "Flat.net10.0.sarif": log("CA1001"),
+        "Web.App/net10.0.sarif": log("CA2000"),
+        "Gone/Gone.csproj/net10.0.sarif": log("CA2213"),
+    }
+    for relative, text in logs.items():
+        (out / relative).parent.mkdir(parents=True, exist_ok=True)
+        (out / relative).write_text(text, encoding="utf-8")
     findings = dotnet_sarif.to_findings_from_dir(out, source_root=target)
-    # The analyzer reports such a finding at no location, so it names the project with no line (#539).
     assert sorted((item.rule_id, item.uri, item.start_line) for item in findings) == [
-        ("CA1001", "Web/Web.csproj", None), ("CA1824", "Web.App/Web.App.csproj", None)]
+        ("CA1824", "Web.App/Web.App.csproj", None), ("CA5351", "A/Digest.cs", 5), ("CA5351", "B/Digest.cs", 5)]
 
 
 def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
@@ -541,10 +549,24 @@ def test_run_restores_with_network_then_builds_offline(tmp_path: Path) -> None:
     assert build[build.index("--pull") + 1] == "never"
     assert restore_calls[0][restore_calls[0].index("--pull") + 1] == "never"
     assert "--no-restore" in build
-    # The injection hook and the image are present.
-    joined = " ".join(build)
-    assert "CustomAfterMicrosoftCommonProps=/forepass/analyzers.props" in joined
+    # Both steps pass the image's response file, and no Directory.Build.rsp of the target (#542).
+    assert build[-2:] == restore_calls[0][-2:] == ["-noAutoResponse", "@/forepass/scan.rsp"]
     assert "forepass/dotnet:10.0" in build
+
+
+def test_the_response_file_imports_both_hooks_and_only_the_targets_file_sets_the_log_path() -> None:
+    image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
+    switches = [line for line in (image / "scan.rsp").read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.startswith("#")]
+    assert switches == ["-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props",
+                        "-p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets"]
+    # The log path is set after the project body, under the project's own folder, so no project overrides it and
+    # two projects with one name never share a log (#542).
+    assert "<ErrorLog>" not in (image / "analyzers.props").read_text(encoding="utf-8")
+    targets = (image / "analyzers.targets").read_text(encoding="utf-8")
+    assert 'BeforeTargets="CoreCompile"' in targets
+    assert "<ErrorLog>$(ForePassLogFolder)/$(TargetFramework).sarif,version=2.1</ErrorLog>" in targets
+    assert "<ForePassLogFolder>/work/out/$(ForePassProject)</ForePassLogFolder>" in targets
 
 
 _OFFLINE = configuration.Configuration(raw={"network": {"dotnet": "offline"}})
@@ -706,6 +728,22 @@ def test_one_broken_sarif_log_keeps_the_others_and_checks_nothing_for_sure(tmp_p
     result = _runner(_TwoLogs()).run(_context(tmp_path, _project_target(tmp_path)))
     assert result.status is base.RunnerStatus.RAN and result.sarif["runs"][0]["results"]
     assert result.unchecked_paths == frozenset({"/"}) and "1 SARIF log(s) did not parse" in result.message
+
+
+def test_a_broken_log_under_its_project_leaves_only_that_project_unchecked(tmp_path: Path) -> None:
+    class _ProjectLog(_FakeCommandRunner):
+        def _write_sarif(self, argv: Sequence[str]) -> None:
+            super()._write_sarif(argv)
+            log = _work_mount_source(argv) / "out" / "Lib" / "Lib.csproj" / "net10.0.sarif"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text("{", encoding="utf-8")
+
+    target = _project_target(tmp_path)
+    (target / "Lib").mkdir()
+    (target / "Lib" / "Lib.csproj").write_text("<Project />\n", encoding="utf-8")
+    result = _runner(_ProjectLog()).run(_context(tmp_path, target))
+    # The log's folder names its project, so the rest of the target stays checked (#542).
+    assert result.status is base.RunnerStatus.RAN and result.unchecked_paths == frozenset({"Lib/"})
 
 
 def test_run_skips_when_the_runtime_is_absent(tmp_path: Path) -> None:

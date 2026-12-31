@@ -1,0 +1,34 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: e312cfd9-af15-4b0d-aee9-b8c764014136
+Created: 2026
+-->
+
+<!--
+AGENT: The SARIF log path for the .NET code-security runner (#542).
+
+scan.rsp imports this file through the hook CustomAfterMicrosoftCommonTargets,
+which MSBuild reads after the project body. The target below runs just before
+the compile, so it sets the log path after any static setting of the project.
+
+Each project writes its log to /work/out/<project path>/<framework>.sarif. The
+folder names the project file exactly, so two projects with one name never
+share a log. The logs sit outside the copy of the target, so a SARIF file that
+the target holds cannot pass as the compiler's log.
+-->
+
+<Project>
+  <Target Name="ForePassLogPath" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <ForePassProject>$([MSBuild]::MakeRelative('/work/src/', '$(MSBuildProjectFullPath)'))</ForePassProject>
+      <!-- A project outside the copy cannot name a folder of its own, so its log goes to one shared folder. -->
+      <ForePassProject Condition="$(ForePassProject.StartsWith('..'))">outside/$(MSBuildProjectName)</ForePassProject>
+      <ForePassLogFolder>/work/out/$(ForePassProject)</ForePassLogFolder>
+      <ErrorLog>$(ForePassLogFolder)/$(TargetFramework).sarif,version=2.1</ErrorLog>
+    </PropertyGroup>
+    <MakeDir Directories="$(ForePassLogFolder)" />
+  </Target>
+</Project>

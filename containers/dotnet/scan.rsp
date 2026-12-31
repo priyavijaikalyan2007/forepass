@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 1e150997-b84b-4f37-89ed-852d6bf8eacc
+# Created: 2026
+
+# The MSBuild switches of each .NET restore and build that ForePass runs (#542).
+# The runner, the corpus inventory, and the image's stub build all pass this
+# file, so they cannot drift. Each also passes -noAutoResponse on the command
+# line, since MSBuild refuses that switch in a response file. It stops MSBuild
+# from reading a Directory.Build.rsp of the target.
+
+# The analyzer packages and settings, read before the project body.
+-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props
+# The SARIF log path, set after the project body.
+-p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets

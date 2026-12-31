@@ -369,7 +369,9 @@ class _DotnetBuild:
             return process.CommandResult(exit_code=0, stdout=self.defaults, stderr="")
         if "build" in args and self.build_exit == 0:
             mount = next(value for value in args if value.endswith(":/work:rw") or value.endswith(":/work"))
-            (Path(mount.split(":")[0]) / "out" / "Stub..sarif").write_text(self.log, encoding="utf-8")
+            log = Path(mount.split(":")[0]) / "out" / "Stub.csproj" / "net10.0.sarif"
+            log.parent.mkdir(parents=True)
+            log.write_text(self.log, encoding="utf-8")
         return process.CommandResult(exit_code=self.build_exit if "build" in args else 0, stdout="", stderr="")
 
 

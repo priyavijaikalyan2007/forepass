@@ -32,8 +32,9 @@ A SARIF result region can carry a code snippet, which may hold a secret. This
 converter never reads the region snippet, so no source text reaches a report.
 """
 
+import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from forepass.core import line_keys, sarif
 from forepass.normalizer import categories
@@ -52,7 +53,6 @@ _LABEL = "A SARIF log of the compiler"
 # The SARIF level that the compiler writes for each default severity. It writes Hidden as "note", like Info.
 _SEVERITY_LEVELS = {"Hidden": "note", "Info": "note", "Warning": "warning", "Error": "error"}
 _PROJECT_SUFFIXES = frozenset({".csproj", ".vbproj", ".fsproj"})
-_BUILD_OUTPUT = frozenset({"bin", "obj"})
 # Security Code Scan reports a Web.config or an .aspx finding at no location, and names the file and line in its
 # message, such as "Request validation has been disabled in /work/src/Web.config(4): <pages ... />." (#538).
 _FILE_IN_MESSAGE = re.compile(r"^(?P<head>.+?) in (?P<path>/\S.*?)\((?P<line>[1-9][0-9]{0,8})\): ")
@@ -90,10 +90,9 @@ def to_findings_from_dir(
     """
     if not directory.is_dir():
         return []
-    projects = _project_files(source_root)
     seen: set[tuple[str, str, int | None]] = set()
     findings: list[sarif.Finding] = []
-    for path in sorted(directory.glob("*.sarif")):
+    for path, project in logs_with_projects(directory, source_root):
         try:
             # The build wrote the folder, so a link or a file past the size cap is not a log of the compiler.
             if path.is_symlink() or not path.is_file() or path.stat().st_size > sarif_input.MAX_LOG_BYTES:
@@ -101,11 +100,11 @@ def to_findings_from_dir(
             text = path.read_text(encoding="utf-8")
             read = to_findings(
                 text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories,
-                project=_project_of(path.name, projects),
+                project=project,
             )
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             if unreadable is not None:
-                unreadable.append(path.name)
+                unreadable.append(path.relative_to(directory).as_posix())
             continue
         for finding in read:
             key = (finding.rule_id, finding.uri, finding.start_line)
@@ -301,29 +300,31 @@ def _finding_from_message(result: dict, rule_id: str, mount_prefix: str, level: 
     )
 
 
-def _project_files(source_root: Path | None) -> dict[str, list[str]]:
-    """Returns the target-relative project files under a root, by the project's name, outside build output."""
-    projects: dict[str, list[str]] = {}
-    if source_root is None or not source_root.is_dir():
-        return projects
-    for path in sorted(source_root.rglob("*.*proj")):
-        relative = path.relative_to(source_root)
-        if path.suffix in _PROJECT_SUFFIXES and not _BUILD_OUTPUT & set(relative.parts[:-1]):
-            projects.setdefault(path.stem, []).append(relative.as_posix())
-    return projects
+def logs_with_projects(directory: Path, source_root: Path | None) -> list[tuple[Path, str | None]]:
+    """Returns each SARIF log under the folder, with the target-relative project file that it belongs to, or None.
 
-
-def _project_of(log_name: str, projects: dict[str, list[str]]) -> str | None:
-    """Returns the project file of a log, which the build names "<project>.<framework>.sarif", or None.
-
-    A project name can hold a dot, so the longest name that starts the log's name wins. Two project files with that
-    name leave the log's project unknown.
+    analyzers.targets writes each log to <project path>/<framework>.sarif, so the folder names its project exactly
+    (#542). A log at the top of the folder, or under a folder that names no project file of the target, has no
+    project. The walk does not follow a link, since the build wrote the folder.
     """
-    names = [name for name in projects if log_name.startswith(f"{name}.")]
-    if not names:
+    logs: list[tuple[Path, str | None]] = []
+    for dirpath, dirnames, filenames in os.walk(directory):
+        dirnames.sort()
+        folder = Path(dirpath)
+        project = project_of_log(f"{folder.relative_to(directory).as_posix()}/log.sarif", source_root)
+        logs += [(folder / name, project) for name in sorted(filenames) if name.endswith(".sarif")]
+    return logs
+
+
+def project_of_log(relative: str, source_root: Path | None) -> str | None:
+    """Returns the target-relative project file of a log, from its path under the folder of logs, or None.
+
+    The folder of a log is its project's path, such as A/App.csproj for A/App.csproj/net10.0.sarif (#542).
+    """
+    folder = PurePosixPath(relative).parent
+    if source_root is None or folder.suffix not in _PROJECT_SUFFIXES:
         return None
-    paths = projects[max(names, key=len)]
-    return paths[0] if len(paths) == 1 else None
+    return folder.as_posix() if (source_root / folder).is_file() else None
 
 
 def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str]) -> str | None:

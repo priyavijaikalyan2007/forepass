@@ -69,3 +69,24 @@ def test_the_image_table_of_rule_defaults_fits_the_build_and_drops_each_hidden_r
     assert {"CA5351", "SCS0005", "RCS1032"} <= rules
     # RCS1005 is Hidden by default, and the build never reports it or its FadeOut descriptor.
     assert not {"RCS1005", "RCS1005FadeOut"} & rules
+
+
+def test_two_projects_with_one_name_keep_their_own_findings(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    for folder in ("A", "B"):
+        (target / folder).mkdir(parents=True)
+        (target / folder / "App.csproj").write_text(_PROJECT.format(items=""), encoding="utf-8")
+        (target / folder / "Digest.cs").write_text(
+            f"namespace {folder};\n\npublic static class Digest\n{{\n"
+            "    public static byte[] Weak(byte[] data) => System.Security.Cryptography.MD5.HashData(data);\n}\n",
+            encoding="utf-8")
+    runner = dotnet.DotnetRunner(lock=_LOCK, config=Configuration(raw={"network": {"dotnet": "offline"}}),
+                                 command_runner=process.SubprocessRunner())
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    result = runner.run(base.RunnerContext(target_path=target, layout=layout))
+
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = {(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+             for item in result.sarif["runs"][0]["results"]}
+    # Each project writes its log into a folder that names its project file, so neither log replaces the other (#542).
+    assert {("CA5351", "A/Digest.cs"), ("CA5351", "B/Digest.cs")} <= found

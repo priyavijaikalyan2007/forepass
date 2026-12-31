@@ -212,8 +212,8 @@ class Inventory:
             (work / "src" / "Stub.csproj").write_text(_DOTNET_STUB, encoding="utf-8")
             (work / "src" / "Stub.cs").write_text("namespace Stub;\n", encoding="utf-8")
             project = f"{dotnet.WORK_MOUNT}/src/Stub.csproj"
-            for command in (["restore", project, dotnet.PROPS_ARG],
-                            ["build", "--no-restore", project, dotnet.PROPS_ARG]):
+            for command in (["restore", project, *dotnet.SCAN_ARGS],
+                            ["build", "--no-restore", project, *dotnet.SCAN_ARGS]):
                 argv = container.build_run_command(
                     runtime=self._runtime, image=locked.source or locked.digest, command=command,
                     mounts=[container.Mount(source=work.resolve(), target=dotnet.WORK_MOUNT, read_only=False)],
@@ -221,7 +221,7 @@ class Inventory:
                 )
                 if self._runner.run(argv, timeout=_DOTNET_TIMEOUT).exit_code != 0:
                     return None
-            logs = sorted((work / "out").glob("*.sarif"))
+            logs = [path for path, _ in dotnet_sarif.logs_with_projects(work / "out", None)]
             if len(logs) != 1:
                 return None
             try:
