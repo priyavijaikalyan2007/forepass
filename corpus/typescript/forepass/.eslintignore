@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 1b50e970-c0b5-4233-8bde-68d580eaf17b
+# Created: 2026
+
+# An ESLint ignore file. ForePass applies none, and it reports each one (#299).
+# file-ruleid: forepass:forepass.suppression-file
+generated/

@@ -34,6 +34,8 @@ GENERATED_FOLDER = "generated"
 # The character that turns the following text around, U+202E, and the one that ends it, U+202C.
 _RIGHT_TO_LEFT_OVERRIDE = chr(0x202E)
 _POP_DIRECTION = chr(0x202C)
+# The Hangul filler, which shows as blank space. The security plugin checks it and its half-width form.
+_HANGUL_FILLER = chr(0x3164)
 
 
 def write(language: str, folder: Path, case_set: str, inventory: object = None) -> list[str]:
@@ -46,7 +48,7 @@ def write(language: str, folder: Path, case_set: str, inventory: object = None) 
         inventory: The corpus run's inventory, which reads the rules of gitleaks from its image and runs TruffleHog
             on the draws of its detectors, or None.
     """
-    files = _python_files() if language == "python" else {}
+    files = {"python": _python_files, "typescript": _typescript_files}.get(language, dict)()
     reader = getattr(inventory, "gitleaks_config", None)
     files.update(corpus_secrets.secret_files(language, case_set, gitleaks=reader() if callable(reader) else None,
                                              trufflehog=_trufflehog(inventory, folder)))
@@ -73,6 +75,35 @@ def _trufflehog(inventory: object, folder: Path) -> tuple[dict, corpus_truffleho
         return scan(work / f"attempt-{next(attempts)}", files)
 
     return table(), oracle
+
+
+def _typescript_files() -> dict[str, str]:
+    """Returns the generated files of the TypeScript folder: the cases of the security plugin's two rules for hidden
+    characters."""
+    hidden = f"{_RIGHT_TO_LEFT_OVERRIDE} ; admin = true {_POP_DIRECTION}"
+    header = "// A planted defect for the fixture corpus. ForePass never runs this code.\n\n"
+    return {
+        "security_bidi_characters.ts": (
+            header
+            + "export function role(user: string): string[] {\n"
+            "    // ruleid: eslint:security/detect-bidi-characters\n"
+            f'    const access = "user{hidden}";\n'
+            "    // ok: eslint:security/detect-bidi-characters\n"
+            '    const label = "user ; admin = true";\n'
+            "    return [user, access, label];\n"
+            "}\n"
+        ),
+        "security_invisible_characters.ts": (
+            header
+            + "export function names(): string[] {\n"
+            "    // ruleid: eslint:security/detect-invisible-characters\n"
+            f'    const hidden = "ad{_HANGUL_FILLER}min";\n'
+            "    // ok: eslint:security/detect-invisible-characters\n"
+            '    const shown = "admin";\n'
+            "    return [hidden, shown];\n"
+            "}\n"
+        ),
+    }
 
 
 def _python_files() -> dict[str, str]:

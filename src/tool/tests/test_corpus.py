@@ -379,10 +379,12 @@ def test_each_case_of_the_shipped_corpus_holds_with_the_pinned_tools(tmp_path: P
     outcome = corpus.run_corpus(out=str(tmp_path / "out"))
     for item in outcome.languages:
         assert (item.missed, item.false, item.unexpected, item.unchecked) == ([], [], [], []), outcome.report
-    # Each rule of each tool that runs on Python has both cases, so a case that stops holding shows as a gap here.
-    python = next(item for item in outcome.languages if item.language == "python")
-    assert python.uninventoried == [] and python.left_out == {}, outcome.report
-    assert {tool: gap for tool, gap in python.gaps.items() if gap != ([], [])} == {}, outcome.report
+    # Each rule of each tool that runs on Python and TypeScript has both cases, so a case that stops holding shows as
+    # a gap here.
+    for language in ("python", "typescript"):
+        item = next(item for item in outcome.languages if item.language == language)
+        assert item.uninventoried == [] and item.left_out == {}, outcome.report
+        assert {tool: gap for tool, gap in item.gaps.items() if gap != ([], [])} == {}, outcome.report
 
 
 def test_the_report_follows_the_language_rules(tmp_path: Path) -> None:
@@ -401,7 +403,14 @@ def test_a_generated_case_goes_only_into_the_copy(tmp_path: Path) -> None:
     text = (tmp_path / written[0]).read_text(encoding="utf-8")
     assert chr(0x202E) in text and "# ruleid: bandit:bandit.B613" in text
     assert corpus.read_cases(tmp_path)[0] == corpus.Case(written[0], 6, "bandit", "bandit.B613", True)
-    assert all(path.endswith(".ts") for path in corpus_generated.write("typescript", tmp_path / "ts", "full"))
+    typescript = corpus_generated.write("typescript", tmp_path / "ts", "full")
+    assert all(path.endswith(".ts") for path in typescript)
+    # The security plugin's rules for hidden characters need a character that the repository refuses.
+    bidi = (tmp_path / "ts" / "generated" / "security_bidi_characters.ts").read_text(encoding="utf-8")
+    invisible = (tmp_path / "ts" / "generated" / "security_invisible_characters.ts").read_text(encoding="utf-8")
+    assert chr(0x202E) in bidi and "// ruleid: eslint:security/detect-bidi-characters" in bidi
+    assert chr(0x3164) in invisible and "// ruleid: eslint:security/detect-invisible-characters" in invisible
+    assert not any(chr(0x3164) in path.read_text(encoding="utf-8") for path in corpus.corpus_root().rglob("*.ts"))
     # No file of the shipped corpus holds the character, since the repository refuses it.
     assert not any(chr(0x202E) in path.read_text(encoding="utf-8")
                    for path in corpus.corpus_root().rglob("*.py"))

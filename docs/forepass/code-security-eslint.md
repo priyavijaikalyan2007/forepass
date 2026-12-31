@@ -60,6 +60,14 @@ The config enables the recommended security rules and the no-unsanitized rules.
 It turns `security/detect-object-injection` off, because that rule flags every
 bracket access and is noise on a real codebase.
 
+Two of the security rules are narrower than their names suggest:
+
+- `security/detect-invisible-characters` reports only the Hangul filler, U+3164,
+  and its half-width form, U+FFA0. It does not report a zero-width space.
+- `security/detect-no-csrf-before-method-override` reads the order across a
+  whole file. Once a file calls `csrf()`, the rule reports each later call of
+  `methodOverride()` in that file.
+
 ## Logic rules
 
 The config enables the rules of type "problem" that find a likely logic

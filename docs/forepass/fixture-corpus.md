@@ -106,13 +106,16 @@ A future `forepass tools upgrade` runs the same check with a candidate
 ## Coverage today
 
 The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
-Opengrep rules of ForePass. It also covers ForePass's own two rules, which
-report a suppression comment and a file that hides findings.
+Opengrep rules of ForePass. The TypeScript folder covers each rule that
+ForePass's ESLint config enables, and the Opengrep rule for JavaScript. Both
+folders cover ForePass's own two rules, which report a suppression comment and
+a file that hides findings.
 
-Each plugin of detect-secrets, each rule of gitleaks, and each of the 870
-detector names of TruffleHog has a planted secret and a near miss. The cases
-for C# and TypeScript follow. Until then, the command exits with status 3 for
-those languages and lists each rule that has no case.
+Each folder plants a secret and a near miss for each secret rule. That covers
+each plugin of detect-secrets, each rule of gitleaks, and each TruffleHog
+detector name.
+The cases for C# follow. Until then, a run of the C# folder exits with status
+3 and lists each rule that has no case.
 
 ## Exemptions
 
