@@ -1,0 +1,20 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 0307a63e-5633-407d-bea5-d9582e869644
+Created: 2026
+-->
+
+<!-- The cases of the .NET rules that read code as C# 12 compiles it, as a .NET 8 project does (#298). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- C# 13 binds one task to the span overloads of Task.WhenAll and Task.WaitAll, which the rules do not read. -->
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
+</Project>
