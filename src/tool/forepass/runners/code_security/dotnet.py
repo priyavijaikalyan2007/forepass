@@ -10,7 +10,7 @@
 # RELATES: [[ForePassRunner]] [[ForePassContainer]] [[ForePassDotnetConverter]] [[ForePassDotnetSuppressions]]
 # FLOW: code track -> DotnetRunner.run -> copy -> restore -> build -> ErrorLog SARIF -> converter -> SARIF
 # SECURITY: The target stays read-only. The runner copies it to a scratch, restores with the network once, then
-#           builds offline.
+#           builds offline. Under the grant "offline", the restore runs offline too.
 
 """The .NET code-security runner.
 
@@ -22,9 +22,11 @@ for three reasons.
 First, a build writes to the tree, so the runner copies the target to a writable
 scratch and builds the copy. The target itself stays read-only and unchanged.
 
-Second, a restore needs the network to fetch the target's own packages. The
-restore is a per-tool permission that the per-target configuration grants, and
-the default is to skip. The build then runs offline with the network off.
+Second, a build runs the target's own code, and a restore needs the network to
+fetch the target's own packages. The per-target configuration grants both, and
+the default is to skip. The grant "restore" restores with the network once. The
+grant "offline" restores with the network off, so it finds only the packages in
+the image. Either way, the build then runs with the network off.
 
 Third, the analyzers run inside the build, so a target can disable a rule. The
 runner reports anything it finds disabled or suppressed, through a static read
@@ -114,17 +116,20 @@ class DotnetRunner:
                 "The target has no .NET project or solution file, so the .NET runner did not run."
             ))
 
-        if not self._config.network_granted(self._TOOL_ID):
+        mode = self._config.network_mode(self._TOOL_ID)
+        if not mode:
             return base.optional(self._skipped(
-                "The .NET runner restores packages, which needs the network, so it is off by "
-                'default. Grant it in the per-target forepass.toml with network = { dotnet = "restore" }.'
+                "The .NET runner builds the target's own code and restores its packages from the network, so it is "
+                "off by default. Grant it in the per-target forepass.toml with network = { dotnet = \"restore\" }, "
+                "or with network = { dotnet = \"offline\" } to build with the network off."
             ), declined=self._config.network_declined(self._TOOL_ID))
 
         workdir = context.layout.run_dir / "scratch" / "dotnet"
         output_root = context.layout.output_root
         try:
             honor = base.honors_tool_comments(context)
-            return self._scan(locked, target, build_targets, workdir, output_root, honor_in_source=honor)
+            return self._scan(locked, target, build_targets, workdir, output_root, honor_in_source=honor,
+                              online=mode == _ONLINE_MODE)
         finally:
             # Remove this runner's folder, then the scratch folder when it is empty, so an empty scratch is not
             # left in the run history. Another stage, such as the Java build, can still be using the scratch
@@ -144,8 +149,12 @@ class DotnetRunner:
         output_root: Path,
         *,
         honor_in_source: bool = True,
+        online: bool = True,
     ) -> base.RunnerResult:
-        """Copies the target, restores and builds it, and converts the SARIF."""
+        """Copies the target, restores and builds it, and converts the SARIF.
+
+        Without `online`, the restore runs with the network off too, so it finds only the packages in the image.
+        """
         out_dir = workdir / "out"
         if not self._prepare_scratch(target, workdir, output_root):
             return self._skipped(
@@ -154,15 +163,20 @@ class DotnetRunner:
         image = locked.source or locked.digest
 
         failed_targets: list[str] = []
+        # The projects whose offline restore needed a package from the network.
+        offline_targets: list[str] = []
         try:
             for relative in build_targets:
                 container_path = f"{self._SRC_TARGET}/{relative}"
-                restore = self._invoke(image, workdir, ["restore", container_path, self._PROPS_ARG], network=None)
+                restore = self._invoke(image, workdir, ["restore", container_path, self._PROPS_ARG],
+                                       network=None if online else container.NETWORK_NONE)
                 image_skip = self._image_skip(restore)
                 if image_skip is not None:
                     return image_skip
                 if restore.exit_code != 0:
                     failed_targets.append(relative)
+                    if not online and _NO_SOURCE in restore.stdout:
+                        offline_targets.append(relative)
                     continue
                 build = self._invoke(
                     image,
@@ -192,6 +206,12 @@ class DotnetRunner:
         )
         findings += dotnet_suppressions.disabled_notes(target)
 
+        if not findings and failed_targets and len(offline_targets) == len(build_targets):
+            # The user's grant keeps the network off, and each project needs a package from it.
+            return base.optional(self._skipped(
+                "Each .NET project needs packages from the network, and the grant \"offline\" keeps the network off, "
+                'so the .NET runner could not analyze the target. Grant network = { dotnet = "restore" } to check it.'
+            ))
         if not findings and failed_targets:
             return self._skipped(
                 "The .NET build did not complete, so the .NET runner could not analyze the target. "
@@ -202,6 +222,11 @@ class DotnetRunner:
             return base.unreadable(self._TOOL_ID, "The .NET build",
                                    base.UnreadableOutput("It wrote no SARIF log that ForePass can read."))
         message = f"The .NET runner reported {len(findings)} finding(s).{_failed_note(failed_targets)}"
+        if offline_targets:
+            message += (
+                f" {len(offline_targets)} project(s) need packages from the network, and the grant \"offline\" keeps"
+                ' the network off. Grant network = { dotnet = "restore" } to check them.'
+            )
         # A project that did not build was not checked, so its earlier findings are not fixed (#503).
         unchecked = {_folder_of(relative) for relative in failed_targets}
         if unreadable:
@@ -267,6 +292,13 @@ class DotnetRunner:
     def _failed(self, message: str) -> base.RunnerResult:
         """Returns a failed result with no SARIF."""
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.FAILED, sarif=None, message=message)
+
+
+# The grant that lets the restore open the network. The grant "offline" consents to the build only (#537).
+_ONLINE_MODE = "restore"
+# NuGet's code for a package source that it cannot reach. An offline restore of an outside package prints it on
+# standard output.
+_NO_SOURCE = "NU1301"
 
 
 def _discover_targets(root: Path, scope: ScanScope | None = None) -> list[str]:

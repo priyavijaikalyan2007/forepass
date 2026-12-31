@@ -1891,7 +1891,8 @@ def _scoped_to_folder(mapping: Mapping[str, object], folder: str) -> dict[str, o
 # TruffleHog's mode is the container's network, and only "bridge" is documented.
 NETWORK_MODES = {
     "baseline": ("https", "s3", "gcs"),
-    "dotnet": ("restore",),
+    # "offline" consents to the build of the target's code but keeps the restore offline (#537).
+    "dotnet": ("restore", "offline"),
     "gradle": ("resolve",),
     "maven": ("resolve",),
     "nvd": ("download", "nvd-feeds", "nvd-api"),

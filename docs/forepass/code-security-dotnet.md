@@ -42,7 +42,8 @@ If the image is not built, the runner skips with a hint, and the run continues.
 
 ## Grant the restore
 
-The runner restores packages, which needs the network, so it is off by default.
+The runner builds your project, which runs your project's own MSBuild code. It
+also restores packages, which needs the network. So it is off by default.
 Grant it in the per-target `forepass.toml`.
 
 ```toml
@@ -54,6 +55,25 @@ With the permission, the runner restores with the network once, then builds
 offline with the network off. Without it, the runner skips and the report
 records why. The run then exits with status 4, since the check waits for the
 grant. To keep the runner off and exit 0, set `dotnet = "none"`. See [Checks that wait for a setting](configuration.md#checks-that-wait-for-a-setting). A target with no .NET project or solution file is also skipped.
+
+### Build with the network off
+
+You can consent to the build but keep the network off.
+
+```toml
+[network]
+dotnet = "offline"
+```
+
+With this grant, the restore runs with the network off too. The image already
+holds Security Code Scan and Roslynator, the two packages that ForePass adds.
+So a project with no packages of its own restores and builds.
+
+A project that needs a package from the network fails its restore, with the
+NuGet code `NU1301`. The report names that project as not checked. The run
+message says that it needs packages from the network, and it names the grant
+`restore`. When each project needs the network, the runner skips, and the run
+exits with status 4, as it does with no grant.
 
 ## What it reports
 
@@ -121,8 +141,8 @@ The .NET SDK compiles `.razor` and `.cshtml` files into C# at build time, so
 the analyzers check their code too. Each finding points at the line of the
 Razor file. In a test build, `CS1718`, a comparison of a variable with itself,
 showed at line 3 of `Counter.razor`, in category 19. A Razor file is checked
-only when the run grants the restore, as above, because the runner builds the
-project.
+only when the run grants the restore or an offline build, as above, because
+the runner builds the project.
 
 The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or `CS0029` for `if (total = 1)`. Such an error already fails your own build. When the restore or build of a project does not complete, the run message names the project. It also says that the findings cover only the code that compiled.
 

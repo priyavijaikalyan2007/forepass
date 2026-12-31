@@ -28,6 +28,8 @@ ForePass never changes a file in the target. It mounts the target read-only and 
 ForePass uses no language model at run time. No raw secret appears in a report, a log, or a chat.
 Anything that uses the network is opt-in.
 
+A build of a target runs the target's own code, so it needs the user's consent too. The grant `dotnet = "offline"` consents to the .NET build and keeps the network off (#537). A grant of `restore` consents to both.
+
 Write specs about "the user", the person or team that runs ForePass. Do not frame them around "the owner".
 When the right behavior is unclear, let the user decide through a setting. Choose a default that respects what the user already wrote.
 

@@ -129,11 +129,16 @@ class _FakeCommandRunner:
         sarif_text: str = _COMPILER_SARIF,
         build_exit: int = 0,
         restore_exit: int = 0,
+        restore_stdout: str = "",
+        restore_fails_for: str | None = None,
         raises: Exception | None = None,
     ) -> None:
         self._sarif_text = sarif_text
         self._build_exit = build_exit
         self._restore_exit = restore_exit
+        self._restore_stdout = restore_stdout
+        # A project path: only its restore fails, when set.
+        self._restore_fails_for = restore_fails_for
         self._raises = raises
         self.calls: list[list[str]] = []
 
@@ -146,7 +151,11 @@ class _FakeCommandRunner:
             if self._build_exit == 0:
                 self._write_sarif(argv)
             return process.CommandResult(exit_code=self._build_exit, stdout="", stderr="")
-        return process.CommandResult(exit_code=self._restore_exit, stdout="", stderr="")
+        if self._restore_fails_for is not None:
+            failed = any(arg.endswith(self._restore_fails_for) for arg in argv)
+            return process.CommandResult(exit_code=1 if failed else 0, stdout=self._restore_stdout if failed else "",
+                                         stderr="")
+        return process.CommandResult(exit_code=self._restore_exit, stdout=self._restore_stdout, stderr="")
 
     def _write_sarif(self, argv: Sequence[str]) -> None:
         work_host = _work_mount_source(argv)
@@ -429,6 +438,49 @@ def test_run_restores_with_network_then_builds_offline(tmp_path: Path) -> None:
     joined = " ".join(build)
     assert "CustomAfterMicrosoftCommonProps=/forepass/analyzers.props" in joined
     assert "forepass/dotnet:10.0" in build
+
+
+_OFFLINE = configuration.Configuration(raw={"network": {"dotnet": "offline"}})
+_NU1301 = "/work/src/App.csproj : error NU1301: Unable to load the service index for source.\n"
+
+
+def test_the_grant_offline_restores_and_builds_with_the_network_off(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner()
+    result = _runner(fake, config=_OFFLINE).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.RAN
+    # The user consented to the build, not to the network (#537).
+    for call in fake.calls:
+        assert call[call.index("--network") + 1] == "none"
+    assert [call for call in fake.calls if "restore" in call] and [call for call in fake.calls if "build" in call]
+
+
+def test_an_offline_restore_that_needs_the_network_asks_for_the_grant_restore(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    fake = _FakeCommandRunner(restore_exit=1, restore_stdout=_NU1301)
+    result = _runner(fake, config=_OFFLINE).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.SKIPPED
+    assert base.awaits_setting(result) and 'dotnet = "restore"' in result.message
+    # Another failed restore is no question of the network, so the skip names the failed build.
+    other = _runner(_FakeCommandRunner(restore_exit=1, restore_stdout="error MSB4025"), config=_OFFLINE)
+    other_result = other.run(_context(tmp_path / "other", _project_target(tmp_path / "other")))
+    assert not base.awaits_setting(other_result)
+    assert other_result.message.startswith("The .NET build did not complete")
+    # Under the grant "restore", the same failure is no question of the grant.
+    online = _runner(_FakeCommandRunner(restore_exit=1, restore_stdout=_NU1301)).run(
+        _context(tmp_path / "online", _project_target(tmp_path / "online")))
+    assert not base.awaits_setting(online)
+
+
+def test_a_project_that_needs_the_network_is_named_when_another_project_builds(tmp_path: Path) -> None:
+    target = _project_target(tmp_path)
+    (target / "Web").mkdir()
+    (target / "Web" / "Web.csproj").write_text("<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n", encoding="utf-8")
+    fake = _FakeCommandRunner(restore_fails_for="Web/Web.csproj", restore_stdout=_NU1301)
+    result = _runner(fake, config=_OFFLINE).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.RAN
+    assert "1 project(s) need packages from the network" in result.message
+    assert result.unchecked_paths == frozenset({"Web/"})
 
 
 def test_run_cleans_up_the_scratch_copy(tmp_path: Path) -> None:

@@ -1032,7 +1032,7 @@ and the error names the tool and its modes. So `true`, `false`, `"false"`, and
 | Grant | Its modes |
 |---|---|
 | `baseline` | `"https"`, `"s3"`, or `"gcs"` |
-| `dotnet` | `"restore"` |
+| `dotnet` | `"restore"` or `"offline"` |
 | `gradle` | `"resolve"` |
 | `maven` | `"resolve"` |
 | `nvd` | `"download"`, `"nvd-feeds"`, `"nvd-api"` |
@@ -1057,7 +1057,9 @@ dotnet = "restore"
 
 With the permission, the .NET runner restores with the network once, then builds
 the target offline with the network off. Without it, the .NET runner skips and
-the report records why.
+the report records why. The grant `dotnet = "offline"` lets the runner build
+your code with the network off throughout. See
+[Build with the network off](code-security-dotnet.md#build-with-the-network-off).
 
 ForePass's own Java build works the same way. The grant `maven = "resolve"`
 lets it download a Maven project's dependencies, then it compiles a copy with
