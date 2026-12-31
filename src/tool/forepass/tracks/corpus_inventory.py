@@ -213,7 +213,7 @@ class Inventory:
             (work / "src" / "Stub.cs").write_text("namespace Stub;\n", encoding="utf-8")
             project = f"{dotnet.WORK_MOUNT}/src/Stub.csproj"
             for command in (["restore", project, *dotnet.SCAN_ARGS],
-                            ["build", "--no-restore", project, *dotnet.SCAN_ARGS]):
+                            [*dotnet.BUILD_COMMAND, project, *dotnet.SCAN_ARGS]):
                 argv = container.build_run_command(
                     runtime=self._runtime, image=locked.source or locked.digest, command=command,
                     mounts=[container.Mount(source=work.resolve(), target=dotnet.WORK_MOUNT, read_only=False)],
@@ -226,7 +226,7 @@ class Inventory:
                 return None
             try:
                 return dotnet_sarif.enabled_rules(logs[0].read_text(encoding="utf-8"), defaults) | {
-                    "dotnet.analyzer-disabled"}
+                    "dotnet.analyzer-disabled", "dotnet.generated-code"}
             except base.UnreadableOutput:
                 return None
 

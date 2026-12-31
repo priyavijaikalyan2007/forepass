@@ -46,12 +46,25 @@ _GRANTED = configuration.Configuration(raw={"network": {"dotnet": "restore"}})
 # finding, one Security Code Scan finding, one Roslynator quality finding, and
 # one plain compiler diagnostic. The first result's region snippet embeds a
 # secret, as Roslyn can, so the no-leak test is meaningful.
+# The rules of the image's baseline in these tests: each rule that ForePass's configuration reports, and its level.
+_BASELINE_RULES = [
+    {"id": "CA3001", "defaultConfiguration": {"level": "note"}},
+    {"id": "SCS0002"},
+    {"id": "RCS1021", "defaultConfiguration": {"level": "note"}},
+]
+_BASELINE = json.dumps({"version": "2.1.0", "runs": [{
+    "tool": {"driver": {"name": "csc", "rules": _BASELINE_RULES}},
+    "invocations": [{"ruleConfigurationOverrides": [
+        {"descriptor": {"id": "CA3001", "index": 0}, "configuration": {"level": "warning"}}]}],
+    "results": []}]})
+_DEFAULTS = "CA3001\tHidden\tTrue\nRCS1021\tInfo\tTrue\nSCS0002\tWarning\tTrue\n"
+
 _COMPILER_SARIF = json.dumps(
     {
         "version": "2.1.0",
         "runs": [
             {
-                "tool": {"driver": {"name": "Microsoft.CodeAnalysis.CSharp"}},
+                "tool": {"driver": {"name": "Microsoft.CodeAnalysis.CSharp", "rules": _BASELINE_RULES}},
                 "results": [
                     {
                         "ruleId": "CA3001",
@@ -132,8 +145,10 @@ class _FakeCommandRunner:
         restore_stdout: str = "",
         restore_fails_for: str | None = None,
         raises: Exception | None = None,
+        baseline: str = _BASELINE,
     ) -> None:
         self._sarif_text = sarif_text
+        self._baseline = baseline
         self._build_exit = build_exit
         self._restore_exit = restore_exit
         self._restore_stdout = restore_stdout
@@ -147,6 +162,11 @@ class _FakeCommandRunner:
         self.calls.append(argv)
         if self._raises is not None:
             raise self._raises
+        # The image's table of rule defaults and its baseline, which the runner reads with cat (#540, #541).
+        if argv[-1] == dotnet.RULE_DEFAULTS:
+            return process.CommandResult(exit_code=0, stdout=_DEFAULTS, stderr="")
+        if argv[-1] == dotnet.BASELINE:
+            return process.CommandResult(exit_code=0, stdout=self._baseline, stderr="")
         if "build" in argv:
             if self._build_exit == 0:
                 self._write_sarif(argv)
@@ -558,8 +578,18 @@ def test_the_response_file_imports_both_hooks_and_only_the_targets_file_sets_the
     image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
     switches = [line for line in (image / "scan.rsp").read_text(encoding="utf-8").splitlines()
                 if line.strip() and not line.startswith("#")]
-    assert switches == ["-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props",
-                        "-p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets"]
+    assert switches[:2] == ["-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props",
+                            "-p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets"]
+    # The switches that run the analyzers are global properties, which a project body cannot change (#541).
+    for switch in ("RunAnalyzers=true", "RunAnalyzersDuringBuild=true", "EnableNETAnalyzers=true",
+                   "AnalysisLevel=latest", "AnalysisMode=None", "AnalysisLevelSecurity=latest",
+                   "AnalysisModeSecurity=All", "AnalysisLevelPerformance=latest",
+                   "AnalysisModePerformance=Recommended", "TreatWarningsAsErrors=false",
+                   "MSBuildTreatWarningsAsErrors=false", "CodeAnalysisTreatWarningsAsErrors=false",
+                   "WarningsAsErrors="):
+        assert f"-p:{switch}" in switches
+    props = (image / "analyzers.props").read_text(encoding="utf-8")
+    assert "<RunAnalyzers>" not in props and "<AnalysisModeSecurity>" not in props
     # The log path is set after the project body, under the project's own folder, so no project overrides it and
     # two projects with one name never share a log (#542).
     assert "<ErrorLog>" not in (image / "analyzers.props").read_text(encoding="utf-8")
@@ -567,6 +597,8 @@ def test_the_response_file_imports_both_hooks_and_only_the_targets_file_sets_the
     assert 'BeforeTargets="CoreCompile"' in targets
     assert "<ErrorLog>$(ForePassLogFolder)/$(TargetFramework).sarif,version=2.1</ErrorLog>" in targets
     assert "<ForePassLogFolder>/work/out/$(ForePassProject)</ForePassLogFolder>" in targets
+    # A warning level below 4 hides analyzer findings, so the compile never runs below it (#541).
+    assert "<WarningLevel Condition=\"'$(WarningLevel)' != '' and $(WarningLevel) &lt; 4\">4</WarningLevel>" in targets
 
 
 _OFFLINE = configuration.Configuration(raw={"network": {"dotnet": "offline"}})
@@ -800,3 +832,187 @@ def test_a_dotnet_result_without_a_level_takes_the_level_of_its_rule() -> None:
                                   "region": {"startLine": 8}}}]}],
     }]})
     assert [finding.level for finding in dotnet_sarif.to_findings(log)] == ["error"]
+
+
+# ---- Settings of the target that hide findings (#541) ----
+
+def _log_with(rules: list[dict], results: list[dict] | None = None) -> str:
+    return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc", "rules": rules}},
+                                                     "results": results or []}]})
+
+
+_HIDDEN = {"isEverSuppressed": "true", "suppressionKinds": ["external"]}
+
+
+class _Logs(_FakeCommandRunner):
+    """Writes one log for each project that the test names, under the folder that names its project file."""
+
+    def __init__(self, logs: dict[str, str], **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.logs = logs
+        self.editorconfigs: dict[str, str] = {}
+
+    def _write_sarif(self, argv: Sequence[str]) -> None:
+        work = _work_mount_source(argv)
+        for project, text in self.logs.items():
+            (work / "out" / project).mkdir(parents=True, exist_ok=True)
+            (work / "out" / project / "net10.0.sarif").write_text(text, encoding="utf-8")
+        self.editorconfigs = {path.relative_to(work / "src").as_posix(): path.read_text(encoding="utf-8")
+                              for path in (work / "src").rglob(".editorconfig")}
+
+
+def _two_projects(tmp_path: Path) -> Path:
+    target = _project_target(tmp_path)
+    (target / "Lib").mkdir()
+    (target / "Lib" / "Lib.csproj").write_text("<Project />\n", encoding="utf-8")
+    return target
+
+
+def test_a_rule_that_a_project_configuration_hides_gets_a_note_unless_a_static_note_names_it(tmp_path: Path) -> None:
+    hidden = [dict(rule, properties=_HIDDEN) if rule["id"] != "RCS1021" else rule for rule in _BASELINE_RULES]
+    target = _two_projects(tmp_path)
+    # The static reader names CA3001 as off for Lib, so only the rules that it cannot see get a note from the log.
+    (target / "Lib" / ".editorconfig").write_text("[*.cs]\ndotnet_diagnostic.CA3001.severity = none\n",
+                                                  encoding="utf-8")
+    fake = _Logs({"App.csproj": _log_with(hidden), "Lib/Lib.csproj": _log_with(hidden)})
+    result = _runner(fake).run(_context(tmp_path, target))
+    notes = sorted((item["message"]["text"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+                   for item in result.sarif["runs"][0]["results"] if item["ruleId"] == "dotnet.analyzer-disabled")
+    assert notes == [
+        ("Analyzer CA3001 is disabled in Lib/.editorconfig, so this scan could not report it.", "Lib/.editorconfig"),
+        ("The build configuration of App.csproj hides analyzer CA3001, so this scan could not report all of its "
+         "findings.", "App.csproj"),
+        ("The build configuration of App.csproj hides analyzer SCS0002, so this scan could not report all of its "
+         "findings.", "App.csproj"),
+        ("The build configuration of Lib/Lib.csproj hides analyzer SCS0002, so this scan could not report all of "
+         "its findings.", "Lib/Lib.csproj"),
+    ]
+    assert result.unchecked_paths == frozenset()
+
+
+def test_a_project_whose_log_lacks_a_rule_of_the_baseline_or_that_wrote_no_log_was_not_checked(
+        tmp_path: Path) -> None:
+    target = _two_projects(tmp_path)
+    (target / "Web").mkdir()
+    (target / "Web" / "Web.vbproj").write_text("<Project />\n", encoding="utf-8")
+    (target / "Tool").mkdir()
+    (target / "Tool" / "Tool.vbproj").write_text("<Project />\n", encoding="utf-8")
+    (target / "Fun").mkdir()
+    (target / "Fun" / "Fun.fsproj").write_text("<Project />\n", encoding="utf-8")
+    (target / "Extra").mkdir()
+    (target / "Extra" / "Extra.csproj").write_text("<Project />\n", encoding="utf-8")
+    vb = [rule for rule in _BASELINE_RULES if not rule["id"].startswith("RCS")]
+    fake = _Logs({
+        "App.csproj": _COMPILER_SARIF,
+        # A project that kept the analyzers out of its build, such as with TreatAsLocalProperty, has no descriptor.
+        "Lib/Lib.csproj": _log_with([]),
+        # Roslynator reads only C#, so a Visual Basic log needs the Security Code Scan rules and some CA rule.
+        "Web/Web.vbproj": _log_with(vb),
+        "Tool/Tool.vbproj": _log_with([rule for rule in vb if not rule["id"].startswith("CA")]),
+    })
+    result = _runner(fake).run(_context(tmp_path, target))
+    assert result.status is base.RunnerStatus.RAN
+    # Extra and the F# project wrote no log, such as a project outside each solution, so they were not checked.
+    assert result.unchecked_paths == frozenset({"Lib/", "Tool/", "Extra/", "Fun/"})
+    assert "did not run in full in 2 project(s), so this scan did not check them: Lib/Lib.csproj, Tool/Tool.vbproj." \
+        in result.message
+    assert ("2 project(s) wrote no SARIF log, so the analyzers did not check them: Extra/Extra.csproj, "
+            "Fun/Fun.fsproj.") in result.message
+
+
+def test_a_finding_keeps_the_level_of_the_baseline_when_the_target_lowers_it(tmp_path: Path) -> None:
+    lowered = _log_with(_BASELINE_RULES, [
+        {"ruleId": "CA3001", "level": "note", "message": {"text": "Review code for SQL injection."},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Data/Db.cs"},
+                                             "region": {"startLine": 3}}}]}])
+    result = _runner(_Logs({"App.csproj": lowered})).run(_context(tmp_path, _project_target(tmp_path)))
+    # The severity suggestion writes a note, but the baseline reports CA3001 as a warning (#541).
+    assert [(item["ruleId"], item["level"]) for item in result.sarif["runs"][0]["results"]] == [("CA3001", "warning")]
+
+
+@pytest.mark.parametrize(("baseline", "status", "text"), [
+    ("", base.RunnerStatus.FAILED, "could not read"),
+    (_log_with([]), base.RunnerStatus.FAILED, "reports no rule"),
+])
+def test_an_image_with_no_readable_baseline_does_not_run(tmp_path: Path, baseline: str, status: base.RunnerStatus,
+                                                         text: str) -> None:
+    fake = _FakeCommandRunner(baseline=baseline)
+    result = _runner(fake).run(_context(tmp_path, _project_target(tmp_path)))
+    assert result.status is status and text in result.message
+    assert not any("build" in call for call in fake.calls)
+
+
+def test_the_build_always_compiles(tmp_path: Path) -> None:
+    fake = _FakeCommandRunner()
+    _runner(fake).run(_context(tmp_path, _project_target(tmp_path)))
+    build = next(call for call in fake.calls if "build" in call)
+    # A target can hold build output that looks current, which would skip the compile and its log (#541).
+    assert build[build.index("build"):build.index("build") + 3] == ["build", "--no-restore", "--no-incremental"]
+
+
+@pytest.mark.parametrize("mode", ["check", "skip"])
+def test_the_setting_dotnet_generated_code_decides_whether_the_copy_overrides_each_marker(
+        tmp_path: Path, mode: str) -> None:
+    target = _two_projects(tmp_path)
+    (target / "Lib" / ".editorconfig").write_text("[*.cs]\ngenerated_code = true\n", encoding="utf-8")
+    (target / "Lib" / "Digest.g.cs").write_text("namespace Lib;\n", encoding="utf-8")
+    (target / "Lib" / "Tool.cs").write_text(
+        "namespace Lib;\n\n[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1\")]\npublic class Tool\n{\n}\n",
+        encoding="utf-8")
+    outside = tmp_path / "outside.editorconfig"
+    outside.write_text("root = true\n", encoding="utf-8")
+    (target / "Data" / ".editorconfig").symlink_to(outside)
+    fake = _Logs({"App.csproj": _COMPILER_SARIF, "Lib/Lib.csproj": _COMPILER_SARIF})
+    config = configuration.Configuration(raw={"network": {"dotnet": "offline"}, "dotnet_generated_code": mode})
+    result = _runner(fake, config).run(_context(tmp_path, target))
+    notes = sorted((item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+                    item["locations"][0]["physicalLocation"].get("region", {}).get("startLine"))
+                   for item in result.sarif["runs"][0]["results"] if item["ruleId"] == "dotnet.generated-code")
+    section = "[*.{cs,vb}]\ngenerated_code = false\n\n# ForePass: a source generator writes the code under obj.\n" \
+        "[**/obj/**]\ngenerated_code = true\n"
+    if mode == "check":
+        # Each .editorconfig of the copy ends with a section that marks no file generated, and the root gets one.
+        assert set(fake.editorconfigs) == {".editorconfig", "Lib/.editorconfig", "Data/.editorconfig"}
+        assert all(text.endswith(section) for text in fake.editorconfigs.values())
+        assert fake.editorconfigs["Lib/.editorconfig"].startswith("[*.cs]\ngenerated_code = true\n")
+        # A link is replaced, not written through, so nothing outside the scratch changes.
+        assert outside.read_text(encoding="utf-8") == "root = true\n"
+        # No setting reaches the attribute, so it alone gets a note.
+        assert notes == [("Lib/Tool.cs", 3)]
+    else:
+        assert set(fake.editorconfigs) == {"Lib/.editorconfig", "Data/.editorconfig"}
+        assert not any(section in text for text in fake.editorconfigs.values())
+        assert notes == [("Lib/.editorconfig", None), ("Lib/Digest.g.cs", None), ("Lib/Tool.cs", 3)]
+
+
+def test_the_generated_code_reader_follows_the_markers_of_roslyn(tmp_path: Path) -> None:
+    files = {
+        "A.Designer.cs": "class A {}\n", "B.generated.vb": "Class B\nEnd Class\n", "C.g.i.cs": "class C {}\n",
+        "TemporaryGeneratedFile_1.cs": "class D {}\n", "E.cs": "// <autogenerated>\n// tool\nclass E {}\n",
+        "F.cs": "/* <auto-generated/> */\nclass F {}\n",
+        "G.vb": "<GeneratedCode(\"tool\", \"1\")>\nClass G\nEnd Class\n",
+        "H.cs": "[assembly: global::System.CodeDom.Compiler.GeneratedCodeAttribute(\"tool\", \"1\")]\n",
+        # A header after code, a word in a comment, and a plain name are not markers.
+        "I.cs": "class I {}\n// <auto-generated/>\n", "J.cs": "// GeneratedCode( is a word here\nclass J {}\n",
+        "Digest.cs": "class K {}\n", "Notes.txt": "<auto-generated/>\n",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    found = {(item.uri, item.start_line) for item in dotnet_suppressions.generated_notes(tmp_path, check=False)}
+    assert found == {("A.Designer.cs", None), ("B.generated.vb", None), ("C.g.i.cs", None),
+                     ("TemporaryGeneratedFile_1.cs", None), ("E.cs", None), ("F.cs", None), ("G.vb", 1),
+                     ("H.cs", 1)}
+    assert {item.uri for item in dotnet_suppressions.generated_notes(tmp_path, check=True)} == {"G.vb", "H.cs"}
+
+
+def test_the_log_evidence_counts_only_a_suppression_of_the_configuration_as_hidden() -> None:
+    evidence = dotnet_sarif.log_evidence(_log_with([
+        {"id": "CA5351", "properties": {"isEverSuppressed": "true", "suppressionKinds": ["external"]}},
+        {"id": "CA5350", "properties": {"isEverSuppressed": "true", "suppressionKinds": ["inSource", "external"]}},
+        # A SuppressMessage attribute or a pragma is a suppression in source, which ForePass reports on its own.
+        {"id": "SCS0005", "properties": {"isEverSuppressed": "true", "suppressionKinds": ["inSource"]}},
+        {"id": "RCS1033", "properties": {"suppressionKinds": ["external"]}},
+        {"id": "CA2100"},
+    ]))
+    assert evidence.descriptors == {"CA5351", "CA5350", "SCS0005", "RCS1033", "CA2100"}
+    assert evidence.hidden == {"CA5351", "CA5350"}

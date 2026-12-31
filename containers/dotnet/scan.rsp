@@ -15,3 +15,31 @@
 -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props
 # The SARIF log path, set after the project body.
 -p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets
+
+# The switches that run the analyzers. A global property outranks the project
+# body, so a project cannot turn the scan off, unless it names the property in
+# TreatAsLocalProperty. The runner then finds no descriptors in the log and
+# names the project as not checked (#541).
+-p:RunAnalyzers=true
+-p:RunAnalyzersDuringBuild=true
+-p:EnableNETAnalyzers=true
+# The built-in rules start off, and then two categories run. Security runs in
+# full, so rules that are off by default, such as the CA3xxx injection rules and
+# the CA5xxx cryptography rules, run. Performance runs its recommended set, which
+# the runner reports as notes. Design, style, and naming rules stay off, so they
+# add no noise. forepass.globalconfig turns on single rules by ID from the
+# categories that stay off. A level for each category is set too, since a level
+# such as latest-none also sets its mode.
+-p:AnalysisLevel=latest
+-p:AnalysisMode=None
+-p:AnalysisLevelSecurity=latest
+-p:AnalysisModeSecurity=All
+-p:AnalysisLevelPerformance=latest
+-p:AnalysisModePerformance=Recommended
+# A warning as an error would fail the build and skip the whole scan.
+-p:TreatWarningsAsErrors=false
+-p:MSBuildTreatWarningsAsErrors=false
+-p:CodeAnalysisTreatWarningsAsErrors=false
+-p:WarningsAsErrors=
+# No compilation server outlives the command.
+-p:UseSharedCompilation=false

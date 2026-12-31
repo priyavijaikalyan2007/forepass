@@ -33,6 +33,7 @@ from forepass.normalizer import categories
         ("dotnet", "CA3001", "1"),
         ("dotnet", "CA5351", "1"),
         ("dotnet", "dotnet.analyzer-disabled", "1"),
+        ("dotnet", "dotnet.generated-code", "1"),
         ("dotnet", "CA1849", "8"),
         ("dotnet", "CA2000", "8"),
         ("dotnet", "CA2213", "8"),

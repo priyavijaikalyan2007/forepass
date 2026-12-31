@@ -202,6 +202,16 @@ def test_the_word_filter_of_trufflehog_keeps_by_default_and_a_file_must_name_a_c
         configuration.merge_layers([(configuration.Layer.TARGET, {"trufflehog_word_filter": "maybe"})])
 
 
+def test_the_dotnet_generated_code_setting_checks_by_default_and_the_target_decides() -> None:
+    assert configuration.Configuration(raw={}).dotnet_generated_code() == "check"
+    merged = configuration.merge_layers([(configuration.Layer.GLOBAL, {"dotnet_generated_code": "skip"}),
+                                         (configuration.Layer.TARGET, {"dotnet_generated_code": "check"})])
+    assert merged["dotnet_generated_code"] == "check"
+    assert configuration.Configuration(raw={"dotnet_generated_code": "skip"}).dotnet_generated_code() == "skip"
+    with pytest.raises(ForePassError, match="dotnet_generated_code"):
+        configuration.merge_layers([(configuration.Layer.TARGET, {"dotnet_generated_code": "maybe"})])
+
+
 def test_unconfigured_checks_defaults_to_exit_4() -> None:
     assert configuration.Configuration(raw={}).unconfigured_checks() == "exit-4"
     assert configuration.Configuration(raw={"unconfigured_checks": "exit-0"}).unconfigured_checks() == "exit-0"

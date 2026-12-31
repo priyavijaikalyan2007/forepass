@@ -13,42 +13,16 @@ AGENT: The analyzer injection for the .NET code-security runner.
 ForePass imports this file into every project in the target through the MSBuild
 hook CustomAfterMicrosoftCommonProps, which scan.rsp sets. MSBuild reads it
 after a Directory.Build.props of the target, but before the project body. It
-turns on the security analyzers and adds the two package analyzers.
+adds the two package analyzers, ForePass's rule selection, and the additional
+files that Security Code Scan reads. scan.rsp sets the switches that run the
+analyzers, as global properties that a project cannot change (#541).
 analyzers.targets sets the path of each SARIF log.
-
-The target cannot be forced into a build failure by its own warning-as-error
-settings, because that would skip the scan. The settings below neutralize them.
 -->
 
 <Project>
   <PropertyGroup>
-    <!-- Run analyzers and turn on the built-in .NET security CA rules. The
-         security category is set to All, so rules that are off by default,
-         such as the CA3xxx injection rules and the CA5xxx cryptography rules,
-         run. Other categories stay at their default, so the scan stays about
-         security and not general code style. -->
-    <RunAnalyzers>true</RunAnalyzers>
-    <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
-    <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
-    <!-- Turn the built-in rules off by default, then turn on two categories.
-         Security runs in full. Performance runs its recommended set, for the
-         performance category of the taxonomy; the runner reports those rules
-         as notes. Design, style, and naming rules stay off, so they add no
-         noise. forepass.globalconfig turns on single rules by ID from the
-         categories that stay off. -->
-    <AnalysisMode>None</AnalysisMode>
-    <AnalysisModeSecurity>All</AnalysisModeSecurity>
-    <AnalysisModePerformance>Recommended</AnalysisModePerformance>
-
-    <!-- A target may set TreatWarningsAsErrors, which would turn an analyzer
-         warning into a build failure and skip the whole scan. Force it off. -->
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <WarningsAsErrors></WarningsAsErrors>
-    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
-
-    <!-- Do not keep a compilation server alive past the command. -->
-    <UseSharedCompilation>false</UseSharedCompilation>
+    <!-- The build output under a project, which no additional file comes from. -->
+    <ForePassBuildOutput>$(MSBuildProjectDirectory)/**/bin/**;$(MSBuildProjectDirectory)/**/obj/**</ForePassBuildOutput>
   </PropertyGroup>
 
   <ItemGroup>
@@ -69,7 +43,8 @@ settings, because that would skip the scan. The settings below neutralize them.
          additional files, so add each one under the project (#538). MSBuild
          matches a path's case on Linux, so both spellings of Web.config are
          named. Build output is left out. -->
-    <AdditionalFiles Include="$(MSBuildProjectDirectory)/**/web.config;$(MSBuildProjectDirectory)/**/Web.config;$(MSBuildProjectDirectory)/**/*.aspx"
-                     Exclude="$(MSBuildProjectDirectory)/**/bin/**;$(MSBuildProjectDirectory)/**/obj/**" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/**/web.config" Exclude="$(ForePassBuildOutput)" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/**/Web.config" Exclude="$(ForePassBuildOutput)" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/**/*.aspx" Exclude="$(ForePassBuildOutput)" />
   </ItemGroup>
 </Project>

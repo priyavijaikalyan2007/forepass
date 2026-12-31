@@ -34,6 +34,7 @@ converter never reads the region snippet, so no source text reaches a report.
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from forepass.core import line_keys, sarif
@@ -41,6 +42,7 @@ from forepass.normalizer import categories
 from forepass.runners import base, sarif_input
 
 _SARIF_LEVELS = {"error", "warning", "note"}
+_LEVEL_RANK = {"note": 0, "warning": 1, "error": 2}
 
 # The category map decides which rules the runner keeps: the security rules, the
 # logic rules, Roslynator, and the performance and dispose rules. A rule in a
@@ -66,6 +68,7 @@ def to_findings_from_dir(
     source_root: Path | None = None,
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
     unreadable: list[str] | None = None,
+    floors: dict[str, str] | None = None,
 ) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
@@ -84,6 +87,7 @@ def to_findings_from_dir(
         note_categories: The categories reported as notes, from the setting
             `note_categories`.
         unreadable: A list that gets the name of each SARIF file that does not parse (#503).
+        floors: The lowest level of each rule, from the image's baseline, so a target cannot lower a finding (#541).
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -100,7 +104,7 @@ def to_findings_from_dir(
             text = path.read_text(encoding="utf-8")
             read = to_findings(
                 text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories,
-                project=project,
+                project=project, floors=floors,
             )
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             if unreadable is not None:
@@ -121,6 +125,7 @@ def to_findings(
     honor_in_source: bool = True,
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
     project: str | None = None,
+    floors: dict[str, str] | None = None,
 ) -> list[sarif.Finding]:
     """Converts one compiler SARIF document into findings.
 
@@ -135,6 +140,8 @@ def to_findings(
         note_categories: The categories reported as notes.
         project: The target-relative project file that the log belongs to, which a result with no location names,
             or None to drop such a result.
+        floors: The lowest level of each rule. A target's configuration can lower a rule, such as to the severity
+            suggestion, but a finding keeps the level of ForePass's own configuration (#541).
 
     Returns:
         The kept findings.
@@ -148,7 +155,7 @@ def to_findings(
         for result in sarif_input.results_of(run, _LABEL):
             if honor_in_source and sarif.suppressed_in_source(result):
                 continue
-            finding = _finding_from_result(result, mount_prefix, levels, note_categories, project)
+            finding = _finding_from_result(result, mount_prefix, levels, note_categories, project, floors or {})
             if finding is not None:
                 findings.append(finding)
     return findings
@@ -179,12 +186,24 @@ def read_rule_defaults(text: str) -> dict[str, frozenset[tuple[str, bool]]]:
 def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -> frozenset[str]:
     """Returns the rules that a build reports and that ForePass reports, from the compiler's SARIF log (#298).
 
+    The compiler's own warnings have no descriptor, so the rules of the logic category that the compiler gives are
+    added. See `reported_levels`.
+
+    Raises:
+        base.UnreadableOutput: As `reported_levels` does.
+    """
+    rules = frozenset(reported_levels(text, defaults))
+    return rules | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")}
+
+
+def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -> dict[str, str]:
+    """Returns each analyzer rule that a build reports and that ForePass reports, with its level in the build.
+
     The log describes each analyzer rule with its default configuration. Its invocation lists each rule whose
     configuration differs in the build, such as a rule that an AnalysisMode or a global config turned on. Such an
     override replaces the default: a rule that is off by default and on in the build has the override
     `{"level": "warning"}` alone. A rule is enabled unless its configuration says `"enabled": false` or the level
-    "none". The compiler's own warnings have no descriptor, so the rules of the logic category that the compiler
-    gives are added.
+    "none".
 
     The log writes a rule that is Hidden by default with the level "note", the same as an Info rule, and the build
     never reports a Hidden rule. So a rule with no override counts only when the image's table says it is not
@@ -198,22 +217,10 @@ def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes, or
             if the table has no single row for a reported rule, or a row that disagrees with the log.
     """
-    enabled: set[str] = set()
+    reported: dict[str, str] = {}
     for run in sarif_input.read_runs(text, _LABEL):
-        driver = run.get("tool", {}).get("driver", {}) if isinstance(run.get("tool"), dict) else {}
-        rules = driver.get("rules") if isinstance(driver, dict) else None
-        invocations = run.get("invocations")
-        overrides: dict[str, dict] = {}
-        for invocation in invocations if isinstance(invocations, list) else []:
-            items = invocation.get("ruleConfigurationOverrides") if isinstance(invocation, dict) else None
-            for item in items if isinstance(items, list) else []:
-                descriptor = item.get("descriptor") if isinstance(item, dict) else None
-                configuration = item.get("configuration") if isinstance(item, dict) else None
-                if isinstance(descriptor, dict) and isinstance(configuration, dict):
-                    overrides[str(descriptor.get("id"))] = configuration
-        for rule in rules if isinstance(rules, list) else []:
-            if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
-                continue
+        overrides = _overrides(run)
+        for rule in _descriptors(run):
             if _CATEGORY_MAP.category_of("dotnet", rule["id"]) is None:
                 continue
             default = rule.get("defaultConfiguration")
@@ -225,8 +232,65 @@ def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -
                 if severity == "Hidden":
                     continue
             if configuration.get("enabled", True) is not False and configuration.get("level") != "none":
-                enabled.add(rule["id"])
-    return frozenset(enabled | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")})
+                level = configuration.get("level", default.get("level", "warning"))
+                reported[rule["id"]] = level if level in _SARIF_LEVELS else "warning"
+    return reported
+
+
+@dataclass(frozen=True)
+class LogEvidence:
+    """What one project's log shows about the analyzers that ran on it (#541).
+
+    Attributes:
+        descriptors: Each rule that an analyzer of the build described, so each rule that could run.
+        hidden: Each rule whose findings the build's configuration hid, such as with the severity "silent", NoWarn,
+            or a warning level of 0. The compiler marks such a rule as suppressed by an "external" source.
+    """
+
+    descriptors: frozenset[str]
+    hidden: frozenset[str]
+
+
+def log_evidence(text: str) -> LogEvidence:
+    """Reads what one project's log shows about the analyzers that ran on it.
+
+    Raises:
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
+    """
+    descriptors: set[str] = set()
+    hidden: set[str] = set()
+    for run in sarif_input.read_runs(text, _LABEL):
+        for rule in _descriptors(run):
+            descriptors.add(rule["id"])
+            properties = rule.get("properties")
+            if not isinstance(properties, dict) or str(properties.get("isEverSuppressed")).lower() != "true":
+                continue
+            kinds = properties.get("suppressionKinds")
+            if isinstance(kinds, list) and "external" in kinds:
+                hidden.add(rule["id"])
+    return LogEvidence(descriptors=frozenset(descriptors), hidden=frozenset(hidden))
+
+
+def _descriptors(run: dict) -> list[dict]:
+    """Returns each rule descriptor of a run that has a string ID."""
+    driver = run.get("tool", {}).get("driver", {}) if isinstance(run.get("tool"), dict) else {}
+    rules = driver.get("rules") if isinstance(driver, dict) else None
+    return [rule for rule in rules if isinstance(rule, dict) and isinstance(rule.get("id"), str)] \
+        if isinstance(rules, list) else []
+
+
+def _overrides(run: dict) -> dict[str, dict]:
+    """Returns the configuration that the build gave each rule that differs from its default."""
+    overrides: dict[str, dict] = {}
+    invocations = run.get("invocations")
+    for invocation in invocations if isinstance(invocations, list) else []:
+        items = invocation.get("ruleConfigurationOverrides") if isinstance(invocation, dict) else None
+        for item in items if isinstance(items, list) else []:
+            descriptor = item.get("descriptor") if isinstance(item, dict) else None
+            configuration = item.get("configuration") if isinstance(item, dict) else None
+            if isinstance(descriptor, dict) and isinstance(configuration, dict):
+                overrides[str(descriptor.get("id"))] = configuration
+    return overrides
 
 
 def _default_severity(rule: str, default: dict, defaults: dict[str, frozenset[tuple[str, bool]]]) -> str:
@@ -248,7 +312,7 @@ def _default_severity(rule: str, default: dict, defaults: dict[str, frozenset[tu
 
 def _finding_from_result(
     result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str],
-    project: str | None = None,
+    project: str | None = None, floors: dict[str, str] | None = None,
 ) -> sarif.Finding | None:
     """Builds a finding from one result, or None when it is dropped or names no file.
 
@@ -258,7 +322,7 @@ def _finding_from_result(
     rule_id = sarif_input.rule_id(result, _LABEL)
     if not rule_id:
         return None
-    level = _level_for(rule_id, sarif.result_level(result, levels), note_categories)
+    level = _level_for(rule_id, sarif.result_level(result, levels), note_categories, (floors or {}).get(rule_id))
     if level is None:
         return None  # a rule prefix we do not report
     location = sarif_input.physical_location(result, _LABEL)
@@ -327,12 +391,18 @@ def project_of_log(relative: str, source_root: Path | None) -> str | None:
     return folder.as_posix() if (source_root / folder).is_file() else None
 
 
-def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str]) -> str | None:
-    """Returns the report level for a rule, or None when the rule is dropped."""
+def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str],
+               floor: str | None = None) -> str | None:
+    """Returns the report level for a rule, or None when the rule is dropped.
+
+    A category that the setting took off the note list keeps the tool's level, but never below the rule's floor.
+    """
     category = _CATEGORY_MAP.category_of("dotnet", rule_id)
     if category is None:
         return None
     if category in note_categories:
         return "note"
-    # A category that the setting took off the note list keeps the tool's level.
-    return raw_level if raw_level in _SARIF_LEVELS else "warning"
+    level = raw_level if raw_level in _SARIF_LEVELS else "warning"
+    if floor in _LEVEL_RANK and _LEVEL_RANK[floor] > _LEVEL_RANK[level]:
+        return floor
+    return level

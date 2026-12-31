@@ -8,7 +8,7 @@ Created: 2026
 -->
 
 <!--
-AGENT: The SARIF log path for the .NET code-security runner (#542).
+AGENT: The SARIF log path and the warning level floor for the .NET code-security runner (#542, #541).
 
 scan.rsp imports this file through the hook CustomAfterMicrosoftCommonTargets,
 which MSBuild reads after the project body. The target below runs just before
@@ -28,6 +28,11 @@ the target holds cannot pass as the compiler's log.
       <ForePassProject Condition="$(ForePassProject.StartsWith('..'))">outside/$(MSBuildProjectName)</ForePassProject>
       <ForePassLogFolder>/work/out/$(ForePassProject)</ForePassLogFolder>
       <ErrorLog>$(ForePassLogFolder)/$(TargetFramework).sarif,version=2.1</ErrorLog>
+    </PropertyGroup>
+    <!-- A warning level below 4 hides analyzer findings of the Info severity, and 0 hides every analyzer warning.
+         The SDK's default is higher, so the floor changes nothing for a project that keeps it (#541). -->
+    <PropertyGroup>
+      <WarningLevel Condition="'$(WarningLevel)' != '' and $(WarningLevel) &lt; 4">4</WarningLevel>
     </PropertyGroup>
     <MakeDir Directories="$(ForePassLogFolder)" />
   </Target>

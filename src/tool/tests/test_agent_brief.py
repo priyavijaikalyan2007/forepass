@@ -167,7 +167,7 @@ _OWN_PREFIXES = (
     "forepass.", "cloud-run.", "compose.", "dependabot-coverage.", "freemarker.", "freemarker-template.", "velocity.",
     "velocity-template.", "jinja.", "nunjucks.", "handlebars.", "ejs-lint.", "java-properties.", "java-services.",
     "jacoco.", "jazzer.", "pit.", "keycloak-version.", "maven-build.", "plpgsql_check.", "archunit.", "jdeps.",
-    "osv-scanner.", "dependency-check.", "dotnet.analyzer-", "ruff.unsupported-",
+    "osv-scanner.", "dependency-check.", "dotnet.analyzer-", "dotnet.generated-", "ruff.unsupported-",
 )
 _REPOSITORY = Path(__file__).resolve().parents[3]
 

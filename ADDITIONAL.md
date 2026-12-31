@@ -30,6 +30,8 @@ Anything that uses the network is opt-in.
 
 A build of a target runs the target's own code, so it needs the user's consent too. The grant `dotnet = "offline"` consents to the .NET build and keeps the network off (#537). A grant of `restore` consents to both.
 
+A target's setting that disables a whole tool or analyzer does not apply, since it hides every finding (#541). A target's setting for one rule applies, and the report shows it as a note.
+
 Write specs about "the user", the person or team that runs ForePass. Do not frame them around "the owner".
 When the right behavior is unclear, let the user decide through a setting. Choose a default that respects what the user already wrote.
 

@@ -17,6 +17,8 @@ using System.Resources;
 
 namespace Corpus.Resources;
 
+// The resource builder marks its class as generated, which Security Code Scan and Roslynator skip (#541).
+// ruleid: dotnet:dotnet.generated-code
 [GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "17.0.0.0")]
 internal static class Strings
 {

@@ -45,7 +45,9 @@ COPY descriptors /tmp/descriptors
 # rule, and the build never reports a Hidden rule, so the corpus inventory
 # reads this table (#540). The stub sits under /work/src, as a target's copy
 # does, so the build fails unless its log is where analyzers.targets puts it
-# (#542).
+# (#542). The image keeps the stub's log as /forepass/baseline.sarif. The runner
+# compares each project's log with it, to find the rules that a target's
+# configuration hides (#541).
 RUN set -eux; \
     stub=/work/src/ForePassStub; \
     mkdir -p /work/out /forepass/fallback "${stub}"; \
@@ -105,6 +107,7 @@ RUN set -eux; \
         echo "The stub wrote no log at ${log}. analyzers.targets is not applied." >&2; \
         exit 1; \
     fi; \
+    cp "${log}" /forepass/baseline.sarif; \
     HOME=/tmp dotnet build /tmp/descriptors/Descriptors.csproj -o /tmp/descriptors-bin; \
     HOME=/tmp dotnet /tmp/descriptors-bin/Descriptors.dll /tmp/analyzers.txt "${log}" \
         > /forepass/rule-defaults.tsv; \

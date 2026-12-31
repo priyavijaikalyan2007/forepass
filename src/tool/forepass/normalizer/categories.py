@@ -1577,8 +1577,9 @@ def _dotnet_category(rule_id: str) -> str | None:
     if rule_id.startswith("RCS"):
         return _MAINTAINABILITY
     # The runner turns on the security CA rules and Security Code Scan. A
-    # disabled-rule finding reports a security rule that the target turned off.
-    if rule_id.startswith(("SCS", "CA")) or rule_id == "dotnet.analyzer-disabled":
+    # disabled-rule finding reports a security rule that the target turned off,
+    # and a generated-code finding reports code that Security Code Scan skipped.
+    if rule_id.startswith(("SCS", "CA")) or rule_id in ("dotnet.analyzer-disabled", "dotnet.generated-code"):
         return _CODE_SECURITY
     return None
 
