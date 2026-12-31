@@ -125,7 +125,8 @@ def test_two_tokens_in_one_file_keep_their_fingerprints_when_a_line_is_added_abo
     assert before == after
     assert len(set(before.values())) == 2
     # A new token above both gives one new fingerprint and keeps the other two.
-    output = "\n".join([_github_record(1, "ghp_tokenC"), _github_record(5, "ghp_tokenA"), _github_record(8, "ghp_tokenB")])
+    records = [_github_record(1, "ghp_tokenC"), _github_record(5, "ghp_tokenA"), _github_record(8, "ghp_tokenB")]
+    output = "\n".join(records)
     log = sarif.build_log("trufflehog", trufflehog_sarif.to_findings(output, mount_prefix="/scan"))
     added = {item["partialFingerprints"][sarif.FINGERPRINT_KEY] for item in log["runs"][0]["results"]}
     assert set(before.values()) < added and len(added) == 3
@@ -198,6 +199,25 @@ def test_a_strict_mode_turns_off_the_tool_comments(tmp_path: Path, mode: str) ->
     argv = _argv_in_mode(tmp_path, mode)
     assert all(flag in argv for flag in ['--no-ignore-tag'])
 
+
+@pytest.mark.parametrize(("raw", "kept"), [
+    ({}, True),
+    ({"trufflehog_word_filter": "keep"}, True),
+    ({"trufflehog_word_filter": "drop"}, False),
+    # A grant verifies each secret, and a secret that fails its check is still unverified, so the setting holds.
+    ({"network": {"trufflehog": "bridge"}}, True),
+])
+def test_the_word_filter_setting_keeps_the_findings_that_the_word_lists_would_drop(
+        tmp_path: Path, raw: dict, kept: bool) -> None:
+    fake = _FakeCommandRunner(process.CommandResult(exit_code=0, stdout="", stderr=""))
+    runner = trufflehog.TruffleHogRunner(lock=_LOCK, config=configuration.Configuration(raw=raw), command_runner=fake)
+    runner.run(_context(tmp_path))
+    assert ("--results=verified,unknown,unverified,filtered_unverified" in fake.argv) is kept
+
+
+def test_any_other_word_filter_value_stops_the_run() -> None:
+    with pytest.raises(ForePassError, match="trufflehog_word_filter"):
+        configuration.Configuration(raw={"trufflehog_word_filter": "maybe"}).trufflehog_word_filter()
 
 
 def test_the_documented_grant_gives_the_bridge_network_and_verification(tmp_path: Path) -> None:

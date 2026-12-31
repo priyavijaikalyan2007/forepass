@@ -109,6 +109,9 @@ SPOTBUGS_EFFORTS = ("min", "default", "max")
 # How a run exits when a check waits for a setting that the user has not written, such as a network grant: "exit-4",
 # the default, or "exit-0". The user chose exit status 4 and a setting on 29 December 2026.
 UNCONFIGURED_CHECKS = ("exit-4", "exit-0")
+# Whether ForePass keeps an unverified TruffleHog finding whose secret holds a word of TruffleHog's word lists: "keep",
+# the default, or "drop". The user chose a setting that keeps them on 31 December 2026 (#532).
+TRUFFLEHOG_WORD_FILTER = ("keep", "drop")
 _SPOTBUGS_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
 # An Error Prone check name, such as "ReturnValueIgnored", and a Java package name, such as "org.example".
 _ERRORPRONE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,99}")
@@ -322,6 +325,8 @@ _SETTINGS: dict[str, SettingSpec] = {
     "compose_hardening": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     # Whether a check that waits for a setting gives exit status 4. The target decides, as for inline suppressions.
     "unconfigured_checks": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
+    # Whether TruffleHog's word lists hide an unverified finding. The target decides, as for inline suppressions.
+    "trufflehog_word_filter": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,
@@ -1612,6 +1617,18 @@ class Configuration:
         """
         return _as_choice("unconfigured_checks", self.raw.get("unconfigured_checks", "exit-4"), UNCONFIGURED_CHECKS)
 
+    def trufflehog_word_filter(self) -> str:
+        """Returns whether TruffleHog's word lists hide an unverified finding: "keep", the default, or "drop".
+
+        TruffleHog drops an unverified finding whose secret holds a word of its lists, such as `webhook`. With no
+        network, each finding is unverified, so "keep" asks TruffleHog to report them too.
+
+        Raises:
+            ForePassError: If the value is neither.
+        """
+        return _as_choice("trufflehog_word_filter", self.raw.get("trufflehog_word_filter", "keep"),
+                          TRUFFLEHOG_WORD_FILTER)
+
     def network_mode(self, tool_id: str) -> str:
         """Returns the mode that the per-target configuration grants a tool, in lower case, or "" for none.
 
@@ -2072,6 +2089,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "note_categories": lambda key, value: _as_note_categories(key, value),
     "compose_hardening": lambda key, value: _as_compose_hardening(key, value),
     "unconfigured_checks": lambda key, value: _as_choice(key, value, UNCONFIGURED_CHECKS),
+    "trufflehog_word_filter": lambda key, value: _as_choice(key, value, TRUFFLEHOG_WORD_FILTER),
     "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
     "freemarker_output_format": lambda key, value: _as_freemarker_format(key, value),
     "java_build_command": lambda key, value: _as_java_build_command(key, value),

@@ -193,6 +193,15 @@ def test_a_check_setting_is_true_by_default_and_takes_only_a_boolean(key: str) -
         configuration.merge_layers([(configuration.Layer.TARGET, {key: "no"})])
 
 
+def test_the_word_filter_of_trufflehog_keeps_by_default_and_a_file_must_name_a_choice() -> None:
+    assert configuration.Configuration(raw={}).trufflehog_word_filter() == "keep"
+    merged = configuration.merge_layers([(configuration.Layer.GLOBAL, {"trufflehog_word_filter": "drop"}),
+                                         (configuration.Layer.TARGET, {"trufflehog_word_filter": "keep"})])
+    assert merged["trufflehog_word_filter"] == "keep"
+    with pytest.raises(ForePassError, match="trufflehog_word_filter"):
+        configuration.merge_layers([(configuration.Layer.TARGET, {"trufflehog_word_filter": "maybe"})])
+
+
 def test_unconfigured_checks_defaults_to_exit_4() -> None:
     assert configuration.Configuration(raw={}).unconfigured_checks() == "exit-4"
     assert configuration.Configuration(raw={"unconfigured_checks": "exit-0"}).unconfigured_checks() == "exit-0"

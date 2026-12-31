@@ -34,6 +34,11 @@
 # "required" keeps the KICS severity, so it can fail a run.
 # compose_hardening = "advice"
 
+# Whether to keep an unverified TruffleHog finding whose secret holds a word of
+# TruffleHog's word lists, such as "webhook". "keep", the default, reports it.
+# "drop" lets TruffleHog drop it.
+# trufflehog_word_filter = "keep"
+
 # The template settings describe your templates. template_files gives the engine
 # of a template whose extension names none. The other three list the tags,
 # filters, and Jinja tests that your application adds. The lists join across

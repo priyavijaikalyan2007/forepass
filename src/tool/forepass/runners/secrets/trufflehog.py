@@ -17,8 +17,10 @@ TruffleHog detects committed secrets. This runner runs the digest-pinned image
 from tools.lock against the target folder, in a hardened container, and converts
 the output to SARIF. Verification contacts provider hosts, so it needs network
 access. The default is no network, in which case the runner disables
-verification. The runner never fails hard when the runtime is missing; it
-reports a skip so the run can continue and the report can record it.
+verification. TruffleHog drops an unverified finding whose secret holds a word
+of its lists, and the setting `trufflehog_word_filter` keeps such findings by
+default. The runner never fails hard when the runtime is missing. It reports a
+skip, so the run can continue and the report can record it.
 """
 
 from forepass.core import container, process, sarif, tool_lock
@@ -26,6 +28,10 @@ from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions, scan_inputs
 from forepass.runners.secrets import trufflehog_sarif
+
+# The results that TruffleHog writes when the word filter keeps its findings: its default three, and the unverified
+# findings that its word lists would drop.
+KEEP_FILTERED_RESULTS = "--results=verified,unknown,unverified,filtered_unverified"
 
 
 class TruffleHogRunner:
@@ -106,6 +112,10 @@ class TruffleHogRunner:
         ]
         if network == container.NETWORK_NONE:
             tool_args.append("--no-verification")
+        if self._config.trufflehog_word_filter() == "keep":
+            # TruffleHog drops an unverified finding whose secret holds a word of its lists, so a scan with no network
+            # would hide a real webhook URL. The setting keeps them (#532).
+            tool_args.append(KEEP_FILTERED_RESULTS)
         if not base.honors_tool_comments(context):
             # A stricter inline mode reports a secret on a `trufflehog:ignore` line.
             tool_args.append("--no-ignore-tag")

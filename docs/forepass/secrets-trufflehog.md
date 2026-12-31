@@ -88,6 +88,22 @@ per-target configuration. Only the per-target file may grant the network.
 trufflehog = "bridge"
 ```
 
+## Findings that TruffleHog's word lists would drop
+
+TruffleHog drops an unverified finding whose secret holds a word of its word
+lists, such as `webhook` or `discord`. Without the network, each finding is
+unverified. So TruffleHog alone would never report a real Discord webhook URL,
+since the URL holds those words.
+
+ForePass keeps such findings by default, with the setting
+`trufflehog_word_filter`. It takes `"keep"`, the default, or `"drop"`, which
+lets TruffleHog drop them. A network grant does not change this. A secret
+that fails its check, such as a revoked key, stays unverified.
+
+```toml
+trufflehog_word_filter = "drop"
+```
+
 ## Exit status
 
 A verified secret is a finding at the high level, so it makes the run exit with

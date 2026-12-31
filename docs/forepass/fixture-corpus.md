@@ -110,7 +110,7 @@ Opengrep rules of ForePass. It also covers ForePass's own two rules, which
 report a suppression comment and a file that hides findings.
 
 Each plugin of detect-secrets and each rule of gitleaks has a planted secret.
-So do 827 of the 871 detector names of TruffleHog. The other 44 check a value
+So do 835 of the 871 detector names of TruffleHog. The other 36 check a value
 in ways that a drawn line does not meet yet. A private key and a JSON file of
 credentials are two of them. Their cases, and the cases for C# and
 TypeScript, follow. Until then, the command exits with status 3 and lists

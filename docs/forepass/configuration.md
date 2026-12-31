@@ -217,6 +217,7 @@ This rule stops one global file from widening access to every target.
 | `note_categories` | Limit | Global or per-target | The per-target value replaces the global value |
 | `compose_hardening` | Limit | Global or per-target | The per-target value replaces the global value |
 | `unconfigured_checks` | Limit | Global or per-target | The per-target value replaces the global value |
+| `trufflehog_word_filter` | Limit | Global or per-target | The per-target value replaces the global value |
 
 `min_tool_age_days` sets the age that a Gradle release's signature needs, from
 7 days by default. The build scripts of the images read no setting, so each
@@ -598,6 +599,11 @@ java_build_maven_config = "drop"
 java_build_skip_plugins = true
 java_build_gradle_version = "8.14.9"
 ```
+
+The setting `trufflehog_word_filter` decides whether ForePass keeps an
+unverified TruffleHog finding whose secret holds a word of TruffleHog's word
+lists. `"keep"`, the default, reports it. `"drop"` lets TruffleHog drop it.
+See [Secrets scanning with TruffleHog](secrets-trufflehog.md).
 
 The setting `compose_hardening` sets the level of a KICS finding about an absent Compose setting, per decision D39. An example is a service with no health check. The default, `"advice"`, makes it a note. `"required"` keeps the
 KICS severity, so a missing `cap_drop` fails a run. See

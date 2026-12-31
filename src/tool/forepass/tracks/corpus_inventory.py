@@ -37,7 +37,7 @@ from pathlib import Path
 from forepass.core import configuration, container, process, resources, safe_yaml, tool_lock
 from forepass.runners import suppression_comments
 from forepass.runners.code_security import ruff, ruff_json
-from forepass.runners.secrets import detect_secrets_sarif
+from forepass.runners.secrets import detect_secrets_sarif, trufflehog
 from forepass.tracks import corpus_gitleaks, corpus_trufflehog
 
 # The Opengrep languages of each corpus folder.
@@ -150,7 +150,8 @@ class Inventory:
     def trufflehog_findings(self, folder: Path, files: dict[str, str]) -> list[corpus_trufflehog.Finding] | None:
         """Writes the files into an empty folder, scans it with the pinned TruffleHog, and returns its findings.
 
-        The scan runs offline, with no verification, as ForePass's own run of TruffleHog does.
+        The scan runs offline, with no verification, and keeps the findings that TruffleHog's word lists would drop,
+        as ForePass's own run of TruffleHog does with its default settings.
 
         Returns:
             The name of the detector, the file, and the line of each finding, or None when the scan failed.
@@ -163,7 +164,8 @@ class Inventory:
         locked = self._lock.get("trufflehog")
         argv = container.build_run_command(
             runtime=self._runtime, image=locked.source or locked.digest,
-            command=["filesystem", _SCAN_MOUNT, "--json", "--no-update", "--no-verification"],
+            command=["filesystem", _SCAN_MOUNT, "--json", "--no-update", "--no-verification",
+                     trufflehog.KEEP_FILTERED_RESULTS],
             mounts=[container.Mount(source=folder.resolve(), target=_SCAN_MOUNT, read_only=True)],
             network=container.NETWORK_NONE,
         )

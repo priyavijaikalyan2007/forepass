@@ -231,7 +231,8 @@ def test_a_scan_of_draws_runs_offline_on_a_read_only_folder_of_the_files(tmp_pat
     argv = image.calls[0]
     assert argv[argv.index("--network") + 1] == "none"
     assert any(item.endswith(":/scan:ro") or ("dst=/scan" in item and "readonly" in item) for item in argv), argv
-    assert argv[-5:] == ["filesystem", "/scan", "--json", "--no-update", "--no-verification"]
+    assert argv[-6:] == ["filesystem", "/scan", "--json", "--no-update", "--no-verification",
+                         "--results=verified,unknown,unverified,filtered_unverified"]
     # A folder that exists is refused, so no draw of an earlier attempt mixes into the scan.
     with pytest.raises(FileExistsError):
         inventory.trufflehog_findings(tmp_path / "draws", {})
