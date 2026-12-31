@@ -249,6 +249,31 @@ def test_a_web_config_finding_at_no_location_takes_the_file_and_line_from_its_me
         dotnet_sarif.to_findings(json.dumps(escape))
 
 
+def test_a_finding_about_the_whole_assembly_names_the_project_file_of_its_log(tmp_path: Path) -> None:
+    def log(rule: str) -> str:
+        return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [
+            {"ruleId": rule, "level": "warning", "message": {"text": "Mark assemblies with a neutral language."}}]}]})
+
+    target = tmp_path / "target"
+    for project in ("Web/Web.csproj", "Web.App/Web.App.csproj", "Twice/A/Twice.csproj", "Twice/B/Twice.csproj",
+                    "Lib/bin/Shadow.csproj"):
+        (target / project).parent.mkdir(parents=True, exist_ok=True)
+        (target / project).write_text("<Project />\n", encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    # A project name can hold a dot, and the framework part can be empty.
+    (out / "Web.App.net10.0.sarif").write_text(log("CA1824"), encoding="utf-8")
+    (out / "Web..sarif").write_text(log("CA1001"), encoding="utf-8")
+    # Two projects with one name, a project file in build output, and no project leave the project unknown.
+    (out / "Twice.net10.0.sarif").write_text(log("CA2000"), encoding="utf-8")
+    (out / "Shadow.net10.0.sarif").write_text(log("CA2213"), encoding="utf-8")
+    (out / "Gone.net10.0.sarif").write_text(log("CA1508"), encoding="utf-8")
+    findings = dotnet_sarif.to_findings_from_dir(out, source_root=target)
+    # The analyzer reports such a finding at no location, so it names the project with no line (#539).
+    assert sorted((item.rule_id, item.uri, item.start_line) for item in findings) == [
+        ("CA1001", "Web/Web.csproj", None), ("CA1824", "Web.App/Web.App.csproj", None)]
+
+
 def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}

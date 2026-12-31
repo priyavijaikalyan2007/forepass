@@ -149,6 +149,15 @@ alone. ForePass reads them from there. The message in your report keeps the
 rule's text and drops the quoted line, since the line can hold a value from the
 file.
 
+## Findings about the whole assembly
+
+An analyzer can report a finding about the whole assembly, with no file. For
+example, CA1824 reports an assembly that holds a strongly typed resource class
+and has no `NeutralResourcesLanguage` attribute. The build writes one log for
+each project, so ForePass names the project file of that log, with no line.
+When two project files share the project's name, ForePass cannot tell which one
+the log belongs to, and it drops such a finding.
+
 ## Razor files
 
 The .NET SDK compiles `.razor` and `.cshtml` files into C# at build time, so

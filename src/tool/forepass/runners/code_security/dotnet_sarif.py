@@ -49,6 +49,8 @@ _SARIF_LEVELS = {"error", "warning", "note"}
 _CATEGORY_MAP = categories.CategoryMap()
 
 _LABEL = "A SARIF log of the compiler"
+_PROJECT_SUFFIXES = frozenset({".csproj", ".vbproj", ".fsproj"})
+_BUILD_OUTPUT = frozenset({"bin", "obj"})
 # Security Code Scan reports a Web.config or an .aspx finding at no location, and names the file and line in its
 # message, such as "Request validation has been disabled in /work/src/Web.config(4): <pages ... />." (#538).
 _FILE_IN_MESSAGE = re.compile(r"^(?P<head>.+?) in (?P<path>/\S.*?)\((?P<line>[1-9][0-9]{0,8})\): ")
@@ -86,6 +88,7 @@ def to_findings_from_dir(
     """
     if not directory.is_dir():
         return []
+    projects = _project_files(source_root)
     seen: set[tuple[str, str, int | None]] = set()
     findings: list[sarif.Finding] = []
     for path in sorted(directory.glob("*.sarif")):
@@ -95,7 +98,8 @@ def to_findings_from_dir(
                 raise base.UnreadableOutput(f"{_LABEL} is not a regular file under the size cap.")
             text = path.read_text(encoding="utf-8")
             read = to_findings(
-                text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories
+                text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories,
+                project=_project_of(path.name, projects),
             )
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             if unreadable is not None:
@@ -115,6 +119,7 @@ def to_findings(
     mount_prefix: str = "/work/src",
     honor_in_source: bool = True,
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
+    project: str | None = None,
 ) -> list[sarif.Finding]:
     """Converts one compiler SARIF document into findings.
 
@@ -127,6 +132,8 @@ def to_findings(
         mount_prefix: The container path to strip from each file path.
         honor_in_source: Whether to drop a result that the source suppressed.
         note_categories: The categories reported as notes.
+        project: The target-relative project file that the log belongs to, which a result with no location names,
+            or None to drop such a result.
 
     Returns:
         The kept findings.
@@ -140,7 +147,7 @@ def to_findings(
         for result in sarif_input.results_of(run, _LABEL):
             if honor_in_source and sarif.suppressed_in_source(result):
                 continue
-            finding = _finding_from_result(result, mount_prefix, levels, note_categories)
+            finding = _finding_from_result(result, mount_prefix, levels, note_categories, project)
             if finding is not None:
                 findings.append(finding)
     return findings
@@ -184,7 +191,8 @@ def enabled_rules(text: str) -> frozenset[str]:
 
 
 def _finding_from_result(
-    result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str]
+    result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str],
+    project: str | None = None,
 ) -> sarif.Finding | None:
     """Builds a finding from one result, or None when it is dropped or names no file.
 
@@ -200,7 +208,7 @@ def _finding_from_result(
     location = sarif_input.physical_location(result, _LABEL)
     uri = sarif_input.artifact_uri(location, _LABEL) if location is not None else None
     if location is None or uri is None:
-        return _finding_from_message(result, rule_id, mount_prefix, level)
+        return _finding_from_message(result, rule_id, mount_prefix, level, project)
     return sarif.Finding(
         rule_id=rule_id,
         message=sarif_input.message_text(result, _LABEL) or rule_id,
@@ -210,17 +218,23 @@ def _finding_from_result(
     )
 
 
-def _finding_from_message(result: dict, rule_id: str, mount_prefix: str, level: str) -> sarif.Finding | None:
-    """Builds a finding from a result with no location whose message names a file of the target, or returns None.
+def _finding_from_message(result: dict, rule_id: str, mount_prefix: str, level: str,
+                          project: str | None = None) -> sarif.Finding | None:
+    """Builds a finding from a result with no location, or returns None.
 
-    The message keeps only its text before the file, since the rest quotes the file's line, which can hold a value.
+    A message that names a file of the target gives that file and line. The message keeps only its text before the
+    file, since the rest quotes the file's line, which can hold a value. Any other result is about the whole
+    assembly, such as CA1824, so it names the project file of its log with no line (#539).
 
     Raises:
         base.UnreadableOutput: If the path that the message names leaves the target.
     """
-    match = _FILE_IN_MESSAGE.match(sarif_input.message_text(result, _LABEL) or "")
+    text = sarif_input.message_text(result, _LABEL) or ""
+    match = _FILE_IN_MESSAGE.match(text)
     if match is None or not match.group("path").startswith(mount_prefix.rstrip("/") + "/"):
-        return None
+        if project is None:
+            return None
+        return sarif.Finding(rule_id=rule_id, message=text or rule_id, uri=project, start_line=None, level=level)
     return sarif.Finding(
         rule_id=rule_id,
         message=f"{match.group('head')}.",
@@ -228,6 +242,31 @@ def _finding_from_message(result: dict, rule_id: str, mount_prefix: str, level: 
         start_line=int(match.group("line")),
         level=level,
     )
+
+
+def _project_files(source_root: Path | None) -> dict[str, list[str]]:
+    """Returns the target-relative project files under a root, by the project's name, outside build output."""
+    projects: dict[str, list[str]] = {}
+    if source_root is None or not source_root.is_dir():
+        return projects
+    for path in sorted(source_root.rglob("*.*proj")):
+        relative = path.relative_to(source_root)
+        if path.suffix in _PROJECT_SUFFIXES and not _BUILD_OUTPUT & set(relative.parts[:-1]):
+            projects.setdefault(path.stem, []).append(relative.as_posix())
+    return projects
+
+
+def _project_of(log_name: str, projects: dict[str, list[str]]) -> str | None:
+    """Returns the project file of a log, which the build names "<project>.<framework>.sarif", or None.
+
+    A project name can hold a dot, so the longest name that starts the log's name wins. Two project files with that
+    name leave the log's project unknown.
+    """
+    names = [name for name in projects if log_name.startswith(f"{name}.")]
+    if not names:
+        return None
+    paths = projects[max(names, key=len)]
+    return paths[0] if len(paths) == 1 else None
 
 
 def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str]) -> str | None:
