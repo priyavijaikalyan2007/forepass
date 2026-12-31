@@ -9,6 +9,7 @@
 # PURPOSE: Lists the rules that each tool enables, in ForePass's form, so the corpus report names each rule with no
 #          case (#301).
 # RELATES: [[ForePassFixtureCorpus]] [[ForePassBanditRunner]] [[ForePassEslintRunner]] [[ForePassRuffRunner]]
+#          [[ForePassSuppressionComments]]
 # FLOW: corpus run -> inventory(language, tool) -> the pinned image's own list, or ForePass's rule files
 # SECURITY: Each image runs offline and read-only, as the user, with no mount but ForePass's own files.
 
@@ -17,8 +18,9 @@
 A tool's own image lists its rules where it can, so the list follows the
 pinned version: Bandit's `--help` names its tests, and ESLint prints the
 resolved config of ForePass. Ruff runs the rules of `ruff.LOGIC_RULES`, and
-Opengrep runs the rule files under `rules/opengrep`. A tool with no inventory
-yet gives None, and the report says so.
+Opengrep runs the rule files under `rules/opengrep`. ForePass's own finder of
+suppressions has two rules, one for a comment and one for a file. A tool with
+no inventory yet gives None, and the report says so.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ import re
 from pathlib import Path
 
 from forepass.core import configuration, container, process, resources, safe_yaml, tool_lock
+from forepass.runners import suppression_comments
 from forepass.runners.code_security import ruff, ruff_json
 
 # The Opengrep languages of each corpus folder.
@@ -71,6 +74,9 @@ class Inventory:
                     [f"ruff.{code}" for code in ruff.LOGIC_RULES] + [ruff_json.UNSUPPORTED_SYNTAX_RULE])
             elif tool == "opengrep":
                 self._cache[key] = opengrep_rules(language)
+            elif tool == suppression_comments.TOOL_ID:
+                # ForePass's own finder reads each file of each language, for a comment or a file that hides findings.
+                self._cache[key] = frozenset({suppression_comments.RULE_ID, suppression_comments.FILE_RULE_ID})
             else:
                 self._cache[key] = None
         return self._cache[key]

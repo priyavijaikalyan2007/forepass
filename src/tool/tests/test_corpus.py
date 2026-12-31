@@ -87,6 +87,26 @@ def test_an_annotation_at_the_end_of_a_file_names_no_line(tmp_path: Path) -> Non
         corpus.read_cases(tmp_path)
 
 
+def test_a_file_annotation_names_the_file_as_line_0_and_leaves_the_next_line_alone(tmp_path: Path) -> None:
+    (tmp_path / ".bandit").write_text(
+        "# ruleid: bandit:bandit.B101\n# file-ruleid: forepass:forepass.suppression-file\nskips = B101\n",
+        encoding="utf-8")
+    (tmp_path / "base.json").write_text('{"note": "file-ok: forepass:forepass.suppression-file"}\n', encoding="utf-8")
+    assert corpus.read_cases(tmp_path) == [
+        corpus.Case(".bandit", 0, "forepass", "forepass.suppression-file", True),
+        corpus.Case(".bandit", 3, "bandit", "bandit.B101", True),
+        corpus.Case("base.json", 0, "forepass", "forepass.suppression-file", False),
+    ]
+
+
+def test_a_finding_with_no_line_matches_a_file_annotation() -> None:
+    cases = [corpus.Case(".bandit", 0, "forepass", "forepass.suppression-file", True)]
+    hits = [corpus.Hit("forepass", "forepass.suppression-file", ".bandit", 0)]
+    rules = frozenset({"forepass.suppression-file"})
+    outcome = corpus.compare("python", cases, hits, {"forepass": "RAN"}, lambda _language, _tool: rules)
+    assert (outcome.missed, outcome.unexpected) == ([], [])
+
+
 def test_a_word_that_only_ends_in_ruleid_is_no_annotation(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("# myruleid: bandit:bandit.B602\nx = 1\n", encoding="utf-8")
     assert corpus.read_cases(tmp_path) == []
@@ -268,6 +288,7 @@ def test_the_inventory_reads_bandit_and_eslint_from_their_images_offline() -> No
     assert inventory("typescript", "bandit") == frozenset() and inventory("python", "eslint") == frozenset()
     assert "ruff.unsupported-syntax" in inventory("python", "ruff")
     assert inventory("python", "trufflehog") is None
+    assert inventory("csharp", "forepass") == frozenset({"forepass.suppression-comment", "forepass.suppression-file"})
     assert all("--network" in call and "none" in call for call in images.calls)
     # Each answer is cached, so a second question starts no container.
     calls = len(images.calls)

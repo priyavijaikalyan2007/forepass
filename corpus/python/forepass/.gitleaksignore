@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: eceec5a6-4ed0-4cfa-a633-51735e8eed32
+# Created: 2026
+
+# A gitleaks ignore file. ForePass applies none, so this one hides no finding (#300).
+# file-ruleid: forepass:forepass.suppression-file
+
+forepass/comments.py:generic-api-key:20

@@ -6,6 +6,8 @@
 # Created: 2026
 
 # The project of the Python 3.7 cases. Ruff checks the folder for the version that it declares (#300).
+# It holds only a setting that describes the project, so ForePass reports no settings file.
+# file-ok: forepass:forepass.suppression-file
 
 [project]
 name = "old-python"

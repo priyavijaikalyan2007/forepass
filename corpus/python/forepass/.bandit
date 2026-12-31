@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 07ab1680-b29a-4f67-8702-80f5460164fe
+# Created: 2026
+
+# A Bandit ignore file. ForePass passes its own ini file, so this one skips no test (#300).
+# file-ruleid: forepass:forepass.suppression-file
+
+[bandit]
+skips = B101,B105

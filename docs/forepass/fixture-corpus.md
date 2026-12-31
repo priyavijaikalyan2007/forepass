@@ -57,6 +57,9 @@ def run_list(arguments):
   line.
 - One comment can name several rules, separated by commas. Several comment
   lines can stand above one line.
+- `file-ruleid:` and `file-ok:` name the file itself, for a finding with no
+  line. ForePass reports a tool's ignore file this way. The annotation can
+  stand anywhere in the file, such as in a string of a JSON file.
 
 The form follows the test comments of Opengrep and Semgrep. It adds the tool's
 name, because TruffleHog, gitleaks, and detect-secrets all name their rules
@@ -99,9 +102,10 @@ A future `forepass tools upgrade` runs the same check with a candidate
 ## Coverage today
 
 The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
-Opengrep rules of ForePass. The cases for the secret scanners, for ForePass's
-own rules, and for C# and TypeScript follow. Until then, the command exits
-with status 3 and lists each rule that has no case.
+Opengrep rules of ForePass. It also covers ForePass's own two rules, which
+report a suppression comment and a file that hides findings. The cases for
+the secret scanners, and for C# and TypeScript, follow. Until then, the
+command exits with status 3 and lists each rule that has no case.
 
 ## Exemptions
 

@@ -68,7 +68,11 @@ EXIT_INCOMPLETE = 3
 # A file with this marker in its first lines runs only in the full set, such as the case of an uncommon provider.
 _FULL_ONLY = re.compile(r"(?<![\w-])corpus-set:\s*full\b")
 _MARKER_LINES = 20
-_ANNOTATION = re.compile(r"(?<![\w-])(ruleid|ok):\s*([\w-]+:[^\s,]+(?:\s*,\s*[\w-]+:[^\s,]+)*)")
+# An annotation names the next line that holds none. One that starts with "file-" names the file itself, as line 0,
+# for a finding with no line, such as a tool's ignore file. A rule never holds a quote, so JSON can carry one.
+_ANNOTATION = re.compile(
+    r"(?<![\w-])(file-)?(ruleid|ok):\s*([\w-]+:[^\s,\"']+(?:\s*,\s*[\w-]+:[^\s,\"']+)*)"
+)
 _LARGEST_FILE = 1_000_000
 
 
@@ -192,9 +196,12 @@ def read_cases(folder: Path) -> list[Case]:
             found = list(_ANNOTATION.finditer(text))
             if found:
                 for match in found:
-                    for item in match.group(2).split(","):
+                    for item in match.group(3).split(","):
                         tool, rule = item.strip().split(":", 1)
-                        pending.append((tool, rule, match.group(1) == "ruleid"))
+                        if match.group(1):
+                            cases.append(Case(relative, 0, tool, rule, match.group(2) == "ruleid"))
+                        else:
+                            pending.append((tool, rule, match.group(2) == "ruleid"))
                 continue
             cases += [Case(relative, number, tool, rule, defective) for tool, rule, defective in pending]
             pending = []

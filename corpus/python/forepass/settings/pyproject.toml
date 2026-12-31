@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 5d88da49-9d64-464a-8e74-87ebb9929e59
+# Created: 2026
+
+# A project whose Ruff settings hide F821. ForePass drops the setting, so the rule still runs (#300).
+# file-ruleid: forepass:forepass.suppression-file
+
+[project]
+name = "hidden-rules"
+version = "1.0"
+
+[tool.ruff.lint]
+ignore = ["F821"]

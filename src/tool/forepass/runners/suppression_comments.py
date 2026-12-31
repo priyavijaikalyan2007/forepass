@@ -49,7 +49,7 @@ from forepass.runners.scan_scope import ScanScope
 
 RULE_ID = "forepass.suppression-comment"
 FILE_RULE_ID = "forepass.suppression-file"
-_TOOL_ID = "forepass"
+TOOL_ID = "forepass"
 _MAX_FILE_BYTES = 2 * 1024 * 1024
 _BINARY_PROBE_BYTES = 8192
 
@@ -460,7 +460,7 @@ class SuppressionCommentRunner:
     @property
     def tool_id(self) -> str:
         """Returns the tool identifier, ForePass itself."""
-        return _TOOL_ID
+        return TOOL_ID
 
     def run(self, context: base.RunnerContext) -> base.RunnerResult:
         """Reads each text file in the target and reports its suppression comments."""
@@ -470,7 +470,7 @@ class SuppressionCommentRunner:
             folders = self._javac_pass_folders(context)
         except ForePassError as error:
             return base.RunnerResult(
-                tool_id=_TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None,
+                tool_id=TOOL_ID, status=base.RunnerStatus.SKIPPED, sarif=None,
                 message=f"The suppression comment check did not run: {error}",
             )
         left_out = 0
@@ -498,7 +498,7 @@ class SuppressionCommentRunner:
             if not javac_pass and relative.lower().endswith(".java"):
                 left_out += len(_findings_for(relative, lines, True)) - len(found)
             findings.extend(found)
-        log = sarif.build_log(_TOOL_ID, findings)
+        log = sarif.build_log(TOOL_ID, findings)
         message = f"ForePass found {len(findings)} suppression comment(s)."
         if left_out:
             message += (
@@ -506,7 +506,7 @@ class SuppressionCommentRunner:
                 " honors, in code that the pass does not compile. The setting errorprone_suppressions = \"everywhere\""
                 " counts them."
             )
-        return base.RunnerResult(tool_id=_TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
+        return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message)
 
     def _javac_pass_folders(self, context: base.RunnerContext) -> tuple[str, ...] | None:
         """Returns the target folders where the Error Prone pass's values count, or None for every folder."""
