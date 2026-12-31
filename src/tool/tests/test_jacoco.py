@@ -147,7 +147,7 @@ def test_a_named_report_an_excluded_module_and_a_bad_file_are_handled(tmp_path: 
     assert [uri for uri, *_ in _rows(result)] == ["coverage/all.xml"]
     assert "could not read 1 file(s), such as bad/target/site/jacoco/jacoco.xml" in result.message
     assert "names 1 report(s) that do not exist, such as nope.xml" in result.message
-    assert "left out 1 report(s) of modules outside the scan scope, such as old/target" in result.message
+    assert "skipped 1 report(s) of modules outside the scan scope, such as old/target" in result.message
 
 
 def test_a_finding_moves_off_a_folder_that_git_ignores(tmp_path: Path) -> None:

@@ -45,7 +45,7 @@ template_files = [
 ```
 
 Name only the files that the application runs through the engine. Eleventy
-can turn the engine off for Markdown, with `markdownTemplateEngine: false`, so
+can disable the engine for Markdown, with `markdownTemplateEngine: false`, so
 that an article can show `{{ }}` in a code sample. Such a file is not a
 template, and checking it as one gives false errors.
 

@@ -81,7 +81,7 @@ fails a run. A ShellCheck warning is a warning.
 
 ShellCheck reads a `.shellcheckrc` or `shellcheckrc` from the folder of each
 script and from each folder above it, and the nearest one applies. ForePass copies each such file of the target beside the scripts that it checks. The copy keeps only the settings that describe the scripts or add checks: `shell`, `source-path`, `external-sources`, `enable`, and `extended-analysis=full`. It
-drops `disable`, in every mode, so a target cannot turn a check off. An rc
+drops `disable`, in every mode, so a target cannot disable a check. An rc
 file with `disable` is a category 12 note, as [Configuration](configuration.md)
 describes. The runner's message in `summary.md` names the rc files it used.
 

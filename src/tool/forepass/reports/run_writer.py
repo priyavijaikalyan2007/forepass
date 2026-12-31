@@ -215,7 +215,7 @@ def file_kind_lines(detection: file_kinds.Detection | None) -> list[str]:
 def _pattern_lines(scope: ScanScope) -> list[str]:
     """Builds the scan scope lines for the `.forepassignore` files and the setting exclude_patterns."""
     if not (scope.ignore_files or scope.exclude_patterns):
-        return ["- No .forepassignore file or setting exclude_patterns leaves out a path."]
+        return ["- No .forepassignore file or setting exclude_patterns excludes a path."]
     sources = [escape.code(path) for path in scope.ignore_files]
     if scope.exclude_patterns:
         sources.append(f"the setting exclude_patterns ({len(scope.exclude_patterns)} pattern(s))")
@@ -234,7 +234,7 @@ def _slice_lines(inputs: run_record.RunInputs) -> list[str]:
     lines = [f"- The run covered a slice, with the command forepass {inputs.track}: {' and '.join(parts)}."]
     if "paths" in inputs.run_slice:
         lines.append(
-            f"- The tools reported {inputs.outside_slice} finding(s) outside the slice, and the run left them out."
+            f"- The tools reported {inputs.outside_slice} finding(s) outside the slice, and the run dropped them."
             " A run of the slice compares only with the last run of the same slice."
         )
     return lines
@@ -246,17 +246,17 @@ def _scope_lines(inputs: run_record.RunInputs) -> list[str]:
     lines = ["## Scan scope", ""]
     if scope.exclude_paths:
         excluded = ", ".join(escape.code(path) for path in scope.exclude_paths)
-        lines.append(f"- The setting exclude_paths and an output folder inside the target leave out: {excluded}.")
+        lines.append(f"- The setting exclude_paths and an output folder inside the target exclude: {excluded}.")
     else:
-        lines.append("- The setting exclude_paths and the output folder leave out nothing more.")
+        lines.append("- The setting exclude_paths and the output folder exclude nothing more.")
     lines += _pattern_lines(scope)
     lines.append(f"- Files that git ignores: {scope.ignored_state}. {_cell(scope.message)}")
-    lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run left them out.")
+    lines.append(f"- The tools reported {inputs.out_of_scope} finding(s) out of the scope, and the run dropped them.")
     lines += _slice_lines(inputs)
     if inputs.unmasked:
         lines.append(
-            f"- {inputs.unmasked} path(s) out of the scope were past the most that a container can hide, so the tools"
-            " that scan in a container read them. The run still left out their findings."
+            f"- {inputs.unmasked} path(s) out of the scope were past the most that a container can hide. So the tools"
+            " that scan in a container read them, and the run still dropped their findings."
         )
     lines.append("")
     if inputs.unread_settings:
@@ -340,6 +340,15 @@ def _completeness(result: base.RunnerResult) -> str:
     return "nothing to check" if result.no_input else "yes"
 
 
+def _item(label: str, message: str) -> list[str]:
+    """Builds a list item for a runner's message, with each paragraph past the first indented under it (#294)."""
+    first, *rest = escape.paragraphs(message)
+    lines = [f"- {label}: {_cell(first)}"]
+    for paragraph in rest:
+        lines += ["", f"  {_cell(paragraph)}"]
+    return lines
+
+
 def _cell(text: str) -> str:
     """Makes untrusted text safe for Markdown prose or one table cell (#524)."""
     return escape.text(text)
@@ -397,7 +406,7 @@ def _not_tested_markdown(
             "",
         ]
         for result in incomplete:
-            lines.append(f"- {result.tool_id} ({result.status.name}): {_cell(result.message)}")
+            lines += _item(f"{result.tool_id} ({result.status.name})", result.message)
             for label, items in (("file or folder", result.unchecked_paths), ("unit", result.unchecked_units)):
                 if items:
                     shown = sorted(items)[:_MAX_UNCHECKED]
@@ -415,15 +424,15 @@ def _not_tested_markdown(
             " checked.",
             "",
         ]
-        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in waiting]
+        lines += [line for result in waiting for line in _item(result.tool_id, result.message)]
         lines.append("")
     if chosen:
         lines += ["## Checks that your settings disable", ""]
-        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in chosen]
+        lines += [line for result in chosen for line in _item(result.tool_id, result.message)]
         lines.append("")
     if no_input:
         lines += ["## Checks with nothing to check", ""]
-        lines += [f"- {result.tool_id}: {_cell(result.message)}" for result in no_input]
+        lines += [line for result in no_input for line in _item(result.tool_id, result.message)]
         lines.append("")
     if examined is not None:
         lines += coverage_lines(examined, narrowed=narrowed)
@@ -481,7 +490,7 @@ def coverage_lines(examined: coverage.Coverage, *, narrowed: bool = False) -> li
             lines.append("")
         if narrowed:
             lines += [
-                "The run's scope leaves out some paths, which the summary lists under the scan scope. This report"
+                "The run's scope excludes some paths, which the summary lists under the scan scope. This report"
                 " counts none of them.",
                 "",
             ]

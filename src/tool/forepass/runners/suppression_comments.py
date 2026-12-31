@@ -502,7 +502,7 @@ class SuppressionCommentRunner:
         message = f"ForePass found {len(findings)} suppression comment(s)."
         if left_out:
             message += (
-                f" It left out {left_out} @SuppressWarnings annotation(s) whose values only the Error Prone pass"
+                f" It skipped {left_out} @SuppressWarnings annotation(s) whose values only the Error Prone pass"
                 " honors, in code that the pass does not compile. The setting errorprone_suppressions = \"everywhere\""
                 " counts them."
             )

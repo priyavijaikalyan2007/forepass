@@ -651,7 +651,7 @@ binary files.
 | dclint | `# dclint disable`, `# dclint disable-file`, and `# dclint disable-line`, with optional rule names | None. dclint reads each word after the comment as a rule name |
 | KICS | `# kics-scan ignore`, `# kics-scan ignore-line`, `# kics-scan ignore-block`, `# kics-scan disable=<id>`, and `# kics-scan enable=<id>` | None. KICS reads only the command |
 | djLint | `djlint:off` in a template, HTML, or Handlebars comment, with optional rule codes such as `T038` | None. djLint reads only the rule codes |
-| plpgsql_check | `@plpgsql_check_options:` in a function's comment, and a pragma that turns a check off, such as `plpgsql_check_pragma('disable:check')` | None for the comment options. For a pragma, the text after `--` on its line |
+| plpgsql_check | `@plpgsql_check_options:` in a function's comment, and a pragma that disables a check, such as `plpgsql_check_pragma('disable:check')` | None for the comment options. For a pragma, the text after `--` on its line |
 | Opengrep | `nosem`, `nosemgrep`, `noopengrep`, with an optional `: <RULE>` | The text after `--`. Without a rule list, any words |
 | ESLint | `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line`, and a rule comment such as `/* eslint rule: "off" */` | The text after `--`, as ESLint defines it |
 | TruffleHog | `trufflehog:ignore` | Any words after the marker |
@@ -756,8 +756,8 @@ Such a file only hides
 findings, with no trace in the code. ForePass applies none of them, in every
 mode. Each such file is a note of rule `forepass.suppression-file`, in
 category 12, so you can move its entries. To keep a finding out of the
-failures, add it to the [accepted-risk register](accepted-risks.md). To leave a
-path out, use a `.forepassignore` file, `exclude_patterns`, `exclude_paths`, or
+failures, add it to the [accepted-risk register](accepted-risks.md). To exclude a
+path, use a `.forepassignore` file, `exclude_patterns`, `exclude_paths`, or
 `.gitignore`, as [the scan scope](#the-scan-scope) describes.
 
 ### Settings files of each tool
@@ -870,7 +870,7 @@ git matches the patterns, so the syntax is exactly that of `.gitignore`.
 ForePass runs git in the same offline container as the check of the ignored
 files below. When git cannot run, the run scans the paths that the patterns
 name, and `summary.md` says why. The setting `scan_ignored_files` does not
-turn the patterns off.
+disable the patterns.
 
 ### Path prefixes and ignored files
 

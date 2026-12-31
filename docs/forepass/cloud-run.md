@@ -84,7 +84,7 @@ values for `run.googleapis.com/ingress`: `all`, `internal`, and
 requests from the internet.
 
 The invoker IAM check decides who can call it. The annotation
-`run.googleapis.com/invoker-iam-disabled: 'true'` turns the check off. With
+`run.googleapis.com/invoker-iam-disabled: 'true'` disables the check. With
 ingress `all` and the check off, anyone on the internet can call the service.
 The check reports a note, because a public site or an identity provider is
 public by design.

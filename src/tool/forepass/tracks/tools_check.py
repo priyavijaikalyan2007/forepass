@@ -451,18 +451,19 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
     since it can hold a host or a reason from the network. The rest is ForePass's own text.
     """
     lines = ["# Tools check", ""]
-    hosts = ", ".join(hosts_of(sources))
+    # Each host is a code span, so a list of hosts reads as data and not as one long sentence (#294).
+    hosts = [f"- `{host}`" for host in hosts_of(sources)]
     if stopped:
         lines += [
             "ForePass contacted no service, since the global file does not set `tools_check_network = true`."
-            " With it, the command reads these hosts: " + hosts + ".",
-            "",
+            " With it, the command reads these hosts:",
+            "", *hosts, "",
         ]
     else:
-        counts = "; ".join(f"{name}, {outcome.checked.get(name, 0)} {_UNITS.get(name, 'part(s)')}" for name in sources)
+        rows = [f"| {name} | {outcome.checked.get(name, 0)} {_UNITS.get(name, 'part(s)')} |" for name in sources]
         if "nvd_cpe" in outcome.checked:
-            counts += f"; NVD's search by CPE, {outcome.checked['nvd_cpe']} part(s)"
-        lines += [f"ForePass read {hosts}. It checked these: {counts}.", ""]
+            rows.append(f"| NVD's search by CPE | {outcome.checked['nvd_cpe']} part(s) |")
+        lines += ["ForePass read these hosts:", "", *hosts, "", "| Source | Checked |", "|---|---|", *rows, ""]
     lines += ["## What needs a look", ""]
     lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.items] or ["Nothing."]
     if outcome.reviewed:

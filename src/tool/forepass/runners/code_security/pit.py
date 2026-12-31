@@ -750,7 +750,7 @@ def vm_note(
         " closed."
     )
     if session.left_out:
-        note += f" The copy of the build left out {session.left_out} link(s) and special file(s)."
+        note += f" The copy of the build omitted {session.left_out} link(s) and special file(s)."
     pulled = [f"{name} ({digest})" for name, digest in sorted(set(images))]
     if pulled:
         shown = ", ".join(pulled[:_MAX_NAMED])

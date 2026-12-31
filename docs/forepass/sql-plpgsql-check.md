@@ -232,7 +232,7 @@ honors them. The modes `forepass` and `never` disable the comment options.
 
 ForePass cannot disable a pragma, because plpgsql_check reads it as a
 statement of the function. In every mode, each comment option and each
-pragma that turns a check off is a finding of rule
+pragma that disables a check is a finding of rule
 `forepass.suppression-comment`. A pragma that declares a type or a table hides
 nothing, so it is not one. A SQL comment after the pragma, on its line, is its
 reason.

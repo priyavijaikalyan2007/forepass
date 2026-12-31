@@ -383,7 +383,7 @@ class ImageGuard:
             return
         state = ("has no record of the folder that it was built from" if not label else
                  f"was built from another version of containers/{folder.name}/")
-        raise ImageStaleError(f"The image {image} {state}, so it may not be the tool that ForePass pins. A scan never"
+        raise ImageStaleError(f"The image {image} {state}. So it may not be the tool that ForePass pins. A scan never"
                               f" builds an image. {_build_hint(name)}")
 
     def build_label(self, runtime: str, image: str) -> str:

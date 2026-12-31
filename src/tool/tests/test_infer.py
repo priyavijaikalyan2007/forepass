@@ -156,7 +156,7 @@ def test_the_target_inferconfig_adds_checks_and_its_other_options_are_named(tmp_
         "starvation": True, "cost": True, "enable-issue-type": ["DEADLOCK"],
         "disable-issue-type": ["THREAD_SAFETY_VIOLATION"], "pulse-taint-sinks": [{"procedure": "exec"}],
     }
-    assert "turns on starvation, cost, DEADLOCK, pulse-taint-sinks" in result.message
+    assert "enables starvation, cost, DEADLOCK, pulse-taint-sinks" in result.message
     assert "does not use 6 option(s)" in result.message
     assert "racerd" in result.message
 
@@ -199,7 +199,7 @@ def test_issues_become_findings_with_rows_levels_and_target_paths(tmp_path: Path
         ("infer.PULSE_RESOURCE_LEAK", "b/src/main/java/q/B.java", 2, "note", "T08-12"),
         ("infer.PULSE_RESOURCE_LEAK", "b/src/main/java/q/B.java", 4, "note", "T08-12"),
     ]
-    assert "left out 2 finding(s) in generated code" in result.message
+    assert "dropped 2 finding(s) in generated code" in result.message
 
 
 def test_a_message_masks_string_literals_and_names_the_issue() -> None:

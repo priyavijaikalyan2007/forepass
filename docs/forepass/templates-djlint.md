@@ -63,7 +63,7 @@ names it.
 
 ## Comments
 
-djLint turns its checks off between `djlint:off` and `djlint:on`, in a comment
+djLint disables its checks between `djlint:off` and `djlint:on`, in a comment
 of any form: `{# djlint:off #}`, `<!-- djlint:off -->`,
 `{% comment %} djlint:off {% endcomment %}`, `{{!-- djlint:off --}}`, or
 `{{ /* djlint:off */ }}`. A comment can name rules, such as

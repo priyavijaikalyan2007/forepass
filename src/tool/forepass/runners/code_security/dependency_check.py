@@ -493,7 +493,7 @@ class DependencyCheckRunner:
             shutil.rmtree(scratch, ignore_errors=True)
             prepared = self._prepare(root, poms, archives, xml_files, scratch, context, gradle_files)
             if not prepared.jars:
-                return _result(base.RunnerStatus.RAN, _summary(prepared, []), prepared)
+                return _result(base.RunnerStatus.RAN, _summary(prepared, [], version=locked.version), prepared)
             cache.mkdir(parents=True, exist_ok=True)
             # The output folder may sit in the target's repository, so git ignores the data of a few hundred MB.
             ignore = cache / ".gitignore"
@@ -627,7 +627,8 @@ class DependencyCheckRunner:
         found = findings(report, prepared, root, self._config.dependency_check_level())
         unreadable = sorted({match["path"] for match in _ANALYSIS_FAILED.finditer(result.stdout + result.stderr)})
         outcome = Outcome(tuple(unreadable), stale, _modified(report))
-        return _result(base.RunnerStatus.RAN, _summary(prepared, found, outcome), prepared, found, outcome)
+        summary = _summary(prepared, found, outcome, version=locked.version)
+        return _result(base.RunnerStatus.RAN, summary, prepared, found, outcome)
 
     def _refresh(self, image: str, staging: Path, cache: Path, mode: str) -> bool:
         """Refreshes the data in a staging copy, and replaces the cached files only when the refresh finishes.
@@ -745,13 +746,15 @@ def _unchecked(prepared: Prepared, outcome: Outcome) -> tuple[frozenset[str], fr
     return frozenset(paths), frozenset(units)
 
 
-def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcome | None = None) -> str:
+def _summary(prepared: Prepared, found: Sequence[sarif.Finding], outcome: Outcome | None = None, *,
+             version: str) -> str:
+    """Returns the runner's message, which names the version that tools.lock pins."""
     outcome = outcome or Outcome()
     archives = sum(1 for jar in prepared.jars if jar.uri is not None)
     resolved = len(prepared.jars) - archives
     message = (
-        f"Dependency-Check 13.1.0 scanned {resolved} jar(s) that the Java build resolved and {archives} archive(s) of"
-        f" the target, and reported {len(found)} vulnerable version(s)."
+        f"Dependency-Check {version} scanned {resolved} jar(s) that the Java build resolved and {archives}"
+        f" archive(s) of the target. It reported {len(found)} vulnerable version(s)."
     )
     if outcome.unreadable:
         by_path = {jar.container: jar for jar in prepared.jars}

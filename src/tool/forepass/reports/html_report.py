@@ -177,6 +177,12 @@ def _suppressions_section(report: NormalizationReport) -> str:
     return f"<h2>Suppressed ({report.suppressed_count()})</h2><ul>{items}</ul>"
 
 
+def _message(message: str) -> str:
+    """Returns a runner's message for a list item, with each paragraph past the first in a <p> of its own (#294)."""
+    first, *rest = untrusted.paragraphs(message)
+    return escape(first) + "".join(f"<p>{escape(paragraph)}</p>" for paragraph in rest)
+
+
 def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
     """Renders what the run did not check: the checks that did not complete, and the checks that were off (#503)."""
     incomplete = [result for result in results if base.incomplete(result)]
@@ -185,7 +191,7 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
     parts: list[str] = []
     if incomplete:
         items = "".join(
-            f"<li><code>{escape(result.tool_id)}</code> ({escape(result.status.name)}): {escape(result.message)}"
+            f"<li><code>{escape(result.tool_id)}</code> ({escape(result.status.name)}): {_message(result.message)}"
             + _unchecked_note(result) + "</li>"
             for result in incomplete
         )
@@ -195,7 +201,7 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
         )
     if waiting:
         items = "".join(
-            f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in waiting
+            f"<li><code>{escape(result.tool_id)}</code>: {_message(result.message)}</li>" for result in waiting
         )
         parts.append(
             "<h2>Checks that wait for a setting</h2><p>The run exits with status 4, unless a new high finding gives 1"
@@ -204,7 +210,7 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
         )
     if chosen:
         items = "".join(
-            f"<li><code>{escape(result.tool_id)}</code>: {escape(result.message)}</li>" for result in chosen
+            f"<li><code>{escape(result.tool_id)}</code>: {_message(result.message)}</li>" for result in chosen
         )
         parts.append(f"<h2>Checks that your settings disable</h2><ul>{items}</ul>")
     return "".join(parts)

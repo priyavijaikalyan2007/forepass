@@ -215,7 +215,7 @@ def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
 def test_the_command_line_runs_the_check_and_refuses_upgrade(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(http_fetch, "Fetcher", lambda **kwargs: _Launchpad(_published_as_pinned()))
     assert cli.main(["tools", "check", "--source", "ubuntu", "--global-config", _global(tmp_path)]) == 0
-    assert f"ubuntu, {_CHECKED} pin(s) for a processor" in capsys.readouterr().out
+    assert f"| ubuntu | {_CHECKED} pin(s) for a processor |" in capsys.readouterr().out
     assert cli.main(["tools", "upgrade"]) == 2
 
 
@@ -374,5 +374,6 @@ def test_with_the_network_off_the_report_names_each_host_that_the_command_would_
     config.write_text("", encoding="utf-8")
     outcome = tools_check.run_tools_check(global_config=str(config), sources=["osv"])
     assert outcome.exit_code == tools_check.EXIT_UNCHECKED
-    assert "api.osv.dev, repo1.maven.org, pypi.org" in outcome.report and "hackage.haskell.org" in outcome.report
+    assert "- `api.osv.dev`\n- `repo1.maven.org`\n- `pypi.org`" in outcome.report
+    assert "- `hackage.haskell.org`" in outcome.report
     assert tools_check.hosts_of(["ubuntu", "kev"]) == ("api.launchpad.net", "www.cisa.gov")

@@ -240,7 +240,7 @@ class DependabotCoverageRunner:
         )
         if left_out:
             message += (
-                f" It left out {left_out} manifest(s) in test fixture folders. The setting dependabot_test_fixtures"
+                f" It skipped {left_out} manifest(s) in test fixture folders. The setting dependabot_test_fixtures"
                 " reports them."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
@@ -1190,7 +1190,7 @@ def _finding(root: Path, ecosystem: "Ecosystem", relative: str, folder: str) -> 
         message=(
             f"No {names} entry of the Dependabot file watches {shown}, which holds {relative}. Dependabot"
             f" opens no update pull request for it, so its dependencies can fall behind. Add the folder to a"
-            f" {ecosystem.name} entry, or leave it out with exclude-paths."
+            f" {ecosystem.name} entry, or exclude it with exclude-paths."
         ),
         uri=relative,
         start_line=_first_line(root / relative, ecosystem.name),

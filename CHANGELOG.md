@@ -11,6 +11,15 @@ Created: 2026
 
 # Changelog
 
+## 2026-12-31
+
+### Fixed
+
+- Each report that ForePass writes follows the language rules, and a test lints example reports to keep it so (#294). The test builds runs of the code track, `forepass diff`, and `forepass tools check`. It checks `summary.md`, `agent-brief.md`, `diff.md`, `not-tested.md`, `report.html`, and `tools-check.md`. It also scans each string of the source for phrasal verbs, contractions, em dashes, and Latin abbreviations. The fixes replaced each phrasal verb with one word, such as "omitted", and split each long sentence.
+- A long runner message in `not-tested.md` and `report.html` splits into paragraphs of six sentences or fewer (#294). Each note of `diff.md` is a paragraph of its own. `tools-check.md` lists each host that it read, and counts each source's checks in a table.
+- The Dependency-Check message names the version that `tools.lock` pins, and no longer a fixed version (#294).
+- The language check finds a phrasal verb with its object between the two words (#294). The public docs had 12 such phrases, and each now uses one verb, such as "disable".
+
 ## 2026-12-30
 
 ### Added

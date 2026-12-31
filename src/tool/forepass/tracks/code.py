@@ -666,7 +666,7 @@ def _slice_paths(
         if item.split("/")[0] in exclusions.DEFAULT_EXCLUDE_DIRS or scope.excludes(item):
             raise ForePassError(
                 f"The slice path '{item}' is out of the scan scope, so the run would check nothing there. The"
-                " setting exclude_paths, a .forepassignore file, or git's ignore files leave it out."
+                " setting exclude_paths, a .forepassignore file, or git's ignore files exclude it."
             )
     return chosen
 

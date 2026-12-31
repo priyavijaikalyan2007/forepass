@@ -41,6 +41,10 @@ _MARKDOWN = re.compile(r"([\\`*_\[\]<>|!~&])")
 _SCHEME = re.compile(r"://")
 _WWW = re.compile(r"(?i)(?<![A-Za-z0-9])(www)\.")
 _EMAIL_AT = re.compile(r"(?<=\S)@")
+# The end of a sentence, as scripts/check_language.py finds it: a stop, an optional closing quote or bracket, then
+# space. LANGUAGE.md allows six sentences in a paragraph (#294).
+_SENTENCE_END = re.compile(r"(?<=[.!?])([\"\u201d\u2019)]?)\s+(?=\S)")
+MAX_SENTENCES = 6
 
 
 def visible(value: object) -> str:
@@ -61,6 +65,19 @@ def text(value: object) -> str:
     escaped = _MARKDOWN.sub(r"\\\1", visible(one_line(value)))
     escaped = _WWW.sub(r"\1\\.", _SCHEME.sub(r"\\://", escaped))
     return _EMAIL_AT.sub("`@`", escaped)
+
+
+def paragraphs(value: object, limit: int = MAX_SENTENCES) -> list[str]:
+    """Splits a long message, such as a runner's, into paragraphs of at most `limit` sentences each.
+
+    The text stays as it is, so each caller escapes each paragraph for its own output. A split at a stop inside a
+    path only moves a paragraph break.
+    """
+    pieces = _SENTENCE_END.split(one_line(value).strip())
+    # The split keeps each closing quote, which belongs to the sentence before it.
+    sentences = [pieces[index] + (pieces[index + 1] if index + 1 < len(pieces) else "")
+                 for index in range(0, len(pieces), 2)]
+    return [" ".join(sentences[start:start + limit]) for start in range(0, len(sentences), limit)] or [""]
 
 
 def code(value: object) -> str:

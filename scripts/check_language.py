@@ -41,7 +41,8 @@ MAX_WORDS = 25
 MAX_SENTENCES = 6
 _PHRASAL = re.compile(
     r"\b(leaves?|left|leaving|turns?|turned|turning|look(?:s|ed)?|call(?:s|ed)?|set(?:s)?|find(?:s)?|carr(?:y|ies|ied)"
-    r"|point(?:s|ed)?|gives?)\s+(?:(?:it|them|that|both)\s+)?(out|off|on|into|up|way)\b",
+    r"|point(?:s|ed)?|gives?)\s+(?:(?:it|them|that|both|(?:a|an|the|this|each|its)\s+[\w-]+)\s+)?"
+    r"(out|off|on|into|up|way)\b",
     re.IGNORECASE,
 )
 _PHRASAL_PAIRS = {

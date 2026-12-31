@@ -279,7 +279,8 @@ for the newest release. These hosts are `repo1.maven.org`, `pypi.org`,
 `hackage.haskell.org`, `api.launchpad.net`, and `api.github.com`.
 
 Without the setting, the command says which hosts it would read, and it exits
-with status 3.
+with status 3. With it, the report lists each host that it read, and a table
+counts what each source checked.
 
 ## GitHub
 

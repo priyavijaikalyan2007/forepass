@@ -108,7 +108,7 @@ def target_config(workdir: Path) -> TargetConfig:
     """Reads the root .inferconfig of the build's copy, per D36.
 
     The runner honors a checker that the file turns on, an issue type that it enables, and a taint option that adds a
-    check. It drops each other option, because an option can turn a check off or leave a path out.
+    check. It drops each other option, because an option can disable a check or exclude a path.
     """
     path = workdir / "src" / ".inferconfig"
     if path.is_symlink() or not path.is_file():
@@ -493,22 +493,22 @@ def _summary(report: Report, modules: int, target: TargetConfig, skip: tuple[str
         )
     if target.checkers or target.issue_types or target.taint:
         added = [*target.checkers, *target.issue_types, *(name for name, _ in target.taint)]
-        message += f" The target's .inferconfig turns on {', '.join(added)}, so Infer runs them too."
+        message += f" The target's .inferconfig enables {', '.join(added)}, so Infer runs them too."
     if target.dropped:
         message += (
             f" The run does not use {len(target.dropped)} option(s) of the target's .inferconfig, such as"
-            f" {', '.join(target.dropped[:3])}, because an option can turn a check off or leave a path out."
+            f" {', '.join(target.dropped[:3])}, because an option can disable a check or exclude a path."
         )
     if report.generated:
-        message += f" It left out {report.generated} finding(s) in generated code or outside the source folders."
+        message += f" It dropped {report.generated} finding(s) in generated code or outside the source folders."
     if report.out_of_scope:
-        message += f" It left out {report.out_of_scope} finding(s) out of the scan scope."
+        message += f" It dropped {report.out_of_scope} finding(s) out of the scan scope."
     if report.suppressed:
         message += f" It dropped {report.suppressed} finding(s) that an @infer-ignore comment hides."
     if not honored:
         message += (
             " Infer still drops an issue that @SuppressLint or an annotation named after the issue type hides, because"
-            " no option of Infer turns that off."
+            " no option of Infer disables that."
         )
     return message
 

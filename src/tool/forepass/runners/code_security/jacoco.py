@@ -243,7 +243,7 @@ class JaCoCoRunner:
         message = _message(reports, unreadable, missing, limit, len(findings))
         if out_of_scope:
             message += (
-                f" It left out {len(out_of_scope)} report(s) of modules outside the scan scope, such as"
+                f" It skipped {len(out_of_scope)} report(s) of modules outside the scan scope, such as"
                 f" {out_of_scope[0]}."
             )
         if unplaced:

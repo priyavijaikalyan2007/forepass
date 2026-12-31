@@ -354,7 +354,7 @@ def _ignored_scope(
     try:
         result = command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
     except (process.CommandNotFoundError, process.CommandTimeoutError, container.ImageMissingError) as error:
-        return _unknown(exclude_paths, f"git could not run: {error}")
+        return _unknown(exclude_paths, f"git could not run. {error}")
     if result.exit_code != 0:
         detail = f"it exited with status {result.exit_code}"
         return _unknown(exclude_paths, f"git could not list the ignored files: {detail}")
@@ -410,7 +410,7 @@ def _with_patterns(
     try:
         result = command_runner.run(argv, timeout=_TIMEOUT_SECONDS)
     except (process.CommandNotFoundError, process.CommandTimeoutError, container.ImageMissingError) as error:
-        return replace(scope, pattern_message=_unapplied(f"git could not run: {error}"))
+        return replace(scope, pattern_message=_unapplied(f"git could not run. {error}"))
     if result.exit_code != 0:
         detail = f"it exited with status {result.exit_code}"
         return replace(scope, pattern_message=_unapplied(f"git could not match the patterns: {detail}"))
@@ -420,7 +420,7 @@ def _with_patterns(
         matched = fold_folders(set(_relative_paths(entries[:split])), set(_relative_paths(entries[split + 1:])))
     else:
         matched = tuple(sorted(set(_relative_paths(entries))))
-    return replace(scope, pattern_paths=matched, pattern_message=f"The patterns left out {len(matched)} path(s).")
+    return replace(scope, pattern_paths=matched, pattern_message=f"The patterns excluded {len(matched)} path(s).")
 
 
 def fold_folders(matched: set[str], files: set[str]) -> tuple[str, ...]:

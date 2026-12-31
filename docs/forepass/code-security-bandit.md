@@ -50,8 +50,8 @@ other test, such as `bandit.B602`, still runs on test files.
 
 Bandit reads a `.bandit` file from anywhere in the target unless it is told
 which file to use. Such a file can skip a test or a path, so ForePass passes its
-own settings, and Bandit reads no `.bandit` file from the target. To leave a
-path out, use a `.forepassignore` file, `exclude_paths`, or `.gitignore`, as the
+own settings, and Bandit reads no `.bandit` file from the target. To exclude a
+path, use a `.forepassignore` file, `exclude_paths`, or `.gitignore`, as the
 [configuration page](configuration.md) describes.
 
 ## Suppress a noisy test

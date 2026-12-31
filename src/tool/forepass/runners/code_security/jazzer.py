@@ -1070,7 +1070,7 @@ def _summary(runs: Sequence[TestRun], found: Sequence[sarif.Finding], unplaced: 
     if stopped:
         shown = ", ".join(f"{run.test.name} ({run.stopped_early})" for run in stopped[:_MAX_NAMED])
         message += (
-            f" libFuzzer stops a fuzz test at its first timeout, or when it passes the memory limit, so"
+            f" libFuzzer stops a fuzz test at its first timeout, or when it passes the memory limit. So"
             f" {len(stopped)} fuzz test(s) stopped early: {shown}."
         )
     for run in runs:

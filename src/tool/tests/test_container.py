@@ -298,7 +298,7 @@ def test_a_self_built_image_that_lags_its_folder_stops_its_runner(labels: str, s
     guard = container.ImageGuard(inner)
     with pytest.raises(container.ImageStaleError) as raised:
         guard.run(_build(image=_PMD))
-    assert str(raised.value).startswith(f"The image {_PMD} {state}, so it may not be the tool that ForePass pins.")
+    assert str(raised.value).startswith(f"The image {_PMD} {state}. So it may not be the tool that ForePass pins.")
     assert str(raised.value).endswith("Build it with containers/pmd/build.sh.")
     # The stale image is an image that the runner cannot use, so the run stops it in the same way as a missing one.
     assert isinstance(raised.value, container.ImageMissingError)

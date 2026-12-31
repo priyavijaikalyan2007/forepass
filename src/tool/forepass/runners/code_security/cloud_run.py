@@ -400,7 +400,7 @@ def _keycloak_findings(
                 rule_id=RULE_DEBUG_LOG,
                 message=(
                     f"The container '{label}' sets the root log level to {root_level} through {level.source}."
-                    " Keycloak's default is info. This level turns on that output for every library of the"
+                    " Keycloak's default is info. This level enables that output for every library of the"
                     " server. Use info, and set a debug level for one category when you need it."
                 ),
                 uri=relative,

@@ -451,8 +451,8 @@ class _ModuleClasses:
             return _class_finding(
                 RULE_MISSING,
                 line,
-                "names no class of the module's build or of its compile classpath. The compile classpath leaves"
-                " out runtime-scoped dependencies, and a class that the server supplies at run time can cause it"
+                "names no class of the module's build or of its compile classpath. The compile classpath omits"
+                " runtime-scoped dependencies, and a class that the server supplies at run time can cause it"
                 " too.",
                 "warning",
             )

@@ -412,7 +412,7 @@ def test_the_patterns_are_matched_by_git_in_a_sandboxed_container(tmp_path: Path
     assert scope.pattern_paths == ("a.template", "lib")
     assert scope.excludes("lib/x.py") and scope.excludes("a.template")
     assert not scope.excludes("b.template")
-    assert "The patterns left out 2 path(s)." == scope.pattern_message
+    assert "The patterns excluded 2 path(s)." == scope.pattern_message
 
 
 def test_a_git_failure_on_the_patterns_scans_the_paths_and_says_why(tmp_path: Path) -> None:

@@ -473,7 +473,7 @@ def test_the_command_runs_the_source_and_names_its_hosts(tmp_path: Path) -> None
     assert outcome.items == [] and outcome.exit_code == tools_check.EXIT_CLEAN
     assert [item.kind for item in outcome.listed] == ["repository-inactive"] and "## Listed" in outcome.report
     assert "registry-1.docker.io" in outcome.report and "repo1.maven.org" in outcome.report
-    assert "watch, 1 part(s)" in outcome.report
+    assert "| watch | 1 part(s) |" in outcome.report
     config.write_text(config.read_text(encoding="utf-8") + 'tools_check_inactive = "item"\n', encoding="utf-8")
     item = tools_check.run_tools_check(global_config=str(config), sources=["watch"], fetcher=services,
                                        github_fetcher=_GitHub(), parts=[_LIB], environ={}, today=_TODAY)

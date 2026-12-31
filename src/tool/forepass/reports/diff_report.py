@@ -145,8 +145,9 @@ def render_markdown(
     fixed_count = len(by_state[DiffState.ABSENT]) + fixed_without_detail
 
     lines = ["# Change from the baseline", ""]
-    if header:
-        lines += [f"{line}  " for line in header[:-1]] + [header[-1], ""]
+    # Each line of the header is a paragraph of its own, or a list item, so no two notes read as one paragraph.
+    for line in header:
+        lines += [line, ""]
     lines += ["| State | Count |", "|---|---|"]
     for state, word in _SECTIONS:
         count = fixed_count if state is DiffState.ABSENT else len(by_state[state])

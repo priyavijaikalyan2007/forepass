@@ -458,9 +458,9 @@ def test_the_finder_counts_the_pass_s_values_only_where_the_pass_compiles_by_def
 
     honored, message = found({}, stage)
     assert honored == ["a/src/main/java/p/A.java", "b/src/main/java/q/B.java"]
-    assert "left out 2 @SuppressWarnings annotation(s)" in message
+    assert "skipped 2 @SuppressWarnings annotation(s)" in message
     everywhere, message = found({"errorprone_suppressions": "everywhere"}, stage)
-    assert len(everywhere) == 4 and "left out" not in message
+    assert len(everywhere) == 4 and "skipped" not in message
     assert found({}, None)[0] == ["b/src/main/java/q/B.java"]
     with pytest.raises(ForePassError):
         Configuration(raw={"errorprone_suppressions": "sometimes"}).errorprone_suppressions()

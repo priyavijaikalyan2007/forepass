@@ -92,7 +92,7 @@ of `www.`. It puts the `@` of an email address in a code span of its own.
 A command's output can hold a byte that is not UTF-8, such as one of a file's
 name. ForePass reads such a byte as the character U+FFFD, so it cannot stop a
 run. A path with such a byte matches no file, so no container mask hides it.
-The run still leaves its findings out when the path is out of the scope.
+The run still drops its findings when the path is out of the scope.
 
 The terminal output, each Markdown report, and the HTML report show a control
 character as `?`. So does a character that hides text or turns it around, such

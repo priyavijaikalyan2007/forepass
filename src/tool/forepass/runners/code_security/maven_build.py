@@ -491,7 +491,7 @@ def _check_settings(report: Report, root: Path, relative: str) -> None:
                 relative,
                 mirror.line,
                 f"The mirror `{_HTTP_BLOCKER}` is redefined so that it no longer blocks `{_HTTP_EXTERNAL}`. This"
-                " turns off Maven's block of repositories over plain HTTP. Anyone on the network path can then"
+                " disables Maven's block of repositories over plain HTTP. Anyone on the network path can then"
                 " change what the build downloads. Remove this mirror, and move each repository to HTTPS.",
                 _HTTP_BLOCKER,
             )
@@ -559,7 +559,7 @@ def _check_tls(report: Report, root: Path, relative: str) -> None:
             RULE_TLS_OFF,
             relative,
             text.count("\n", 0, match.start()) + 1,
-            f"`{name}` turns off the check of the repository's TLS certificate. Anyone on the network path can then"
+            f"`{name}` disables the check of the repository's TLS certificate. Anyone on the network path can then"
             " pose as the repository and change what the build downloads. Remove it, and trust the repository's"
             " certificate authority instead.",
             name,

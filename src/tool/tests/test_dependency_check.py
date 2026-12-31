@@ -188,11 +188,11 @@ def _context(target: Path, tmp_path: Path) -> base.RunnerContext:
 
 def _run(tmp_path: Path, fake: _FakeCommandRunner, files: dict[str, str | bytes] | None = None,
          config: configuration.Configuration = _GRANTED, build: object | None = None,
-         environ: dict[str, str] | None = None) -> base.RunnerResult:
+         environ: dict[str, str] | None = None, lock: tool_lock.ToolLock = _LOCK) -> base.RunnerResult:
     target = _target(tmp_path, files)
     if build is None:
         build = _built(_work(tmp_path))
-    runner = dependency_check.DependencyCheckRunner(_LOCK, config, fake, build=build,  # type: ignore[arg-type]
+    runner = dependency_check.DependencyCheckRunner(lock, config, fake, build=build,  # type: ignore[arg-type]
                                                     environ=environ or {})
     return runner.run(_context(target, tmp_path))
 
@@ -271,6 +271,16 @@ def test_the_nvd_api_key_passes_by_name_and_never_shows_in_a_command(tmp_path: P
     assert all("secret-value-1234" not in item for call in fake.calls for item in call)
     assert "secret-value-1234" not in result.message
     assert "NVD_API_KEY" not in fake.scan()
+
+
+def test_the_message_names_the_version_that_tools_lock_pins(tmp_path: Path) -> None:
+    lock = tool_lock.loads(
+        '[tools.dependency-check]\nversion = "13.9.9"\ndigest = "self-built"\nlicense_class = "A"\n'
+        'source = "forepass/dependency-check:13.1.0"\n'
+    )
+    result = _run(tmp_path, _FakeCommandRunner(), lock=lock)
+    assert result.status is base.RunnerStatus.RAN
+    assert result.message.startswith("Dependency-Check 13.9.9 scanned "), result.message
 
 
 def test_a_refresh_that_finishes_replaces_the_cached_database(tmp_path: Path) -> None:

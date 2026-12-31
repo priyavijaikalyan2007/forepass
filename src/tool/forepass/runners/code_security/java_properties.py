@@ -489,7 +489,7 @@ def _quote_findings(relative: str, parsed: Parsed) -> list[sarif.Finding]:
             rule_id=RULE_QUOTE,
             message=(
                 f"The message '{_shown(entry.key)}' holds a single ' . MessageFormat reads it as the start of"
-                " quoted text and drops it, so \"don't\" shows as \"dont\". Write '' for one quote."
+                " quoted text and drops it, so \"O'Brien\" shows as \"OBrien\". Write '' for one quote."
             ),
             uri=relative,
             start_line=entry.line,

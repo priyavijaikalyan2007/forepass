@@ -236,7 +236,8 @@ def test_the_command_runs_each_source_and_names_each_host_in_its_report(tmp_path
                                           environ={}, sleep=lambda seconds: None, today=_TODAY)
     assert outcome.exit_code == tools_check.EXIT_FOUND and len(outcome.items) == 2
     assert "## Not covered" in outcome.report and "3 part(s), from repository" not in outcome.report
-    named = outcome.report.split("ForePass read ", 1)[1].split(". It checked", 1)[0].split(", ")
+    listed = outcome.report.split("ForePass read these hosts:", 1)[1].split("| Source |", 1)[0]
+    named = [line.removeprefix("- `").removesuffix("`") for line in listed.split("\n") if line.startswith("- `")]
     assert named[:4] == ["api.osv.dev", "api.github.com", "services.nvd.nist.gov", "www.cisa.gov"]
     # Each host that the run called, such as Maven Central for a fix's date, is one that the report names.
     called = {urllib.parse.urlsplit(url).hostname for url in services.calls}

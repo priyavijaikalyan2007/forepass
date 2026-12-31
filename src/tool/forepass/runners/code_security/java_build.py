@@ -1327,7 +1327,7 @@ def _own_result(
     if gradle_builds:
         steps.append(f"the download step of {gradle_builds} Gradle build(s)")
     compiled = f"compiled {len(built)} of {len(modules)} module(s) with no network" if modules else "compiled no module"
-    parts = [f"ForePass's own build in {image} ran {' and '.join(steps)}, with the network, and {compiled}."]
+    parts = [f"ForePass's own build ran in {image}, with the network. It ran {' and '.join(steps)}. It {compiled}."]
     if gradle is not None and gradle.versions:
         versions = sorted(set(gradle.versions.values()), key=_version_key)
         parts.append(
@@ -1340,18 +1340,20 @@ def _own_result(
         parts.append(f" It removed {dropped} file(s) of .mvn folders from the copy, as java_build_maven_config says.")
     if profiles:
         parts.append(
-            f" It turned on the Maven profile(s) {', '.join(profiles[:8])}, which add modules. The setting"
+            f" It enabled the Maven profile(s) {', '.join(profiles[:8])}, which add modules. The setting"
             " java_build_profiles names others."
         )
     if failed:
-        shown = "; ".join(f"/{module.folder or ''}: {module.reason.rstrip('.')}" for module in failed[:3])
+        # Each module's reason is a sentence of its own, so no list of reasons joins with a semicolon (#294).
+        shown = " ".join(f"/{module.folder or ''}: {module.reason.rstrip('.')}." for module in failed[:3])
         parts.append(
-            f" {len(failed)} module(s) did not compile, so the tools that read class files skip them: {shown}."
-            " If a module needs a dependency from a private repository, which ForePass's build cannot download,"
-            " the target's own build, with java_build_command and java_build_image, can build it."
+            f" {len(failed)} module(s) did not compile, so the tools that read class files skip them. {shown}"
+            " ForePass's build cannot download a dependency from a private repository. The target's own build can"
+            " build such a module, with java_build_command and java_build_image."
         )
     if failures:
-        parts.append(f" Maven could not read {len(failures)} project(s): {'; '.join(failures[:3])}.")
+        parts.append(f" Maven could not read {len(failures)} project(s). " + " ".join(
+            f"{failure.rstrip('.')}." for failure in failures[:3]))
     status = base.RunnerStatus.RAN if built else base.RunnerStatus.FAILED
     return JavaBuild("forepass", status, "".join(parts), tuple(modules), workdir)
 

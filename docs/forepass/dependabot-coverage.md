@@ -285,7 +285,7 @@ rule = "dependabot-coverage.unwatched-folder"
 paths = ["examples/"]
 ```
 
-To leave a folder out for Dependabot too, use `exclude-paths` in the entry.
+To exclude a folder for Dependabot too, use `exclude-paths` in the entry.
 
 ## What it does not check
 
