@@ -384,6 +384,21 @@ def test_a_bandit_test_and_the_opengrep_rule_for_the_same_python_call_are_twins(
         assert suppressed.findings == [] and len(suppressed.suppressed) == 2
 
 
+def test_an_eval_call_that_opengrep_and_the_eslint_security_plugin_report_merges_but_shares_no_suppression() -> None:
+    def at(rule_id: str) -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message="m", uri="app.ts", start_line=4, level="warning")
+
+    opengrep, eslint = "forepass.javascript.dangerous-eval", "security/detect-eval-with-expression"
+    results = [_result([at(opengrep)], tool="opengrep"), _result([at(eslint)], tool="eslint")]
+    # The merged view counts the call once and names both tools (#536).
+    assert [(item.tools, item.rule_ids) for item in normalizer.normalize(results).merged()] == [
+        (("eslint", "opengrep"), (opengrep, eslint))
+    ]
+    # Opengrep also reports an eval of a literal, which the plugin skips, so the pair are no twins.
+    suppressed = normalizer.normalize(results, suppressions=[normalizer.Suppression(rule=opengrep)])
+    assert [finding.rule_id for finding in suppressed.findings] == [eslint]
+
+
 def test_a_merge_only_group_merges_in_the_view_but_shares_no_suppression_or_acceptance() -> None:
     import datetime as dt
 

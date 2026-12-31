@@ -51,6 +51,11 @@ merged view counts such a call once and names both tools:
 
 Each pair are twins, so a suppression of either rule covers both.
 
+`forepass.javascript.dangerous-eval` reports each `eval` call. ESLint's
+`security/detect-eval-with-expression` reports only a call whose argument is
+not a literal. The merged view counts a call that both report once. The two
+rules are not twins, so a suppression of one leaves the other.
+
 A ForePass rule can name its taxonomy row in its metadata, as
 `forepass-row: T08-03`. The row gives the finding's category, and the report
 keeps the row in the finding's `forepass/row` property.

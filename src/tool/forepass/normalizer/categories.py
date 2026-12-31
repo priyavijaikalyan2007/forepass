@@ -863,15 +863,17 @@ def _java_same_issue_rules() -> dict[str, str]:
     return rules
 
 
-# ForePass's Opengrep rules for Java that can report a line that another tool reports. Each pair overlaps, and
-# neither covers the other: javac's deprecation lint reports every deprecated call, and Find Security Bugs'
-# UNVALIDATED_REDIRECT follows a request parameter, where the Opengrep rule reads a joined address.
-_OPENGREP_JAVA_OVERLAPS = {
+# ForePass's Opengrep rules that can report a line that another tool reports. Each pair overlaps, and neither covers
+# the other: javac's deprecation lint reports every deprecated call, and Find Security Bugs' UNVALIDATED_REDIRECT
+# follows a request parameter, where the Opengrep rule reads a joined address.
+_OPENGREP_OVERLAPS = {
     "opengrep-keycloak-clear-user": ("forepass.keycloak.authenticator-clears-user", "javac.deprecation"),
     "opengrep-java-redirect": (
         "forepass.java.redirect-built-by-concatenation",
         "spotbugs.security.UNVALIDATED_REDIRECT",
     ),
+    # Opengrep reports each eval call, and the security plugin of ESLint only one whose argument is no literal (#536).
+    "opengrep-javascript-eval": ("forepass.javascript.dangerous-eval", "security/detect-eval-with-expression"),
 }
 
 
@@ -926,7 +928,7 @@ SAME_ISSUE_RULES = {
         for tool in ("archunit", "jdeps")
         for rule in ("layer-violation", "forbidden-dependency", "component-cycle")
     },
-    **{rule: key for key, rules in _OPENGREP_JAVA_OVERLAPS.items() for rule in rules},
+    **{rule: key for key, rules in _OPENGREP_OVERLAPS.items() for rule in rules},
 }
 
 # The djLint template rules that find a defect, for row T19-01. Its other rules are style.
@@ -938,7 +940,7 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 # one rule never covers another rule of the group.
 MERGE_ONLY_ISSUES = frozenset(
     {
-        "template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_JAVA_OVERLAPS,
+        "template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_OVERLAPS,
         *_INFER_PARTNERS,
     }
 )
