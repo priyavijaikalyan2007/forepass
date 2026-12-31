@@ -220,7 +220,9 @@ _SYNTAX = {
     "python": ("#", '{name} = "{value}"'),
     # Each declaration stands in a block of its own, so a file can declare a name twice.
     "typescript": ("//", '{{ const {name} = "{value}"; }}'),
-    "csharp": ("//", 'public static class Case {{ public const string {name} = "{value}"; }}'),
+    # As in TypeScript, and `_in_a_method` puts the blocks in a method. A long prefix would part a TruffleHog keyword
+    # in the comment above from the value, since a pattern can ask for both within 40 characters.
+    "csharp": ("//", '{{ const string {name} = "{value}"; }}'),
 }
 
 
@@ -258,7 +260,19 @@ def secret_files(language: str, case_set: str, gitleaks: dict | None = None,
     if trufflehog is not None:
         files.update(_trufflehog_files(*trufflehog, comment, suffix))
     del case_set  # The marker in each file decides, so the common set drops the file after it is written.
+    if language == "csharp":
+        files = {path: _in_a_method(text) if path.endswith(".cs") else text for path, text in files.items()}
     return files
+
+
+def _in_a_method(text: str) -> str:
+    """Puts the lines of a C# file in a method of a class that only the file sees, so each file can use one name.
+
+    The first line stays first. It is a comment, and a TruffleHog case of the "first" layout plants its secret there.
+    """
+    first, _, rest = text.partition("\n")
+    return (f"{first}\nnamespace Corpus;\n\nfile static class Secrets\n{{\n    public static void Declare()\n    {{\n"
+            f"{rest}    }}\n}}\n")
 
 
 # The marker of each secret scanner that hides a secret on its line, the scanner that reads it, and whether it stands

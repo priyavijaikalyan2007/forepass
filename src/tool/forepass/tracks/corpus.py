@@ -87,6 +87,11 @@ _LARGEST_FILE = 1_000_000
 # cases. In a file with the marker below, their findings on a line that no case names fail nothing, and the report
 # counts them.
 SECRET_TOOLS = frozenset({"detect-secrets", "gitleaks", "trufflehog"})
+# The grants that a corpus run writes into the copy of a language folder. The .NET analyzers run only in a build, and
+# a build of the corpus's own code needs no package from the network (#537).
+_GRANTS = {
+    "csharp": "# The corpus builds its own C# code with the network off (#298).\n[network]\ndotnet = \"offline\"\n",
+}
 GENERIC_SECRET_RULES = frozenset({("bandit", "bandit.B105")})
 _ALLOW_GENERIC = re.compile(r"(?<![\w-])corpus-allow:\s*generic-secrets\b")
 
@@ -434,6 +439,8 @@ def run_corpus(
             raise ForePassError(f"The corpus folder {language} holds a forepass.toml. A corpus run uses the defaults.")
         copy = targets / language
         shutil.copytree(root / language, copy, symlinks=True)
+        if language in _GRANTS:
+            (copy / "forepass.toml").write_text(_GRANTS[language], encoding="utf-8")
         generate(language, copy, case_set, inventory)
         left_out: frozenset[tuple[str, str]] = frozenset()
         if case_set == "common":

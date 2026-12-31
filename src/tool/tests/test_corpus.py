@@ -352,6 +352,58 @@ def test_the_inventory_reads_bandit_and_eslint_from_their_images_offline() -> No
     assert len(images.calls) == calls
 
 
+class _DotnetBuild:
+    """Answers a restore, and writes a build's SARIF log into the writable mount, as the .NET image does."""
+
+    def __init__(self, log: str, build_exit: int = 0) -> None:
+        self.log, self.build_exit = log, build_exit
+        self.calls: list[list[str]] = []
+
+    def run(self, args: list[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.calls.append(list(args))
+        if "build" in args and self.build_exit == 0:
+            mount = next(value for value in args if value.endswith(":/work:rw") or value.endswith(":/work"))
+            (Path(mount.split(":")[0]) / "out" / "Stub..sarif").write_text(self.log, encoding="utf-8")
+        return process.CommandResult(exit_code=self.build_exit if "build" in args else 0, stdout="", stderr="")
+
+
+def test_the_dotnet_inventory_builds_a_stub_offline_and_reads_its_rules() -> None:
+    log = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc", "rules": [
+        {"id": "CA5351", "defaultConfiguration": {"level": "note"}}, {"id": "RCS1001",
+                                                                       "defaultConfiguration": {"enabled": False}}]}},
+        "results": []}]})
+    build = _DotnetBuild(log)
+    inventory = corpus_inventory.Inventory(full_lock(), build, "docker")
+    assert inventory("csharp", "dotnet") == frozenset(
+        {"CA5351", "CS0472", "CS1717", "CS1718", "dotnet.analyzer-disabled"})
+    # The build runs as under the grant "offline": with the network off for the restore too (#537).
+    assert [call[call.index("--network") + 1] for call in build.calls] == ["none", "none"]
+    assert inventory("python", "dotnet") == frozenset()
+    assert corpus_inventory.Inventory(full_lock(), _DotnetBuild(log, build_exit=1), "docker")(
+        "csharp", "dotnet") is None
+
+
+def test_a_corpus_run_grants_the_csharp_copy_an_offline_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "corpus"
+    (root / "csharp").mkdir(parents=True)
+    (root / "csharp" / "Empty.cs").write_text("namespace Empty;\n", encoding="utf-8")
+    seen = {}
+    real = corpus.code.run_code_track
+
+    def run(**kwargs):
+        grant = Path(kwargs["target"]) / "forepass.toml"
+        seen[Path(kwargs["target"]).name] = grant.read_text(encoding="utf-8") if grant.exists() else None
+        return real(**kwargs)
+
+    monkeypatch.setattr(corpus.code, "run_code_track", run)
+    (root / "python").mkdir()
+    corpus.run_corpus(out=str(tmp_path / "out"), corpus=root, lock=full_lock(), command_runner=RoutingRunner(),
+                      inventory=_inventory(), generate=_none)
+    # The corpus builds its own C# code, so it consents to the build and keeps the network off (#298).
+    assert 'dotnet = "offline"' in seen["csharp"] and seen["python"] is None
+    assert not (root / "csharp" / "forepass.toml").exists()
+
+
 def test_an_image_that_fails_gives_no_inventory() -> None:
     inventory = corpus_inventory.Inventory(full_lock(), _Images({}), "docker")
     assert inventory("python", "bandit") is None and inventory("typescript", "eslint") is None
@@ -403,6 +455,11 @@ def test_a_generated_case_goes_only_into_the_copy(tmp_path: Path) -> None:
     text = (tmp_path / written[0]).read_text(encoding="utf-8")
     assert chr(0x202E) in text and "# ruleid: bandit:bandit.B613" in text
     assert corpus.read_cases(tmp_path)[0] == corpus.Case(written[0], 6, "bandit", "bandit.B613", True)
+    csharp = corpus_generated.write("csharp", tmp_path / "cs", "full")
+    # The generated C# files build in a project of their own, so a compile error there hides no case of the corpus.
+    assert "generated/Generated.csproj" in csharp
+    project = (tmp_path / "cs" / "generated" / "Generated.csproj").read_text(encoding="utf-8")
+    assert "<TargetFramework>net10.0</TargetFramework>" in project
     typescript = corpus_generated.write("typescript", tmp_path / "ts", "full")
     assert all(path.endswith(".ts") for path in typescript)
     # The security plugin's rules for hidden characters need a character that the repository refuses.

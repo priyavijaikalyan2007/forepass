@@ -48,7 +48,7 @@ def write(language: str, folder: Path, case_set: str, inventory: object = None) 
         inventory: The corpus run's inventory, which reads the rules of gitleaks from its image and runs TruffleHog
             on the draws of its detectors, or None.
     """
-    files = {"python": _python_files, "typescript": _typescript_files}.get(language, dict)()
+    files = {"python": _python_files, "typescript": _typescript_files, "csharp": _csharp_files}.get(language, dict)()
     reader = getattr(inventory, "gitleaks_config", None)
     files.update(corpus_secrets.secret_files(language, case_set, gitleaks=reader() if callable(reader) else None,
                                              trufflehog=_trufflehog(inventory, folder)))
@@ -75,6 +75,24 @@ def _trufflehog(inventory: object, folder: Path) -> tuple[dict, corpus_truffleho
         return scan(work / f"attempt-{next(attempts)}", files)
 
     return table(), oracle
+
+
+def _csharp_files() -> dict[str, str]:
+    """Returns the generated files of the C# folder: a project of their own, so the .NET build reads them.
+
+    A compile error fails the build of a whole project, so the generated files stand apart from the cases of the
+    repository.
+    """
+    return {
+        "Generated.csproj": (
+            '<Project Sdk="Microsoft.NET.Sdk">\n'
+            "  <PropertyGroup>\n"
+            "    <TargetFramework>net10.0</TargetFramework>\n"
+            "    <OutputType>Library</OutputType>\n"
+            "  </PropertyGroup>\n"
+            "</Project>\n"
+        ),
+    }
 
 
 def _typescript_files() -> dict[str, str]:

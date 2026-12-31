@@ -32,11 +32,12 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from pathlib import Path
 
 from forepass.core import configuration, container, process, resources, safe_yaml, tool_lock
-from forepass.runners import suppression_comments
-from forepass.runners.code_security import ruff, ruff_json
+from forepass.runners import base, suppression_comments
+from forepass.runners.code_security import dotnet, dotnet_sarif, ruff, ruff_json
 from forepass.runners.secrets import detect_secrets_sarif, trufflehog
 from forepass.tracks import corpus_gitleaks, corpus_trufflehog
 
@@ -63,6 +64,12 @@ _SCAN_MOUNT = "/scan"
 # see a folder as empty for a moment when the host deleted it and made it again at the same path (#533). Each corpus
 # run gives its draws new paths, and the count still proves that TruffleHog read each file.
 _SCAN_TRIES = 5
+# A project with no packages of its own, which builds with the network off, so its log describes each analyzer rule.
+_DOTNET_STUB = (
+    '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework>'
+    "<OutputType>Library</OutputType></PropertyGroup></Project>\n"
+)
+_DOTNET_TIMEOUT = 600
 
 
 class Inventory:
@@ -97,6 +104,9 @@ class Inventory:
                 self._cache[key] = self._bandit()
             elif tool == "eslint":
                 self._cache[key] = self._eslint(language)
+            elif tool == "dotnet":
+                # The .NET analyzers read C# alone, in the build of a project.
+                self._cache[key] = self._dotnet() if language == "csharp" else frozenset()
             elif tool == "ruff":
                 self._cache[key] = frozenset(
                     [f"ruff.{code}" for code in ruff.LOGIC_RULES] + [ruff_json.UNSUPPORTED_SYNTAX_RULE])
@@ -182,6 +192,37 @@ class Inventory:
             if scanned is None or scanned >= written:
                 return read_trufflehog_findings(result.stdout)
         return None
+
+    def _dotnet(self) -> frozenset[str] | None:
+        """Returns the rules that the .NET build runs and ForePass reports, from the log of a stub project's build.
+
+        The build runs as the .NET runner's does under the grant "offline", with the network off throughout.
+        """
+        locked = self._lock.get("dotnet")
+        with tempfile.TemporaryDirectory(prefix="forepass-dotnet-") as name:
+            work = Path(name)
+            for folder in ("src", "out", "nuget"):
+                (work / folder).mkdir()
+            (work / "src" / "Stub.csproj").write_text(_DOTNET_STUB, encoding="utf-8")
+            (work / "src" / "Stub.cs").write_text("namespace Stub;\n", encoding="utf-8")
+            project = f"{dotnet.WORK_MOUNT}/src/Stub.csproj"
+            for command in (["restore", project, dotnet.PROPS_ARG],
+                            ["build", "--no-restore", project, dotnet.PROPS_ARG]):
+                argv = container.build_run_command(
+                    runtime=self._runtime, image=locked.source or locked.digest, command=command,
+                    mounts=[container.Mount(source=work.resolve(), target=dotnet.WORK_MOUNT, read_only=False)],
+                    network=container.NETWORK_NONE, workdir=f"{dotnet.WORK_MOUNT}/src", env=dotnet.BUILD_ENV,
+                )
+                if self._runner.run(argv, timeout=_DOTNET_TIMEOUT).exit_code != 0:
+                    return None
+            logs = sorted((work / "out").glob("*.sarif"))
+            if len(logs) != 1:
+                return None
+            try:
+                return dotnet_sarif.enabled_rules(logs[0].read_text(encoding="utf-8")) | {
+                    "dotnet.analyzer-disabled"}
+            except base.UnreadableOutput:
+                return None
 
     def _detect_secrets(self) -> frozenset[str] | None:
         """Returns the rule of each plugin of detect-secrets, from the secret types of its image.

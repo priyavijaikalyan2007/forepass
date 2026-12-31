@@ -142,6 +142,43 @@ def to_findings(
     return findings
 
 
+def enabled_rules(text: str) -> frozenset[str]:
+    """Returns the rules that a build ran and that ForePass reports, from the compiler's SARIF log (#298).
+
+    The log describes each analyzer rule with its default configuration. Its invocation lists each rule whose
+    configuration differs in the build, such as a rule that an AnalysisMode or a global config turned on. Such an
+    override replaces the default: a rule that is off by default and on in the build has the override
+    `{"level": "warning"}` alone. A rule is enabled unless its configuration says `"enabled": false` or the level
+    "none". The compiler's own warnings have no
+    descriptor, so the rules of the logic category that the compiler gives are added.
+
+    Raises:
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes.
+    """
+    enabled: set[str] = set()
+    for run in sarif_input.read_runs(text, _LABEL):
+        driver = run.get("tool", {}).get("driver", {}) if isinstance(run.get("tool"), dict) else {}
+        rules = driver.get("rules") if isinstance(driver, dict) else None
+        invocations = run.get("invocations")
+        overrides: dict[str, dict] = {}
+        for invocation in invocations if isinstance(invocations, list) else []:
+            items = invocation.get("ruleConfigurationOverrides") if isinstance(invocation, dict) else None
+            for item in items if isinstance(items, list) else []:
+                descriptor = item.get("descriptor") if isinstance(item, dict) else None
+                configuration = item.get("configuration") if isinstance(item, dict) else None
+                if isinstance(descriptor, dict) and isinstance(configuration, dict):
+                    overrides[str(descriptor.get("id"))] = configuration
+        for rule in rules if isinstance(rules, list) else []:
+            if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+                continue
+            default = rule.get("defaultConfiguration")
+            configuration = overrides.get(rule["id"], default if isinstance(default, dict) else {})
+            on = configuration.get("enabled", True) is not False and configuration.get("level") != "none"
+            if on and _CATEGORY_MAP.category_of("dotnet", rule["id"]) is not None:
+                enabled.add(rule["id"])
+    return frozenset(enabled | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")})
+
+
 def _finding_from_result(
     result: dict, mount_prefix: str, levels: dict[str, str], note_categories: frozenset[str]
 ) -> sarif.Finding | None:

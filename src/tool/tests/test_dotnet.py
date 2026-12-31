@@ -198,6 +198,31 @@ def _runner(command_runner: _FakeCommandRunner, config: configuration.Configurat
 
 # ---- The converter ----
 
+def test_the_enabled_rules_follow_the_overrides_of_the_build_and_keep_only_reported_prefixes() -> None:
+    log = {"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "csc", "rules": [
+            {"id": "CA5351", "defaultConfiguration": {"level": "note"}},
+            {"id": "CA1000", "defaultConfiguration": {"level": "note"}},
+            {"id": "CA1001", "defaultConfiguration": {"enabled": False}},
+            {"id": "SCS0005"},
+            {"id": "RCS1001", "defaultConfiguration": {"enabled": False, "level": "note"}},
+            {"id": "RCS1077", "defaultConfiguration": {"level": "note"}},
+            {"id": "SYSLIB1045", "defaultConfiguration": {"level": "note"}},
+        ]}},
+        "invocations": [{"executionSuccessful": True, "ruleConfigurationOverrides": [
+            {"descriptor": {"id": "CA1000", "index": 1}, "configuration": {"enabled": False}},
+            {"descriptor": {"id": "CA1001", "index": 2}, "configuration": {"level": "warning"}},
+            {"descriptor": {"id": "RCS1077", "index": 5}, "configuration": {"level": "none"}},
+        ]}],
+        "results": [],
+    }]}
+    enabled = dotnet_sarif.enabled_rules(json.dumps(log))
+    # A build's override wins over a rule's default, and ForePass drops a prefix that it does not report (#298).
+    assert enabled == {"CA5351", "CA1001", "SCS0005", "CS0472", "CS1717", "CS1718"}
+    with pytest.raises(base.UnreadableOutput):
+        dotnet_sarif.enabled_rules("{}")
+
+
 def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}

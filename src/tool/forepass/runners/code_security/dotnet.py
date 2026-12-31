@@ -56,31 +56,38 @@ _SOLUTION_SUFFIX = ".sln"
 _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj")
 
 
+# The writable mount of a build: the copy under src, the SARIF logs under out, and the package cache under nuget.
+WORK_MOUNT = "/work"
+# The MSBuild hook that imports ForePass's analyzers into each project.
+PROPS_ARG = "-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props"
+# The environment the build toolchain needs. The user is not in the image's
+# passwd file and the root filesystem is read-only, so the home directory,
+# the package cache, and the tool home all point at the writable work mount.
+BUILD_ENV = {
+    "HOME": WORK_MOUNT,
+    "DOTNET_CLI_HOME": WORK_MOUNT,
+    "NUGET_PACKAGES": f"{WORK_MOUNT}/nuget",
+    "NUGET_FALLBACK_PACKAGES": "/forepass/fallback",
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
+    "MSBUILDDISABLENODEREUSE": "1",
+}
+
+
 class DotnetRunner:
     """Runs the .NET analyzers for the code-security concern, from a self-built image."""
 
     _TOOL_ID = "dotnet"
-    _WORK_TARGET = "/work"
-    _SRC_TARGET = "/work/src"
+    _WORK_TARGET = WORK_MOUNT
+    _SRC_TARGET = f"{WORK_MOUNT}/src"
     _PROPS_PATH = "/forepass/analyzers.props"
-    _PROPS_ARG = "-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props"
+    _PROPS_ARG = PROPS_ARG
     _INFO_URI = "https://learn.microsoft.com/dotnet/fundamentals/code-analysis/overview"
     _BUILD_HINT = "Build it with containers/dotnet/build.sh."
     _TIMEOUT_SECONDS = 3600.0
 
-    # The environment the build toolchain needs. The user is not in the image's
-    # passwd file and the root filesystem is read-only, so the home directory,
-    # the package cache, and the tool home all point at the writable work mount.
-    _ENV = {
-        "HOME": _WORK_TARGET,
-        "DOTNET_CLI_HOME": _WORK_TARGET,
-        "NUGET_PACKAGES": f"{_WORK_TARGET}/nuget",
-        "NUGET_FALLBACK_PACKAGES": "/forepass/fallback",
-        "DOTNET_NOLOGO": "1",
-        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
-        "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
-        "MSBUILDDISABLENODEREUSE": "1",
-    }
+    _ENV = BUILD_ENV
 
     def __init__(
         self,
