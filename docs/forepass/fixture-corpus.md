@@ -98,6 +98,10 @@ A future `forepass tools upgrade` runs the same check with a candidate
 
 ## Coverage today
 
-The corpus is new. It holds a first Python case for Bandit, and the cases for
-each rule of C#, TypeScript, and Python follow. Until then, the command exits
-with status 3 and lists each rule that has no case.
+The corpus is new. The Python folder covers each of Bandit's tests. The cases
+for each other rule of C#, TypeScript, and Python follow. Until then, the
+command exits with status 3 and lists each rule that has no case.
+
+Some cases cannot live in a file of the repository, such as a Trojan Source
+case, which needs a character that turns text around. The command writes each
+such case into its copy of the corpus, under `generated/`.

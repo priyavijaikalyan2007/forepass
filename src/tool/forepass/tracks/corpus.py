@@ -47,7 +47,7 @@ from forepass.core import container, process, resources, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.reports import escape
 from forepass.runners import base
-from forepass.tracks import code, corpus_inventory
+from forepass.tracks import code, corpus_generated, corpus_inventory
 
 CORPUS_FOLDER = "corpus"
 # The case sets: each case, or the cases of common providers only, for a shorter run. The default is each case.
@@ -258,6 +258,7 @@ def run_corpus(
     command_runner: process.CommandRunner | None = None,
     inventory: Inventory | None = None,
     clock: Callable[[], dt.datetime] | None = None,
+    generate: Callable[[str, Path, str], list[str]] = corpus_generated.write,
 ) -> CorpusOutcome:
     """Runs the corpus and writes corpus.md and corpus.json to the output folder.
 
@@ -270,6 +271,7 @@ def run_corpus(
         command_runner: The subprocess boundary, injected for tests.
         inventory: The rules that each tool enables, or None to read them from the pinned tools.
         clock: The clock of each run, injected for tests.
+        generate: Writes the generated cases of a language into its copy, injected for tests.
 
     Raises:
         ForePassError: If the case set or a language is unknown, or the output folder is not empty.
@@ -292,6 +294,7 @@ def run_corpus(
     for language in languages or known:
         copy = out_dir / "targets" / language
         shutil.copytree(root / language, copy, symlinks=True)
+        generate(language, copy, case_set)
         if case_set == "common":
             drop_full_only(copy)
         cases = read_cases(copy)

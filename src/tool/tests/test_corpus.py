@@ -62,7 +62,11 @@ def _run(tmp_path: Path, bandit: str, rules: frozenset[str] | None = frozenset({
          text: str = _CASE, case_set: str = "full") -> corpus.CorpusOutcome:
     return corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path, text), lock=full_lock(),
                              command_runner=RoutingRunner({"forepass/bandit": bandit}), inventory=_inventory(rules),
-                             case_set=case_set)
+                             case_set=case_set, generate=_none)
+
+
+def _none(_language: str, _folder: Path, _case_set: str) -> list[str]:
+    return []
 
 
 # ---- Annotations ----
@@ -174,7 +178,7 @@ def test_the_common_set_runs_no_case_of_a_file_marked_full(tmp_path: Path) -> No
 def test_an_unknown_set_or_language_stops_the_run(tmp_path: Path, kwargs: dict, message: str) -> None:
     with pytest.raises(ForePassError, match=message):
         corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
-                          command_runner=RoutingRunner(), inventory=_inventory(), **kwargs)
+                          command_runner=RoutingRunner(), inventory=_inventory(), generate=_none, **kwargs)
 
 
 def test_a_folder_that_is_not_empty_is_refused(tmp_path: Path) -> None:
@@ -182,7 +186,7 @@ def test_a_folder_that_is_not_empty_is_refused(tmp_path: Path) -> None:
     (tmp_path / "out" / "keep.txt").write_text("x", encoding="utf-8")
     with pytest.raises(ForePassError, match="is not empty"):
         corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
-                          command_runner=RoutingRunner(), inventory=_inventory())
+                          command_runner=RoutingRunner(), inventory=_inventory(), generate=_none)
 
 
 def test_the_command_stops_with_status_2_on_an_unknown_language(tmp_path: Path,
@@ -268,3 +272,17 @@ def test_the_report_follows_the_language_rules(tmp_path: Path) -> None:
 
     outcome = _run(tmp_path, _bandit(("B602", 11), ("B404", 1)), rules=frozenset({"bandit.B602", "bandit.B101"}))
     assert _problems(tmp_path / "out" / corpus.REPORT_NAME) == [], outcome.report
+
+
+def test_a_generated_case_goes_only_into_the_copy(tmp_path: Path) -> None:
+    from forepass.tracks import corpus_generated
+
+    written = corpus_generated.write("python", tmp_path, "full")
+    assert written == ["generated/b613_trojan_source.py"]
+    text = (tmp_path / written[0]).read_text(encoding="utf-8")
+    assert chr(0x202E) in text and "# ruleid: bandit:bandit.B613" in text
+    assert corpus.read_cases(tmp_path)[0] == corpus.Case(written[0], 6, "bandit", "bandit.B613", True)
+    assert corpus_generated.write("typescript", tmp_path / "ts", "full") == []
+    # No file of the shipped corpus holds the character, since the repository refuses it.
+    assert not any(chr(0x202E) in path.read_text(encoding="utf-8")
+                   for path in corpus.corpus_root().rglob("*.py"))

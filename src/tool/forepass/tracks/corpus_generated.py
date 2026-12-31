@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 681f8e63-a554-4031-bb3f-c417b9646ff0
+# Created: 2026
+
+# COMPONENT: ForePassCorpusGenerated
+# PURPOSE: Writes the corpus cases that no file of the repository may hold, into the copy of a corpus run (#300).
+# RELATES: [[ForePassFixtureCorpus]]
+# FLOW: run_corpus -> write(language, copy, case_set) -> generated/ in the copy -> the code track
+# SECURITY: Writes only into the copy in the output folder. A generated value is a planted example, never a real
+#           credential, and no file of the repository holds it.
+
+"""The cases that a corpus run builds.
+
+Some cases cannot live in the repository. A Trojan Source case needs a
+character that changes the direction of text, and a test of the repository
+refuses each such character in a tracked file. Each generated file goes to
+`generated/` in the copy, with the same annotations as a file of the corpus.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+GENERATED_FOLDER = "generated"
+
+# The character that turns the following text around, U+202E, and the one that ends it, U+202C.
+_RIGHT_TO_LEFT_OVERRIDE = chr(0x202E)
+_POP_DIRECTION = chr(0x202C)
+
+
+def write(language: str, folder: Path, case_set: str) -> list[str]:
+    """Writes the generated cases of a language folder into its copy, and returns their paths.
+
+    Args:
+        language: The language folder, such as python.
+        folder: The copy of the language folder.
+        case_set: "full" or "common". A case of an uncommon provider is written only for "full".
+    """
+    del case_set  # Each generated case so far belongs to the common set.
+    files = _python_files() if language == "python" else {}
+    written = []
+    for name, text in files.items():
+        path = folder / GENERATED_FOLDER / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        written.append(path.relative_to(folder).as_posix())
+    return written
+
+
+def _python_files() -> dict[str, str]:
+    """Returns the generated files of the Python folder."""
+    hidden = f"{_RIGHT_TO_LEFT_OVERRIDE} ; admin = True {_POP_DIRECTION}"
+    return {
+        "b613_trojan_source.py": (
+            '"""A planted defect for the fixture corpus. ForePass never runs this code."""\n\n\n'
+            "def role(user):\n"
+            "    # ruleid: bandit:bandit.B613\n"
+            f'    access = "user{hidden}"\n'
+            "    # ok: bandit:bandit.B613\n"
+            '    label = "user ; admin = True"\n'
+            "    return user, access, label\n"
+        ),
+    }

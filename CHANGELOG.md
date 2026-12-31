@@ -16,6 +16,7 @@ Created: 2026
 ### Added
 
 - `forepass tools corpus` runs the fixture corpus with the pinned tools (#301). A comment such as `ruleid: bandit:bandit.B602` or `ok: bandit:bandit.B602` marks a case on the next line. The report names each defective case with no finding, each clean case with one, and each finding that no case names. It also lists each enabled rule with no case, from an inventory of each tool's rules. `--set common` skips the cases of uncommon providers, for a shorter run. The corpus holds a first Python case so far.
+- The Python corpus has a defective case and a clean case for each of Bandit's 75 tests (#300). No file of the repository may hold a character that turns text around. So a corpus run writes the Trojan Source case of B613 into its copy.
 
 ### Fixed
 
