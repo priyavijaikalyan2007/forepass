@@ -28,6 +28,7 @@ Created: 2026
 
 ### Fixed
 
+- The merged view counts an `eval` call, or a `subprocess` call with `shell=True`, once when Bandit and ForePass's Opengrep rule both report it (#535). The pairs are twins, so a suppression of either rule covers both. A `forepass:ignore` comment for B307 had left Opengrep's finding at the same call.
 - When SQLFluff rejects a kept setting, its scan without the settings reads a new folder (#533). On macOS, a container can see a folder that the host deleted and made again at the same path as empty. The retry had reused its folder, so SQLFluff could check no file and report none. For the same reason, each corpus run copies the corpus to a folder with a new name.
 - In report.html, the count of what a check did not read is a paragraph of its own (#294). It had made the last paragraph of a message 7 sentences long.
 - Each report that ForePass writes follows the language rules, and a test lints example reports to keep it so (#294). The test builds runs of the code track, `forepass diff`, and `forepass tools check`. It checks `summary.md`, `agent-brief.md`, `diff.md`, `not-tested.md`, `report.html`, and `tools-check.md`. It also scans each string of the source for phrasal verbs, contractions, em dashes, and Latin abbreviations. The fixes replaced each phrasal verb with one word, such as "omitted", and split each long sentence.

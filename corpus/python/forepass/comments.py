@@ -32,13 +32,15 @@ def comments(value, command, items):
     # ruleid: forepass:forepass.suppression-comment, bandit:bandit.B307
     fifth = eval(command)  # noopengrep
     # The markers of the secret scanners stand on planted secrets, under generated/secrets/markers/.
+    # A ForePass comment with a reason drops the finding of its rule, and of the rule's twin in another tool.
     # ruleid: forepass:forepass.suppression-comment
-    name = "a value"  # forepass:ignore bandit.B101 -- A plain example.
+    # ok: bandit:bandit.B307, opengrep:forepass.python.dangerous-eval
+    sixth = eval(command)  # forepass:ignore bandit.B307 -- The text is a fixed constant.
     # ok: forepass:forepass.suppression-comment
     plain = "a value"  # A comment that hides nothing, such as one about nosecurity.
     # ok: forepass:forepass.suppression-comment
     listed = subprocess.list2cmdline(items)  # The noqa_like name hides nothing.
-    return first, second, third, fourth, fifth, name, plain, listed
+    return first, second, third, fourth, fifth, sixth, plain, listed
 
 
 # ruleid: forepass:forepass.suppression-comment

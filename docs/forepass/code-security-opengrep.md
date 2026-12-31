@@ -42,6 +42,15 @@ The comprehensive packs for JavaScript, TypeScript, Python, and C# are under a
 Commons Clause, which ForePass does not vendor. To use them, bring your own copy
 under their terms. See `rules/opengrep/README.md` and issue #19.
 
+Two ForePass rules for Python report the same call as a Bandit test. The
+merged view counts such a call once and names both tools:
+
+- `forepass.python.dangerous-eval`, with Bandit's B307, for an `eval` call.
+- `forepass.python.subprocess-shell-true`, with Bandit's B602, for a
+  `subprocess` call with `shell=True`.
+
+Each pair are twins, so a suppression of either rule covers both.
+
 A ForePass rule can name its taxonomy row in its metadata, as
 `forepass-row: T08-03`. The row gives the finding's category, and the report
 keeps the row in the finding's `forepass/row` property.

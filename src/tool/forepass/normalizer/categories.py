@@ -896,6 +896,12 @@ SAME_ISSUE_RULES = {
     "kics.memory-not-limited": "compose-no-resource-limit",
     "kics.cpus-not-limited": "compose-no-resource-limit",
     "kics.pids-limit-not-set": "compose-no-resource-limit",
+    # ForePass's Opengrep rules for Python report the call that a Bandit test reports: an eval call, and a subprocess
+    # call with shell=True (#535).
+    "bandit.B307": "python-eval",
+    "forepass.python.dangerous-eval": "python-eval",
+    "bandit.B602": "python-subprocess-shell",
+    "forepass.python.subprocess-shell-true": "python-subprocess-shell",
     # A template that does not compile, which a parser reports as a syntax error and djLint as a structure defect,
     # such as a block with no end tag. At one line, they are one issue.
     **{

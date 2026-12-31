@@ -365,6 +365,25 @@ def test_an_accepted_risk_and_a_suppression_cover_the_same_issue_from_another_to
     assert suppressed.findings == [] and len(suppressed.suppressed) == 2
 
 
+@pytest.mark.parametrize(("bandit", "opengrep"), [
+    ("bandit.B307", "forepass.python.dangerous-eval"),
+    ("bandit.B602", "forepass.python.subprocess-shell-true"),
+])
+def test_a_bandit_test_and_the_opengrep_rule_for_the_same_python_call_are_twins(bandit: str, opengrep: str) -> None:
+    def at(rule_id: str) -> sarif.Finding:
+        return sarif.Finding(rule_id=rule_id, message="m", uri="app.py", start_line=4, level="warning")
+
+    results = [_result([at(bandit)], tool="bandit"), _result([at(opengrep)], tool="opengrep")]
+    # The merged view counts the call once and names both tools (#535).
+    assert [(item.tools, item.rule_ids) for item in normalizer.normalize(results).merged()] == [
+        (("bandit", "opengrep"), (bandit, opengrep))
+    ]
+    # A suppression of either rule drops both findings.
+    for rule in (bandit, opengrep):
+        suppressed = normalizer.normalize(results, suppressions=[normalizer.Suppression(rule=rule)])
+        assert suppressed.findings == [] and len(suppressed.suppressed) == 2
+
+
 def test_a_merge_only_group_merges_in_the_view_but_shares_no_suppression_or_acceptance() -> None:
     import datetime as dt
 
