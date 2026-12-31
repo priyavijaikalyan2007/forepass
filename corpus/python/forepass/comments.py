@@ -29,6 +29,8 @@ def comments(value, command, items):
     third = eval(command)  # nosemgrep
     # ruleid: forepass:forepass.suppression-comment, bandit:bandit.B307
     fourth = eval(command)  # nosem: forepass.python.dangerous-eval
+    # ruleid: forepass:forepass.suppression-comment, bandit:bandit.B307
+    fifth = eval(command)  # noopengrep
     # ruleid: forepass:forepass.suppression-comment
     note = "a value"  # trufflehog:ignore
     # ruleid: forepass:forepass.suppression-comment
@@ -44,7 +46,7 @@ def comments(value, command, items):
     plain = "a value"  # A comment that hides nothing, such as one about nosecurity.
     # ok: forepass:forepass.suppression-comment
     listed = subprocess.list2cmdline(items)  # The noqa_like name hides nothing.
-    return first, second, third, fourth, note, label, title, caption, name, plain, listed
+    return first, second, third, fourth, fifth, note, label, title, caption, name, plain, listed
 
 
 # ruleid: forepass:forepass.suppression-comment
