@@ -30,6 +30,7 @@ Created: 2026
 
 ### Fixed
 
+- The .NET runner now reports Security Code Scan's rules for Web.config files and .aspx pages, SCS0021 to SCS0024 and SCS0030 (#538). The build now passes those files to the analyzer, and ForePass reads each finding's file and line from its message.
 - The merged view counts an `eval` call in JavaScript or TypeScript once when Opengrep and ESLint's security plugin both report it (#536). The plugin skips a call with a literal argument, so the rules are not twins, and a suppression of one leaves the other.
 - The merged view counts an `eval` call, or a `subprocess` call with `shell=True`, once when Bandit and ForePass's Opengrep rule both report it (#535). The pairs are twins, so a suppression of either rule covers both. A `forepass:ignore` comment for B307 had left Opengrep's finding at the same call.
 - When SQLFluff rejects a kept setting, its scan without the settings reads a new folder (#533). On macOS, a container can see a folder that the host deleted and made again at the same path as empty. The retry had reused its folder, so SQLFluff could check no file and report none. For the same reason, each corpus run copies the corpus to a folder with a new name.

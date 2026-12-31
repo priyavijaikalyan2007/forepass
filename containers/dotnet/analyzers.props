@@ -68,4 +68,13 @@ settings, because that would skip the scan. The settings below neutralize them.
          them at the note level. -->
     <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Security Code Scan reads Web.config files and .aspx pages only as
+         additional files, so add each one under the project (#538). MSBuild
+         matches a path's case on Linux, so both spellings of Web.config are
+         named. Build output is left out. -->
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/**/web.config;$(MSBuildProjectDirectory)/**/Web.config;$(MSBuildProjectDirectory)/**/*.aspx"
+                     Exclude="$(MSBuildProjectDirectory)/**/bin/**;$(MSBuildProjectDirectory)/**/obj/**" />
+  </ItemGroup>
 </Project>

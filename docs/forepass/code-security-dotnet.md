@@ -135,6 +135,20 @@ that turns one of these rules off gets a note, like any other disabled rule.
 The runner never reports a plain compiler diagnostic, such as a `CS` warning,
 because that would flood a security report. The converter reads the rule, the file, the line, and the message. It never reads a code snippet, so no source text reaches a report.
 
+## Web.config files and .aspx pages
+
+Security Code Scan checks a project's Web.config files and its .aspx pages. It
+reports request validation, event validation, and view state settings that
+weaken ASP.NET, as rules SCS0021 to SCS0024 and SCS0030. It reads these files
+only when the build passes them to it as additional files. So ForePass adds
+each `web.config`, `Web.config`, and `.aspx` file under the project, outside
+`bin` and `obj`.
+
+Security Code Scan names the file and line of such a finding in its message
+alone. ForePass reads them from there. The message in your report keeps the
+rule's text and drops the quoted line, since the line can hold a value from the
+file.
+
 ## Razor files
 
 The .NET SDK compiles `.razor` and `.cshtml` files into C# at build time, so

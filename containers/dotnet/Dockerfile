@@ -30,7 +30,9 @@ COPY forepass.globalconfig /forepass/forepass.globalconfig
 # SDK's Roslyn, which the compiler reports as a CS803x warning. And the stub
 # holds planted leaks, so the build fails unless each dispose rule that
 # forepass.globalconfig turns on by ID actually fires. The leaks use FileStream
-# and StreamReader, because the dispose analysis exempts MemoryStream.
+# and StreamReader, because the dispose analysis exempts MemoryStream. A
+# Web.config disables request validation, so the build fails unless Security
+# Code Scan reads it as an additional file (#538).
 RUN set -eux; \
     mkdir -p /work/out /forepass/fallback /tmp/stub; \
     dotnet new classlib -o /tmp/stub -n ForePassStub; \
@@ -55,6 +57,12 @@ RUN set -eux; \
         '        return reader.ReadLine() ?? string.Empty;' \
         '    }' \
         '}' > /tmp/stub/Leak.cs; \
+    printf '%s\n' \
+        '<configuration>' \
+        '  <system.web>' \
+        '    <pages validateRequest="false" />' \
+        '  </system.web>' \
+        '</configuration>' > /tmp/stub/Web.config; \
     if ! HOME=/tmp NUGET_PACKAGES=/forepass/fallback \
         dotnet build /tmp/stub/ForePassStub.csproj -c Release \
         -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props \
@@ -66,9 +74,9 @@ RUN set -eux; \
         echo 'An analyzer could not load on this SDK (CS803x). The pin needs review.' >&2; \
         exit 1; \
     fi; \
-    for rule in CA1001 CA2000 CA2213; do \
+    for rule in CA1001 CA2000 CA2213 SCS0021; do \
         if ! grep -Eq "warning ${rule}" /tmp/stub-build.log; then \
-            echo "${rule} did not fire on the planted leak. forepass.globalconfig is not applied." >&2; \
+            echo "${rule} did not fire on its planted case. analyzers.props or forepass.globalconfig is not applied." >&2; \
             exit 1; \
         fi; \
     done; \

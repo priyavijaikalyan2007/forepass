@@ -223,6 +223,32 @@ def test_the_enabled_rules_follow_the_overrides_of_the_build_and_keep_only_repor
         dotnet_sarif.enabled_rules("{}")
 
 
+def test_a_web_config_finding_at_no_location_takes_the_file_and_line_from_its_message() -> None:
+    def result(rule: str, text: str) -> dict:
+        return {"ruleId": rule, "level": "warning", "message": {"text": text}}
+
+    log = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [
+        result("SCS0021", 'Request validation has been disabled in /work/src/Site/Web.config(4): '
+                          '<pages validateRequest="false" connection="secret-value" />.'),
+        result("SCS0021", 'Request validation has been disabled in /work/src/Site/Default.aspx(1): '
+                          '<%@ Page ValidateRequest="false".'),
+        # A message that names no file of the target gives no finding, as before.
+        result("SCS0023", "View state is not encrypted in C:/elsewhere/Web.config(2): <pages />."),
+        result("SCS0023", "View state is not encrypted in /other/Web.config(2): <pages />."),
+        result("SCS0024", "View state mac is disabled."),
+    ]}]}
+    findings = dotnet_sarif.to_findings(json.dumps(log))
+    # Security Code Scan names the file in its message only, so ForePass reads it from there (#538).
+    assert [(item.rule_id, item.uri, item.start_line) for item in findings] == [
+        ("SCS0021", "Site/Web.config", 4), ("SCS0021", "Site/Default.aspx", 1)]
+    # The quoted line can hold a value of the file, so the message keeps only the text before the file.
+    assert [item.message for item in findings] == ["Request validation has been disabled."] * 2
+    escape = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [
+        result("SCS0022", "Event validation is disabled in /work/src/../etc/Web.config(3): <pages />.")]}]}
+    with pytest.raises(base.UnreadableOutput):
+        dotnet_sarif.to_findings(json.dumps(escape))
+
+
 def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}
