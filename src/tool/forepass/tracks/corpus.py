@@ -53,7 +53,7 @@ from forepass.core import container, process, resources, tool_lock
 from forepass.core.errors import ForePassError
 from forepass.reports import escape
 from forepass.runners import base
-from forepass.tracks import code, corpus_generated, corpus_inventory
+from forepass.tracks import code, corpus_generated, corpus_inventory, corpus_trufflehog
 
 CORPUS_FOLDER = "corpus"
 # The case sets: each case, or the cases of common providers only, for a shorter run. The default is each case.
@@ -417,7 +417,7 @@ def run_corpus(
     out_dir.mkdir(parents=True, exist_ok=True)
     lock = lock or tool_lock.load(resources.tools_lock())
     guard = container.ImageGuard(command_runner or process.SubprocessRunner())
-    inventory = inventory or corpus_inventory.for_lock(lock, guard)
+    inventory = inventory or corpus_inventory.for_lock(lock, guard, root / corpus_trufflehog.TABLE_NAME)
     outcome = CorpusOutcome()
     outcome.exempted, outcome.lapsed = holding(read_exemptions(root / EXEMPTIONS_NAME), lock)
     # The run reads no setting of the user, so each case sees ForePass's defaults. A target's forepass.toml could

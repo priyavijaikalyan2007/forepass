@@ -34,6 +34,23 @@ keeps its own LICENSE and NOTICE.md in its directory.
 - dgryski/semgrep-go (commit db0227c), MIT, https://github.com/dgryski/semgrep-go
 - federicodotta/semgrep-rules (commit 51b9b69), MIT, https://github.com/federicodotta/semgrep-rules
 
+## TruffleHog's detector table (corpus/trufflehog-detectors.toml)
+
+The fixture corpus holds a table of the default detectors of TruffleHog, with
+each one's keywords and patterns. `scripts/corpus_trufflehog_table.py` derives
+it from TruffleHog's source at the pinned tag. The keywords and the patterns
+are TruffleHog's work.
+
+- Source: https://github.com/trufflesecurity/trufflehog, at the tag that the
+  table's `version` names
+- License: the GNU Affero General Public License, version 3. Its text is
+  `corpus/trufflehog-detectors.LICENSE.txt`, as the Free Software Foundation
+  publishes it.
+
+The table keeps that license. ForePass claims no copyright over the keywords
+or the patterns. ForePass's code that reads the table, and the script, stay
+under GPL-3.0-or-later.
+
 ## Tools and packages that this repository does not ship
 
 ForePass runs third-party scanners, and its image recipes install third-party packages.

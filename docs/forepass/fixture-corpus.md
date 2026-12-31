@@ -107,10 +107,14 @@ A future `forepass tools upgrade` runs the same check with a candidate
 
 The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
 Opengrep rules of ForePass. It also covers ForePass's own two rules, which
-report a suppression comment and a file that hides findings. Each plugin of
-detect-secrets and each rule of gitleaks has a planted secret. The cases for
-the detectors of TruffleHog, and for C# and TypeScript, follow. Until then,
-the command exits with status 3 and lists each rule that has no case.
+report a suppression comment and a file that hides findings.
+
+Each plugin of detect-secrets and each rule of gitleaks has a planted secret.
+So do 827 of the 871 detector names of TruffleHog. The other 44 check a value
+in ways that a drawn line does not meet yet. A private key and a JSON file of
+credentials are two of them. Their cases, and the cases for C# and
+TypeScript, follow. Until then, the command exits with status 3 and lists
+each rule that has no case.
 
 ## Exemptions
 
@@ -146,10 +150,35 @@ the entropy, and each allowlist. The rule must report the planted line and no
 other. A rule that asks for a kind of file, such as `nuget.config`, gets a
 file of that name, with its case in a comment.
 
+TruffleHog's binary cannot list its detectors. So the corpus holds a table of
+them, `corpus/trufflehog-detectors.toml`, with each one's keywords and
+patterns. A script derives it from TruffleHog's source at the pinned tag.
+The patterns are TruffleHog's, so the table keeps TruffleHog's license, the
+GNU Affero General Public License, version 3. The text of that license is
+`corpus/trufflehog-detectors.LICENSE.txt`.
+
+TruffleHog checks a value in ways that its patterns do not show, such as a
+checksum. So the pinned binary decides which draws hold. The command draws a
+line for each detector, and a near miss that breaks each part of its secret.
+It scans the draws with the pinned image, with no network and no checks
+against a live service. A draw holds when its detector reports the planted
+line and no other. The command draws again for each detector that did not
+hold, up to eight times, and scans all of them together each time.
+
+The table counts only when its version is the pinned one, and the image says
+so too. For a new version of TruffleHog, check out its source at the new tag,
+and run the script again:
+
+```
+python3 -I scripts/corpus_trufflehog_table.py --source <checkout> --version <version>
+```
+
+The script's help shows how to check out only the folders that it reads.
+
 A planted secret sets off rules beyond its own. The same provider's detector
 in each other scanner reports it, and so do rules that report a secret of any
-provider, such as Bandit's B105. In a file of planted secrets, a finding of a secret scanner
-or of B105 on a line that no case names fails nothing. Each of those rules has
+provider, such as Bandit's B105. In a file of planted secrets, a finding of a
+secret scanner or of B105 on a line that no case names fails nothing. Each of those rules has
 its own cases, and the report counts these findings by rule.
 
 The run reads none of your settings, so each case sees ForePass's defaults.

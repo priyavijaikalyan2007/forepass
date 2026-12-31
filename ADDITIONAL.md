@@ -95,6 +95,10 @@ A rule that the pinned tool cannot report gets no defective case. `corpus/exempt
 
 A corpus run reads the rules of a secret scanner from its pinned image when the scanner holds them, as gitleaks does. ForePass then copies nothing of the scanner.
 
+TruffleHog's binary cannot list its detectors, so `corpus/trufflehog-detectors.toml` lists them. `scripts/corpus_trufflehog_table.py` derives the table from TruffleHog's source at the pinned tag. The table keeps TruffleHog's license, AGPL-3.0, with its text beside it, and THIRD_PARTY_NOTICES.md names it. Each other ForePass file stays GPL-3.0-or-later. The user chose this on 31 December 2026 (#300).
+
+During each corpus run, the pinned binary decides which TruffleHog draws hold. A detector checks a value in ways that its patterns do not show. A committed seed would not do, because Python keeps only `random()` the same across versions. Claude decided this on 31 December 2026 (#300).
+
 A file of planted secrets tolerates some findings on a line that no case names. Those are the findings of a secret scanner or of Bandit's B105. They fail nothing, and the report counts them. Each of those rules has its own cases. Claude decided this on 31 December 2026 (#300).
 
 People edit TOML. Outputs and data exchange use JSON. Define each structure once with a JSON Schema. Use YAML only where a tool requires it.

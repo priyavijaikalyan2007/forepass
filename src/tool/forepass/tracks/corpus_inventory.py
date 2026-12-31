@@ -9,9 +9,10 @@
 # PURPOSE: Lists the rules that each tool enables, in ForePass's form, so the corpus report names each rule with no
 #          case (#301).
 # RELATES: [[ForePassFixtureCorpus]] [[ForePassBanditRunner]] [[ForePassEslintRunner]] [[ForePassRuffRunner]]
-#          [[ForePassSuppressionComments]]
+#          [[ForePassSuppressionComments]] [[ForePassCorpusTrufflehog]]
 # FLOW: corpus run -> inventory(language, tool) -> the pinned image's own list, or ForePass's rule files
-# SECURITY: Each image runs offline and read-only, as the user, with no mount but ForePass's own files.
+# SECURITY: Each image runs offline and read-only, as the user. Only TruffleHog gets a mount: the folder of draws,
+#           read-only.
 
 """The rules that each tool enables.
 
@@ -19,8 +20,12 @@ A tool's own image lists its rules where it can, so the list follows the
 pinned version: Bandit's `--help` names its tests, and ESLint prints the
 resolved config of ForePass. Ruff runs the rules of `ruff.LOGIC_RULES`, and
 Opengrep runs the rule files under `rules/opengrep`. ForePass's own finder of
-suppressions has two rules, one for a comment and one for a file. A tool with
-no inventory yet gives None, and the report says so.
+suppressions has two rules, one for a comment and one for a file.
+
+TruffleHog's binary cannot list its detectors, so a table derived from its
+source lists them. The table counts only when its version is the pinned one,
+and the image's own `--version` says so too. A tool with no inventory gives
+None, and the report says so.
 """
 
 from __future__ import annotations
@@ -33,7 +38,7 @@ from forepass.core import configuration, container, process, resources, safe_yam
 from forepass.runners import suppression_comments
 from forepass.runners.code_security import ruff, ruff_json
 from forepass.runners.secrets import detect_secrets_sarif
-from forepass.tracks import corpus_gitleaks
+from forepass.tracks import corpus_gitleaks, corpus_trufflehog
 
 # The Opengrep languages of each corpus folder.
 _OPENGREP_LANGUAGES = {
@@ -51,6 +56,9 @@ _DETECT_SECRETS_TYPES = (
 )
 _BANDIT_TEST = re.compile(r"^\s+(B\d{3})\s", re.MULTILINE)
 _TIMEOUT = 120
+# A scan of the draws: about a thousand small files.
+_SCAN_TIMEOUT = 900
+_SCAN_MOUNT = "/scan"
 
 
 class Inventory:
@@ -62,13 +70,17 @@ class Inventory:
         runtime: The container runtime.
     """
 
-    def __init__(self, lock: tool_lock.ToolLock, command_runner: process.CommandRunner, runtime: str) -> None:
+    def __init__(self, lock: tool_lock.ToolLock, command_runner: process.CommandRunner, runtime: str,
+                 trufflehog_table: Path | None = None) -> None:
         self._lock = lock
         self._runner = command_runner
         self._runtime = runtime
         self._cache: dict[tuple[str, str], frozenset[str] | None] = {}
         self._gitleaks: dict | None = None
         self._gitleaks_read = False
+        self._trufflehog_path = trufflehog_table
+        self._trufflehog: dict | None = None
+        self._trufflehog_read = False
 
     def __call__(self, language: str, tool: str) -> frozenset[str] | None:
         """Returns the rules that a tool enables for a language folder, or None when no inventory lists them."""
@@ -91,6 +103,9 @@ class Inventory:
                 self._cache[key] = None if config is None else corpus_gitleaks.rule_ids(config)
             elif tool == "detect-secrets":
                 self._cache[key] = self._detect_secrets()
+            elif tool == "trufflehog":
+                table = self.trufflehog_table()
+                self._cache[key] = None if table is None else corpus_trufflehog.rule_ids(table)
             elif tool == suppression_comments.TOOL_ID:
                 # ForePass's own finder reads each file of each language, for a comment or a file that hides findings.
                 self._cache[key] = frozenset({suppression_comments.RULE_ID, suppression_comments.FILE_RULE_ID})
@@ -119,6 +134,43 @@ class Inventory:
             text = self._image_output("gitleaks", ["-c", _GITLEAKS_CONFIG], entrypoint="sh")
             self._gitleaks = corpus_gitleaks.read_config(text)
         return self._gitleaks
+
+    def trufflehog_table(self) -> dict | None:
+        """Returns the table of TruffleHog's detectors, or None when it is missing or lists another version."""
+        if not self._trufflehog_read:
+            self._trufflehog_read = True
+            table = None if self._trufflehog_path is None else corpus_trufflehog.read_table(self._trufflehog_path)
+            version = self._lock.get("trufflehog").version
+            reported = self._image_output("trufflehog", ["--version"]) if table is not None else ""
+            # The image prints its version as "trufflehog 3.100.1".
+            if table is not None and table.get("version") == version and reported.split() == ["trufflehog", version]:
+                self._trufflehog = table
+        return self._trufflehog
+
+    def trufflehog_findings(self, folder: Path, files: dict[str, str]) -> list[corpus_trufflehog.Finding] | None:
+        """Writes the files into an empty folder, scans it with the pinned TruffleHog, and returns its findings.
+
+        The scan runs offline, with no verification, as ForePass's own run of TruffleHog does.
+
+        Returns:
+            The name of the detector, the file, and the line of each finding, or None when the scan failed.
+        """
+        folder.mkdir(parents=True, exist_ok=False)
+        for name, text in files.items():
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        locked = self._lock.get("trufflehog")
+        argv = container.build_run_command(
+            runtime=self._runtime, image=locked.source or locked.digest,
+            command=["filesystem", _SCAN_MOUNT, "--json", "--no-update", "--no-verification"],
+            mounts=[container.Mount(source=folder.resolve(), target=_SCAN_MOUNT, read_only=True)],
+            network=container.NETWORK_NONE,
+        )
+        result = self._runner.run(argv, timeout=_SCAN_TIMEOUT)
+        if result.exit_code != 0:
+            return None
+        return read_trufflehog_findings(result.stdout)
 
     def _detect_secrets(self) -> frozenset[str] | None:
         """Returns the rule of each plugin of detect-secrets, from the secret types of its image.
@@ -175,7 +227,25 @@ def opengrep_rules(language: str, folder: Path | None = None) -> frozenset[str] 
     return frozenset(found)
 
 
-def for_lock(lock: tool_lock.ToolLock, command_runner: process.CommandRunner) -> Inventory:
+def read_trufflehog_findings(stdout: str) -> list[corpus_trufflehog.Finding]:
+    """Returns the detector's name, the file under the scanned folder, and the line of each finding of a JSON scan."""
+    found = []
+    for line in stdout.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue  # TruffleHog writes its log lines to the same stream.
+        source = (((record.get("SourceMetadata") or {}).get("Data") or {}).get("Filesystem") or {}) \
+            if isinstance(record, dict) else {}
+        if "DetectorName" not in record or "file" not in source:
+            continue
+        path = str(source["file"]).removeprefix(_SCAN_MOUNT).lstrip("/")
+        found.append((str(record["DetectorName"]), path, int(source.get("line") or 0)))
+    return found
+
+
+def for_lock(lock: tool_lock.ToolLock, command_runner: process.CommandRunner,
+             trufflehog_table: Path | None = None) -> Inventory:
     """Returns the inventory of a lock, with the container runtime of the global settings."""
     runtime = configuration.Configuration(raw={}).container_runtime()
-    return Inventory(lock, command_runner, runtime)
+    return Inventory(lock, command_runner, runtime, trufflehog_table)

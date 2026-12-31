@@ -24,9 +24,10 @@ a file of the corpus.
 
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
-from forepass.tracks import corpus_secrets
+from forepass.tracks import corpus_secrets, corpus_trufflehog
 
 GENERATED_FOLDER = "generated"
 
@@ -42,11 +43,13 @@ def write(language: str, folder: Path, case_set: str, inventory: object = None) 
         language: The language folder, such as python.
         folder: The copy of the language folder.
         case_set: "full" or "common". A case of an uncommon provider is written only for "full".
-        inventory: The corpus run's inventory, which reads the rules of gitleaks from its image, or None.
+        inventory: The corpus run's inventory, which reads the rules of gitleaks from its image and runs TruffleHog
+            on the draws of its detectors, or None.
     """
     files = _python_files() if language == "python" else {}
     reader = getattr(inventory, "gitleaks_config", None)
-    files.update(corpus_secrets.secret_files(language, case_set, gitleaks=reader() if callable(reader) else None))
+    files.update(corpus_secrets.secret_files(language, case_set, gitleaks=reader() if callable(reader) else None,
+                                             trufflehog=_trufflehog(inventory, folder)))
     written = []
     for name, text in files.items():
         path = folder / GENERATED_FOLDER / name
@@ -54,6 +57,22 @@ def write(language: str, folder: Path, case_set: str, inventory: object = None) 
         path.write_text(text, encoding="utf-8")
         written.append(path.relative_to(folder).as_posix())
     return written
+
+
+def _trufflehog(inventory: object, folder: Path) -> tuple[dict, corpus_trufflehog.Oracle] | None:
+    """Returns TruffleHog's table, and a scan of draws with its pinned image, or None when the inventory has none."""
+    table = getattr(inventory, "trufflehog_table", None)
+    scan = getattr(inventory, "trufflehog_findings", None)
+    if not callable(table) or not callable(scan) or table() is None:
+        return None
+    # The draws go beside the copy, so the corpus run never scans them. Each attempt gets a new folder.
+    work = folder.with_name(f"{folder.name}-trufflehog-draws")
+    attempts = itertools.count()
+
+    def oracle(files: dict[str, str]) -> list[corpus_trufflehog.Finding] | None:
+        return scan(work / f"attempt-{next(attempts)}", files)
+
+    return table(), oracle
 
 
 def _python_files() -> dict[str, str]:

@@ -13,6 +13,10 @@ This project includes third-party material under its own terms:
   in instructions/LICENSE.
 - Three community Opengrep rule packs under rules/opengrep/vendor/, under the
   MIT license. Each keeps its own LICENSE and NOTICE.md in its folder.
+- A table of TruffleHog's detectors, with their keywords and patterns, in
+  corpus/trufflehog-detectors.toml. It keeps TruffleHog's license, the GNU
+  Affero General Public License, version 3, whose text is
+  corpus/trufflehog-detectors.LICENSE.txt.
 
 THIRD_PARTY_NOTICES.md lists each item, and the tools and packages that
 ForePass pins but does not ship.

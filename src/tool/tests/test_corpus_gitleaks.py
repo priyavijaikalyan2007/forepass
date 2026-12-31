@@ -52,10 +52,16 @@ keywords = ["sk_"]
 id = "demo-store"
 path = '''(?i)\.p12$'''
 
-# Its first draw takes the branch with a line break, which no line can hold, so the builder takes the next seed.
+# One branch needs a line break, which no line can hold, so each draw takes the other branch.
 [[rules]]
 id = "demo-lines"
 regex = '''\bq(?:[\r\n]x|y)([a-z0-9]{16})'''
+keywords = ["q"]
+
+# Each draw needs a line break, so the rule gets no file.
+[[rules]]
+id = "demo-break"
+regex = '''\bq[\r\n]([a-z0-9]{16})'''
 keywords = ["q"]
 
 # Each draw reads as an annotation of the corpus, so the rule gets no file.
@@ -100,6 +106,21 @@ def test_a_class_of_line_breaks_alone_cannot_be_drawn() -> None:
         corpus_regex.sample(r"a[\r\n]b", random.Random(1))
 
 
+@pytest.mark.parametrize("seed", range(8))
+def test_an_alternation_gives_way_to_a_branch_that_can_be_drawn(seed: int) -> None:
+    # TruffleHog's keyword prefix is such an alternation: (?:.|[\n\r]).
+    drawn = corpus_regex.sample(r"k(?:[\r\n]|.)(?:[\r\n]x|y)z", random.Random(seed))
+    assert drawn.text == "k.yz"
+
+
+def test_a_repeat_that_may_draw_nothing_draws_once_before_a_word_boundary() -> None:
+    pattern = r"(?i:demo)(?:.|[\n\r]){0,40}?\b([a-z0-9]{8})\b"
+    for seed in range(8):
+        drawn = corpus_regex.sample(corpus_regex.to_python(pattern), random.Random(seed))
+        assert drawn.text.startswith("demo.")
+        assert re.search(corpus_regex.to_python(pattern), drawn.text)
+
+
 @pytest.mark.parametrize("pattern", [
     r"\b(ghx_[A-Za-z0-9]{36})\b",
     r"(?i)[\w.-]{0,50}?(?:demo)(?:[ \t\w.-]{0,20})[\s'\"]{0,3}(?:=|>|:{1,3}=)[\x60'\"\s=]{0,5}([a-z0-9]{40})"
@@ -137,14 +158,14 @@ def test_entropy_counts_bits_for_each_character() -> None:
 
 def test_the_config_ends_at_the_first_byte_that_is_not_text() -> None:
     assert [rule["id"] for rule in _config()["rules"]] == [
-        "demo-token", "demo-curl", "demo-php", "demo-store", "demo-lines", "demo-annotation"]
+        "demo-token", "demo-curl", "demo-php", "demo-store", "demo-lines", "demo-break", "demo-annotation"]
     # A tool that drops the NUL byte leaves the next control character as the end.
     assert corpus_gitleaks.read_config(_CONFIG + "\n\x01\x02junk = [") is not None
     assert corpus_gitleaks.read_config("no config") is None
     assert corpus_gitleaks.read_config('title = "gitleaks config"\nrules = []\n') is None
     assert corpus_gitleaks.rule_ids(_config()) == frozenset(
         {"secret.demo-token", "secret.demo-curl", "secret.demo-php", "secret.demo-store", "secret.demo-lines",
-         "secret.demo-annotation"})
+         "secret.demo-break", "secret.demo-annotation"})
 
 
 # ---- The steps of gitleaks ----
@@ -189,7 +210,7 @@ def test_a_rule_with_a_path_reports_only_a_file_that_the_path_matches() -> None:
 
 def test_each_rule_gets_files_whose_cases_hold_by_the_steps_of_gitleaks() -> None:
     files = corpus_secrets._gitleaks_files(_config(), "#", ".py")
-    # The rule whose draws read as annotations gets no file, and the report lists it as a gap.
+    # The rules whose draws need a line break or read as annotations get no file, and the report lists them as gaps.
     assert sorted(files) == [
         "secrets/gitleaks/demo_curl.py", "secrets/gitleaks/demo_lines.py", "secrets/gitleaks/demo_php/case.php",
         "secrets/gitleaks/demo_store/case.p12", "secrets/gitleaks/demo_store/case.p12.txt",
@@ -207,9 +228,10 @@ def test_each_rule_gets_files_whose_cases_hold_by_the_steps_of_gitleaks() -> Non
 
 
 def test_a_file_whose_drawn_line_reads_as_an_annotation_is_refused() -> None:
-    assert corpus_secrets.render_gitleaks("#", "secret.demo-token", "demo_a1", "demo_a", False, "a.py") is not None
+    rule = "secret.demo-token"
+    assert corpus_secrets.render_case("gitleaks", "#", rule, "demo_a1", "demo_a", False, "a.py") is not None
     annotation = "ok: ruff:ruff.F401"
-    assert corpus_secrets.render_gitleaks("#", "secret.demo-token", annotation, "demo_a", False, "a.py") is None
+    assert corpus_secrets.render_case("gitleaks", "#", rule, annotation, "demo_a", False, "a.py") is None
 
 
 def test_a_rule_whose_name_holds_its_keyword_names_its_own_lines() -> None:

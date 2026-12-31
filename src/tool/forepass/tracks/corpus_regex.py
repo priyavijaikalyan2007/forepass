@@ -21,9 +21,11 @@ such as `[[:alnum:]]` becomes its ranges.
 
 `sample` walks the parsed pattern. Each repeat takes its least count, so the
 text stays short, except in the secret's group, where a repeat takes enough
-characters for the entropy that a scanner asks for. Whitespace becomes a
-space, so the text stays on one line, and a draw that needs a line break
-fails. Any character becomes a dot outside the
+characters for the entropy that a scanner asks for. A repeat that may draw
+nothing draws once before a word boundary, so that the boundary can fall
+after it. Whitespace becomes a
+space, so the text stays on one line. An alternation takes another branch
+when one needs a line break, and a draw that needs a line break fails. Any character becomes a dot outside the
 secret, and a letter or a digit in it.
 """
 
@@ -149,14 +151,17 @@ class _Drawer:
         self.out: list[str] = []
 
     def draw(self, items: list, in_secret: bool) -> str:
-        for op, value in items:
-            self._one(op, value, in_secret)
+        for index, (op, value) in enumerate(items):
+            # A repeat that may draw nothing, just before a word boundary, draws once. Then the boundary can fall
+            # between the repeat's character, such as a dot, and the word after it.
+            before_boundary = index + 1 < len(items) and items[index + 1] == (_c.AT, _c.AT_BOUNDARY)
+            self._one(op, value, in_secret, before_boundary)
         return "".join(self.out)
 
     def _length(self) -> int:
         return sum(len(part) for part in self.out)
 
-    def _one(self, op, value, in_secret: bool) -> None:
+    def _one(self, op, value, in_secret: bool, before_boundary: bool = False) -> None:
         if op is _c.LITERAL:
             self.out.append(chr(value))
         elif op is _c.NOT_LITERAL:
@@ -168,8 +173,19 @@ class _Drawer:
         elif op is _c.IN:
             self.out.append(self._pick(_class_members(value, self.alphabet)))
         elif op is _c.BRANCH:
-            branches = value[1]
-            self.draw(list(self.rng.choice(branches)), in_secret)
+            # A branch that the sampler cannot draw, such as a line break, gives way to the next, in a seeded order.
+            branches = list(value[1])
+            self.rng.shuffle(branches)
+            for number, branch in enumerate(branches):
+                mark, groups = len(self.out), dict(self.groups)
+                try:
+                    self.draw(list(branch), in_secret)
+                    break
+                except SampleError:
+                    del self.out[mark:]
+                    self.groups = groups
+                    if number == len(branches) - 1:
+                        raise
         elif op is _c.SUBPATTERN:
             group, _add, _remove, body = value
             start = self._length()
@@ -179,7 +195,7 @@ class _Drawer:
         elif op in (_c.MAX_REPEAT, _c.MIN_REPEAT, getattr(_c, "POSSESSIVE_REPEAT", None)):
             low, high, body = value
             high = _MAX_REPEAT if high is _c.MAXREPEAT else high
-            count = low
+            count = 1 if before_boundary and low == 0 and high >= 1 else low
             if in_secret:
                 width = max(1, _width(list(body)))
                 count = min(high, max(low, -(-self.secret_length // width)))

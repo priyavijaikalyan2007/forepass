@@ -34,7 +34,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from forepass.core.errors import ForePassError
-from forepass.tracks import corpus_gitleaks
+from forepass.tracks import corpus_gitleaks, corpus_trufflehog
 
 _UPPER_DIGITS = string.ascii_uppercase + string.digits
 _LOWER_DIGITS = string.ascii_lowercase + string.digits
@@ -201,9 +201,18 @@ COMMON_PROVIDERS = (
 )
 
 
-def is_common(rule_id: str) -> bool:
-    """Returns whether a rule, such as github-pat, belongs to a common provider."""
-    return any(rule_id == name or rule_id.startswith(f"{name}-") for name in COMMON_PROVIDERS)
+def is_common(rule_id: str, joined: bool = False) -> bool:
+    """Returns whether a rule, such as github-pat, belongs to a common provider.
+
+    Args:
+        rule_id: The rule, without its `secret.` prefix.
+        joined: Whether the rule joins its words with no separator, as TruffleHog's names do, such as githubapp. Then a
+            provider of four letters or more also counts as a bare prefix. A shorter one, such as age, would also
+            match an unrelated name, such as agendor.
+    """
+    return any(rule_id == name or rule_id.startswith(f"{name}-") or (joined and len(name) >= 4 and
+                                                                     rule_id.startswith(name))
+               for name in COMMON_PROVIDERS)
 
 # The comment and the assignment of each language folder.
 _SYNTAX = {
@@ -213,13 +222,15 @@ _SYNTAX = {
 }
 
 
-def secret_files(language: str, case_set: str, gitleaks: dict | None = None) -> dict[str, str]:
+def secret_files(language: str, case_set: str, gitleaks: dict | None = None,
+                 trufflehog: tuple[dict, corpus_trufflehog.Oracle] | None = None) -> dict[str, str]:
     """Returns the secret case files of a language folder, by their path in the copy.
 
     Args:
         language: The language folder, such as python.
         case_set: "full" or "common". A file of an uncommon provider is marked to run only in the full set.
         gitleaks: The default config of the pinned gitleaks, or None when its image could not give it.
+        trufflehog: The table of TruffleHog's detectors and a scan of draws with its pinned image, or None.
     """
     comment, assignment = _SYNTAX.get(language, _SYNTAX["python"])
     suffix = {"python": ".py", "typescript": ".ts", "csharp": ".cs"}.get(language, ".py")
@@ -241,6 +252,8 @@ def secret_files(language: str, case_set: str, gitleaks: dict | None = None) -> 
         files[f"secrets/{recipe.tool}/{slug.replace('-', '_')}{suffix}"] = "\n".join(lines) + "\n"
     if gitleaks is not None:
         files.update(_gitleaks_files(gitleaks, comment, suffix))
+    if trufflehog is not None:
+        files.update(_trufflehog_files(*trufflehog, comment, suffix))
     del case_set  # The marker in each file decides, so the common set drops the file after it is written.
     return files
 
@@ -256,19 +269,19 @@ _COMMENTS = {
 }
 
 
-def render_gitleaks(comment: str, rule: str, defective: str, clean: str, here: bool,
-                    name: str) -> tuple[str, int, int] | None:
-    """Builds the file of a gitleaks rule, with the comment of its kind of file.
+def render_case(tool: str, comment: str, rule: str, defective: str, clean: str, here: bool,
+                name: str) -> tuple[str, int, int] | None:
+    """Builds the file of a secret scanner's rule, with the comment of its kind of file.
 
     Returns:
         The text and the number of each case's line, or None when the text does not read as its two cases.
     """
     opener, closer, first = _COMMENTS.get("." + name.rsplit(".", 1)[-1], (comment, "", ""))
-    annotation = f"gitleaks:{rule}"
+    annotation = f"{tool}:{rule}"
     lines = [first] if first else []
     lines += [f"{opener} A planted secret for the fixture corpus. The value is random, and no service issued it."
               f"{closer}", f"{opener} corpus-allow: generic-secrets{closer}"]
-    if not is_common(rule.removeprefix("secret.")):
+    if not is_common(rule.removeprefix("secret."), joined=tool == "trufflehog"):
         lines.append(f"{opener} corpus-set: full{closer}")
     if here:
         lines += [f"{opener} {defective} {comment} here-ruleid: {annotation}{closer}",
@@ -292,7 +305,7 @@ def _gitleaks_files(config: dict, comment: str, suffix: str) -> dict[str, str]:
     """Returns the files of each gitleaks rule. Each case is a comment, since its text can hold quotes."""
 
     def render(rule: str, defective: str, clean: str, here: bool, name: str) -> tuple[str, int, int] | None:
-        return render_gitleaks(comment, rule, defective, clean, here, name)
+        return render_case("gitleaks", comment, rule, defective, clean, here, name)
 
     def render_names(rule: str, reported: str, other: str) -> dict[str, str]:
         header = "# A planted file for the fixture corpus. gitleaks reports a file with this name."
@@ -307,6 +320,16 @@ def _gitleaks_files(config: dict, comment: str, suffix: str) -> dict[str, str]:
             if name.endswith(f"/case{suffix}"):
                 name = name.replace(f"/case{suffix}", f"/{case.rule.removeprefix('secret.').replace('-', '_')}{suffix}")
             files[name.removeprefix("generated/")] = text
+    return files
+
+
+def _trufflehog_files(table: dict, oracle: corpus_trufflehog.Oracle, comment: str, suffix: str) -> dict[str, str]:
+    """Returns the file of each TruffleHog detector whose draw the pinned binary reports on its planted line alone."""
+
+    def render(rule: str, defective: str, clean: str, here: bool, name: str) -> tuple[str, int, int] | None:
+        return render_case("trufflehog", comment, rule, defective, clean, here, name)
+
+    files, _failed = corpus_trufflehog.calibrate(table["detector"], render, oracle, suffix)
     return files
 
 

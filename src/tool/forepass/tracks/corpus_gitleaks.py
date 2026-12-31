@@ -138,7 +138,7 @@ def _case(rule: dict, config: dict, path: str, render: Render) -> Case | None:
             drawn = corpus_regex.sample(pattern.pattern, rng, secret_group=group, secret_length=32,
                                         alphabet=corpus_regex.COMMENT_SAFE)
         except corpus_regex.SampleError:
-            continue  # The draw took a branch that it cannot draw, such as a line break, so take the next seed.
+            return None  # Each seed fails alike, since the pattern needs a part that no line can hold.
         line = drawn.text
         keywords = rule.get("keywords", [])
         offset = 0
