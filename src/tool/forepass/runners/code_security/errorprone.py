@@ -798,13 +798,15 @@ def _summary(
     if report.out_of_scope:
         message += f" It omitted {report.out_of_scope} finding(s) in files out of the scan scope."
     if report.compile_errors:
-        shown = prose.sentences(f"{name}: {text[:160]}" for name, text in list(report.compile_errors.items())[:3])
+        shown = prose.sentences(
+            f"javac said this in {name}: {text[:160]}" for name, text in list(report.compile_errors.items())[:3]
+        )
         message += (
             f" javac reported compile errors in {len(report.compile_errors)} module(s), so Error Prone checked part"
             f" of their code at most. {shown}"
         )
     if report.crashes:
-        shown = prose.sentences(f"{name}: {text[:160]}" for name, text in list(report.crashes.items())[:3])
+        shown = prose.sentences(f"It failed in {name}: {text[:160]}" for name, text in list(report.crashes.items())[:3])
         message += f" Error Prone or javac failed in {len(report.crashes)} module(s). {shown}"
     if report.unread:
         message += f" The pass wrote no status for {len(report.unread)} job(s): {', '.join(report.unread[:3])}."

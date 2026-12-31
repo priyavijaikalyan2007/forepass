@@ -111,7 +111,8 @@ def test_without_a_limit_the_note_gives_the_coverage_and_no_finding(tmp_path: Pa
     result = _run(tmp_path)
     assert result.status is base.RunnerStatus.RAN
     assert _rows(result) == []
-    assert "target/site/jacoco/jacoco.xml 62% of 100 lines, last session 2026-12-22" in result.message
+    expected = "target/site/jacoco/jacoco.xml covers 62% of 100 lines, and its last session ended at 2026-12-22"
+    assert expected in result.message
     assert "coverage_minimum sets no limit" in result.message
 
 

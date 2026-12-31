@@ -550,7 +550,7 @@ class PmdRunner:
             message += f" It could not parse {len(report.unparsed)} file(s): {shown}."
         if report.configuration_errors:
             # PMD runs the other rules when one rule lacks a property, such as LoosePackageCoupling in "design".
-            shown = prose.sentences(item[:200] for item in report.configuration_errors[:3])
+            shown = prose.sentences(f"PMD said: {item[:200]}" for item in report.configuration_errors[:3])
             message += (
                 f" {len(report.configuration_errors)} rule(s) did not run, because they need a property that"
                 f" ForePass does not set. {shown}"

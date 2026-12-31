@@ -110,10 +110,11 @@ def test_findings_give_one_warning_per_line_and_honor_the_no_coverage_setting(tm
     found, unplaced = pit.findings([run], {"": module}, tmp_path / "t", no_coverage=True)
     assert [(item.rule_id, item.uri, item.start_line, item.message) for item in found] == [
         ("pit.survived", "src/main/java/demo/Calc.java", 9,
-         "The tests run this line, but none fails when PIT makes 2 change(s). negated conditional in isAdult."
-         " replaced boolean return with true in isAdult."),
+         "The tests run this line, but none fails when PIT makes 2 change(s). The changes are negated conditional"
+         " in isAdult and replaced boolean return with true in isAdult."),
         ("pit.no-coverage", "src/main/java/demo/Calc.java", 14,
-         "No test runs this line, so no test fails when PIT makes 1 change(s). replaced int return with 0 in clamp."),
+         "No test runs this line, so no test fails when PIT makes 1 change(s). The change is replaced int return with 0"
+         " in clamp."),
     ]
     assert unplaced == 1
     assert {item.level for item in found} == {"warning"}
@@ -335,7 +336,8 @@ def test_a_line_that_only_a_skipped_test_may_run_says_so(tmp_path: Path) -> None
     )), failed_tests=["demo.NeedsEngineTest.start()"])
     found, _ = pit.findings([run], {"": _module(tmp_path)}, tmp_path / "t", no_coverage=True)
     assert [item.message for item in found] == [
-        "No passing test runs this line, so no test fails when PIT makes 1 change(s). negated conditional in clamp."
+        "No passing test runs this line, so no test fails when PIT makes 1 change(s). The change is negated"
+        " conditional in clamp."
         " PIT skipped 1 failing test(s) of this module, which may run it."
     ]
 

@@ -101,7 +101,7 @@ def test_each_pattern_has_a_row_in_its_category_or_reports_no_defect() -> None:
     assert grouped | categories.SPOTBUGS_NOT_DEFECTS <= set(patterns)
 
 
-def _compile(tmp_path: Path, files: dict[str, str]) -> tuple[Path, _StubBuild]:
+def _compile(tmp_path: Path, files: dict[str, str]) -> "tuple[Path, _StubBuild]":
     """Writes the planted target, compiles it in the SpotBugs image, and returns the target and its build."""
     target = tmp_path / "t"
     for name, text in files.items():

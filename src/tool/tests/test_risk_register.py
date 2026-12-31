@@ -66,13 +66,13 @@ def test_a_target_register_is_read_from_its_root(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("entry", "message"),
     [
-        (f'reason = "R."\nreview_date = 2027-03-01\n', "fingerprint"),
+        ('reason = "R."\nreview_date = 2027-03-01\n', "fingerprint"),
         (f'fingerprint = "{_FP}"\nreview_date = 2027-03-01\n', "reason"),
         (f'fingerprint = "{_FP}"\nreason = "   "\nreview_date = 2027-03-01\n', "reason"),
         (f'fingerprint = "{_FP}"\nreason = "R."\n', "review_date"),
         (f'fingerprint = "{_FP}"\nreason = "R."\nreview_date = "next spring"\n', "review_date"),
         (f'fingerprint = "{_FP}"\nreason = "R."\nreview_date = 2027-03-01T10:00:00\n', "review_date"),
-        (f'fingerprint = "abc"\nreason = "R."\nreview_date = 2027-03-01\n', "fingerprint"),
+        ('fingerprint = "abc"\nreason = "R."\nreview_date = 2027-03-01\n', "fingerprint"),
         (f'fingerprint = "{_FP}"\nreason = "R."\nreview_date = 2027-03-01\nowner = "me"\n', "owner"),
     ],
 )

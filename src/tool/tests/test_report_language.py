@@ -312,6 +312,8 @@ def test_no_string_of_forepass_breaks_a_word_rule_or_holds_a_long_sentence() -> 
             prose = _LANGUAGE._prose(text)
             where = f"{path.relative_to(_ROOT)}:{line}"
             problems += [f"{where}: {name}" for name, pattern in rules if pattern.search(prose)]
+            if _PROSE_SEMICOLON.search(prose) and not _SHELL.search(text):
+                problems.append(f"{where}: a semicolon: {text}")
             if not _CODE.search(text) and "\n" not in text.strip():
                 for sentence in _LANGUAGE._SENTENCE_END.split(prose):
                     words = len(re.findall(r"[\w'-]+", sentence))
@@ -322,6 +324,11 @@ def test_no_string_of_forepass_breaks_a_word_rule_or_holds_a_long_sentence() -> 
                 if (_LANGUAGE._STEMS.get(verb, verb), match.group(2).lower()) in _LANGUAGE._PHRASAL_PAIRS:
                     problems.append(f"{where}: a phrasal verb: {match.group(0)}")
     assert problems == []
+
+
+# A semicolon between words, as prose writes it. A shell script has one of the marks or words of _SHELL as well.
+_PROSE_SEMICOLON = re.compile(r"; +[A-Za-z]")
+_SHELL = re.compile(r"[$=&|<>{}\\]|\b(?:cd|set|mkdir|echo|exit|do|done|then|fi|true|tar|cp)\b")
 
 
 # The joins that build a shell script, where a semicolon ends a command. Each other join writes prose.

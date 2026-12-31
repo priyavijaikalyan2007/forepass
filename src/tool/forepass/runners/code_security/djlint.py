@@ -83,18 +83,18 @@ def settings_note(output: templates.Output) -> str:
         project = str(record.get("project") or ".")
         names = [str(name) for name in record.get("dropped") or []]
         if names:
-            dropped.append(f"{', '.join(names)} in {project}")
+            dropped.append(f"It dropped {', '.join(names)} in {project}")
         rules = [templates.clean(name) for name in record.get("skipped_rules") or []]
         if rules:
-            skipped.append(f"{', '.join(rules)} in {project}")
+            skipped.append(f"It did not run {', '.join(rules)} in {project}")
         if record.get("error"):
-            errors.append(templates.clean(record["error"]))
+            errors.append(f"djLint said: {templates.clean(record['error'])}")
     parts = []
     if dropped:
         parts.append(f"ForePass did not apply the djLint settings that hide a finding. {prose.sentences(dropped)}")
     if skipped:
         parts.append(
-            f"ForePass never runs a custom rule's python_module, so these did not run. {prose.sentences(skipped)}"
+            f"ForePass never runs a custom rule's python_module. {prose.sentences(skipped)}"
         )
     if errors:
         parts.append(f"djLint could not read its settings. {prose.sentences(errors)}")

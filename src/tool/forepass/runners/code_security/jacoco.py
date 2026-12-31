@@ -310,8 +310,8 @@ def _message(
     reports: list[Coverage], unreadable: list[str], missing: list[str], limit: float | None, findings: int
 ) -> str:
     noted = prose.sentences(
-        f"{report.path} {_percent(report.percent)} of {report.covered + report.missed} lines"
-        + (f", last session {report.last_dump:%Y-%m-%d %H:%M} UTC" if report.last_dump else "")
+        f"{report.path} covers {_percent(report.percent)} of {report.covered + report.missed} lines"
+        + (f", and its last session ended at {report.last_dump:%Y-%m-%d %H:%M} UTC" if report.last_dump else "")
         for report in reports[:_MAX_NOTED]
     )
     message = f"The JaCoCo import read {len(reports)} report(s) of line coverage"

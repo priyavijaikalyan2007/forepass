@@ -334,10 +334,11 @@ def test_missing_classes_and_analysis_errors_are_named_and_the_run_is_kept(tmp_p
     assert result.status is base.RunnerStatus.RAN
     assert "could not find 2 class(es) that the analysis needed" in result.message
     assert "org.lib.Foo, org.lib.Bar" in result.message
-    assert "1 analysis error(s), and kept the rest of the run. A detector failed." in result.message
+    assert "1 analysis error(s), and kept the rest of the run. One error says: A detector failed." in result.message
     # SpotBugs sets bit 4 of its exit code for an analysis error, per its ExitCodes class.
     bare = _run(tmp_path, root, _FakeCommandRunner(_log([], [], exit_code=4)), stage=stage)
-    assert "1 analysis error(s), and kept the rest of the run. an error that its log does not describe." in bare.message
+    assert ("1 analysis error(s), and kept the rest of the run. One error says: an error that its log does not"
+            " describe.") in bare.message
 
 
 def test_a_bad_exit_or_an_unreadable_log_fails_and_a_missing_image_skips(tmp_path: Path) -> None:

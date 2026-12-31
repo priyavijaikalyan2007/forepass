@@ -467,7 +467,7 @@ def _summary(report: Report, modules: int, threshold: str, effort: str, skip: tu
             f" It skipped {len(report.too_big)} class(es) too big to analyze, so they have no finding: {shown}."
         )
     if report.errors:
-        shown = prose.sentences(item[:200] for item in report.errors[:3])
+        shown = prose.sentences(f"One error says: {item[:200]}" for item in report.errors[:3])
         message += f" It reported {len(report.errors)} analysis error(s), and kept the rest of the run. {shown}"
     return message
 

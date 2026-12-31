@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
 
-from forepass.core import container, process, prose, sarif, test_vm, tool_lock
+from forepass.core import container, process, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
@@ -346,8 +346,13 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
         distinct = list(dict.fromkeys(
             f"{_FOR_METHOD.sub('', mutant.description)} in {mutant.method}" for mutant in listed
         ))
-        more = f" It made {len(listed) - _MAX_LISTED} more." if len(listed) > _MAX_LISTED else ""
-        changes = prose.sentences(distinct[:_MAX_LISTED]) + more
+        shown = distinct[:_MAX_LISTED]
+        if len(listed) > _MAX_LISTED:
+            shown.append(f"{len(listed) - _MAX_LISTED} more")
+        # A clear list, as LANGUAGE.md asks, with no semicolon. PIT's descriptions hold no comma.
+        changes = f"The change is {shown[0]}." if len(shown) == 1 else (
+            f"The changes are {' and '.join(shown)}." if len(shown) == 2 else
+            f"The changes are {', '.join(shown[:-1])}, and {shown[-1]}.")
         if survived:
             message = f"The tests run this line, but none fails when PIT makes {len(survived)} change(s). {changes}"
         elif skipped.get(path):

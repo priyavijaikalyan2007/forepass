@@ -978,7 +978,7 @@ class GradleBuild:
         )
         if skipped:
             named = prose.sentences(
-                f"{task}, which asks for Java {version}" if version else f"{task}, whose JDK ForePass could not tell"
+                f"The task {task} asks for Java {version}" if version else f"ForePass could not tell the JDK of {task}"
                 for task, version in skipped[:3]
             )
             outcome.notes.append(
@@ -994,14 +994,14 @@ class GradleBuild:
             }
         )
         if newer:
-            named = prose.sentences(f"{task}, which asks for Java {asked}" for task, asked, _jdk in newer[:3])
+            named = prose.sentences(f"The task {task} asks for Java {asked}" for task, asked, _jdk in newer[:3])
             outcome.notes.append(
                 f"{len(newer)} task(s) in {shown} ask for a JDK newer than the image's JDK {max(self._jdks)}. They"
                 f" ran on JDK {max(self._jdks)}, and each compile kept its release. {named}"
             )
         tasks = failed_tasks(log)
         if tasks:
-            shown_tasks = prose.sentences(f"{task}: {cause}" for task, cause in tasks[:3])
+            shown_tasks = prose.sentences(f"The task {task} failed: {cause}" for task, cause in tasks[:3])
             outcome.notes.append(f"Gradle reported {len(tasks)} failed task(s) in {shown}. {shown_tasks}")
             other = sorted({task for task, _ in tasks if _OTHER_COMPILE.search(task)})
             if other:
@@ -1029,7 +1029,9 @@ class GradleBuild:
         partial = {folder: kinds for folder, kinds in outcome.unresolved.items() if folder in
                    {_module_folder(export.directory) for export in exports}}
         if partial:
-            named = prose.sentences(f"/{folder}: {', '.join(kinds)}" for folder, kinds in sorted(partial.items())[:3])
+            named = prose.sentences(
+                f"The project /{folder} lacks {', '.join(kinds)}" for folder, kinds in sorted(partial.items())[:3]
+            )
             outcome.notes.append(
                 f"Gradle could not resolve {sum(len(kinds) for kinds in partial.values())} classpath(s) of"
                 f" {len(partial)} project(s) in {shown}, so their dependencies are not complete. {named}"

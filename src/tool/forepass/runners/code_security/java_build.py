@@ -715,7 +715,8 @@ class JavaBuildStage:
                 if text:
                     listed.setdefault(folder, listed_dependencies(text))
                 if project.packaging == "pom" and project.artifact_id in reasons:
-                    parents.append(f"{project.artifact_id}: {reasons[project.artifact_id].rstrip('.')}")
+                    reason = reasons[project.artifact_id].rstrip(".")
+                    parents.append(f"The parent {project.artifact_id} failed: {reason}")
                 if project.name in skipped and project.artifact_id not in reasons:
                     reasons[project.artifact_id] = _SKIPPED_REASON
                 module = _own_module(workdir, project, reasons, first_error) if project.packaging != "pom" else None

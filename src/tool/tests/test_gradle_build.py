@@ -545,8 +545,8 @@ def test_a_skipped_compile_task_is_named(tmp_path: Path) -> None:
     stage, context = _stage(tmp_path, _GRANT, _Skipping())
     build = stage.result(context)
     assert "skipped 2 compile task(s) in / that need a JDK that the image does not hold" in build.message
-    assert ":app:compileJdk25Java, which asks for Java 25" in build.message
-    assert ":lib:compileOdd, whose JDK ForePass could not tell" in build.message
+    assert "The task :app:compileJdk25Java asks for Java 25." in build.message
+    assert "ForePass could not tell the JDK of :lib:compileOdd." in build.message
 
 
 def test_an_unresolved_classpath_is_named_and_its_dependencies_are_not_complete(tmp_path: Path) -> None:
@@ -562,7 +562,7 @@ def test_an_unresolved_classpath_is_named_and_its_dependencies_are_not_complete(
     lib = next(module for module in build.modules if module.folder == "lib")
     assert lib.built and not lib.classpath_known
     assert "could not resolve 2 classpath(s) of 1 project(s) in /" in build.message
-    assert "/lib: main runtime, integrationTest compile" in build.message
+    assert "The project /lib lacks main runtime, integrationTest compile." in build.message
 
 
 def test_a_project_with_no_java_file_is_no_module(tmp_path: Path) -> None:
@@ -661,7 +661,7 @@ def test_a_task_that_asks_for_a_newer_jdk_and_keeps_its_release_is_named(tmp_pat
     build = stage.result(context)
     assert (
         "2 task(s) in / ask for a JDK newer than the image's JDK 25. They ran on JDK 25, and each compile kept its"
-        " release. :app:compileJava, which asks for Java 27. :app:generateNodes, which asks for Java 27."
+        " release. The task :app:compileJava asks for Java 27. The task :app:generateNodes asks for Java 27."
     ) in build.message
 
 
