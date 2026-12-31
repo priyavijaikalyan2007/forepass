@@ -238,7 +238,10 @@ def _coverage_section(examined: coverage.Coverage) -> str:
 
 
 def _unchecked_note(result: base.RunnerResult) -> str:
-    """Counts the files and units that a check did not read."""
+    """Counts the files and units that a check did not read, in a paragraph of its own.
+
+    A paragraph of its own, since the message's last paragraph can already hold 6 sentences (#294).
+    """
     counts = [f"{len(items)} {label}(s)" for label, items in (("file or folder", result.unchecked_paths),
                                                                 ("unit", result.unchecked_units)) if items]
-    return f" Not checked: {', '.join(counts)}." if counts else ""
+    return f"<p>Not checked: {', '.join(counts)}.</p>" if counts else ""

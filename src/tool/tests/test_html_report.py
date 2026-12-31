@@ -53,3 +53,11 @@ def test_render_shows_the_counts() -> None:
     findings = [sarif.Finding(rule_id="secret.aws", message="m", uri="a.py", start_line=1, fingerprint_key="1")]
     html = html_report.render(_report(findings), [_result(findings)], run_id="run-1")
     assert "new" in html.lower()
+
+
+def test_the_unchecked_count_is_a_paragraph_of_its_own() -> None:
+    message = " ".join(f"Sentence {number} of the message." for number in range(1, 7))
+    result = base.RunnerResult(tool_id="jazzer", status=base.RunnerStatus.FAILED, sarif=None, message=message,
+                               unchecked_units=("demo.Fuzz::counts",))
+    html = html_report.render(_report([]), [result], run_id="run-1")
+    assert "Sentence 6 of the message.<p>Not checked: 1 unit(s).</p>" in html
