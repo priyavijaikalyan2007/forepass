@@ -19,3 +19,7 @@
 /CLAUDE.md
 /CODEX.md
 /GEMINI.md
+
+# The fixture corpus plants a defect on purpose in each defective case, and
+# `forepass tools corpus` checks it (#301). A scan of ForePass excludes it.
+/corpus/

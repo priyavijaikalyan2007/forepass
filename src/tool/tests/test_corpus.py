@@ -1,0 +1,270 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: bf46a24b-1254-4891-9bbe-eef7b0da88fa
+# Created: 2026
+
+# COMPONENT: ForePassFixtureCorpusTests
+# PURPOSE: Tests of the fixture corpus runner and its inventory (#301).
+# RELATES: [[ForePassFixtureCorpus]] [[ForePassCorpusInventory]]
+# FLOW: pytest -> read_cases, compare, run_corpus with a fake Bandit, the inventory with fake images
+# SECURITY: Writes only under pytest's temporary folder. No container starts, except in the image test, which runs
+#           only when FOREPASS_IMAGE_TESTS=1.
+
+"""Tests of `forepass tools corpus`."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from forepass import cli
+from forepass.core import process
+from forepass.core.errors import ForePassError
+from forepass.tracks import corpus, corpus_inventory
+from tool_outputs import RoutingRunner, full_lock
+
+_CASE = """import subprocess
+
+
+def run(command):
+    # ruleid: bandit:bandit.B602
+    return subprocess.call(command, shell=True)
+
+
+def run_list(arguments):
+    # ok: bandit:bandit.B602
+    return subprocess.call(arguments)
+"""
+
+
+def _bandit(*records: tuple[str, int]) -> str:
+    """Returns Bandit's JSON report with one record for each test and line, in the file of _CASE."""
+    return json.dumps({"errors": [], "metrics": {}, "results": [
+        {"filename": "/scan/bandit/shell.py", "line_number": line, "test_id": test, "issue_severity": "HIGH",
+         "issue_text": "A finding.", "more_info": ""} for test, line in records]})
+
+
+def _corpus(tmp_path: Path, text: str = _CASE) -> Path:
+    root = tmp_path / "corpus"
+    (root / "python" / "bandit").mkdir(parents=True)
+    (root / "python" / "bandit" / "shell.py").write_text(text, encoding="utf-8")
+    return root
+
+
+def _inventory(rules: frozenset[str] | None = frozenset({"bandit.B602"})):
+    return lambda _language, tool: rules if tool == "bandit" else frozenset()
+
+
+def _run(tmp_path: Path, bandit: str, rules: frozenset[str] | None = frozenset({"bandit.B602"}),
+         text: str = _CASE, case_set: str = "full") -> corpus.CorpusOutcome:
+    return corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path, text), lock=full_lock(),
+                             command_runner=RoutingRunner({"forepass/bandit": bandit}), inventory=_inventory(rules),
+                             case_set=case_set)
+
+
+# ---- Annotations ----
+
+def test_each_annotation_names_the_next_line_and_stacks_and_splits_at_commas(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text(
+        "x = 1\n# ruleid: bandit:bandit.B602, opengrep:rule.one\n# ok: ruff:ruff.F401\ncall()\n", encoding="utf-8")
+    assert corpus.read_cases(tmp_path) == [
+        corpus.Case("a.py", 4, "bandit", "bandit.B602", True),
+        corpus.Case("a.py", 4, "opengrep", "rule.one", True),
+        corpus.Case("a.py", 4, "ruff", "ruff.F401", False),
+    ]
+
+
+def test_an_annotation_at_the_end_of_a_file_names_no_line(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n# ruleid: bandit:bandit.B602\n", encoding="utf-8")
+    with pytest.raises(ForePassError, match="ends after an annotation"):
+        corpus.read_cases(tmp_path)
+
+
+def test_a_word_that_only_ends_in_ruleid_is_no_annotation(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("# myruleid: bandit:bandit.B602\nx = 1\n", encoding="utf-8")
+    assert corpus.read_cases(tmp_path) == []
+
+
+def test_the_common_set_drops_each_file_that_runs_only_in_the_full_set(tmp_path: Path) -> None:
+    (tmp_path / "rare.py").write_text("# corpus-set: full\n# ruleid: a:b\nx = 1\n", encoding="utf-8")
+    (tmp_path / "common.py").write_text("# ruleid: a:b\nx = 1\n", encoding="utf-8")
+    assert corpus.drop_full_only(tmp_path) == ["rare.py"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["common.py"]
+
+
+# ---- The comparison ----
+
+def test_the_comparison_sorts_each_finding_and_each_case() -> None:
+    cases = [corpus.Case("a.py", 5, "bandit", "bandit.B602", True),
+             corpus.Case("a.py", 9, "bandit", "bandit.B602", False),
+             corpus.Case("a.py", 12, "bandit", "bandit.B105", True),
+             corpus.Case("b.py", 1, "gitleaks", "secret.x", True)]
+    hits = [corpus.Hit("bandit", "bandit.B602", "a.py", 9), corpus.Hit("bandit", "bandit.B603", "a.py", 9),
+            corpus.Hit("bandit", "bandit.B105", "a.py", 12)]
+    outcome = corpus.compare("python", cases, hits, {"bandit": "RAN", "gitleaks": "FAILED"},
+                             lambda _language, tool: frozenset({"bandit.B602", "bandit.B105", "bandit.B101"})
+                             if tool == "bandit" else None)
+    assert outcome.missed == [corpus.Case("a.py", 5, "bandit", "bandit.B602", True)]
+    assert outcome.false == [corpus.Hit("bandit", "bandit.B602", "a.py", 9)]
+    assert outcome.unexpected == [corpus.Hit("bandit", "bandit.B603", "a.py", 9)]
+    assert outcome.unchecked == [corpus.Case("b.py", 1, "gitleaks", "secret.x", True)]
+    assert outcome.gaps == {"bandit": (["bandit.B101"], ["bandit.B101", "bandit.B105"])}
+    assert outcome.uninventoried == ["gitleaks"]
+    assert outcome.runners == {"bandit": "RAN", "gitleaks": "FAILED"}
+
+
+def test_a_tool_that_ran_with_no_case_still_has_its_rules_listed() -> None:
+    outcome = corpus.compare("python", [], [], {"ruff": "RAN", "eslint": "SKIPPED"},
+                             lambda _language, tool: frozenset({"ruff.F821"}) if tool == "ruff" else frozenset())
+    assert outcome.gaps == {"ruff": (["ruff.F821"], ["ruff.F821"])}
+
+
+# ---- A whole run ----
+
+def test_a_corpus_whose_cases_all_hold_passes(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _bandit(("B602", 6)))
+    assert outcome.exit_code == corpus.EXIT_PASSED, outcome.report
+    data = json.loads((tmp_path / "out" / corpus.DATA_NAME).read_text(encoding="utf-8"))
+    assert data["exit_code"] == 0 and data["languages"][0]["cases"] == 2
+    assert (tmp_path / "out" / corpus.REPORT_NAME).read_text(encoding="utf-8") == outcome.report
+    # The corpus itself never changes. The run copies it.
+    assert (tmp_path / "out" / "targets" / "python" / "bandit" / "shell.py").is_file()
+
+
+@pytest.mark.parametrize(("bandit", "where"), [
+    (_bandit(), "Defective cases with no finding"),
+    (_bandit(("B602", 6), ("B602", 11)), "Clean cases with a finding"),
+    (_bandit(("B602", 6), ("B404", 1)), "Findings that no case names"),
+])
+def test_a_case_that_fails_fails_the_run_and_the_report_names_it(tmp_path: Path, bandit: str, where: str) -> None:
+    outcome = _run(tmp_path, bandit)
+    assert outcome.exit_code == corpus.EXIT_WRONG
+    section = outcome.report.split(f"### {where}", 1)[1].split("###", 1)[0]
+    assert "`bandit:bandit.B" in section
+
+
+def test_a_rule_with_no_case_or_a_tool_with_no_inventory_leaves_the_run_incomplete(tmp_path: Path) -> None:
+    assert _run(tmp_path / "a", _bandit(("B602", 6)), rules=frozenset({"bandit.B602", "bandit.B101"})).exit_code \
+        == corpus.EXIT_INCOMPLETE
+    outcome = _run(tmp_path / "b", _bandit(("B602", 6)), rules=None)
+    assert outcome.exit_code == corpus.EXIT_INCOMPLETE
+    assert "No inventory lists the rules of these tools yet: bandit." in outcome.report
+
+
+def test_a_tool_that_did_not_run_leaves_its_cases_unchecked(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, "not json")
+    assert outcome.exit_code == corpus.EXIT_INCOMPLETE
+    assert outcome.languages[0].runners == {"bandit": "FAILED"}
+    assert len(outcome.languages[0].unchecked) == 2
+
+
+def test_the_common_set_runs_no_case_of_a_file_marked_full(tmp_path: Path) -> None:
+    outcome = _run(tmp_path, _bandit(), text="# corpus-set: full\n" + _CASE, case_set="common")
+    assert outcome.languages[0].cases == 0
+    assert "The run used the case set `common`." in outcome.report
+
+
+@pytest.mark.parametrize(("kwargs", "message"), [
+    ({"case_set": "most"}, "must be one of full, common"),
+    ({"languages": ["cobol"]}, "has no folder cobol"),
+])
+def test_an_unknown_set_or_language_stops_the_run(tmp_path: Path, kwargs: dict, message: str) -> None:
+    with pytest.raises(ForePassError, match=message):
+        corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
+                          command_runner=RoutingRunner(), inventory=_inventory(), **kwargs)
+
+
+def test_a_folder_that_is_not_empty_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "keep.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(ForePassError, match="is not empty"):
+        corpus.run_corpus(out=str(tmp_path / "out"), corpus=_corpus(tmp_path), lock=full_lock(),
+                          command_runner=RoutingRunner(), inventory=_inventory())
+
+
+def test_the_command_stops_with_status_2_on_an_unknown_language(tmp_path: Path,
+                                                                capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["tools", "corpus", "--out", str(tmp_path / "out"), "--language", "cobol"]) == 2
+    assert "has no folder cobol" in capsys.readouterr().err
+
+
+def test_the_command_needs_an_output_folder(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["tools", "corpus"]) == corpus.EXIT_ERROR == 2
+    assert "needs --out" in capsys.readouterr().err
+
+
+# ---- The inventory ----
+
+class _Images:
+    """Answers each image command with the output for its first matching part."""
+
+    def __init__(self, answers: dict[str, str]) -> None:
+        self.answers = answers
+        self.calls: list[list[str]] = []
+
+    def run(self, args: list[str], *, timeout: float | None = None) -> process.CommandResult:
+        self.calls.append(list(args))
+        for part, stdout in self.answers.items():
+            if any(part in arg for arg in args):
+                return process.CommandResult(exit_code=0, stdout=stdout, stderr="")
+        return process.CommandResult(exit_code=1, stdout="", stderr="")
+
+
+def test_the_inventory_reads_bandit_and_eslint_from_their_images_offline() -> None:
+    images = _Images({
+        "--help": "The following tests were discovered and loaded:\n  B101  assert_used\n  B602  subprocess_shell\n",
+        "corpus.ts": json.dumps({"rules": {"no-dupe-keys": [2], "no-debugger": [0],
+                                            "@typescript-eslint/no-misused-new": "error"}}),
+        "corpus.js": json.dumps({"rules": {"no-dupe-keys": [2], "valid-typeof": "warn", "no-var": "off"}}),
+    })
+    inventory = corpus_inventory.Inventory(full_lock(), images, "docker")
+    assert inventory("python", "bandit") == frozenset({"bandit.B101", "bandit.B602"})
+    assert inventory("typescript", "eslint") == frozenset({"no-dupe-keys", "@typescript-eslint/no-misused-new",
+                                                           "valid-typeof"})
+    assert inventory("typescript", "bandit") == frozenset() and inventory("python", "eslint") == frozenset()
+    assert "ruff.unsupported-syntax" in inventory("python", "ruff")
+    assert inventory("python", "trufflehog") is None
+    assert all("--network" in call and "none" in call for call in images.calls)
+    # Each answer is cached, so a second question starts no container.
+    calls = len(images.calls)
+    inventory("python", "bandit")
+    assert len(images.calls) == calls
+
+
+def test_an_image_that_fails_gives_no_inventory() -> None:
+    inventory = corpus_inventory.Inventory(full_lock(), _Images({}), "docker")
+    assert inventory("python", "bandit") is None and inventory("typescript", "eslint") is None
+
+
+def test_the_opengrep_inventory_reads_the_rules_of_each_language(tmp_path: Path) -> None:
+    (tmp_path / "r.yaml").write_text(
+        "rules:\n  - id: py.one\n    languages: [python]\n  - id: ts.one\n    languages: [typescript, javascript]\n"
+        "  - id: java.one\n    languages: [java]\n", encoding="utf-8")
+    assert corpus_inventory.opengrep_rules("python", tmp_path) == frozenset({"py.one"})
+    assert corpus_inventory.opengrep_rules("typescript", tmp_path) == frozenset({"ts.one"})
+    assert "forepass.python.subprocess-shell-true" in corpus_inventory.opengrep_rules("python")
+
+
+# ---- The corpus that ForePass ships ----
+
+def test_each_case_of_the_shipped_corpus_names_a_line() -> None:
+    for folder in sorted(item for item in corpus.corpus_root().iterdir() if item.is_dir()):
+        assert corpus.read_cases(folder), folder
+
+
+@pytest.mark.skipif(os.environ.get("FOREPASS_IMAGE_TESTS") != "1",
+                    reason="Set FOREPASS_IMAGE_TESTS=1 to run the corpus.")
+def test_each_case_of_the_shipped_corpus_holds_with_the_pinned_tools(tmp_path: Path) -> None:
+    outcome = corpus.run_corpus(out=str(tmp_path / "out"))
+    for item in outcome.languages:
+        assert (item.missed, item.false, item.unexpected, item.unchecked) == ([], [], [], []), outcome.report
+
+
+def test_the_report_follows_the_language_rules(tmp_path: Path) -> None:
+    from test_report_language import _problems
+
+    outcome = _run(tmp_path, _bandit(("B602", 11), ("B404", 1)), rules=frozenset({"bandit.B602", "bandit.B101"}))
+    assert _problems(tmp_path / "out" / corpus.REPORT_NAME) == [], outcome.report

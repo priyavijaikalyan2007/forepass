@@ -10,4 +10,5 @@
 include tools.lock tools.parts.toml tools.reviewed.toml config/global.toml
 graft rules/opengrep
 graft containers
+graft corpus
 global-exclude __pycache__ *.pyc .DS_Store

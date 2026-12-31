@@ -34,6 +34,7 @@ BUNDLED = (
     "config/global.toml",
     "rules/opengrep",
     "containers",
+    "corpus",
 )
 
 

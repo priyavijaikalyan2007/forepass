@@ -13,6 +13,10 @@ Created: 2026
 
 ## 2026-12-31
 
+### Added
+
+- `forepass tools corpus` runs the fixture corpus with the pinned tools (#301). A comment such as `ruleid: bandit:bandit.B602` or `ok: bandit:bandit.B602` marks a case on the next line. The report names each defective case with no finding, each clean case with one, and each finding that no case names. It also lists each enabled rule with no case, from an inventory of each tool's rules. `--set common` skips the cases of uncommon providers, for a shorter run. The corpus holds a first Python case so far.
+
 ### Fixed
 
 - Each report that ForePass writes follows the language rules, and a test lints example reports to keep it so (#294). The test builds runs of the code track, `forepass diff`, and `forepass tools check`. It checks `summary.md`, `agent-brief.md`, `diff.md`, `not-tested.md`, `report.html`, and `tools-check.md`. It also scans each string of the source for phrasal verbs, contractions, em dashes, and Latin abbreviations. The fixes replaced each phrasal verb with one word, such as "omitted", and split each long sentence.

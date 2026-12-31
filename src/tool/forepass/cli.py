@@ -38,7 +38,7 @@ _COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "artifact": ("Run the artifact track against a built package", ("target",)),
     "explore": ("Run AI exploration against a code folder or a staging URL", ("target",)),
     "diff": ("Compare two runs and report the change", ("previous", "current")),
-    "tools": ("Check or upgrade the pinned tools", ("action",)),
+    "tools": ("Check the pinned tools, or run the fixture corpus", ("action",)),
     "pack": ("Build the pre-engagement pack from the latest runs", ("target",)),
     "init": ("Create ForePass's test VM, where a target's tests may start their own containers", ()),
 }
@@ -197,11 +197,16 @@ def build_parser() -> argparse.ArgumentParser:
                                    help="The global configuration file, for the container runtime")
             subparser.set_defaults(handler=_handle_init)
         elif name == "tools":
-            subparser.add_argument("--out", help="Write tools-check.md and tools-check.json to this folder")
+            subparser.add_argument("--out", help="The output folder: of tools-check.md and tools-check.json for check,"
+                                                 " or a new folder for corpus")
             subparser.add_argument("--source", action="append", default=[], metavar="NAME",
                                    help="Read only this source, such as 'ubuntu'. Repeat it. The default is each one")
             subparser.add_argument("--global-config", metavar="PATH",
                                    help="The global configuration file, which holds the settings of the command")
+            subparser.add_argument("--set", dest="case_set", choices=("full", "common"), default="full",
+                                   help="For corpus: each case (the default), or the cases of common providers only")
+            subparser.add_argument("--language", action="append", default=[], metavar="NAME",
+                                   help="For corpus: run only this language folder, such as 'python'. Repeat it")
             subparser.set_defaults(handler=_handle_tools)
         elif name == "diff":
             subparser.add_argument(
@@ -291,12 +296,15 @@ def _handle_fuzz(args: argparse.Namespace) -> int:
 
 
 def _handle_tools(args: argparse.Namespace) -> int:
-    """Runs `forepass tools check`. `forepass tools upgrade` is not built yet."""
+    """Runs `forepass tools check` or `forepass tools corpus`. `forepass tools upgrade` is not built yet."""
+    if args.action == "corpus":
+        return _handle_corpus(args)
     if args.action != "check":
         if args.action == "upgrade":
             print("forepass tools upgrade is not implemented yet.", file=sys.stderr)
             return _NOT_IMPLEMENTED_EXIT
-        print(f"forepass tools has the actions check and upgrade, not {escape.terminal(args.action)}.", file=sys.stderr)
+        print(f"forepass tools has the actions check, corpus, and upgrade, not {escape.terminal(args.action)}.",
+              file=sys.stderr)
         return _NOT_IMPLEMENTED_EXIT
     from forepass.tracks import tools_check
 
@@ -306,6 +314,25 @@ def _handle_tools(args: argparse.Namespace) -> int:
         print(escape.terminal(error), file=sys.stderr)
         return 1
     # The report quotes advisory text from the network, so no control or hidden character reaches the terminal.
+    print(escape.terminal(outcome.report), end="")
+    for path in outcome.written:
+        print(f"Wrote {escape.terminal(path)}", file=sys.stderr)
+    return outcome.exit_code
+
+
+def _handle_corpus(args: argparse.Namespace) -> int:
+    """Runs the fixture corpus with the pinned tools, and prints corpus.md."""
+    from forepass.tracks import corpus
+
+    if not args.out:
+        print("forepass tools corpus needs --out, a new folder for the copies, the runs, and the report.",
+              file=sys.stderr)
+        return corpus.EXIT_ERROR
+    try:
+        outcome = corpus.run_corpus(out=args.out, languages=args.language, case_set=args.case_set)
+    except ForePassError as error:
+        print(escape.terminal(error), file=sys.stderr)
+        return corpus.EXIT_ERROR
     print(escape.terminal(outcome.report), end="")
     for path in outcome.written:
         print(f"Wrote {escape.terminal(path)}", file=sys.stderr)

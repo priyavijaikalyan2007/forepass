@@ -154,6 +154,9 @@ The `diff` command compares two finished runs. This page and the pages below gro
   tests may start their own containers, such as with Testcontainers.
 - [Checking ForePass's own tools](tools-check.md): `forepass tools check`,
   which reports each pin that needs a look.
+- [Testing each rule with the fixture corpus](fixture-corpus.md):
+  `forepass tools corpus`, which runs each rule against its defective case and
+  its clean case.
 - [Fuzz testing with Jazzer](java-jazzer.md): `forepass fuzz`, which runs
   each fuzz test of a project for a set time. It reports each crash, hang, and
   bug detector finding.
