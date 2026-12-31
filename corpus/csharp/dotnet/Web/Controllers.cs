@@ -1,0 +1,35 @@
+// SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+// SPDX-FileCopyrightText: 2026 Outcrop Inc
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Repository: forepass
+// File GUID: 938125ef-39a8-4a8d-87d2-3fdc154ae29a
+// Created: 2026
+
+// COMPONENT: ForePassCorpusDotnetControllers
+// PURPOSE: The cases of the .NET rules for controller actions: forgery tokens and verbs (#298).
+// RELATES: [[ForePassFixtureCorpus]]
+
+// A planted defect for the fixture corpus. ForePass never runs this code.
+
+using Microsoft.AspNetCore.Mvc;
+
+namespace Corpus.Web;
+
+public class OrdersController : Controller
+{
+    [HttpPost]
+    // ruleid: dotnet:CA5391, dotnet:SCS0016
+    public IActionResult Create(string item) => Ok(item);
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    // ok: dotnet:CA5391, dotnet:SCS0016
+    public IActionResult Update(string item) => Ok(item);
+
+    // ruleid: dotnet:CA5395
+    public IActionResult Remove(string item) => Ok(item);
+
+    [HttpGet]
+    // ok: dotnet:CA5395
+    public IActionResult Show(string item) => Ok(item);
+}
