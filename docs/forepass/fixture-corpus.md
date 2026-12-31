@@ -109,12 +109,10 @@ The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
 Opengrep rules of ForePass. It also covers ForePass's own two rules, which
 report a suppression comment and a file that hides findings.
 
-Each plugin of detect-secrets and each rule of gitleaks has a planted secret.
-So do 835 of the 871 detector names of TruffleHog. The other 36 check a value
-in ways that a drawn line does not meet yet. A private key and a JSON file of
-credentials are two of them. Their cases, and the cases for C# and
-TypeScript, follow. Until then, the command exits with status 3 and lists
-each rule that has no case.
+Each plugin of detect-secrets, each rule of gitleaks, and each of the 870
+detector names of TruffleHog has a planted secret and a near miss. The cases
+for C# and TypeScript follow. Until then, the command exits with status 3 for
+those languages and lists each rule that has no case.
 
 ## Exemptions
 
@@ -165,6 +163,18 @@ against a live service. A draw holds when its detector reports the planted
 line and no other. The command draws again for each detector that did not
 hold, up to eight times, and scans all of them together each time.
 
+Some detectors report a value that is not in the text, such as a URL that they
+build from its parts. TruffleHog then names the first line of the file. So
+some attempts put the planted line first in a file of its own, and the near
+miss in a second file. A scan that reads fewer bytes than the draws hold runs
+again, since a container can see new files late.
+
+A drawn line rarely meets some checks, such as a checksum or a part that must
+decode to a known form. For each such detector, a recipe in
+`corpus_trufflehog_recipes.py` writes a value in the provider's form. Its near
+miss fails one check that the detector's source makes, such as a password of
+asterisks. Each recipe still holds only when the pinned binary agrees.
+
 The table counts only when its version is the pinned one, and the image says
 so too. For a new version of TruffleHog, check out its source at the new tag,
 and run the script again:
@@ -177,7 +187,8 @@ The script's help shows how to check out only the folders that it reads.
 
 A planted secret sets off rules beyond its own. The same provider's detector
 in each other scanner reports it, and so do rules that report a secret of any
-provider, such as Bandit's B105. In a file of planted secrets, a finding of a
+provider, such as Bandit's B105. A detector of the secret's form can report
+it too, as TruffleHog's detector of private keys reports a Coinbase key. In a file of planted secrets, a finding of a
 secret scanner or of B105 on a line that no case names fails nothing. Each of those rules has
 its own cases, and the report counts these findings by rule.
 

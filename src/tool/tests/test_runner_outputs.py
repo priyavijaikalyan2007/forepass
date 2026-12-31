@@ -173,6 +173,8 @@ _STDERR_FORMS = [
     re.compile(r"^for line in result\.stderr:$"),
     re.compile(r"\[line for line in result\.stderr if not _WARNING\.search\(line\) and line\.strip\(\)\]"),
     re.compile(r"process\.CommandResult\(\w+\.exit_code, \w+\.stdout, \w+\.stderr\)"),
+    # The corpus reads one count of bytes from TruffleHog's log, and nothing of the text reaches a report.
+    re.compile(r"^scanned = scanned_bytes\(result\.stderr\)$"),
 ]
 
 

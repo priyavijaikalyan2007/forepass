@@ -103,19 +103,22 @@ def test_a_detector_with_no_part_to_break_gets_no_draw() -> None:
     assert corpus_trufflehog.draw(unreadable, 0) is None
 
 
-def test_the_alphabet_turns_to_letters_and_digits_after_the_second_attempt() -> None:
+def test_the_alphabet_turns_to_letters_and_digits_after_one_attempt_in_each_layout() -> None:
     detector = {"name": "Punct", "package": "pkg/detectors/punct", "keywords": ["pq"],
                 "patterns": {"p": r"\bpq([!-/a-z]{40})"}}
-    later = corpus_trufflehog.draw(detector, 2)
+    later = corpus_trufflehog.draw(detector, len(corpus_trufflehog.LAYOUTS))
     assert later is not None and re.fullmatch(r"pq[a-z]{40}", later.defective)
 
 
-def _render(rule: str, defective: str, clean: str, here: bool, name: str) -> tuple[str, int, int] | None:
-    return corpus_secrets.render_case("trufflehog", "#", rule, defective, clean, here, name)
+_render = corpus_secrets.trufflehog_render("#", ".py")
 
 
 class _Scan:
-    """A scan of draws that reports each detector on the lines that its answer names, attempt by attempt."""
+    """A scan of draws that reports each detector as its answer says, attempt by attempt.
+
+    An answer names the cases whose lines the detector reports: "defective", "clean", or "first", which reports the
+    first line of the file that holds the planted line, as TruffleHog does for a value that is not in the text.
+    """
 
     def __init__(self, answers: dict[str, list[set[str]]]) -> None:
         self.answers = answers
@@ -126,12 +129,16 @@ class _Scan:
         self.batches.append(sorted(files))
         found = []
         for name, text in files.items():
-            detector = next(item for item in _TABLE["detector"] if corpus_trufflehog.file_name(item, ".py") == name)
-            cases = corpus.read_cases_of_text(name, text)
-            lines = {"defective": cases[0].line, "clean": cases[1].line}
+            detector = next(item for item in _TABLE["detector"]
+                            if corpus_trufflehog.file_name(item, ".py") == name.replace("_ok.py", ".py"))
+            lines = {"defective" if case.defective else "clean": case.line
+                     for case in corpus.read_cases_of_text(name, text)}
+            if "defective" in lines:
+                lines["first"] = 1
             plan = self.answers.get(detector["package"], [{"defective"}])
             for which in plan[min(attempt, len(plan) - 1)]:
-                found.append((detector["name"], name, lines[which]))
+                if which in lines:
+                    found.append((detector["name"], name, lines[which]))
         return found
 
 
@@ -144,10 +151,25 @@ def test_calibration_keeps_a_draw_reported_on_its_planted_line_alone() -> None:
     assert failed == ["pkg/detectors/demopair"]
     # Each attempt scans only the detectors that no earlier attempt satisfied.
     assert scan.batches[1] == ["secrets/trufflehog/demob.py", "secrets/trufflehog/demopair.py"]
-    assert len(scan.batches) == 8 and scan.batches[2:] == [["secrets/trufflehog/demopair.py"]] * 6
+    assert len(scan.batches) == 9 and scan.batches[3] == ["secrets/trufflehog/demopair.py"]
+    # The third layout puts the near miss into a file of its own.
+    assert scan.batches[2] == ["secrets/trufflehog/demopair.py", "secrets/trufflehog/demopair_ok.py"]
     # The second attempt puts each annotation on its case's line.
     assert "here-ruleid: trufflehog:secret.demob" in files["secrets/trufflehog/demob.py"]
     assert "# ruleid: trufflehog:secret.demoa\n" in files["secrets/trufflehog/demoa.py"]
+
+
+def test_a_value_that_is_not_in_the_text_holds_on_the_first_line_of_a_file_of_its_own() -> None:
+    scan = _Scan({"pkg/detectors/demob": [{"first"}]})
+    files, failed = corpus_trufflehog.calibrate(_TABLE["detector"], _render, scan, ".py")
+    assert "pkg/detectors/demob" not in failed
+    reported, other = files["secrets/trufflehog/demob.py"], files["secrets/trufflehog/demob_ok.py"]
+    assert reported.startswith("# zzdemob = dmb_") and "# here-ruleid: trufflehog:secret.demob\n" in reported
+    assert other.startswith("# zzdemob = ") and "# here-ok: trufflehog:secret.demob\n" in other
+    assert [(case.line, case.defective) for case in corpus.read_cases_of_text("a.py", other)] == [(1, False)]
+    # A clean file that the binary reports fails the draw.
+    scan = _Scan({"pkg/detectors/demob": [{"first", "clean"}]})
+    assert "pkg/detectors/demob" in corpus_trufflehog.calibrate(_TABLE["detector"], _render, scan, ".py")[1]
 
 
 def test_calibration_stops_when_the_binary_cannot_run() -> None:
@@ -163,22 +185,37 @@ def test_calibration_stops_when_the_binary_cannot_run() -> None:
 def test_a_file_of_an_uncommon_provider_runs_only_in_the_full_set() -> None:
     assert corpus_secrets.is_common("githubapp", joined=True) and corpus_secrets.is_common("aws", joined=True)
     assert not corpus_secrets.is_common("agendor", joined=True) and not corpus_secrets.is_common("githubapp")
-    rendered = _render("secret.demoa", "demoa.x", "demoa.y", False, "a.py")
-    assert rendered is not None and "# corpus-set: full" in rendered[0]
+    rendered = _render("secret.demoa", "demoa.x", "demoa.y", "lines", "a.py")
+    assert rendered is not None and "# corpus-set: full" in rendered["a.py"][0]
+    rendered = _render("secret.demoa", "demoa.x", "demoa.y", "first", "a.py")
+    assert rendered is not None and all("# corpus-set: full" in text for text, _lines in rendered.values())
     # A TruffleHog name joins its words, so githubapp belongs to a common provider.
-    rendered = _render("secret.githubapp", "githubapp.x", "githubapp.y", False, "a.py")
-    assert rendered is not None and "corpus-set" not in rendered[0]
+    rendered = _render("secret.githubapp", "githubapp.x", "githubapp.y", "lines", "a.py")
+    assert rendered is not None and "corpus-set" not in rendered["a.py"][0]
+
+
+def test_a_first_line_that_names_a_case_of_its_own_is_not_written() -> None:
+    # The value sits on the line of the annotation, so a value that reads as an annotation would change the case.
+    assert corpus_secrets.render_first("trufflehog", "#", "secret.demoa", "demoa.x", True) is not None
+    for value in ("x # here-ok: trufflehog:secret.demob", "x # ruleid: trufflehog:secret.demob"):
+        assert corpus_secrets.render_first("trufflehog", "#", "secret.demoa", value, True) is None
+    assert _render("secret.demoa", "x # here-ok: trufflehog:secret.demob", "demoa.y", "first", "a.py") is None
 
 
 # ---- The inventory ----
 
 class _Image:
-    def __init__(self, stdout: str, exit_code: int = 0) -> None:
-        self.stdout, self.exit_code, self.calls = stdout, exit_code, []
+    def __init__(self, stdout: str, exit_code: int = 0, logs: list[str] | None = None) -> None:
+        self.stdout, self.exit_code, self.calls, self.logs = stdout, exit_code, [], logs or []
 
     def run(self, args: list[str], *, timeout: float | None = None) -> process.CommandResult:
         self.calls.append(list(args))
-        return process.CommandResult(exit_code=self.exit_code, stdout=self.stdout, stderr="")
+        stderr = self.logs[min(len(self.calls), len(self.logs)) - 1] if self.logs else ""
+        return process.CommandResult(exit_code=self.exit_code, stdout=self.stdout, stderr=stderr)
+
+
+def _finished(count: int) -> str:
+    return "a log line\n" + json.dumps({"level": "info-0", "msg": "finished scanning", "chunks": 1, "bytes": count})
 
 
 def _table_file(tmp_path: Path, version: str = "3.100.1") -> Path:
@@ -236,6 +273,21 @@ def test_a_scan_of_draws_runs_offline_on_a_read_only_folder_of_the_files(tmp_pat
     # A folder that exists is refused, so no draw of an earlier attempt mixes into the scan.
     with pytest.raises(FileExistsError):
         inventory.trufflehog_findings(tmp_path / "draws", {})
+
+
+def test_a_scan_that_read_fewer_bytes_than_the_files_hold_runs_again(tmp_path: Path) -> None:
+    # The host's new files can reach the container late, so the first scan read nothing.
+    image = _Image(_record("DemoA", "/scan/a.py", 1), logs=[_finished(0), _finished(2)])
+    inventory = corpus_inventory.Inventory(full_lock(), image, "docker")
+    assert inventory.trufflehog_findings(tmp_path / "draws", {"a.py": "x\n"}) == [("DemoA", "a.py", 1)]
+    assert len(image.calls) == 2
+
+
+def test_a_folder_that_no_scan_reads_gives_no_findings(tmp_path: Path) -> None:
+    image = _Image(_record("DemoA", "/scan/a.py", 1), logs=[_finished(0)])
+    inventory = corpus_inventory.Inventory(full_lock(), image, "docker")
+    assert inventory.trufflehog_findings(tmp_path / "draws", {"a.py": "x\n"}) is None
+    assert len(image.calls) == corpus_inventory._SCAN_TRIES
 
 
 def test_a_scan_that_fails_gives_no_findings(tmp_path: Path) -> None:

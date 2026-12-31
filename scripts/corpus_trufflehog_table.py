@@ -157,6 +157,11 @@ def read_detector(checkout: Checkout, path: str) -> Detector:
             named = re.fullmatch(r"detector_typepb\.DetectorType_(\w+)", returned)
             detector.name = named.group(1) if named else ""
             break
+    # TruffleHog names a finding by the type of its result. A detector can give its results another type than its own,
+    # as the Twilio API key detector gives Twilio, so that type names its findings.
+    reported = set(re.findall(r"DetectorType:\s*detector_typepb\.DetectorType_(\w+)", package.text))
+    if len(reported) == 1:
+        detector.name = reported.pop()
     for holder in chain:
         returned = _method_return(holder.text, "Keywords")
         if returned is not None:

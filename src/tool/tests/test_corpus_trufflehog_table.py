@@ -152,7 +152,11 @@ func (s scanner) FromData(data []byte) {{
 \tsecrets := shared.SecretPat.FindAllString(string(data), -1)
 }}
 
-func (s scanner) Type() detector_typepb.DetectorType {{ return detector_typepb.DetectorType_DemoB }}
+func (s scanner) Type() detector_typepb.DetectorType {{ return detector_typepb.DetectorType_DemoBKey }}
+
+func result(secret string) detectors.Result {{
+	return detectors.Result{{DetectorType: detector_typepb.DetectorType_DemoB, Raw: []byte(secret)}}
+}}
 ''',
     "pkg/detectors/shared/shared.go": '''package shared
 
@@ -228,6 +232,7 @@ def test_a_detector_reads_its_keywords_its_type_and_the_patterns_that_find(tmp_p
 
 def test_a_list_a_constant_and_another_package_s_pattern_each_count(tmp_path: Path) -> None:
     demob = table_script.read_detector(table_script.Checkout(_checkout(tmp_path)), "pkg/detectors/demob")
+    # The detector's own type is DemoBKey, but its results carry DemoB, which names its findings.
     assert (demob.name, demob.keywords, demob.unread) == ("DemoB", ["dmb_"], [])
     assert demob.patterns == {"keyPats[0]": r"\b(dmb_[a-z]{8})\b", "keyPats[1]": "\\b(dmb2_[0-9]{8})\t",
                               "shared.SecretPat": r"\b(s[0-9]{4})\b"}

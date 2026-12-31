@@ -59,6 +59,9 @@ _TIMEOUT = 120
 # A scan of the draws: about a thousand small files.
 _SCAN_TIMEOUT = 900
 _SCAN_MOUNT = "/scan"
+# The scans of one folder of draws, when TruffleHog reads fewer bytes than the folder holds. A file that the host has
+# just written can reach a container's view of the folder late, so a scan can find no file at all.
+_SCAN_TRIES = 5
 
 
 class Inventory:
@@ -169,10 +172,15 @@ class Inventory:
             mounts=[container.Mount(source=folder.resolve(), target=_SCAN_MOUNT, read_only=True)],
             network=container.NETWORK_NONE,
         )
-        result = self._runner.run(argv, timeout=_SCAN_TIMEOUT)
-        if result.exit_code != 0:
-            return None
-        return read_trufflehog_findings(result.stdout)
+        written = sum(len(text.encode("utf-8")) for text in files.values())
+        for _ in range(_SCAN_TRIES):
+            result = self._runner.run(argv, timeout=_SCAN_TIMEOUT)
+            if result.exit_code != 0:
+                return None
+            scanned = scanned_bytes(result.stderr)
+            if scanned is None or scanned >= written:
+                return read_trufflehog_findings(result.stdout)
+        return None
 
     def _detect_secrets(self) -> frozenset[str] | None:
         """Returns the rule of each plugin of detect-secrets, from the secret types of its image.
@@ -227,6 +235,21 @@ def opengrep_rules(language: str, folder: Path | None = None) -> frozenset[str] 
             if languages & names and isinstance(rule.get("id"), str):
                 found.add(rule["id"])
     return frozenset(found)
+
+
+def scanned_bytes(stderr: str) -> int | None:
+    """Returns the bytes that TruffleHog's last "finished scanning" log line counts, or None when no line counts them."""
+    count = None
+    for line in stderr.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("msg") != "finished scanning":
+            continue
+        if isinstance(record.get("bytes"), int):
+            count = record["bytes"]
+    return count
 
 
 def read_trufflehog_findings(stdout: str) -> list[corpus_trufflehog.Finding]:

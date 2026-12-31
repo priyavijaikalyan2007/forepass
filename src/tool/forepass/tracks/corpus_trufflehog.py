@@ -9,6 +9,7 @@
 # PURPOSE: Plants a secret and a near miss for each default detector of the pinned TruffleHog, and keeps each draw
 #          that the pinned binary reports as planted (#300).
 # RELATES: [[ForePassCorpusSecrets]] [[ForePassCorpusRegex]] [[ForePassCorpusTrufflehogTable]]
+#          [[ForePassCorpusTrufflehogRecipes]]
 # FLOW: corpus/trufflehog-detectors.toml -> draw per detector -> render -> the pinned binary -> the files that hold
 # SECURITY: Each value is drawn from a seeded generator, and no service issued it. The binary runs with no network,
 #           and with no verification, so no value reaches a live service.
@@ -38,14 +39,19 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.tracks import corpus_regex
+from forepass.tracks import corpus_regex, corpus_trufflehog_recipes
 
 TABLE_NAME = "trufflehog-detectors.toml"
 FOLDER = "secrets/trufflehog"
 
-# The draws for each detector. An odd attempt puts each annotation on its case's line. From the third attempt on, a
-# secret holds letters and digits alone, since a URL's parts break on a drawn @ or colon.
-_ATTEMPTS = 8
+# The layouts of a detector's case files, attempt by attempt. "lines" puts each annotation above its case, and "here"
+# on its case's line. "first" puts the planted line and the near miss each on the first line of a file of its own.
+# TruffleHog reports the line where the reported value first stands, and the first line when the value is not in the
+# text, such as a user and a password joined by a colon.
+LAYOUTS = ("lines", "here", "first")
+# The draws for each detector: three in each layout. From the fourth attempt on, a secret holds letters and digits
+# alone, since a URL's parts break on a drawn @ or colon.
+_ATTEMPTS = 9
 # The draws of one pattern until one matches it. A draw can miss its own pattern, such as a class with a hyphen next to
 # a word boundary.
 _LOCAL_TRIES = 20
@@ -55,9 +61,9 @@ _ALNUM = frozenset(string.ascii_letters + string.digits)
 Finding = tuple[str, str, int]
 # Scans the files, by their path, with the pinned binary, and returns its findings, or None when the binary cannot run.
 Oracle = Callable[[dict[str, str]], "list[Finding] | None"]
-# Builds a case file: the rule, the planted line, the near miss, whether each annotation stands on its case's line, and
-# the file's name. Returns the text and the number of each case's line, or None.
-Render = Callable[[str, str, str, bool, str], "tuple[str, int, int] | None"]
+# Builds the case files of a draw from the rule, the planted line, the near miss, the layout, and the file's name.
+# Returns each file's text, by its name, with the lines where the detector must report and no other, or None.
+Render = Callable[[str, str, str, str, str], "dict[str, tuple[str, frozenset[int]]] | None"]
 
 
 @dataclass(frozen=True)
@@ -92,9 +98,15 @@ def file_name(detector: dict, suffix: str) -> str:
 
 
 def draw(detector: dict, attempt: int) -> Draw | None:
-    """Draws a planted line and a near miss for a detector, or None when no pattern can be drawn."""
+    """Draws a planted line and a near miss for a detector, or None when no pattern can be drawn.
+
+    A detector with a recipe in `corpus_trufflehog_recipes` takes its lines from the recipe.
+    """
     rng = random.Random(f"trufflehog:{detector['package']}:{attempt}")
-    alphabet = corpus_regex.COMMENT_SAFE if attempt < 2 else _ALNUM
+    recipe = corpus_trufflehog_recipes.RECIPES.get(detector["package"])
+    if recipe is not None:
+        return Draw(*recipe(rng))
+    alphabet = corpus_regex.COMMENT_SAFE if attempt < len(LAYOUTS) else _ALNUM
     parts: list[tuple[re.Pattern, corpus_regex.Sample]] = []
     for pattern in detector["patterns"].values():
         drawn = _draw_pattern(corpus_regex.to_python(pattern), rng, alphabet)
@@ -151,7 +163,7 @@ def _near_misses(sample: corpus_regex.Sample) -> Iterable[str]:
 
 def calibrate(detectors: list[dict], render: Render, oracle: Oracle,
               suffix: str) -> tuple[dict[str, str], list[str]]:
-    """Returns the file of each detector that the binary reports on its planted line alone, by the file's path.
+    """Returns the files of each detector that the binary reports on its planted line alone, by the file's path.
 
     Each attempt draws again for the detectors that no earlier attempt satisfied, and scans all of them in one run.
 
@@ -161,27 +173,25 @@ def calibrate(detectors: list[dict], render: Render, oracle: Oracle,
     files: dict[str, str] = {}
     pending = list(detectors)
     for attempt in range(_ATTEMPTS):
-        batch: dict[str, tuple[dict, tuple[str, int, int]]] = {}
+        batch: dict[str, tuple[dict, dict[str, tuple[str, frozenset[int]]]]] = {}
         for detector in pending:
             drawn = draw(detector, attempt)
             if drawn is None:
                 continue
-            name = file_name(detector, suffix)
-            rendered = render(rule_of(detector), drawn.defective, drawn.clean, attempt % 2 == 1, name)
-            if rendered is not None:
-                batch[name] = (detector, rendered)
+            layout = LAYOUTS[attempt % len(LAYOUTS)]
+            built = render(rule_of(detector), drawn.defective, drawn.clean, layout, file_name(detector, suffix))
+            if built is not None:
+                batch[detector["package"]] = (detector, built)
         if not batch:
             continue
-        found = oracle({name: rendered[0] for name, (_detector, rendered) in batch.items()})
+        found = oracle({name: text for _detector, built in batch.values() for name, (text, _lines) in built.items()})
         if found is None:
             break  # The binary could not run, so no draw is known to hold.
-        held = set()
-        for name, (detector, (text, defective_line, _clean_line)) in batch.items():
-            lines = {line for detector_name, path, line in found if detector_name == detector["name"] and path == name}
-            if lines == {defective_line}:
-                files[name] = text
-                held.add(detector["package"])
-        pending = [detector for detector in pending if detector["package"] not in held]
+        for package, (detector, built) in batch.items():
+            if all({line for detector_name, path, line in found if detector_name == detector["name"] and path == name}
+                   == lines for name, (_text, lines) in built.items()):
+                files.update({name: text for name, (text, _lines) in built.items()})
+                pending = [item for item in pending if item["package"] != package]
         if not pending:
             break
     return files, [detector["package"] for detector in pending]

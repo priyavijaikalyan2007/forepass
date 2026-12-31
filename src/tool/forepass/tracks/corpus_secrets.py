@@ -323,14 +323,51 @@ def _gitleaks_files(config: dict, comment: str, suffix: str) -> dict[str, str]:
     return files
 
 
+def render_first(tool: str, comment: str, rule: str, value: str, defective: bool) -> str | None:
+    """Builds a file whose first line is one case, a planted secret or a near miss, with its annotation on that line.
+
+    Returns:
+        The text, or None when the text does not read as its one case.
+    """
+    annotation = f"{comment} here-{'ruleid' if defective else 'ok'}: {tool}:{rule}"
+    lines = [f"{comment} {value} {annotation}",
+             f"{comment} A planted secret for the fixture corpus. The value is random, and no service issued it.",
+             f"{comment} corpus-allow: generic-secrets"]
+    if not is_common(rule.removeprefix("secret."), joined=tool == "trufflehog"):
+        lines.append(f"{comment} corpus-set: full")
+    text = "\n".join(lines) + "\n"
+    try:
+        named = [(item.line, item.rule, item.defective) for item in _read("case", text)]
+    except ForePassError:
+        return None
+    return text if named == [(1, rule, defective)] else None
+
+
 def _trufflehog_files(table: dict, oracle: corpus_trufflehog.Oracle, comment: str, suffix: str) -> dict[str, str]:
-    """Returns the file of each TruffleHog detector whose draw the pinned binary reports on its planted line alone."""
-
-    def render(rule: str, defective: str, clean: str, here: bool, name: str) -> tuple[str, int, int] | None:
-        return render_case("trufflehog", comment, rule, defective, clean, here, name)
-
-    files, _failed = corpus_trufflehog.calibrate(table["detector"], render, oracle, suffix)
+    """Returns the files of each TruffleHog detector whose draw the pinned binary reports on its planted line alone."""
+    files, _failed = corpus_trufflehog.calibrate(table["detector"], trufflehog_render(comment, suffix), oracle, suffix)
     return files
+
+
+def trufflehog_render(comment: str, suffix: str) -> corpus_trufflehog.Render:
+    """Returns the builder of a TruffleHog detector's case files, in each layout of `corpus_trufflehog.LAYOUTS`."""
+
+    def render(rule: str, defective: str, clean: str, layout: str,
+               name: str) -> dict[str, tuple[str, frozenset[int]]] | None:
+        if layout == "first":
+            # The near miss goes into a file of its own, which TruffleHog must not report at all.
+            reported = render_first("trufflehog", comment, rule, defective, True)
+            other = render_first("trufflehog", comment, rule, clean, False)
+            if reported is None or other is None:
+                return None
+            return {name: (reported, frozenset({1})), name.removesuffix(suffix) + "_ok" + suffix: (other, frozenset())}
+        built = render_case("trufflehog", comment, rule, defective, clean, layout == "here", name)
+        if built is None:
+            return None
+        text, defective_line, _clean_line = built
+        return {name: (text, frozenset({defective_line}))}
+
+    return render
 
 
 def _read(name: str, text: str) -> list:

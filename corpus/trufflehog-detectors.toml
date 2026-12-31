@@ -6014,7 +6014,7 @@ keywords = ['sid', 'twilio']
 'keyPat' = '\b[0-9a-f]{32}\b'
 
 [[detector]]
-name = "TwilioApiKey"
+name = "Twilio"
 package = "pkg/detectors/twilioapikey"
 keywords = ['twilio']
 [detector.patterns]
