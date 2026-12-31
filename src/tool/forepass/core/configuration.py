@@ -757,8 +757,9 @@ class Configuration:
         for name in names:
             if not isinstance(name, str) or not _VELOCITY_NAME.fullmatch(name):
                 raise ForePassError(
-                    "The setting 'velocity_macros' expects a list of macro or directive names, each a letter or an"
-                    f' underscore and then letters, digits, or underscores, such as "springMessage". It got {name!r}.'
+                    "The setting 'velocity_macros' expects a list of macro or directive names, such as"
+                    ' "springMessage". Each starts with a letter or an underscore, then letters, digits, or'
+                    f" underscores. It got {name!r}."
                 )
         return frozenset(names)
 
@@ -793,8 +794,9 @@ class Configuration:
             match = _PMD_EXTRA_RULE.fullmatch(entry) if isinstance(entry, str) else None
             if match is None or match.group("category") not in PMD_JAVA_CATEGORIES:
                 raise ForePassError(
-                    "The setting 'pmd_extra_rules' expects a list of PMD Java categories, or of rules as a category,"
-                    f' a slash, and a rule name, such as "performance" or "bestpractices/SystemPrintln". The'
+                    "The setting 'pmd_extra_rules' expects a list of PMD Java categories and rules, such as"
+                    ' "performance" or "bestpractices/SystemPrintln". A rule is a category, a slash, and a rule name.'
+                    f" The"
                     f" categories are {', '.join(PMD_JAVA_CATEGORIES)}. It got {entry!r}."
                 )
             entries.append(entry)

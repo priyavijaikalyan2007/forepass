@@ -263,7 +263,7 @@ def test_djlint_levels_custom_rules_and_the_settings_note() -> None:
     assert category.category_of("djlint", "djlint.C001") == "12"
     assert category.category_of("nunjucks", "nunjucks.syntax-error") == "19"
     note = djlint.settings_note(output)
-    assert "hide a finding: ignore in app" in note and "did not run: C002 in app" in note
+    assert "hide a finding. ignore in app." in note and "these did not run. C002 in app." in note
 
 
 def test_a_djlint_settings_file_that_hides_findings_is_reviewed() -> None:

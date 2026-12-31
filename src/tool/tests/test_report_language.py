@@ -141,10 +141,11 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> tuple[code.CodeRunOutcome,
 @pytest.mark.parametrize("name", ["summary.md", "agent-brief.md", "diff.md", "not-tested.md"])
 def test_each_report_of_a_run_follows_the_language_rules(runs: tuple, name: str) -> None:
     first, second, _ = runs
-    for outcome in (first, second):
+    # The first run has no baseline, so only the second writes diff.md.
+    for outcome in (second,) if name == "diff.md" else (first, second):
         path = outcome.layout.run_dir / name
-        if path.exists():
-            assert _problems(path) == [], path.read_text(encoding="utf-8")
+        assert path.is_file(), path
+        assert _problems(path) == [], path.read_text(encoding="utf-8")
 
 
 def test_the_html_report_follows_the_language_rules(runs: tuple, tmp_path: Path) -> None:
@@ -177,8 +178,10 @@ def test_forepass_diff_with_its_notes_follows_the_language_rules(runs: tuple, tm
 
 
 def test_the_report_of_forepass_tools_check_follows_the_language_rules(tmp_path: Path) -> None:
-    advisory = tools_check.Item(kind="advisory", subject="example-lib 1.0", detail="CVE-2026-1 is fixed in 1.1.",
-                                parts=("example-lib",), ids=("GHSA-aaaa-bbbb-cccc", "CVE-2026-1"), fixed="1.1")
+    detail = ("CVE-2026-1: A path traversal. Severity not given. From osv. It is fixed in 1.1. ForePass could not read"
+              " CISA's catalog of exploited vulnerabilities.")
+    advisory = tools_check.Item(kind="advisory", subject="example-lib 1.0", detail=detail, parts=("example-lib",),
+                                ids=("GHSA-aaaa-bbbb-cccc", "CVE-2026-1"), fixed="1.1")
     watch = tools_check.Item(kind="repository-inactive", subject="example-tool", detail="No commit in 400 days.")
     review = tools_reviewed.Review(parts=("example-lib",), version="1.0", advisory="CVE-2026-1",
                                    reason="ForePass never calls the affected function.",
@@ -269,15 +272,25 @@ def test_a_long_message_splits_into_paragraphs_and_keeps_each_character() -> Non
     assert escape.paragraphs("A path such as a.b stays whole.") == ["A path such as a.b stays whole."]
 
 
+# A string with one of these is a shell script, a regular expression, markup, or a list of media types, not prose.
+_CODE = re.compile(r"[$<>\\^|=;+{}]|\(\?|^\s*-")
+
+
 def _strings(tree: ast.AST) -> list[tuple[int, str]]:
-    """Returns each string of a module but its docstrings, with "X" for each value of an f-string."""
+    """Returns each string of a module but its docstrings, with "X" for each value of an f-string.
+
+    Python joins adjacent literals into one string, so a message written over several lines is one string here.
+    """
     docs = {
         id(node.body[0].value) for node in ast.walk(tree)
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
         and node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant)
     }
+    inner = {id(part) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr) for part in node.values}
     found = []
     for node in ast.walk(tree):
+        if id(node) in inner:
+            continue
         if isinstance(node, ast.JoinedStr):
             found.append((node.lineno, "".join(
                 part.value if isinstance(part, ast.Constant) else "X" for part in node.values)))
@@ -286,10 +299,10 @@ def _strings(tree: ast.AST) -> list[tuple[int, str]]:
     return found
 
 
-def test_no_string_of_forepass_holds_a_phrasal_verb_a_contraction_an_em_dash_or_a_latin_abbreviation() -> None:
+def test_no_string_of_forepass_breaks_a_word_rule_or_holds_a_long_sentence() -> None:
     # The example runs reach only some branches. Each message, in any branch, is a string of the source, so this
-    # scan covers the word rules of LANGUAGE.md for each one. The length rules need a whole message, which only a
-    # run builds.
+    # scan covers the word rules of LANGUAGE.md for each one. A value counts as one word, so a sentence that is
+    # long here is long in each message. A message that a runner builds from several strings needs a run.
     package = _ROOT / "src" / "tool" / "forepass"
     rules = (("a contraction", _LANGUAGE._CONTRACTION), ("an em dash", re.compile(chr(0x2014))),
              ("a Latin abbreviation", _LANGUAGE._LATIN))
@@ -299,11 +312,37 @@ def test_no_string_of_forepass_holds_a_phrasal_verb_a_contraction_an_em_dash_or_
             prose = _LANGUAGE._prose(text)
             where = f"{path.relative_to(_ROOT)}:{line}"
             problems += [f"{where}: {name}" for name, pattern in rules if pattern.search(prose)]
+            if not _CODE.search(text) and "\n" not in text.strip():
+                for sentence in _LANGUAGE._SENTENCE_END.split(prose):
+                    words = len(re.findall(r"[\w'-]+", sentence))
+                    if words > _LANGUAGE.MAX_WORDS:
+                        problems.append(f"{where}: a sentence of {words} words: {sentence}")
             for match in _LANGUAGE._PHRASAL.finditer(prose):
                 verb = match.group(1).lower()
                 if (_LANGUAGE._STEMS.get(verb, verb), match.group(2).lower()) in _LANGUAGE._PHRASAL_PAIRS:
                     problems.append(f"{where}: a phrasal verb: {match.group(0)}")
     assert problems == []
+
+
+# The joins that build a shell script, where a semicolon ends a command. Each other join writes prose.
+_SCRIPT_JOINS = {("java_build.py", "_maven"), ("jazzer.py", "_replay")}
+
+
+def test_no_message_joins_its_items_with_a_semicolon() -> None:
+    # LANGUAGE.md allows no semicolon, and a list of items in a message is a set of sentences (prose.sentences).
+    package = _ROOT / "src" / "tool" / "forepass"
+    found = []
+    for path in sorted(package.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(function):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "join"
+                        and isinstance(node.func.value, ast.Constant) and ";" in str(node.func.value.value)
+                        and (path.name, function.name) not in _SCRIPT_JOINS):
+                    found.append(f"{path.relative_to(_ROOT)}:{node.lineno} in {function.name}")
+    assert found == []
 
 
 @pytest.mark.parametrize("text", ["turn a check off", "leave a path out", "turns the engine off", "set it up"])

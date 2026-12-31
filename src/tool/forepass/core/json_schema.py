@@ -28,6 +28,8 @@ from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 
+from forepass.core import prose
+
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 # The keywords that only describe, and that the check does not read.
 _NOTES = frozenset({"$schema", "$id", "$comment", "title", "description"})
@@ -83,9 +85,9 @@ def check(value: object, name: str) -> None:
     # The check reads the value as the file will hold it, so a tuple is an array and each key is text.
     found = faults(json.loads(json.dumps(value)), load(name))
     if found:
-        shown = "; ".join(found[:10])
         raise ValueError(
-            f"ForePass built a file that its schema {name} does not allow, which is a defect of ForePass: {shown}."
+            f"ForePass built a file that its schema {name} does not allow, which is a defect of ForePass."
+            f" {prose.sentences(found[:10])}"
         )
 
 

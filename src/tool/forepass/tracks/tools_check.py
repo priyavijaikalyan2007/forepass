@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 
 from forepass.core import configuration, debian_version, http_fetch, json_schema, test_vm, tool_parts
 from forepass.core.errors import ForePassError
+from forepass.reports import escape
 
 if TYPE_CHECKING:
     from forepass.tracks.tools_reviewed import Review
@@ -465,17 +466,17 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
             rows.append(f"| NVD's search by CPE | {outcome.checked['nvd_cpe']} part(s) |")
         lines += ["ForePass read these hosts:", "", *hosts, "", "| Source | Checked |", "|---|---|", *rows, ""]
     lines += ["## What needs a look", ""]
-    lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.items] or ["Nothing."]
+    lines += [line for item in outcome.items for line in _entry(item)] or ["Nothing."]
     if outcome.reviewed:
         lines += ["", "## Reviewed", "",
                   "An entry of tools.reviewed.toml covers each of these, so they do not set the exit status.", ""]
-        lines += [f"- **{item.subject}** ({item.kind}): {item.detail} Reviewed on {review.reviewed.isoformat()}:"
-                  f" {review.reason} Review it again by {review.review_by.isoformat()}."
-                  for item, review in outcome.reviewed]
+        for item, review in outcome.reviewed:
+            lines += _entry(item, f"Reviewed on {review.reviewed.isoformat()}: {review.reason} Review it again by"
+                                  f" {review.review_by.isoformat()}.")
     if outcome.listed:
         lines += ["", "## Listed", "",
                   "These do not set the exit status. A setting, such as tools_check_inactive, decides that.", ""]
-        lines += [f"- **{item.subject}** ({item.kind}): {item.detail}" for item in outcome.listed]
+        lines += [line for item in outcome.listed for line in _entry(item)]
     lines += ["", "## Not checked", "", "A source failed for these, so they do not count as clean.", ""]
     lines += _grouped(outcome.unchecked) or ["Nothing."]
     if outcome.uncovered:
@@ -486,6 +487,15 @@ def _report(outcome: Outcome, sources: Sequence[str], *, stopped: bool) -> str:
 
 # What each source counts.
 _UNITS = {"ubuntu": "pin(s) for a processor", "nvd": "CVE(s)", "kev": "CVE(s) in its catalog"}
+
+
+def _entry(item: Item, note: str = "") -> list[str]:
+    """Returns the list item of an item, with each paragraph past the first, and a note, indented under it (#294)."""
+    first, *rest = escape.paragraphs(item.detail)
+    lines = [f"- **{item.subject}** ({item.kind}): {first}"]
+    for paragraph in [*rest, *(escape.paragraphs(note) if note else [])]:
+        lines += ["", f"  {paragraph}"]
+    return lines
 
 
 def _grouped(entries: Sequence[Unchecked]) -> list[str]:

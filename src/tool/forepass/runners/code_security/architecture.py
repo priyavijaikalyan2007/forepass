@@ -39,7 +39,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import prose, sarif
 from forepass.core.configuration import Architecture
 from forepass.runners import scan_scope
 from forepass.runners.code_security import spotbugs
@@ -230,15 +230,15 @@ def _cycles(edges: Mapping[tuple[str, str], list[Use]]) -> list[Violation]:
         )
         weakest = inside[0]
         use = edges[weakest][0]
-        counts = "; ".join(f"{origin} uses {target} in {len(edges[(origin, target)])} class pair(s)"
-                           for origin, target in inside[:_SHOWN_EDGES])
+        counts = prose.sentences(f"{origin} uses {target} in {len(edges[(origin, target)])} class pair(s)"
+                                 for origin, target in inside[:_SHOWN_EDGES])
         if len(inside) > _SHOWN_EDGES:
-            counts += f"; and {len(inside) - _SHOWN_EDGES} more edge(s)"
+            counts += f" The cycle has {len(inside) - _SHOWN_EDGES} more edge(s)."
         names = _join(members) if len(members) <= _SHOWN_MEMBERS else (
             ", ".join(members[:_SHOWN_MEMBERS]) + f", and {len(members) - _SHOWN_MEMBERS} more"
         )
         message = (
-            f"The {len(members)} components {names} depend on each other in a cycle: {counts}. The fewest class"
+            f"The {len(members)} components {names} depend on each other in a cycle. {counts} The fewest class"
             f" pairs are at {weakest[0]} to {weakest[1]}, where the class {use.origin} uses the class {use.target}"
         )
         more = len(edges[weakest]) - 1

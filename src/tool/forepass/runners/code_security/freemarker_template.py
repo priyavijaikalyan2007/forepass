@@ -427,9 +427,10 @@ class _Finder:
                 self.add(
                     RULE_UNKNOWN_KEY,
                     match.start(),
-                    f'`msg("{key}")` names a key that no message bundle defines: not the theme\'s, its parents\' or'
-                    f" import's, the target's theme-resources, a realm's localization texts in the target, or the"
-                    f" built-in themes of Keycloak {keycloak_theme_messages.KEYCLOAK_VERSION}. Keycloak then shows"
+                    f'`msg("{key}")` names a key that no message bundle defines. The bundles are the theme\'s, its'
+                    f" parents' and imports', the target's theme-resources, and a realm's localization texts in the"
+                    f" target. The built-in themes of Keycloak {keycloak_theme_messages.KEYCLOAK_VERSION} count too."
+                    " Keycloak then shows"
                     " the key itself on the page. Define the key in the theme's messages."
                     + (
                         f" The target names Keycloak {', '.join(versions)}, whose built-in keys can differ."

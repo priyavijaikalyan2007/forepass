@@ -497,7 +497,7 @@ def _summary(report: Report, modules: int, target: TargetConfig, skip: tuple[str
     if target.dropped:
         message += (
             f" The run does not use {len(target.dropped)} option(s) of the target's .inferconfig, such as"
-            f" {', '.join(target.dropped[:3])}, because an option can disable a check or exclude a path."
+            f" {', '.join(target.dropped[:3])}. Such an option can disable a check or exclude a path."
         )
     if report.generated:
         message += f" It dropped {report.generated} finding(s) in generated code or outside the source folders."

@@ -445,7 +445,7 @@ class Advisories:
                          *[item.get("value") for item in advisory.get("identifiers", []) or []]),
                 summary=plain(str(advisory.get("summary") or ""), 300),
                 severity=str(advisory.get("severity") or "").lower(), fixed=tuple(sorted({f for f in hits if f})),
-                unread="; ".join(unread) if not hits else "",
+                unread=" or ".join(unread) if not hits else "",
             ))
         return found
 

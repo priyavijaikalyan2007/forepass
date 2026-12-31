@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from forepass.core import container, process, sarif, tool_lock
+from forepass.core import container, process, prose, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base, exclusions
@@ -755,7 +755,7 @@ class JavaBuildStage:
         )
         notes = launcher_note
         if parents:
-            notes += f" The parent pom(s) failed first: {'; '.join(parents[:2])}."
+            notes += f" The parent pom(s) failed first. {prose.sentences(parents[:2])}"
         maven_failed = any(not module.built and module.folder in maven_folders for module in modules)
         if maven_failed and not self.config.java_build_skip_plugins():
             notes += (

@@ -204,8 +204,9 @@ def _not_tested_section(results: Sequence[base.RunnerResult]) -> str:
             f"<li><code>{escape(result.tool_id)}</code>: {_message(result.message)}</li>" for result in waiting
         )
         parts.append(
-            "<h2>Checks that wait for a setting</h2><p>The run exits with status 4, unless a new high finding gives 1"
-            " or an incomplete check gives 3. The setting unconfigured_checks = \"exit-0\" makes it exit 0.</p>"
+            "<h2>Checks that wait for a setting</h2><p>The run exits with status 4. A new high finding gives 1"
+            " instead, and an incomplete check gives 3. The setting unconfigured_checks = \"exit-0\" makes it"
+            " exit 0.</p>"
             f"<ul>{items}</ul>"
         )
     if chosen:
@@ -225,10 +226,12 @@ def _coverage_section(examined: coverage.Coverage) -> str:
         f"<ul>{items}</ul>" if missing else "<p>A check of this run can report each of the 19 categories.</p>",
     ]
     if examined.unread is not None and examined.unread_total:
-        languages = ", ".join(f"{escape(name)} ({count})" for name, count in examined.unread) or "none"
+        # A table, since the list of languages grows with the target (#294).
+        rows = "".join(f"<tr><td>{escape(name)}</td><td>{count}</td></tr>" for name, count in examined.unread)
         parts.append(
-            f"<h2>Files that no check read</h2><p>{examined.unread_total} file(s). By language: {languages}."
+            f"<h2>Files that no check read</h2><p>No check read {examined.unread_total} file(s)."
             " not-tested.md lists the rest by suffix, and the checks of each category.</p>"
+            + (f"<table><tr><th>Language</th><th>Files</th></tr>{rows}</table>" if rows else "")
         )
     parts.append(f"<h2>The race-detection limit</h2><p>{escape(coverage.race_limit(examined))}</p>")
     return "".join(parts)

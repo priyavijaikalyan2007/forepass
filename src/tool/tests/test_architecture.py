@@ -113,7 +113,7 @@ def test_a_cycle_of_components_is_one_finding_at_its_weakest_edge() -> None:
     assert (found[0].origin, found[0].target) == ("com.example.service.S1", "com.example.web.A")
     assert found[0].key == "cycle service, web"
     assert found[0].message.startswith(
-        "The 2 components service and web depend on each other in a cycle: service uses web in 1 class pair(s);"
+        "The 2 components service and web depend on each other in a cycle. service uses web in 1 class pair(s)."
         " web uses service in 2 class pair(s)."
     )
 
@@ -127,7 +127,7 @@ def test_a_large_cycle_names_its_weakest_edges_first_and_counts_the_rest() -> No
     uses.append(_use("c0.B", "c1.B"))
     [found] = architecture.violations(architecture.collapse(uses), declared)
     assert "The 10 components c0, c1, c2, c3, c4, c5, c6, c7, and 2 more depend" in found.message
-    assert "c1 uses c2 in 1 class pair(s);" in found.message and "; and 4 more edge(s)." in found.message
+    assert "c1 uses c2 in 1 class pair(s)." in found.message and " The cycle has 4 more edge(s)." in found.message
     assert "c0 uses c1" not in found.message and found.key == "cycle " + ", ".join(names)
 
 

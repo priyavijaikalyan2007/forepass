@@ -180,8 +180,8 @@ class FreeMarkerParseRunner:
         skipped = sorted(set(output.skipped) | (sent - output.read())) + unread
         if skipped:
             message += (
-                f" It could not parse {len(skipped)} template(s), which are over 2 MB, not UTF-8, a link, nested"
-                f" too deeply, or named with a line break: {', '.join(repr(item) for item in skipped[:3])}."
+                f" It could not parse {len(skipped)} template(s): {', '.join(repr(item) for item in skipped[:3])}."
+                " Each is over 2 MB, not UTF-8, a link, nested too deeply, or named with a line break."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,

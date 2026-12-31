@@ -339,7 +339,7 @@ def test_a_probe_that_finds_a_route_out_stops_the_session(tmp_path: Path) -> Non
              "control": "open"}
     session = test_vm.Session(runner=_Vm(tmp_path, probe), runtime="docker", pull=False, scratch=tmp_path)
     (tmp_path / "work").mkdir()
-    with pytest.raises(test_vm.TestVmError, match="not safe, so no test ran there: default network reached internet"):
+    with pytest.raises(test_vm.TestVmError, match="not safe, so no test ran there. default network reached internet."):
         session.open("forepass/pit:1.31.0-jdk25", tmp_path / "work")
 
 

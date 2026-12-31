@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
 
-from forepass.core import container, process, sarif, test_vm, tool_lock
+from forepass.core import container, process, prose, sarif, test_vm, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
@@ -343,21 +343,21 @@ def findings(runs: Sequence[ModuleRun], modules: dict[str, java_build.JavaModule
             continue
         rule = RULE_SURVIVED if survived else RULE_NO_COVERAGE
         listed = survived or mutants
-        changes = "; ".join(dict.fromkeys(
+        distinct = list(dict.fromkeys(
             f"{_FOR_METHOD.sub('', mutant.description)} in {mutant.method}" for mutant in listed
         ))
-        more = f", and {len(listed) - _MAX_LISTED} more" if len(listed) > _MAX_LISTED else ""
-        changes = "; ".join(changes.split("; ")[:_MAX_LISTED]) + more
+        more = f" It made {len(listed) - _MAX_LISTED} more." if len(listed) > _MAX_LISTED else ""
+        changes = prose.sentences(distinct[:_MAX_LISTED]) + more
         if survived:
-            message = f"The tests run this line, but none fails when PIT makes {len(survived)} change(s): {changes}."
+            message = f"The tests run this line, but none fails when PIT makes {len(survived)} change(s). {changes}"
         elif skipped.get(path):
             # PIT skips a failing test before it measures coverage, so a line that only such a test runs shows here.
             message = (
-                f"No passing test runs this line, so no test fails when PIT makes {len(mutants)} change(s): {changes}."
+                f"No passing test runs this line, so no test fails when PIT makes {len(mutants)} change(s). {changes}"
                 f" PIT skipped {skipped[path]} failing test(s) of this module, which may run it."
             )
         else:
-            message = f"No test runs this line, so no test fails when PIT makes {len(mutants)} change(s): {changes}."
+            message = f"No test runs this line, so no test fails when PIT makes {len(mutants)} change(s). {changes}"
         first = listed[0]
         result.append(sarif.Finding(
             rule_id=rule,
@@ -719,7 +719,7 @@ def _summary(runs: Sequence[ModuleRun], found: Sequence[sarif.Finding], unplaced
         if run.foreign:
             message += (
                 f" PIT did not mutate {run.foreign} class(es) of {name} whose source file is Kotlin, Scala, or"
-                " another language that PIT does not support, since its mutants of them are mostly junk. The tests"
+                " another language that PIT does not support. Its mutants of them are mostly junk. The tests"
                 " of each language ran. The setting pit_other_languages = true mutates them."
             )
     if unplaced:
@@ -741,8 +741,8 @@ def vm_note(
     """Returns the summary's note on the test VM: where a tool ran the tests, and each image that they pulled."""
     if session is None:
         if granted and not wanted:
-            return (' The grant [network] testcontainers = "pull" does nothing without the setting test_vm = true, so'
-                    f" the tests ran in {tool}'s container with no network and no container engine.")
+            return (' The grant [network] testcontainers = "pull" does nothing without the setting test_vm = true.'
+                    f" So the tests ran in {tool}'s container with no network and no container engine.")
         return ""
     note = (
         f" {tool} ran the tests in ForePass's test VM, {test_vm.VM_NAME}, where a test may start its own containers."
@@ -761,7 +761,7 @@ def vm_note(
     others = other_images
     if others:
         note += (f" The tests also held {others} image(s) that no mirror's cache confirms, such as one that a test"
-                 " built, so the note does not name them.")
+                 " built. The note does not name them.")
     return note
 
 

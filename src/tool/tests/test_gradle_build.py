@@ -660,8 +660,8 @@ def test_a_task_that_asks_for_a_newer_jdk_and_keeps_its_release_is_named(tmp_pat
     stage, context = _stage(tmp_path, _GRANT, _Newer())
     build = stage.result(context)
     assert (
-        "2 task(s) in / ask for a JDK newer than the image's JDK 25, so they ran on JDK 25, and each compile kept its"
-        " release: :app:compileJava, which asks for Java 27; :app:generateNodes, which asks for Java 27."
+        "2 task(s) in / ask for a JDK newer than the image's JDK 25. They ran on JDK 25, and each compile kept its"
+        " release. :app:compileJava, which asks for Java 27. :app:generateNodes, which asks for Java 27."
     ) in build.message
 
 

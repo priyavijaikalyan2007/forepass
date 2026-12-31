@@ -286,7 +286,7 @@ def test_not_tested_names_an_unread_language_and_an_unexamined_category(tmp_path
     assert record["unread_kinds"] == {"source": 3} and record["categories"]["19"]["read"] == ["Python", "templates"]
     assert record["unread_files"] == 3 and "weird" not in json.dumps(record) and "we|rd" not in json.dumps(record)
     html = outcome.layout.report_path("report").read_text(encoding="utf-8")
-    assert "<li>17, data integrity</li>" in html and "Rust (1)" in html
+    assert "<li>17, data integrity</li>" in html and "<tr><td>Rust</td><td>1</td></tr>" in html
     assert "No check of this run finds a data race." in html
 
 

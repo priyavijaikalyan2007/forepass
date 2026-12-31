@@ -534,8 +534,8 @@ class JazzerRunner:
             detail = f" The slice names no module of the build: {', '.join(unknown)}." if unknown else ""
             return base.no_input(_result(
                 base.RunnerStatus.SKIPPED,
-                "Jazzer did not run, because no compiled module has a fuzz test: a method with @FuzzTest, or a class"
-                f" with a public static fuzzerTestOneInput method.{detail}",
+                "Jazzer did not run, because no compiled module has a fuzz test. A fuzz test is a method with"
+                f" @FuzzTest, or a class with a public static fuzzerTestOneInput method.{detail}",
             ), build.unbuilt_paths)
 
         root = context.target_path.resolve()

@@ -36,7 +36,7 @@ check reads each template without them.
 import shutil
 from pathlib import Path
 
-from forepass.core import sarif
+from forepass.core import prose, sarif
 from forepass.normalizer import categories
 from forepass.runners import base, tool_settings
 from forepass.runners.code_security import templates
@@ -91,11 +91,13 @@ def settings_note(output: templates.Output) -> str:
             errors.append(templates.clean(record["error"]))
     parts = []
     if dropped:
-        parts.append(f"ForePass did not apply the djLint settings that hide a finding: {'; '.join(dropped)}.")
+        parts.append(f"ForePass did not apply the djLint settings that hide a finding. {prose.sentences(dropped)}")
     if skipped:
-        parts.append(f"ForePass never runs a custom rule's python_module, so it did not run: {'; '.join(skipped)}.")
+        parts.append(
+            f"ForePass never runs a custom rule's python_module, so these did not run. {prose.sentences(skipped)}"
+        )
     if errors:
-        parts.append(f"djLint could not read its settings: {'; '.join(errors)}.")
+        parts.append(f"djLint could not read its settings. {prose.sentences(errors)}")
     return " ".join(parts)
 
 

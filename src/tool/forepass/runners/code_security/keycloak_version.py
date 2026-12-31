@@ -153,7 +153,7 @@ class KeycloakVersionRunner:
         findings = check(scan.sightings)
         message = (
             f"The Keycloak version check read {len(scan.sightings)} Keycloak version(s) in {scan.poms} pom.xml"
-            f" file(s) and {scan.dockerfiles} Dockerfile(s), against release data of"
+            f" file(s) and {scan.dockerfiles} Dockerfile(s). It used the release data of"
             f" {keycloak_releases.DATA_DATE}, and reported {len(findings)} finding(s)."
         )
         if scan.unknown:

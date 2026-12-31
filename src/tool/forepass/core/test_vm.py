@@ -45,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from forepass.core import container, process, resources
+from forepass.core import container, process, prose, resources
 from forepass.core.errors import ForePassError
 
 VM_NAME = "forepass-tests"
@@ -675,8 +675,9 @@ class Session:
         self.probe = Probe(checks=sum(len(lines) for lines in results.values() if isinstance(lines, list)),
                            control=str(found.get("control", "none")) if isinstance(found, dict) else "none")
         if result.exit_code != 0 or problems or not self.probe.checks:
-            detail = "; ".join(problems) or _last_line(result.stderr) or f"exit code {result.exit_code}"
-            raise TestVmError(f"The test VM's probe found it not safe, so no test ran there: {detail}.")
+            detail = prose.sentences(problems) or prose.sentences([_last_line(result.stderr) or
+                                                                    f"It exited with status {result.exit_code}"])
+            raise TestVmError(f"The test VM's probe found it not safe, so no test ran there. {detail}")
 
     def run_step(
         self,

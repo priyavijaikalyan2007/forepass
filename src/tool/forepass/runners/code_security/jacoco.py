@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.parsers import expat
 
-from forepass.core import sarif
+from forepass.core import prose, sarif
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.runners import base
@@ -309,13 +309,13 @@ def _finding(report: Coverage, limit: float, anchor: tuple[str, int | None]) -> 
 def _message(
     reports: list[Coverage], unreadable: list[str], missing: list[str], limit: float | None, findings: int
 ) -> str:
-    noted = "; ".join(
+    noted = prose.sentences(
         f"{report.path} {_percent(report.percent)} of {report.covered + report.missed} lines"
         + (f", last session {report.last_dump:%Y-%m-%d %H:%M} UTC" if report.last_dump else "")
         for report in reports[:_MAX_NOTED]
     )
     message = f"The JaCoCo import read {len(reports)} report(s) of line coverage"
-    message += f": {noted}." if noted else "."
+    message += f". {noted}" if noted else "."
     if len(reports) > _MAX_NOTED:
         message += f" It read {len(reports) - _MAX_NOTED} more."
     if limit is None:

@@ -261,8 +261,8 @@ def _skipped_note(skipped: list[str], ignored: set[str]) -> str:
         note += f" A `# kics-scan ignore` comment made KICS skip {len(by_comment)} file(s): {names}."
     if other:
         note += (
-            f" KICS did not check {len(other)} file(s), because it did not read them as Compose files, such as an"
-            f" override file with no image or build, or a file that is not valid YAML: {', '.join(other[:5])}."
+            f" KICS did not check {len(other)} file(s), because it did not read them as Compose files:"
+            f" {', '.join(other[:5])}. Such a file can be an override file with no image or build, or not valid YAML."
         )
     return note
 

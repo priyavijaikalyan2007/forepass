@@ -647,7 +647,7 @@ def test_a_failed_parent_pom_and_the_skip_setting_are_named(tmp_path: Path) -> N
     runtime.run = run
     stage, context = _stage(tmp_path, _GRANT, runtime)
     build = stage.result(context)
-    assert "The parent pom(s) failed first: parent: Maven's goal x:y:1:apply failed. " in build.message
+    assert "The parent pom(s) failed first. parent: Maven's goal x:y:1:apply failed. " in build.message
     assert "boom" not in build.message
     assert "java_build_skip_plugins = true" in build.message
 

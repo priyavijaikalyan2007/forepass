@@ -339,7 +339,7 @@ def test_compile_errors_crashes_and_a_pass_that_read_nothing_are_named(tmp_path:
     # Neither javac's text nor the exception's reaches the report, since each can quote the target (#513).
     assert "compile errors in 1 module(s)" in result.message
     assert "/a: javac error compiler.err.cant.resolve in a/src/main/java/p/A.java at line 2" in result.message
-    assert "failed in 1 module(s): /b: it stopped with java.lang.IllegalStateException" in result.message
+    assert "failed in 1 module(s). /b: it stopped with java.lang.IllegalStateException." in result.message
     assert "Zq7Marker" not in result.message and "boom" not in result.message
     nothing = _run(tmp_path / "n", _FakeCommandRunner([], ["crash x", ""]))
     assert nothing.status is base.RunnerStatus.FAILED

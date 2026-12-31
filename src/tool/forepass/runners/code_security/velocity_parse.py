@@ -176,9 +176,9 @@ class VelocityParseRunner:
         left = sorted(set(output.skipped) | (sent - output.read())) + unread
         if left:
             message += (
-                f" It could not parse {len(left)} template(s), which are over 2 MB, not UTF-8, a link, nested too"
-                f" deeply, named with a line break, or a failure of the parser itself:"
-                f" {', '.join(repr(item) for item in left[:3])}."
+                f" It could not parse {len(left)} template(s): {', '.join(repr(item) for item in left[:3])}. Each"
+                " is over 2 MB, not UTF-8, a link, nested too deeply, or named with a line break, or the parser"
+                " failed."
             )
         log = sarif.build_log(TOOL_ID, findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,

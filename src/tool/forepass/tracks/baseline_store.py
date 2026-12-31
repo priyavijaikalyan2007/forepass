@@ -333,12 +333,13 @@ def _reasons(location: Location) -> dict[int, str]:
         }
     if location.kind == baseline_location.S3:
         denied = ("S3 refused the read. The credentials need s3:GetObject on the files, and s3:ListBucket on the"
-                  " bucket, so that S3 tells a missing optional file from a refused one.")
+                  " bucket. With both, S3 tells a missing optional file from a refused one.")
         credentials = ("The AWS tool found no credentials that it could use, or they have expired. ForePass mounts"
                        " ~/.aws read-only, and passes " + ", ".join(AWS_VARIABLES) + " by name.")
     else:
         denied = ("GCS refused the read. The credentials need storage.objects.get on the files, and"
-                  " storage.objects.list on the bucket, so that GCS tells a missing optional file from a refused one.")
+                  " storage.objects.list on the bucket. With both, GCS tells a missing optional file from a refused"
+                  " one.")
         credentials = ("The Google Cloud tool found no credentials that it could use, or they have expired. ForePass"
                        f" mounts ~/.config/gcloud read-only, and the key file that {GOOGLE_KEY_VARIABLE} names.")
     return {

@@ -64,7 +64,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from forepass.core import container, process
+from forepass.core import container, process, prose
 from forepass.core.configuration import Configuration
 from forepass.core.output_layout import OutputLayout
 from forepass.runners import base, exclusions
@@ -977,13 +977,13 @@ class GradleBuild:
             }
         )
         if skipped:
-            named = "; ".join(
+            named = prose.sentences(
                 f"{task}, which asks for Java {version}" if version else f"{task}, whose JDK ForePass could not tell"
                 for task, version in skipped[:3]
             )
             outcome.notes.append(
                 f"ForePass skipped {len(skipped)} compile task(s) in {shown} that need a JDK that the image does not"
-                f" hold, so their classes are not checked: {named}."
+                f" hold, so their classes are not checked. {named}"
             )
         newer = sorted(
             {
@@ -994,15 +994,15 @@ class GradleBuild:
             }
         )
         if newer:
-            named = "; ".join(f"{task}, which asks for Java {asked}" for task, asked, _jdk in newer[:3])
+            named = prose.sentences(f"{task}, which asks for Java {asked}" for task, asked, _jdk in newer[:3])
             outcome.notes.append(
-                f"{len(newer)} task(s) in {shown} ask for a JDK newer than the image's JDK {max(self._jdks)}, so"
-                f" they ran on JDK {max(self._jdks)}, and each compile kept its release: {named}."
+                f"{len(newer)} task(s) in {shown} ask for a JDK newer than the image's JDK {max(self._jdks)}. They"
+                f" ran on JDK {max(self._jdks)}, and each compile kept its release. {named}"
             )
         tasks = failed_tasks(log)
         if tasks:
-            shown_tasks = "; ".join(f"{task}: {cause.rstrip('.')}" for task, cause in tasks[:3])
-            outcome.notes.append(f"Gradle reported {len(tasks)} failed task(s) in {shown}: {shown_tasks}.")
+            shown_tasks = prose.sentences(f"{task}: {cause}" for task, cause in tasks[:3])
+            outcome.notes.append(f"Gradle reported {len(tasks)} failed task(s) in {shown}. {shown_tasks}")
             other = sorted({task for task, _ in tasks if _OTHER_COMPILE.search(task)})
             if other:
                 outcome.notes.append(
@@ -1029,10 +1029,10 @@ class GradleBuild:
         partial = {folder: kinds for folder, kinds in outcome.unresolved.items() if folder in
                    {_module_folder(export.directory) for export in exports}}
         if partial:
-            named = "; ".join(f"/{folder}: {', '.join(kinds)}" for folder, kinds in sorted(partial.items())[:3])
+            named = prose.sentences(f"/{folder}: {', '.join(kinds)}" for folder, kinds in sorted(partial.items())[:3])
             outcome.notes.append(
                 f"Gradle could not resolve {sum(len(kinds) for kinds in partial.values())} classpath(s) of"
-                f" {len(partial)} project(s) in {shown}, so their dependencies are not complete: {named}."
+                f" {len(partial)} project(s) in {shown}, so their dependencies are not complete. {named}"
                 + (f" The first reason: {reason}." if (reason := unresolved_reason(log)) else "")
             )
 

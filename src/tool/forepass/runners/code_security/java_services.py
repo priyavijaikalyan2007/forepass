@@ -251,7 +251,7 @@ class JavaServicesRunner:
             message += f" It checked {report.class_checked} line(s) against the class files of the Java build."
             if report.class_unchecked:
                 message += (
-                    f" It could not check {report.class_unchecked} line(s) that way, because no compiled module"
+                    f" It could not check {report.class_unchecked} line(s) that way. For each, no compiled module"
                     " holds the services file, or a supertype is in no jar of the classpath."
                 )
         elif project.services:

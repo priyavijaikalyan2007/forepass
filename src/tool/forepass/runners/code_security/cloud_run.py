@@ -320,7 +320,7 @@ def _container_findings(relative: str, name: str, container: yaml.MappingNode) -
                 rule_id=RULE_BOOTSTRAP_ADMIN,
                 message=(
                     f"The container '{label}' sets {', '.join(bootstrap)}. Keycloak uses the bootstrap admin"
-                    " only when it creates the master realm, so after the first start it only keeps an admin"
+                    " only when it creates the master realm. After the first start, it only keeps an admin"
                     " credential in the service. Remove it once the realm exists."
                 ),
                 uri=relative,

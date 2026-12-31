@@ -189,8 +189,8 @@ def build_run_command(
 # The reason of a refused user. The design brief says that no container runs as root (#510).
 _ROOT_REFUSAL = (
     "ForePass runs no container as root, so it does not run as user 0 or in group 0. It runs each container as the"
-    " user that runs ForePass. Run ForePass as a user that is not root, such as with 'sudo -u <user> forepass ...',"
-    " or as a user that your CI job creates."
+    " user that runs ForePass. Run ForePass as a user that is not root. Use 'sudo -u <user> forepass ...', or a"
+    " user that your CI job creates."
 )
 
 

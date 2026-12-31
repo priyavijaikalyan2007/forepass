@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from forepass.core import configuration, container, line_keys, process, sarif, tool_lock
+from forepass.core import configuration, container, line_keys, process, prose, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -550,10 +550,10 @@ class PmdRunner:
             message += f" It could not parse {len(report.unparsed)} file(s): {shown}."
         if report.configuration_errors:
             # PMD runs the other rules when one rule lacks a property, such as LoosePackageCoupling in "design".
-            shown = "; ".join(item[:200] for item in report.configuration_errors[:3])
+            shown = prose.sentences(item[:200] for item in report.configuration_errors[:3])
             message += (
                 f" {len(report.configuration_errors)} rule(s) did not run, because they need a property that"
-                f" ForePass does not set: {shown}."
+                f" ForePass does not set. {shown}"
             )
         log = sarif.build_log(TOOL_ID, report.findings, information_uri=_INFO_URI)
         return base.RunnerResult(tool_id=TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,

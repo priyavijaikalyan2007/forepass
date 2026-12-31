@@ -445,7 +445,7 @@ class Watch:
             added = sorted(set(names) - set(part.maintainers))
             removed = sorted(set(part.maintainers) - set(names))
             if added or removed:
-                change = "; ".join(text for text in (
+                change = ", and ".join(text for text in (
                     f"added {', '.join(added)}" if added else "", f"removed {', '.join(removed)}" if removed else "")
                     if text)
                 self._item("maintainers-changed", [part], subject,

@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from forepass.core import container, line_keys, process, sarif, tool_lock
+from forepass.core import container, line_keys, process, prose, sarif, tool_lock
 from forepass.core.configuration import SPOTBUGS_CATEGORY_NAMES, Configuration
 from forepass.core.errors import ForePassError
 from forepass.normalizer import categories
@@ -364,7 +364,7 @@ class SpotBugsRunner:
         if unknown:
             return _result(
                 base.RunnerStatus.FAILED,
-                f"SpotBugs did not run: the setting spotbugs_skip names {', '.join(unknown)}, which is neither a"
+                f"SpotBugs did not run. The setting spotbugs_skip names {', '.join(unknown)}, which is neither a"
                 f" SpotBugs category nor a bug pattern of SpotBugs {SPOTBUGS_VERSION} or Find Security Bugs"
                 f" {FINDSECBUGS_VERSION}.",
             )
@@ -440,7 +440,7 @@ def _summary(report: Report, modules: int, threshold: str, effort: str, skip: tu
     left_out = f", omitting {', '.join(skip)}" if skip else ""
     message = (
         f"SpotBugs {SPOTBUGS_VERSION} with Find Security Bugs {FINDSECBUGS_VERSION} read the classes of {modules}"
-        f" built module(s), at the {threshold} threshold and the {effort} effort{left_out}, and reported"
+        f" built module(s), at the {threshold} threshold and the {effort} effort{left_out}. It reported"
         f" {len(report.findings)} finding(s)."
     )
     if report.no_source:
@@ -467,8 +467,8 @@ def _summary(report: Report, modules: int, threshold: str, effort: str, skip: tu
             f" It skipped {len(report.too_big)} class(es) too big to analyze, so they have no finding: {shown}."
         )
     if report.errors:
-        shown = "; ".join(item[:200] for item in report.errors[:3])
-        message += f" It reported {len(report.errors)} analysis error(s), and kept the rest of the run: {shown}."
+        shown = prose.sentences(item[:200] for item in report.errors[:3])
+        message += f" It reported {len(report.errors)} analysis error(s), and kept the rest of the run. {shown}"
     return message
 
 

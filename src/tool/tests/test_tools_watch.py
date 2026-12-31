@@ -392,7 +392,7 @@ def test_an_image_on_another_registry_is_not_covered_and_mcr_needs_no_token() ->
 def test_a_change_of_maintainers_names_who_came_and_who_left(part: tool_parts.Part, url: str, answer: object) -> None:
     outcome = _run([part], _Services(gets={url: answer}))
     assert _kinds(outcome) == ["maintainers-changed"]
-    assert "added new; removed nitzmahone" in outcome.items[0].detail
+    assert "added new, and removed nitzmahone" in outcome.items[0].detail
     assert outcome.items[0].state == "ingy,new,tinita"
 
 
