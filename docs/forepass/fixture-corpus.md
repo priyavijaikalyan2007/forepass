@@ -88,8 +88,10 @@ each language folder, the report lists these:
 A tool's own image lists its rules where it can, so the list follows the
 pinned version. Bandit's help names its tests, and ESLint prints the resolved
 configuration of ForePass. Ruff runs the rules that ForePass selects, and
-Opengrep runs the rule files that ForePass ships. The report names each tool
-whose rules no inventory lists yet.
+Opengrep runs the rule files that ForePass ships. The .NET image builds a stub
+project and lists each rule that the build reports. A build never reports a
+rule whose default severity is Hidden, so a table in the image drops such a
+rule. The report names each tool whose rules no inventory lists yet.
 
 ## Exit status
 

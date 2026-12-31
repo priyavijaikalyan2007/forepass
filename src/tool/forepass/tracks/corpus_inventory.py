@@ -194,10 +194,16 @@ class Inventory:
         return None
 
     def _dotnet(self) -> frozenset[str] | None:
-        """Returns the rules that the .NET build runs and ForePass reports, from the log of a stub project's build.
+        """Returns the rules that the .NET build reports and ForePass reports, from the log of a stub project's build.
 
-        The build runs as the .NET runner's does under the grant "offline", with the network off throughout.
+        The build runs as the .NET runner's does under the grant "offline", with the network off throughout. The
+        image's table of each rule's default severity drops a rule that is Hidden by default (#540).
         """
+        try:
+            defaults = dotnet_sarif.read_rule_defaults(
+                self._image_output("dotnet", [dotnet.RULE_DEFAULTS], entrypoint="cat"))
+        except base.UnreadableOutput:
+            return None
         locked = self._lock.get("dotnet")
         with tempfile.TemporaryDirectory(prefix="forepass-dotnet-") as name:
             work = Path(name)
@@ -219,7 +225,7 @@ class Inventory:
             if len(logs) != 1:
                 return None
             try:
-                return dotnet_sarif.enabled_rules(logs[0].read_text(encoding="utf-8")) | {
+                return dotnet_sarif.enabled_rules(logs[0].read_text(encoding="utf-8"), defaults) | {
                     "dotnet.analyzer-disabled"}
             except base.UnreadableOutput:
                 return None

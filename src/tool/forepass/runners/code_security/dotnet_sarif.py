@@ -49,6 +49,8 @@ _SARIF_LEVELS = {"error", "warning", "note"}
 _CATEGORY_MAP = categories.CategoryMap()
 
 _LABEL = "A SARIF log of the compiler"
+# The SARIF level that the compiler writes for each default severity. It writes Hidden as "note", like Info.
+_SEVERITY_LEVELS = {"Hidden": "note", "Info": "note", "Warning": "warning", "Error": "error"}
 _PROJECT_SUFFIXES = frozenset({".csproj", ".vbproj", ".fsproj"})
 _BUILD_OUTPUT = frozenset({"bin", "obj"})
 # Security Code Scan reports a Web.config or an .aspx finding at no location, and names the file and line in its
@@ -153,18 +155,49 @@ def to_findings(
     return findings
 
 
-def enabled_rules(text: str) -> frozenset[str]:
-    """Returns the rules that a build ran and that ForePass reports, from the compiler's SARIF log (#298).
+def read_rule_defaults(text: str) -> dict[str, frozenset[tuple[str, bool]]]:
+    """Reads the image's table of each analyzer rule's default severity (#540).
+
+    Each line holds a rule, its default severity, and whether it is enabled by default, split by tabs. Two analyzers
+    can describe one rule in two ways, so a rule can hold more than one row.
+
+    Raises:
+        base.UnreadableOutput: If a line does not hold the three fields, or the table holds no rule.
+    """
+    rows: dict[str, set[tuple[str, bool]]] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or fields[1] not in _SEVERITY_LEVELS or fields[2] not in ("True", "False"):
+            raise base.UnreadableOutput("The table of the .NET rule defaults holds a line that is not a rule.")
+        rows.setdefault(fields[0], set()).add((fields[1], fields[2] == "True"))
+    if not rows:
+        raise base.UnreadableOutput("The table of the .NET rule defaults holds no rule.")
+    return {rule: frozenset(found) for rule, found in rows.items()}
+
+
+def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -> frozenset[str]:
+    """Returns the rules that a build reports and that ForePass reports, from the compiler's SARIF log (#298).
 
     The log describes each analyzer rule with its default configuration. Its invocation lists each rule whose
     configuration differs in the build, such as a rule that an AnalysisMode or a global config turned on. Such an
     override replaces the default: a rule that is off by default and on in the build has the override
     `{"level": "warning"}` alone. A rule is enabled unless its configuration says `"enabled": false` or the level
-    "none". The compiler's own warnings have no
-    descriptor, so the rules of the logic category that the compiler gives are added.
+    "none". The compiler's own warnings have no descriptor, so the rules of the logic category that the compiler
+    gives are added.
+
+    The log writes a rule that is Hidden by default with the level "note", the same as an Info rule, and the build
+    never reports a Hidden rule. So a rule with no override counts only when the image's table says it is not
+    Hidden (#540). ForePass's own configuration never sets a rule to "silent", so an override's "note" is Info.
+
+    Args:
+        text: The SARIF log of a build.
+        defaults: Each rule's default severity and enabled state, from `read_rule_defaults`.
 
     Raises:
-        base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes.
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes, or
+            if the table has no single row for a reported rule, or a row that disagrees with the log.
     """
     enabled: set[str] = set()
     for run in sarif_input.read_runs(text, _LABEL):
@@ -182,12 +215,36 @@ def enabled_rules(text: str) -> frozenset[str]:
         for rule in rules if isinstance(rules, list) else []:
             if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
                 continue
+            if _CATEGORY_MAP.category_of("dotnet", rule["id"]) is None:
+                continue
             default = rule.get("defaultConfiguration")
-            configuration = overrides.get(rule["id"], default if isinstance(default, dict) else {})
-            on = configuration.get("enabled", True) is not False and configuration.get("level") != "none"
-            if on and _CATEGORY_MAP.category_of("dotnet", rule["id"]) is not None:
+            default = default if isinstance(default, dict) else {}
+            severity = _default_severity(rule["id"], default, defaults)
+            configuration = overrides.get(rule["id"])
+            if configuration is None:
+                configuration = default
+                if severity == "Hidden":
+                    continue
+            if configuration.get("enabled", True) is not False and configuration.get("level") != "none":
                 enabled.add(rule["id"])
     return frozenset(enabled | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")})
+
+
+def _default_severity(rule: str, default: dict, defaults: dict[str, frozenset[tuple[str, bool]]]) -> str:
+    """Returns a rule's default severity from the image's table, checked against the log's default configuration.
+
+    Raises:
+        base.UnreadableOutput: If the table has no single row for the rule, or its row disagrees with the log, so
+            the table does not belong to the image that built the log.
+    """
+    rows = defaults.get(rule, frozenset())
+    if len(rows) != 1:
+        raise base.UnreadableOutput(f"The table of the .NET rule defaults has {len(rows)} rows for {rule}, not one.")
+    severity, on = next(iter(rows))
+    # The log leaves out the level "warning" and the state "enabled", since those are SARIF's defaults.
+    if _SEVERITY_LEVELS[severity] != default.get("level", "warning") or on != default.get("enabled", True):
+        raise base.UnreadableOutput(f"The table of the .NET rule defaults disagrees with the build log on {rule}.")
+    return severity
 
 
 def _finding_from_result(

@@ -207,20 +207,51 @@ def test_the_enabled_rules_follow_the_overrides_of_the_build_and_keep_only_repor
             {"id": "SCS0005"},
             {"id": "RCS1001", "defaultConfiguration": {"enabled": False, "level": "note"}},
             {"id": "RCS1077", "defaultConfiguration": {"level": "note"}},
+            {"id": "RCS1005", "defaultConfiguration": {"level": "note"}},
+            {"id": "RCS1006", "defaultConfiguration": {"level": "note"}},
             {"id": "SYSLIB1045", "defaultConfiguration": {"level": "note"}},
         ]}},
         "invocations": [{"executionSuccessful": True, "ruleConfigurationOverrides": [
             {"descriptor": {"id": "CA1000", "index": 1}, "configuration": {"enabled": False}},
             {"descriptor": {"id": "CA1001", "index": 2}, "configuration": {"level": "warning"}},
             {"descriptor": {"id": "RCS1077", "index": 5}, "configuration": {"level": "none"}},
+            {"descriptor": {"id": "RCS1006", "index": 7}, "configuration": {"level": "warning"}},
         ]}],
         "results": [],
     }]}
-    enabled = dotnet_sarif.enabled_rules(json.dumps(log))
+    defaults = dotnet_sarif.read_rule_defaults(
+        "CA5351\tInfo\tTrue\nCA1000\tInfo\tTrue\nCA1001\tWarning\tFalse\nSCS0005\tWarning\tTrue\n"
+        "RCS1001\tInfo\tFalse\nRCS1077\tInfo\tTrue\nRCS1005\tHidden\tTrue\nRCS1006\tHidden\tTrue\n"
+        # A rule that ForePass does not report can hold two rows, as two of the SDK's generators give one.
+        "SYSLIB1045\tInfo\tTrue\nSYSLIB1045\tError\tTrue\n")
+    enabled = dotnet_sarif.enabled_rules(json.dumps(log), defaults)
     # A build's override wins over a rule's default, and ForePass drops a prefix that it does not report (#298).
-    assert enabled == {"CA5351", "CA1001", "SCS0005", "CS0472", "CS1717", "CS1718"}
+    # The log writes a Hidden rule as "note", and the build never reports it, unless an override raises it (#540).
+    assert enabled == {"CA5351", "CA1001", "SCS0005", "RCS1006", "CS0472", "CS1717", "CS1718"}
     with pytest.raises(base.UnreadableOutput):
-        dotnet_sarif.enabled_rules("{}")
+        dotnet_sarif.enabled_rules("{}", defaults)
+
+
+@pytest.mark.parametrize("table", [
+    # A reported rule with no row, or with two rows, leaves its default unknown.
+    "CA5351\tInfo\tTrue\n",
+    # Both rows fit the log, since it writes Info and Hidden alike, so only the count tells them apart.
+    "CA5351\tInfo\tTrue\nCA5351\tHidden\tTrue\nSCS0005\tWarning\tTrue\n",
+    # A row that disagrees with the log belongs to another image.
+    "CA5351\tWarning\tTrue\nSCS0005\tWarning\tTrue\n",
+    "CA5351\tInfo\tFalse\nSCS0005\tWarning\tTrue\n",
+])
+def test_the_enabled_rules_fail_when_the_table_of_defaults_does_not_fit_the_log(table: str) -> None:
+    log = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc", "rules": [
+        {"id": "CA5351", "defaultConfiguration": {"level": "note"}}, {"id": "SCS0005"}]}}, "results": []}]}
+    with pytest.raises(base.UnreadableOutput):
+        dotnet_sarif.enabled_rules(json.dumps(log), dotnet_sarif.read_rule_defaults(table))
+
+
+@pytest.mark.parametrize("table", ["", "\n", "CA5351\tInfo\n", "CA5351\tSilent\tTrue\n", "CA5351\tInfo\tyes\n"])
+def test_the_table_of_rule_defaults_holds_only_rules(table: str) -> None:
+    with pytest.raises(base.UnreadableOutput):
+        dotnet_sarif.read_rule_defaults(table)
 
 
 def test_a_web_config_finding_at_no_location_takes_the_file_and_line_from_its_message() -> None:

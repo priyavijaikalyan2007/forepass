@@ -21,6 +21,9 @@ ENV DOTNET_NOLOGO=1 \
 # the target at scan time, so a project cannot override the settings.
 COPY analyzers.props /forepass/analyzers.props
 COPY forepass.globalconfig /forepass/forepass.globalconfig
+# The source of the tool that lists each rule's default severity (#540). The
+# image keeps only the table it writes.
+COPY descriptors /tmp/descriptors
 
 # Build a stub project through the exact injection path ForePass uses at scan
 # time. This does four things. It pins and caches the analyzer packages into a
@@ -32,7 +35,12 @@ COPY forepass.globalconfig /forepass/forepass.globalconfig
 # forepass.globalconfig turns on by ID actually fires. The leaks use FileStream
 # and StreamReader, because the dispose analysis exempts MemoryStream. A
 # Web.config disables request validation, so the build fails unless Security
-# Code Scan reads it as an additional file (#538).
+# Code Scan reads it as an additional file (#538). The stub also lists the
+# analyzer assemblies that its compile loaded, and the descriptor tool writes
+# the default severity of each of their rules to /forepass/rule-defaults.tsv.
+# The compiler's SARIF log writes a Hidden rule as "note", the same as an Info
+# rule, and the build never reports a Hidden rule, so the corpus inventory
+# reads this table (#540).
 RUN set -eux; \
     mkdir -p /work/out /forepass/fallback /tmp/stub; \
     dotnet new classlib -o /tmp/stub -n ForePassStub; \
@@ -63,6 +71,12 @@ RUN set -eux; \
         '    <pages validateRequest="false" />' \
         '  </system.web>' \
         '</configuration>' > /tmp/stub/Web.config; \
+    printf '%s\n' \
+        '<Project>' \
+        '  <Target Name="ForePassListAnalyzers" AfterTargets="CoreCompile">' \
+        '    <WriteLinesToFile File="/tmp/analyzers.txt" Lines="@(Analyzer)" Overwrite="true" />' \
+        '  </Target>' \
+        '</Project>' > /tmp/stub/Directory.Build.targets; \
     if ! HOME=/tmp NUGET_PACKAGES=/forepass/fallback \
         dotnet build /tmp/stub/ForePassStub.csproj -c Release \
         -p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props \
@@ -76,11 +90,24 @@ RUN set -eux; \
     fi; \
     for rule in CA1001 CA2000 CA2213 SCS0021; do \
         if ! grep -Eq "warning ${rule}" /tmp/stub-build.log; then \
-            echo "${rule} did not fire on its planted case. analyzers.props or forepass.globalconfig is not applied." >&2; \
+            echo "${rule} did not fire on its planted case." \
+                "analyzers.props or forepass.globalconfig is not applied." >&2; \
             exit 1; \
         fi; \
     done; \
-    rm -rf /tmp/stub /tmp/stub-build.log /work; \
+    HOME=/tmp dotnet build /tmp/descriptors/Descriptors.csproj -o /tmp/descriptors-bin; \
+    HOME=/tmp dotnet /tmp/descriptors-bin/Descriptors.dll /tmp/analyzers.txt /work/out/*.sarif \
+        > /forepass/rule-defaults.tsv; \
+    for rule in CA5351 SCS0005 RCS1001 RCS1005; do \
+        if ! awk -F '\t' -v rule="${rule}" '$1 == rule { found = 1 } END { exit !found }' \
+            /forepass/rule-defaults.tsv; then \
+            echo "${rule} has no row in rule-defaults.tsv. The analyzer list is incomplete." >&2; \
+            exit 1; \
+        fi; \
+    done; \
+    # The image keeps nothing from the builds in /tmp, such as NuGet's scratch folder.
+    find /tmp -mindepth 1 -delete; \
+    rm -rf /work; \
     chmod -R a+rX /forepass
 
 # Run as a non-root user. ForePass also sets the user at run time, which

@@ -60,6 +60,8 @@ _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj")
 WORK_MOUNT = "/work"
 # The MSBuild hook that imports ForePass's analyzers into each project.
 PROPS_ARG = "-p:CustomAfterMicrosoftCommonProps=/forepass/analyzers.props"
+# The image's table of each analyzer rule's default severity, which the image build writes (#540).
+RULE_DEFAULTS = "/forepass/rule-defaults.tsv"
 # The environment the build toolchain needs. The user is not in the image's
 # passwd file and the root filesystem is read-only, so the home directory,
 # the package cache, and the tool home all point at the writable work mount.

@@ -30,6 +30,7 @@ Created: 2026
 
 ### Fixed
 
+- The corpus inventory for .NET no longer counts a rule that is Hidden by default, which a build never reports (#540). The SARIF log writes Hidden as `note`, like Info, so the image now holds a table of each rule's default severity. The table drops 61 Roslynator rules and FadeOut descriptors.
 - A .NET finding about the whole assembly, such as CA1824, now names the project file of its build log (#539). The converter used to drop each result with no location.
 - The .NET runner now reports Security Code Scan's rules for Web.config files and .aspx pages, SCS0021 to SCS0024 and SCS0030 (#538). The build now passes those files to the analyzer, and ForePass reads each finding's file and line from its message.
 - The merged view counts an `eval` call in JavaScript or TypeScript once when Opengrep and ESLint's security plugin both report it (#536). The plugin skips a call with a literal argument, so the rules are not twins, and a suppression of one leaves the other.

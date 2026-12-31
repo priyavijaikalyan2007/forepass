@@ -24,6 +24,7 @@ import pytest
 from forepass import cli
 from forepass.core import process
 from forepass.core.errors import ForePassError
+from forepass.runners.code_security import dotnet
 from forepass.tracks import corpus, corpus_inventory
 from tool_outputs import RoutingRunner, full_lock
 
@@ -352,15 +353,20 @@ def test_the_inventory_reads_bandit_and_eslint_from_their_images_offline() -> No
     assert len(images.calls) == calls
 
 
-class _DotnetBuild:
-    """Answers a restore, and writes a build's SARIF log into the writable mount, as the .NET image does."""
+_DOTNET_DEFAULTS = "CA5351\tInfo\tTrue\nRCS1001\tInfo\tFalse\nRCS1005\tHidden\tTrue\n"
 
-    def __init__(self, log: str, build_exit: int = 0) -> None:
-        self.log, self.build_exit = log, build_exit
+
+class _DotnetBuild:
+    """Answers the image's table of rule defaults and a restore, and writes a build's SARIF log, as the image does."""
+
+    def __init__(self, log: str, build_exit: int = 0, defaults: str = _DOTNET_DEFAULTS) -> None:
+        self.log, self.build_exit, self.defaults = log, build_exit, defaults
         self.calls: list[list[str]] = []
 
     def run(self, args: list[str], *, timeout: float | None = None) -> process.CommandResult:
         self.calls.append(list(args))
+        if args[-1] == dotnet.RULE_DEFAULTS:
+            return process.CommandResult(exit_code=0, stdout=self.defaults, stderr="")
         if "build" in args and self.build_exit == 0:
             mount = next(value for value in args if value.endswith(":/work:rw") or value.endswith(":/work"))
             (Path(mount.split(":")[0]) / "out" / "Stub..sarif").write_text(self.log, encoding="utf-8")
@@ -369,18 +375,24 @@ class _DotnetBuild:
 
 def test_the_dotnet_inventory_builds_a_stub_offline_and_reads_its_rules() -> None:
     log = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc", "rules": [
-        {"id": "CA5351", "defaultConfiguration": {"level": "note"}}, {"id": "RCS1001",
-                                                                       "defaultConfiguration": {"enabled": False}}]}},
+        {"id": "CA5351", "defaultConfiguration": {"level": "note"}},
+        {"id": "RCS1001", "defaultConfiguration": {"enabled": False, "level": "note"}},
+        {"id": "RCS1005", "defaultConfiguration": {"level": "note"}}]}},
         "results": []}]})
     build = _DotnetBuild(log)
     inventory = corpus_inventory.Inventory(full_lock(), build, "docker")
+    # RCS1005 is Hidden by default, which the log writes as "note", and the build never reports it (#540).
     assert inventory("csharp", "dotnet") == frozenset(
         {"CA5351", "CS0472", "CS1717", "CS1718", "dotnet.analyzer-disabled"})
     # The build runs as under the grant "offline": with the network off for the restore too (#537).
-    assert [call[call.index("--network") + 1] for call in build.calls] == ["none", "none"]
+    assert [call[call.index("--network") + 1] for call in build.calls] == ["none", "none", "none"]
     assert inventory("python", "dotnet") == frozenset()
     assert corpus_inventory.Inventory(full_lock(), _DotnetBuild(log, build_exit=1), "docker")(
         "csharp", "dotnet") is None
+    # An image with no table, or a table with no row for a reported rule, gives no inventory at all.
+    for defaults in ("", "CA5351\tInfo\tTrue\n"):
+        assert corpus_inventory.Inventory(full_lock(), _DotnetBuild(log, defaults=defaults), "docker")(
+            "csharp", "dotnet") is None
 
 
 def test_a_corpus_run_grants_the_csharp_copy_an_offline_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

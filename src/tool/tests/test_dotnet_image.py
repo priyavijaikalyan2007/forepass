@@ -20,6 +20,7 @@ from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.runners import base
 from forepass.runners.code_security import dotnet
+from forepass.tracks import corpus_inventory
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("FOREPASS_IMAGE_TESTS") != "1", reason="Set FOREPASS_IMAGE_TESTS=1 to run the image tests."
@@ -58,3 +59,13 @@ def test_the_grant_offline_builds_a_project_with_no_outside_package_and_names_on
     # The project that needs a package from the network is named as not checked.
     assert "1 project(s) need packages from the network" in result.message
     assert result.unchecked_paths == frozenset({"Json/"})
+
+
+def test_the_image_table_of_rule_defaults_fits_the_build_and_drops_each_hidden_rule() -> None:
+    inventory = corpus_inventory.Inventory(_LOCK, process.SubprocessRunner(), "docker")
+    rules = inventory("csharp", "dotnet")
+    # The table has one row for each rule that the stub's log reports, so the inventory reads (#540).
+    assert rules is not None
+    assert {"CA5351", "SCS0005", "RCS1032"} <= rules
+    # RCS1005 is Hidden by default, and the build never reports it or its FadeOut descriptor.
+    assert not {"RCS1005", "RCS1005FadeOut"} & rules
