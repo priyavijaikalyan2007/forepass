@@ -44,6 +44,7 @@ from pathlib import Path, PurePosixPath
 from forepass.core import container, process, sarif, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.core.errors import ForePassError
+from forepass.normalizer import categories
 from forepass.runners import base, exclusions
 from forepass.runners.code_security import dotnet_sarif, dotnet_suppressions
 from forepass.runners.scan_scope import ScanScope
@@ -176,7 +177,8 @@ class DotnetRunner:
         skip generated code check each file (#541). Each of `projects` that writes no log is named as not checked.
         """
         out_dir = workdir / "out"
-        if not self._prepare_scratch(target, workdir, output_root, check_generated=check_generated):
+        if not self._prepare_scratch(target, workdir, output_root, check_generated=check_generated,
+                                     projects=projects or []):
             return self._skipped(
                 "The .NET runner could not copy the target to a writable scratch, so it did not run."
             )
@@ -226,7 +228,7 @@ class DotnetRunner:
             source_root=target,
             note_categories=self._config.note_categories(),
             unreadable=unreadable,
-            floors=baseline,
+            floors=baseline.floors,
         )
         static_notes = dotnet_suppressions.disabled_notes(target)
         check = _check_logs(out_dir, target, baseline, static_notes)
@@ -277,7 +279,8 @@ class DotnetRunner:
         return base.RunnerResult(tool_id=self._TOOL_ID, status=base.RunnerStatus.RAN, sarif=log, message=message,
                                  unchecked_paths=frozenset(unchecked))
 
-    def _prepare_scratch(self, target: Path, workdir: Path, output_root: Path, *, check_generated: bool = True) -> bool:
+    def _prepare_scratch(self, target: Path, workdir: Path, output_root: Path, *, check_generated: bool = True,
+                         projects: list[str] | None = None) -> bool:
         """Copies the target to a writable scratch and makes the build folders.
 
         Returns False when the copy cannot complete, such as an unreadable file,
@@ -298,12 +301,12 @@ class DotnetRunner:
             global_json.unlink()
         if check_generated:
             try:
-                _override_generated_markers(src)
+                _override_generated_markers(src, projects or [])
             except OSError:
                 return False
         return True
 
-    def _baseline(self, image: str) -> dict[str, str] | base.RunnerResult:
+    def _baseline(self, image: str) -> "_Baseline | base.RunnerResult":
         """Returns each rule that ForePass's configuration reports, with its level, from the image's baseline (#541).
 
         Returns a result instead when the image is missing or holds no readable baseline.
@@ -320,12 +323,13 @@ class DotnetRunner:
                 return self._failed(f"The .NET image holds no {path}, so it is out of date. {self._BUILD_HINT}")
             texts.append(result.stdout)
         try:
-            levels = dotnet_sarif.reported_levels(texts[1], dotnet_sarif.read_rule_defaults(texts[0]))
+            defaults = dotnet_sarif.read_rule_defaults(texts[0])
+            levels = dotnet_sarif.reported_levels(texts[1], defaults)
         except base.UnreadableOutput as error:
             return base.unreadable(self._TOOL_ID, "The .NET image's baseline", error)
         if not levels:
             return self._failed(f"The .NET image's baseline reports no rule, so it is out of date. {self._BUILD_HINT}")
-        return levels
+        return _Baseline(levels=levels, defaults=defaults)
 
     def _invoke(
         self,
@@ -406,37 +410,59 @@ def _under(relative: str, folder: str) -> bool:
     return folder == "/" or relative.startswith(folder)
 
 
-# The sections that each .editorconfig of the copy ends with, when the setting dotnet_generated_code is "check". A
+# The section that each .editorconfig of the copy ends with, when the setting dotnet_generated_code is "check". A
 # later section wins, and the nearest .editorconfig wins, so no marker of a name, a header, or a target's own
-# .editorconfig makes a file generated (#541). A global config cannot hold a section with a wildcard. A source
-# generator's output sits under obj, where the copy holds no file of the target, and a tool writes it, so it stays
-# generated.
+# .editorconfig makes a file generated (#541). A global config cannot hold a section with a wildcard.
 _CHECK_GENERATED = (
     "\n\n# ForePass: check code that a marker calls generated (#541).\n[*.{cs,vb}]\ngenerated_code = false\n"
-    "\n# ForePass: a source generator writes the code under obj.\n[**/obj/**]\ngenerated_code = true\n"
 )
+# The section that the .editorconfig of each project's folder also ends with. A source generator writes its output
+# under the project's own obj, where the copy holds no file of the target, so that output stays generated. A section
+# relative to the project's folder leaves a folder named obj deeper in the project, which can hold code, checked.
+_PROJECT_OUTPUT = "\n# ForePass: a source generator writes the code under obj.\n[obj/**]\ngenerated_code = true\n"
 
 
-def _override_generated_markers(src: Path) -> None:
-    """Ends each .editorconfig of the copy, and a new one at its root, with a section that marks no file generated.
+def _override_generated_markers(src: Path, projects: list[str]) -> None:
+    """Ends each .editorconfig of the copy with a section that marks no file generated, and makes the missing ones.
+
+    The root of the copy and the folder of each project get an .editorconfig when they have none. A project's folder
+    also keeps its own obj generated.
 
     Raises:
         OSError: If a file of the copy cannot be written.
     """
-    found = False
+    folders = {src} | {(src / project).parent for project in projects}
     for dirpath, _, filenames in os.walk(src):
         if ".editorconfig" in filenames:
-            path = Path(dirpath) / ".editorconfig"
-            if path.is_symlink():
-                # A link in the copy can point outside the scratch, and ForePass never writes there.
-                path.unlink()
-                path.write_text(_CHECK_GENERATED, encoding="utf-8")
-            else:
-                with path.open("a", encoding="utf-8") as stream:
-                    stream.write(_CHECK_GENERATED)
-            found = found or Path(dirpath) == src
-    if not found:
-        (src / ".editorconfig").write_text(_CHECK_GENERATED, encoding="utf-8")
+            folders.add(Path(dirpath))
+    project_folders = {(src / project).parent for project in projects}
+    for folder in sorted(folders):
+        path = folder / ".editorconfig"
+        text = _CHECK_GENERATED + (_PROJECT_OUTPUT if folder in project_folders else "")
+        if path.is_symlink():
+            # A link in the copy can point outside the scratch, and ForePass never writes there.
+            path.unlink()
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(text)
+
+
+@dataclass(frozen=True)
+class _Baseline:
+    """The image's own view of its rules (#541).
+
+    Attributes:
+        levels: Each rule that ForePass's configuration reports, with its level.
+        defaults: Each rule's default severity, from the image's table.
+    """
+
+    levels: dict[str, str]
+    defaults: dict[str, frozenset[tuple[str, bool]]]
+
+    @property
+    def floors(self) -> dict[str, str]:
+        """Returns the lowest level of each rule's findings, with the compiler's logic warnings, which have no
+        descriptor."""
+        return {**{rule: "warning" for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")}, **self.levels}
 
 
 @dataclass(frozen=True)
@@ -454,13 +480,15 @@ class _LogCheck:
     logged: frozenset[str]
 
 
-def _check_logs(out_dir: Path, target: Path, baseline: dict[str, str],
+def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
                 static_notes: list[sarif.Finding]) -> _LogCheck:
     """Compares each project's log with the image's baseline.
 
     A log that lacks a rule of the baseline comes from a build whose analyzers did not run in full. Roslynator reads
-    only C#, so a Visual Basic project needs only the baseline's Security Code Scan rules and some CA rule. A rule
-    of the baseline that the log marks as hidden by an "external" source was hidden by the build's configuration.
+    only C#, so a Visual Basic project needs only the baseline's Security Code Scan rules and some CA rule. A rule of
+    the baseline that the project's build reports at a lower level, or not at all, was lowered or hidden by the
+    build's configuration. So was a rule that the log marks as hidden by an "external" source, such as by a warning
+    level of 0.
     """
     notes: dict[tuple[str, str], sarif.Finding] = {}
     not_run: set[str] = set()
@@ -470,23 +498,31 @@ def _check_logs(out_dir: Path, target: Path, baseline: dict[str, str],
             continue
         logged.add(project)
         try:
-            evidence = dotnet_sarif.log_evidence(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            evidence = dotnet_sarif.log_evidence(text)
+            levels = dotnet_sarif.reported_levels(text, baseline.defaults, known_only=True)
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             # The converter already names an unreadable log as not checked.
             continue
         if project.endswith(".csproj"):
-            missing = set(baseline) - evidence.descriptors
+            missing = set(baseline.levels) - evidence.descriptors
         else:
-            missing = {rule for rule in baseline if rule.startswith("SCS")} - evidence.descriptors
+            missing = {rule for rule in baseline.levels if rule.startswith("SCS")} - evidence.descriptors
             if not any(rule.startswith("CA") for rule in evidence.descriptors):
                 missing.add("CA")
         if missing:
             not_run.add(project)
             continue
-        for rule in sorted(evidence.hidden & set(baseline)):
+        lowered = {rule for rule, level in baseline.levels.items() if rule in evidence.descriptors
+                   and _RANK[levels.get(rule, "none")] < _RANK[level]}
+        for rule in sorted((evidence.hidden & set(baseline.levels)) | lowered):
             if not _statically_noted(rule, project, static_notes):
                 notes[(rule, project)] = _hidden_note(rule, project)
     return _LogCheck(notes=list(notes.values()), not_run=sorted(not_run), logged=frozenset(logged))
+
+
+# The order of the levels, with "none" for a rule that the build does not report.
+_RANK = {"none": -1, "note": 0, "warning": 1, "error": 2}
 
 
 def _statically_noted(rule: str, project: str, static_notes: list[sarif.Finding]) -> bool:
@@ -503,11 +539,11 @@ def _statically_noted(rule: str, project: str, static_notes: list[sarif.Finding]
 
 
 def _hidden_note(rule: str, project: str) -> sarif.Finding:
-    """Builds a note that records a rule whose findings a project's build configuration hid."""
+    """Builds a note that records a rule that a project's build configuration lowered or hid."""
     return sarif.Finding(
         rule_id=dotnet_suppressions.DISABLED_RULE_ID,
-        message=f"The build configuration of {project} hides analyzer {rule}, so this scan could not report all of"
-                " its findings.",
+        message=f"The build configuration of {project} lowers or disables analyzer {rule}, so this scan may not"
+                " report all of its findings.",
         uri=project,
         start_line=None,
         level="note",

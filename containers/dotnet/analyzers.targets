@@ -29,8 +29,9 @@ the target holds cannot pass as the compiler's log.
       <ForePassLogFolder>/work/out/$(ForePassProject)</ForePassLogFolder>
       <ErrorLog>$(ForePassLogFolder)/$(TargetFramework).sarif,version=2.1</ErrorLog>
     </PropertyGroup>
-    <!-- A warning level below 4 hides analyzer findings of the Info severity, and 0 hides every analyzer warning.
-         The SDK's default is higher, so the floor changes nothing for a project that keeps it (#541). -->
+    <!-- A low warning level hides findings: 0 hides every analyzer warning, and a level below 3 hides the
+         compiler's logic warnings, such as CS1718. The floor is 4, the compiler's classic default. The SDK's
+         default is higher, so the floor changes nothing for a project that keeps it (#541). -->
     <PropertyGroup>
       <WarningLevel Condition="'$(WarningLevel)' != '' and $(WarningLevel) &lt; 4">4</WarningLevel>
     </PropertyGroup>

@@ -196,7 +196,8 @@ def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -
     return rules | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")}
 
 
-def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -> dict[str, str]:
+def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]], *,
+                    known_only: bool = False) -> dict[str, str]:
     """Returns each analyzer rule that a build reports and that ForePass reports, with its level in the build.
 
     The log describes each analyzer rule with its default configuration. Its invocation lists each rule whose
@@ -207,15 +208,19 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]])
 
     The log writes a rule that is Hidden by default with the level "note", the same as an Info rule, and the build
     never reports a Hidden rule. So a rule with no override counts only when the image's table says it is not
-    Hidden (#540). ForePass's own configuration never sets a rule to "silent", so an override's "note" is Info.
+    Hidden (#540). The log writes an override only when the build's severity differs from the default. So an
+    override of "note" on an Info rule means Hidden, and on a Hidden rule it means Info (#541).
 
     Args:
         text: The SARIF log of a build.
         defaults: Each rule's default severity and enabled state, from `read_rule_defaults`.
+        known_only: Whether to leave out a rule that the table does not describe, as a target's own analyzer can be,
+            in place of failing.
 
     Raises:
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs, as the compiler always writes, or
-            if the table has no single row for a reported rule, or a row that disagrees with the log.
+            if the table has no single row for a reported rule, or a row that disagrees with the log, unless
+            `known_only` is set.
     """
     reported: dict[str, str] = {}
     for run in sarif_input.read_runs(text, _LABEL):
@@ -225,12 +230,19 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]])
                 continue
             default = rule.get("defaultConfiguration")
             default = default if isinstance(default, dict) else {}
-            severity = _default_severity(rule["id"], default, defaults)
+            try:
+                severity = _default_severity(rule["id"], default, defaults)
+            except base.UnreadableOutput:
+                if known_only:
+                    continue
+                raise
             configuration = overrides.get(rule["id"])
             if configuration is None:
                 configuration = default
                 if severity == "Hidden":
                     continue
+            elif severity == "Info" and configuration.get("level") == "note":
+                continue
             if configuration.get("enabled", True) is not False and configuration.get("level") != "none":
                 level = configuration.get("level", default.get("level", "warning"))
                 reported[rule["id"]] = level if level in _SARIF_LEVELS else "warning"

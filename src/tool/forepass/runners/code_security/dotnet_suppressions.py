@@ -19,8 +19,10 @@ output at all, so the scan cannot see that it was skipped. The brief requires
 that every suppression is shown, so this reader finds the disabled rules by a
 static read of the target's configuration and reports each one as a note.
 
-It reads three places: the "none" severity in an .editorconfig or .globalconfig,
-and the NoWarn list in a project file or a props file. It reports only the rules
+It reads four places: the severity "none" or "silent" in an .editorconfig or a
+global config, the NoWarn list in a project file or a props file, and the actions
+"None" and "Hidden" in a rule set. The compiler's log shows no trace of its own
+warnings once they are hidden, so this reader is the only check of them (#541). It reports only the rules
 in the families the runner injects and the compiler's logic warnings, so a
 disabled plain compiler warning is not noise.
 """
@@ -40,19 +42,25 @@ GENERATED_RULE_ID = "dotnet.generated-code"
 # reported, because it is not a security analyzer this runner would have run.
 _TRACKED_PREFIX = re.compile(r"^(?:CA|SCS|RCS)\d+$")
 
-# dotnet_diagnostic.<ID>.severity = none in an editorconfig or globalconfig.
+# dotnet_diagnostic.<ID>.severity = none in an editorconfig or globalconfig. The severity "silent" hides a rule's
+# findings as "none" does, though the build still runs the rule (#541).
 _PER_RULE_NONE = re.compile(
-    r"dotnet_diagnostic\.([A-Za-z]+\d+)\.severity\s*=\s*none", re.IGNORECASE
+    r"dotnet_diagnostic\.([A-Za-z]+\d+)\.severity\s*=\s*(?:none|silent)\b", re.IGNORECASE
 )
 # A bulk switch that disables all analyzer diagnostics, or a whole category.
 _BULK_NONE = re.compile(
-    r"dotnet_analyzer_diagnostic(?:\.category-[A-Za-z]+)?\.severity\s*=\s*none",
+    r"dotnet_analyzer_diagnostic(?:\.category-[A-Za-z]+)?\.severity\s*=\s*(?:none|silent)\b",
     re.IGNORECASE,
 )
 # The contents of a <NoWarn> element in a project or props file.
 _NOWARN = re.compile(r"<NoWarn>(.*?)</NoWarn>", re.IGNORECASE | re.DOTALL)
 
 _EDITORCONFIG_NAMES = (".editorconfig", ".globalconfig")
+# A global config can have any name, such as quiet.globalconfig, and a project names it.
+_GLOBALCONFIG_SUFFIX = ".globalconfig"
+_RULE_SET_SUFFIX = ".ruleset"
+# A rule that a rule set turns off or hides.
+_RULE_SET_OFF = re.compile(r"<Rule\s+Id\s*=\s*\"([A-Za-z]+\d+)\"\s+Action\s*=\s*\"(?:None|Hidden)\"", re.IGNORECASE)
 _PROJECT_SUFFIXES = (".csproj", ".vbproj", ".fsproj", ".props", ".targets")
 _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 
@@ -93,14 +101,27 @@ def _config_files(target_path: Path):
         dirnames[:] = [name for name in dirnames if name not in _SKIP_DIRS]
         base = Path(dirpath)
         for name in filenames:
-            if name in _EDITORCONFIG_NAMES or Path(name).suffix.lower() in _PROJECT_SUFFIXES:
+            if _config_kind(name) is not None:
                 yield base / name
+
+
+def _config_kind(name: str) -> str | None:
+    """Returns the kind of a file that can disable a rule: "config", "rule set", or "project", or None."""
+    suffix = Path(name).suffix.lower()
+    if name in _EDITORCONFIG_NAMES or suffix == _GLOBALCONFIG_SUFFIX:
+        return "config"
+    if suffix == _RULE_SET_SUFFIX:
+        return "rule set"
+    return "project" if suffix in _PROJECT_SUFFIXES else None
 
 
 def _disabled_rules(file_name: str, text: str) -> list[str]:
     """Returns the tracked rule identifiers a file disables."""
     rules: list[str] = []
-    if file_name in _EDITORCONFIG_NAMES:
+    kind = _config_kind(file_name)
+    if kind == "rule set":
+        rules += [rule for rule in _RULE_SET_OFF.findall(text) if _tracked(rule)]
+    elif kind == "config":
         rules += [rule for rule in _PER_RULE_NONE.findall(text) if _tracked(rule)]
         if _BULK_NONE.search(text):
             rules.append("all-analyzers")
@@ -137,11 +158,12 @@ def _note(rule: str, relative_path: str) -> sarif.Finding:
 _GENERATED_SUFFIXES = (".designer", ".generated", ".g", ".g.i")
 _GENERATED_PREFIX = "temporarygeneratedfile_"
 _GENERATED_HEADER = re.compile(r"<auto-?generated", re.IGNORECASE)
-_GENERATED_ATTRIBUTE = re.compile(
-    r"[\[<]\s*(?:assembly\s*:\s*)?(?:global::)?(?:System\.CodeDom\.Compiler\.)?GeneratedCode(?:Attribute)?\s*\(")
+# The bare name, so a namespace such as Visual Basic's Global., and a place after another attribute, still match. A
+# rare extra note is better than a silent miss.
+_GENERATED_ATTRIBUTE = re.compile(r"\bGeneratedCode(?:Attribute)?\s*\(")
 _GENERATED_CONFIG = re.compile(r"^\s*generated_code\s*=\s*true\s*(?:[#;].*)?$", re.IGNORECASE | re.MULTILINE)
 _SOURCE_SUFFIXES = (".cs", ".vb")
-_ANALYZERS = "Security Code Scan and Roslynator"
+_ANALYZERS = "the analyzers that skip generated code, such as Security Code Scan and Roslynator,"
 
 
 def generated_notes(target_path: Path, check: bool) -> list[sarif.Finding]:
@@ -191,9 +213,11 @@ def _read(path: Path) -> str:
 
 
 def _attribute_line(text: str) -> int | None:
-    """Returns the line of the first [GeneratedCode] attribute in a source file, or None."""
-    match = _GENERATED_ATTRIBUTE.search(text)
-    return text.count("\n", 0, match.start()) + 1 if match else None
+    """Returns the line of the first [GeneratedCode] attribute in a source file, outside a comment line, or None."""
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.lstrip().startswith(("//", "'", "*", "/*")) and _GENERATED_ATTRIBUTE.search(line):
+            return number
+    return None
 
 
 def _generated_name(name: str) -> bool:

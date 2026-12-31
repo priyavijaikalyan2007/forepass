@@ -15,6 +15,7 @@ Created: 2026
 
 ### Added
 
+- The reader of a .NET target's files finds the severity `silent`, rule sets, and global configs of any name (#541). It is the only check of the compiler's logic warnings once a setting hides them.
 - The setting `dotnet_generated_code` decides whether the .NET analyzers check code that a marker calls generated (#541). `"check"`, the default, checks it. `"skip"` lets Security Code Scan and Roslynator skip it, and the report names each marked file.
 - The grant `dotnet = "offline"` lets the .NET runner build a target with the network off (#537). The image holds the analyzer packages, so a project with no packages of its own builds. The report names each project that needs packages from the network.
 - `forepass tools corpus` runs the fixture corpus with the pinned tools (#301). A comment such as `ruleid: bandit:bandit.B602` or `ok: bandit:bandit.B602` marks a case on the next line. The report names each defective case with no finding, each clean case with one, and each finding that no case names. It also lists each enabled rule with no case, from an inventory of each tool's rules. `--set common` skips the cases of uncommon providers, for a shorter run. The corpus holds a first Python case so far.
@@ -31,7 +32,7 @@ Created: 2026
 
 ### Fixed
 
-- A target's build settings no longer hide .NET findings with no note (#541). `scan.rsp` passes the switches that run the analyzers as global properties, and `analyzers.targets` raises a `WarningLevel` below 4. Each project's log is compared with the log of the image's stub build. A rule that the target hid gets a note, and a lowered finding keeps ForePass's level. A project with no log or no analyzers is named as not checked. The build always compiles, with `--no-incremental`.
+- A target's build settings no longer hide .NET findings with no note (#541). `scan.rsp` passes the switches that run the analyzers as global properties, and `analyzers.targets` raises a `WarningLevel` below 4. Each project's log is compared with the log of the image's stub build. A rule that the target lowered or disabled gets a note, and a lowered finding keeps ForePass's level. A project with no log or no analyzers is named as not checked. The build always compiles, with `--no-incremental`.
 - Two .NET projects with one name no longer share a SARIF log, which lost the first project's findings (#542). The image's `analyzers.targets` writes each log into a folder that names its project file, outside the copy of the target. The runner, the corpus inventory, and the image's stub build pass one response file, `scan.rsp`, with `-noAutoResponse`. A log that does not parse now leaves only its own project unchecked.
 - The corpus inventory for .NET no longer counts a rule that is Hidden by default, which a build never reports (#540). The SARIF log writes Hidden as `note`, like Info, so the image now holds a table of each rule's default severity. The table drops 61 Roslynator rules and FadeOut descriptors.
 - A .NET finding about the whole assembly, such as CA1824, now names the project file of its build log (#539). The converter used to drop each result with no location.

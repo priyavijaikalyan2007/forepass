@@ -65,6 +65,8 @@ _COMPILER_SARIF = json.dumps(
         "runs": [
             {
                 "tool": {"driver": {"name": "Microsoft.CodeAnalysis.CSharp", "rules": _BASELINE_RULES}},
+                "invocations": [{"ruleConfigurationOverrides": [
+                    {"descriptor": {"id": "CA3001", "index": 0}, "configuration": {"level": "warning"}}]}],
                 "results": [
                     {
                         "ruleId": "CA3001",
@@ -880,12 +882,12 @@ def test_a_rule_that_a_project_configuration_hides_gets_a_note_unless_a_static_n
                    for item in result.sarif["runs"][0]["results"] if item["ruleId"] == "dotnet.analyzer-disabled")
     assert notes == [
         ("Analyzer CA3001 is disabled in Lib/.editorconfig, so this scan could not report it.", "Lib/.editorconfig"),
-        ("The build configuration of App.csproj hides analyzer CA3001, so this scan could not report all of its "
-         "findings.", "App.csproj"),
-        ("The build configuration of App.csproj hides analyzer SCS0002, so this scan could not report all of its "
-         "findings.", "App.csproj"),
-        ("The build configuration of Lib/Lib.csproj hides analyzer SCS0002, so this scan could not report all of "
-         "its findings.", "Lib/Lib.csproj"),
+        ("The build configuration of App.csproj lowers or disables analyzer CA3001, so this scan may not report all "
+         "of its findings.", "App.csproj"),
+        ("The build configuration of App.csproj lowers or disables analyzer SCS0002, so this scan may not report all "
+         "of its findings.", "App.csproj"),
+        ("The build configuration of Lib/Lib.csproj lowers or disables analyzer SCS0002, so this scan may not report "
+         "all of its findings.", "Lib/Lib.csproj"),
     ]
     assert result.unchecked_paths == frozenset()
 
@@ -921,13 +923,20 @@ def test_a_project_whose_log_lacks_a_rule_of_the_baseline_or_that_wrote_no_log_w
 
 
 def test_a_finding_keeps_the_level_of_the_baseline_when_the_target_lowers_it(tmp_path: Path) -> None:
-    lowered = _log_with(_BASELINE_RULES, [
+    lowered = json.loads(_log_with(_BASELINE_RULES, [
         {"ruleId": "CA3001", "level": "note", "message": {"text": "Review code for SQL injection."},
          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Data/Db.cs"},
-                                             "region": {"startLine": 3}}}]}])
-    result = _runner(_Logs({"App.csproj": lowered})).run(_context(tmp_path, _project_target(tmp_path)))
-    # The severity suggestion writes a note, but the baseline reports CA3001 as a warning (#541).
-    assert [(item["ruleId"], item["level"]) for item in result.sarif["runs"][0]["results"]] == [("CA3001", "warning")]
+                                             "region": {"startLine": 3}}}]},
+        {"ruleId": "CS1718", "level": "note", "message": {"text": "Comparison made to the same variable."},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/Data/Db.cs"},
+                                             "region": {"startLine": 5}}}]}]))
+    # The severity suggestion on a rule that is Hidden by default writes an override of "note".
+    lowered["runs"][0]["invocations"] = [{"ruleConfigurationOverrides": [
+        {"descriptor": {"id": "CA3001", "index": 0}, "configuration": {"level": "note"}}]}]
+    result = _runner(_Logs({"App.csproj": json.dumps(lowered)})).run(_context(tmp_path, _project_target(tmp_path)))
+    # The baseline reports CA3001 as a warning, and the compiler's logic warnings stay warnings (#541).
+    assert sorted((item["ruleId"], item["level"]) for item in result.sarif["runs"][0]["results"]) == [
+        ("CA3001", "warning"), ("CS1718", "warning"), ("dotnet.analyzer-disabled", "note")]
 
 
 @pytest.mark.parametrize(("baseline", "status", "text"), [
@@ -962,18 +971,28 @@ def test_the_setting_dotnet_generated_code_decides_whether_the_copy_overrides_ea
     outside = tmp_path / "outside.editorconfig"
     outside.write_text("root = true\n", encoding="utf-8")
     (target / "Data" / ".editorconfig").symlink_to(outside)
-    fake = _Logs({"App.csproj": _COMPILER_SARIF, "Lib/Lib.csproj": _COMPILER_SARIF})
+    # A project's folder with no .editorconfig gets one, so its own obj stays generated.
+    (target / "Extra").mkdir()
+    (target / "Extra" / "Extra.csproj").write_text("<Project />\n", encoding="utf-8")
+    fake = _Logs({"App.csproj": _COMPILER_SARIF, "Lib/Lib.csproj": _COMPILER_SARIF,
+                  "Extra/Extra.csproj": _COMPILER_SARIF})
     config = configuration.Configuration(raw={"network": {"dotnet": "offline"}, "dotnet_generated_code": mode})
     result = _runner(fake, config).run(_context(tmp_path, target))
     notes = sorted((item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
                     item["locations"][0]["physicalLocation"].get("region", {}).get("startLine"))
                    for item in result.sarif["runs"][0]["results"] if item["ruleId"] == "dotnet.generated-code")
-    section = "[*.{cs,vb}]\ngenerated_code = false\n\n# ForePass: a source generator writes the code under obj.\n" \
-        "[**/obj/**]\ngenerated_code = true\n"
+    section = "[*.{cs,vb}]\ngenerated_code = false\n"
+    output = "\n# ForePass: a source generator writes the code under obj.\n[obj/**]\ngenerated_code = true\n"
     if mode == "check":
         # Each .editorconfig of the copy ends with a section that marks no file generated, and the root gets one.
-        assert set(fake.editorconfigs) == {".editorconfig", "Lib/.editorconfig", "Data/.editorconfig"}
-        assert all(text.endswith(section) for text in fake.editorconfigs.values())
+        assert set(fake.editorconfigs) == {".editorconfig", "Lib/.editorconfig", "Data/.editorconfig",
+                                           "Extra/.editorconfig"}
+        # The folder of each project keeps its own obj generated, for a source generator's output.
+        assert fake.editorconfigs[".editorconfig"].endswith(section + output)
+        assert fake.editorconfigs["Lib/.editorconfig"].endswith(section + output)
+        assert fake.editorconfigs["Extra/.editorconfig"] == section.join(["\n\n# ForePass: check code that a marker "
+                                                                          "calls generated (#541).\n", output])
+        assert fake.editorconfigs["Data/.editorconfig"].endswith(section)
         assert fake.editorconfigs["Lib/.editorconfig"].startswith("[*.cs]\ngenerated_code = true\n")
         # A link is replaced, not written through, so nothing outside the scratch changes.
         assert outside.read_text(encoding="utf-8") == "root = true\n"
@@ -1016,3 +1035,66 @@ def test_the_log_evidence_counts_only_a_suppression_of_the_configuration_as_hidd
     ]))
     assert evidence.descriptors == {"CA5351", "CA5350", "SCS0005", "RCS1033", "CA2100"}
     assert evidence.hidden == {"CA5351", "CA5350"}
+
+
+def test_the_static_reader_finds_silent_rule_sets_and_global_configs_of_any_name(tmp_path: Path) -> None:
+    (tmp_path / ".editorconfig").write_text(
+        "[*.cs]\ndotnet_diagnostic.CS1718.severity = silent\ndotnet_diagnostic.CA5350.severity = silentish\n",
+        encoding="utf-8")
+    (tmp_path / "quiet.globalconfig").write_text("is_global = true\ndotnet_diagnostic.CA5351.severity = none\n",
+                                                 encoding="utf-8")
+    (tmp_path / "all.globalconfig").write_text(
+        "is_global = true\ndotnet_analyzer_diagnostic.category-Security.severity = silent\n", encoding="utf-8")
+    (tmp_path / "r.ruleset").write_text(
+        '<RuleSet><Rules AnalyzerId="x" RuleNamespace="x"><Rule Id="CS1717" Action="Hidden" />'
+        '<Rule Id="SCS0005" Action="None" /><Rule Id="CA2100" Action="Warning" /></Rules></RuleSet>\n',
+        encoding="utf-8")
+    found = sorted(note.fingerprint_key for note in dotnet_suppressions.disabled_notes(tmp_path))
+    # The compiler's log keeps no trace of its own hidden warnings, so the reader is their only check (#541).
+    assert found == ["CA5351:quiet.globalconfig", "CS1717:r.ruleset", "CS1718:.editorconfig", "SCS0005:r.ruleset",
+                     "all-analyzers:all.globalconfig"]
+
+
+def test_the_attribute_of_generated_code_matches_each_namespace_and_place(tmp_path: Path) -> None:
+    files = {
+        "A.vb": "<Global.System.CodeDom.Compiler.GeneratedCodeAttribute(\"t\", \"1\")>\nClass A\nEnd Class\n",
+        "B.cs": "[System.Serializable, System.CodeDom.Compiler.GeneratedCode(\"t\", \"1\")]\nclass B {}\n",
+        "C.cs": "using System.CodeDom.Compiler;\n\n[\n    GeneratedCode(\"t\", \"1\")]\nclass C {}\n",
+        "D.cs": "class D {}\n// [GeneratedCode(\"t\", \"1\")]\n",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    found = {(item.uri, item.start_line) for item in dotnet_suppressions.generated_notes(tmp_path, check=True)}
+    assert found == {("A.vb", 1), ("B.cs", 1), ("C.cs", 4)}
+
+
+def test_the_reported_levels_read_an_override_by_the_rules_default_and_can_skip_an_unknown_rule() -> None:
+    log = json.loads(_log_with([
+        {"id": "RCS1033", "defaultConfiguration": {"level": "note"}},
+        {"id": "RCS1032", "defaultConfiguration": {"level": "note"}},
+        {"id": "CA5351", "defaultConfiguration": {"level": "note"}},
+        {"id": "RCS9999", "defaultConfiguration": {"level": "note"}},
+    ]))
+    # The log writes an override only when the severity differs from the default (#541).
+    log["runs"][0]["invocations"] = [{"ruleConfigurationOverrides": [
+        {"descriptor": {"id": "RCS1033", "index": 0}, "configuration": {"level": "note"}},
+        {"descriptor": {"id": "CA5351", "index": 2}, "configuration": {"level": "note"}}]}]
+    defaults = dotnet_sarif.read_rule_defaults("RCS1033\tInfo\tTrue\nRCS1032\tInfo\tTrue\nCA5351\tHidden\tTrue\n")
+    # An Info rule with an override of "note" is Hidden, and a Hidden rule with one is Info.
+    assert dotnet_sarif.reported_levels(json.dumps(log), defaults, known_only=True) == {
+        "RCS1032": "note", "CA5351": "note"}
+    # A target's own analyzer can describe a rule that the table lacks, which only a project's log may hold.
+    with pytest.raises(base.UnreadableOutput):
+        dotnet_sarif.reported_levels(json.dumps(log), defaults)
+
+
+def test_a_rule_that_a_project_lowers_gets_a_note_even_when_it_hides_no_finding(tmp_path: Path) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    log["runs"][0]["results"] = []
+    # The severity silent on SCS0002 writes an override of "note", and no finding is hidden yet.
+    log["runs"][0]["invocations"][0]["ruleConfigurationOverrides"].append(
+        {"descriptor": {"id": "SCS0002", "index": 1}, "configuration": {"level": "note"}})
+    result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
+    assert [(item["ruleId"], item["message"]["text"]) for item in result.sarif["runs"][0]["results"]] == [
+        ("dotnet.analyzer-disabled", "The build configuration of App.csproj lowers or disables analyzer SCS0002, so "
+                                     "this scan may not report all of its findings.")]
