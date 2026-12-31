@@ -164,7 +164,7 @@ DETECT_SECRETS = (
         "value", lambda rng: "pypi-AgEIcHlwaS5vcmc" + _draw(rng, _URLSAFE, 80),
         lambda rng: "pypi-AgEIcHlwaS5vcmc" + _draw(rng, _URLSAFE, 40)), also=("gitleaks:secret.pypi-upload-token",)),
     Recipe("detect-secrets", "secret.secret-keyword", _pair(
-        "password", lambda rng: _draw(rng, _ALNUM, 16), lambda rng: "${DATABASE_PASSWORD}")),
+        "password", lambda rng: _draw(rng, _ALNUM, 16), lambda rng: "$DATABASE_PASSWORD")),
     Recipe("detect-secrets", "secret.sendgrid-api-key", _pair(
         "value", lambda rng: f"SG.{_draw(rng, _URLSAFE, 22)}.{_draw(rng, _URLSAFE, 43)}",
         lambda rng: f"SG.{_draw(rng, _URLSAFE, 22)}.{_draw(rng, _URLSAFE, 30)}"),
@@ -218,7 +218,8 @@ def is_common(rule_id: str, joined: bool = False) -> bool:
 # The comment and the assignment of each language folder.
 _SYNTAX = {
     "python": ("#", '{name} = "{value}"'),
-    "typescript": ("//", 'export const {name} = "{value}";'),
+    # Each declaration stands in a block of its own, so a file can declare a name twice.
+    "typescript": ("//", '{{ const {name} = "{value}"; }}'),
     "csharp": ("//", 'public static class Case {{ public const string {name} = "{value}"; }}'),
 }
 

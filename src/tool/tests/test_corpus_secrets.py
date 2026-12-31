@@ -71,6 +71,8 @@ def test_each_value_is_the_same_in_each_run_and_differs_from_its_near_miss() -> 
         assert defective.value != clean.value, recipe.rule
         # A value sits in a double-quoted string of each language, so it holds no quote and no backslash.
         assert not {'"', "\\"} & set(defective.value + clean.value), recipe.rule
+        # ESLint reports a template placeholder in a plain string of TypeScript, so no value holds one.
+        assert "${" not in defective.value + clean.value, recipe.rule
 
 
 def test_each_file_tolerates_the_generic_rules_and_an_uncommon_provider_runs_only_in_the_full_set(
@@ -83,6 +85,13 @@ def test_each_file_tolerates_the_generic_rules_and_an_uncommon_provider_runs_onl
     assert all("corpus-allow: generic-secrets" in text for text in files.values())
     assert "corpus-set: full" in files["secrets/trufflehog/rare.py"]
     assert not any("corpus-set: full" in text for name, text in files.items() if "rare" not in name)
+
+
+def test_a_typescript_file_declares_each_name_in_a_block_of_its_own() -> None:
+    # A file declares the same name for its planted line and its near miss, which TypeScript allows in two blocks.
+    for name, text in corpus_secrets.secret_files("typescript", "full").items():
+        declarations = [line for line in text.splitlines() if "const " in line and not line.startswith("//")]
+        assert all(re.match(r'\{ const \w+ = "[^"]*"; \}', line) for line in declarations), name
 
 
 def test_each_language_writes_its_own_syntax() -> None:
