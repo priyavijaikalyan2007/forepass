@@ -147,6 +147,9 @@ class SqlfluffRunner:
             return base.no_input(self._skipped("The target has no SQL file, so SQLFluff did not run."))
 
         workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
+        # On macOS, a container can see a folder that the host deleted and made again at the same path as empty (#533).
+        # So the scan without the kept settings copies the files to a folder of its own.
+        defaults = context.layout.ensure_inside(workdir.with_name(f"{self._TOOL_ID}-defaults"))
         strip = not base.honors_tool_comments(context)
         rejected = False
         try:
@@ -155,12 +158,13 @@ class SqlfluffRunner:
                 return self._skipped("SQLFluff could not copy the SQL files to a scratch folder, so it did not run.")
             if not copied:
                 return self._skipped("Each SQL file was too large, so SQLFluff did not run.")
-            result = self._command_runner.run(self._build_argv(locked, context, copied), timeout=self._TIMEOUT_SECONDS)
+            result = self._command_runner.run(self._build_argv(locked, context, copied, workdir),
+                                              timeout=self._TIMEOUT_SECONDS)
             if used and (result.exit_code != 0 or not sqlfluff_json.is_json_list(result.stdout)):
                 # A kept setting that SQLFluff rejects stops every file. Scan with the ForePass defaults alone.
-                shutil.rmtree(workdir, ignore_errors=True)
-                copied, _ = self._prepare(target, files, workdir, dialect, strip=strip, use_settings=False)
-                result = self._command_runner.run(self._build_argv(locked, context, copied or []), timeout=self._TIMEOUT_SECONDS)
+                copied, _ = self._prepare(target, files, defaults, dialect, strip=strip, use_settings=False)
+                result = self._command_runner.run(self._build_argv(locked, context, copied or [], defaults),
+                                                  timeout=self._TIMEOUT_SECONDS)
                 used = []
                 rejected = True
         except process.CommandNotFoundError as error:
@@ -170,6 +174,7 @@ class SqlfluffRunner:
         finally:
             # The copy holds target source, so a leftover is both clutter and a leak.
             shutil.rmtree(workdir, ignore_errors=True)
+            shutil.rmtree(defaults, ignore_errors=True)
             _remove_if_empty(workdir.parent)
 
         if result.exit_code != 0 or not sqlfluff_json.is_json_list(result.stdout):
@@ -234,14 +239,14 @@ class SqlfluffRunner:
             return None, []
         return copied, used
 
-    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext, files: list[str]) -> list[str]:
+    def _build_argv(self, locked: tool_lock.LockedTool, context: base.RunnerContext, files: list[str],
+                    workdir: Path) -> list[str]:
         """Builds the hardened, offline container command for the scan.
 
         SQLFluff reads the settings files from the working folder down to each
         file's folder. So the ForePass defaults at the top come first, and the
         kept settings of the target's folders apply over them.
         """
-        workdir = context.layout.ensure_inside(context.layout.run_dir / "scratch" / self._TOOL_ID)
         mount = container.Mount(source=workdir, target=self._MOUNT_TARGET, read_only=True)
         rules = sorted(categories.SQLFLUFF_LOGIC_RULES | categories.SQLFLUFF_MAINTAINABILITY_RULES)
         command = [

@@ -16,6 +16,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -166,7 +167,19 @@ def test_a_corpus_whose_cases_all_hold_passes(tmp_path: Path) -> None:
     assert data["exit_code"] == 0 and data["languages"][0]["cases"] == 2
     assert (tmp_path / "out" / corpus.REPORT_NAME).read_text(encoding="utf-8") == outcome.report
     # The corpus itself never changes. The run copies it.
-    assert (tmp_path / "out" / "targets" / "python" / "bandit" / "shell.py").is_file()
+    [targets] = (tmp_path / "out").glob("targets-*")
+    assert (targets / "python" / "bandit" / "shell.py").is_file()
+
+
+def test_a_run_into_the_path_of_a_deleted_output_folder_copies_the_corpus_to_new_paths(tmp_path: Path) -> None:
+    # On macOS, a container can see a folder that the host made again at the same path as empty (#533).
+    _run(tmp_path, _bandit(("B602", 6)))
+    [first] = (tmp_path / "out").glob("targets-*")
+    shutil.rmtree(tmp_path / "out")
+    shutil.rmtree(tmp_path / "corpus")
+    outcome = _run(tmp_path, _bandit(("B602", 6)))
+    [second] = (tmp_path / "out").glob("targets-*")
+    assert outcome.exit_code == corpus.EXIT_PASSED and first.name != second.name
 
 
 @pytest.mark.parametrize(("bandit", "where"), [

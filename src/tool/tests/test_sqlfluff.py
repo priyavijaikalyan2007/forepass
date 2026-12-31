@@ -55,7 +55,8 @@ _LOCK = tool_lock.loads(
 class _FakeCommandRunner:
     """Records the command and the scratch files, which the runner removes after the scan."""
 
-    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "", raises: Exception | None = None) -> None:
+    def __init__(self, stdout: str = "[]", exit_code: int = 0, stderr: str = "",
+                 raises: Exception | None = None) -> None:
         self._result = process.CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
         self._raises = raises
         self.argv: list[str] = []
@@ -79,13 +80,15 @@ def _target(tmp_path: Path) -> Path:
     (target / "db").mkdir(parents=True)
     (target / "legacy").mkdir()
     (target / "node_modules" / "x").mkdir(parents=True)
-    (target / "db" / "logic.sql").write_text("SELECT id FROM users WHERE email = NULL;  -- noqa: CV05\n", encoding="utf-8")
+    (target / "db" / "logic.sql").write_text("SELECT id FROM users WHERE email = NULL;  -- noqa: CV05\n",
+                                             encoding="utf-8")
     (target / "db" / "directive.sql").write_text(
         "-- sqlfluff:exclude_rules:AM09\n-- sqlfluff:dialect:postgres\nSELECT id FROM t LIMIT 1;\n", encoding="utf-8"
     )
     (target / "legacy" / "old.SQL").write_text("SELECT TOP 1 id FROM t;\n", encoding="utf-8")
     (target / "node_modules" / "x" / "vendored.sql").write_text("SELECT 1;\n", encoding="utf-8")
-    (target / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\ntemplater = jinja\nexclude_rules = CV05\n", encoding="utf-8")
+    (target / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\ntemplater = jinja\nexclude_rules = CV05\n",
+                                      encoding="utf-8")
     (target / "legacy" / ".sqlfluff").write_text("[sqlfluff]\ndialect = tsql\n", encoding="utf-8")
     (target / "setup.cfg").write_text("[flake8]\nignore = E1\n", encoding="utf-8")
     (target / ".sqlfluffignore").write_text("db/\n", encoding="utf-8")
@@ -122,18 +125,24 @@ def test_a_redundancy_rule_is_a_note_by_default() -> None:
     assert levels["sqlfluff.AM09"] == "warning"
 
 
-@pytest.mark.parametrize(("rule", "category"), [("sqlfluff.CV05", "19"), ("sqlfluff.AM09", "19"), ("sqlfluff.AM01", "6"), ("sqlfluff.ST03", "6")])
+@pytest.mark.parametrize(("rule", "category"), [
+    ("sqlfluff.CV05", "19"), ("sqlfluff.AM09", "19"), ("sqlfluff.AM01", "6"), ("sqlfluff.ST03", "6"),
+])
 def test_each_rule_maps_to_its_category(rule: str, category: str) -> None:
     assert _category(rule) == category
 
 
-@pytest.mark.parametrize("stdout", ["", "not json", "{}", "[1]", '[{"filepath": "a.sql", "violations": [{"code": 5}]}]'])
+@pytest.mark.parametrize("stdout", [
+    "", "not json", "{}", "[1]", '[{"filepath": "a.sql", "violations": [{"code": 5}]}]',
+])
 def test_malformed_output_gives_no_findings(stdout: str) -> None:
     assert sqlfluff_json.to_findings(stdout) == []
 
 
 def test_the_walk_finds_the_sql_files_in_scope(tmp_path: Path) -> None:
-    assert sqlfluff.sql_files(_target(tmp_path), scan_scope.ScanScope()) == ["db/directive.sql", "db/logic.sql", "legacy/old.SQL"]
+    assert sqlfluff.sql_files(_target(tmp_path), scan_scope.ScanScope()) == [
+        "db/directive.sql", "db/logic.sql", "legacy/old.SQL",
+    ]
 
 
 def test_run_scans_a_copy_offline_with_the_forepass_rules(tmp_path: Path) -> None:
@@ -180,7 +189,8 @@ def test_a_strict_mode_turns_off_noqa_and_removes_the_hiding_directives(tmp_path
 
 
 def test_each_directive_but_the_dialect_is_removed_in_a_strict_mode() -> None:
-    text = "-- sqlfluff:disable_noqa:False\n-- sqlfluff:large_file_skip_char_limit:1\n-- sqlfluff:dialect:tsql\nSELECT 1;\n"
+    text = ("-- sqlfluff:disable_noqa:False\n-- sqlfluff:large_file_skip_char_limit:1\n-- sqlfluff:dialect:tsql\n"
+            "SELECT 1;\n")
     assert sqlfluff.strip_directives(text) == "--\n--\n-- sqlfluff:dialect:tsql\nSELECT 1;\n"
 
 
@@ -217,10 +227,23 @@ def test_settings_that_sqlfluff_rejects_fall_back_to_the_defaults(tmp_path: Path
                 return process.CommandResult(exit_code=2, stdout="", stderr="config error")
             return process.CommandResult(exit_code=0, stdout="[]", stderr="")
 
-    result = _runner(_Rejecting()).run(_context(_target(tmp_path), tmp_path))
+    rejecting = _Rejecting()
+    mounts: list[str] = []
+    original = rejecting.run
+
+    def run(args: Sequence[str], *, timeout: float | None = None) -> process.CommandResult:
+        mounts.append(next(part for part in args if part.endswith(":/work:ro")))
+        return original(args, timeout=timeout)
+
+    rejecting.run = run  # type: ignore[method-assign]
+    context = _context(_target(tmp_path), tmp_path)
+    result = _runner(rejecting).run(context)
     assert result.status is base.RunnerStatus.RAN
     assert "src/legacy/.sqlfluff" in calls[0]
     assert "src/legacy/.sqlfluff" not in calls[1]
+    # A container can see a folder made again at the same path as empty, so the second scan reads a new folder (#533).
+    assert len(mounts) == 2 and mounts[0] != mounts[1]
+    assert not (context.layout.run_dir / "scratch").exists()
     assert "rejected the target's SQLFluff settings, so it ran with the ForePass defaults" in result.message
 
 
@@ -230,7 +253,8 @@ def test_a_placeholder_templater_is_kept_and_jinja_is_dropped() -> None:
         '[tool.sqlfluff.core]\ndialect = "postgres"\ntemplater = "placeholder"\nrules = "CV05"\n'
         '[tool.sqlfluff.templater.placeholder]\nparam_style = "colon"\n',
     )
-    assert content == '[tool.sqlfluff.core]\ndialect = "postgres"\ntemplater = "placeholder"\n[tool.sqlfluff.templater.placeholder]\n"param_style" = "colon"\n'
+    assert content == ('[tool.sqlfluff.core]\ndialect = "postgres"\ntemplater = "placeholder"\n'
+                       '[tool.sqlfluff.templater.placeholder]\n"param_style" = "colon"\n')
     assert review == tool_settings.Review("sqlfluff", kept=("dialect", "templater"), hiding=("rules",))
     content, _ = tool_settings.sqlfluff_config(".sqlfluff", "[sqlfluff]\ndialect = nosuch\ntemplater = jinja\n")
     assert content == "[sqlfluff]\n"

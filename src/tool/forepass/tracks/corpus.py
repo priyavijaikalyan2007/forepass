@@ -43,6 +43,7 @@ import datetime as dt
 import json
 import re
 import shutil
+import tempfile
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -425,10 +426,13 @@ def run_corpus(
     defaults = out_dir / "global.toml"
     defaults.write_text("# The corpus runs with ForePass's defaults, so no setting of the user changes a case.\n",
                         encoding="utf-8")
+    # A run into the path of a deleted output folder would make each copy again at the same path, and on macOS a
+    # container can see such a folder as empty (#533). So the copies go into a folder with a new name.
+    targets = Path(tempfile.mkdtemp(prefix="targets-", dir=out_dir))
     for language in languages or known:
         if (root / language / "forepass.toml").exists():
             raise ForePassError(f"The corpus folder {language} holds a forepass.toml. A corpus run uses the defaults.")
-        copy = out_dir / "targets" / language
+        copy = targets / language
         shutil.copytree(root / language, copy, symlinks=True)
         generate(language, copy, case_set, inventory)
         left_out: frozenset[tuple[str, str]] = frozenset()

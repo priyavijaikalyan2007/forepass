@@ -60,7 +60,8 @@ _TIMEOUT = 120
 _SCAN_TIMEOUT = 900
 _SCAN_MOUNT = "/scan"
 # The scans of one folder of draws, when TruffleHog reads fewer bytes than the folder holds. On macOS, a container can
-# see a folder as empty for a moment when the host deleted it and made it again at the same path.
+# see a folder as empty for a moment when the host deleted it and made it again at the same path (#533). Each corpus
+# run gives its draws new paths, and the count still proves that TruffleHog read each file.
 _SCAN_TRIES = 5
 
 
@@ -238,7 +239,7 @@ def opengrep_rules(language: str, folder: Path | None = None) -> frozenset[str] 
 
 
 def scanned_bytes(stderr: str) -> int | None:
-    """Returns the bytes that TruffleHog's last "finished scanning" log line counts, or None when no line counts them."""
+    """Returns the bytes that TruffleHog's last "finished scanning" log line counts, or None when none counts them."""
     count = None
     for line in stderr.splitlines():
         try:
