@@ -1,0 +1,21 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: e52cba3a-55ad-469a-a23a-833ba2ba5029
+Created: 2027
+-->
+
+<!-- The cases of the .NET rules that are errors by default, such as those of the runtime's interop generators
+     (#546). Each fails the build, so they stand apart from the cases that need a build that completes. -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <!-- The code that the interop generators write is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

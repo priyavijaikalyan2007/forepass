@@ -1,0 +1,22 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 1ceaeeaf-a096-4d20-b07b-e250bfc25893
+Created: 2027
+-->
+
+<!-- The cases of the C# compiler's warnings that ForePass maps by name (#546). The project writes its
+     documentation file, so the compiler checks each documentation comment. -->
+<!-- The compiler reports an included file of badly formed XML for the project, with no line.
+     file-ruleid: dotnet:CS1592 -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

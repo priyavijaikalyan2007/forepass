@@ -1130,6 +1130,16 @@ def test_the_attribute_of_generated_code_matches_each_namespace_and_place(tmp_pa
     assert found == {("A.vb", 1), ("B.cs", 1), ("C.cs", 4)}
 
 
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_rule_that_two_analyzers_describe_is_reported_at_the_higher_level(order: int) -> None:
+    # In a project that allows unsafe code, two of the SDK's generators describe SYSLIB1061, one as an error and one
+    # as a warning. The log lists no override for either, and the build reports the rule as an error (#546).
+    descriptors = [{"id": "SYSLIB1061", "defaultConfiguration": {"level": "error"}}, {"id": "SYSLIB1061"}][::order]
+    log = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc", "rules": descriptors}}, "results": []}]}
+    defaults = dotnet_sarif.read_rule_defaults("SYSLIB1061\tError\tTrue\nSYSLIB1061\tWarning\tTrue\n")
+    assert dotnet_sarif.reported_levels(json.dumps(log), defaults) == {"SYSLIB1061": "error"}
+
+
 def test_the_reported_levels_read_an_override_by_the_rules_default_and_can_skip_an_unknown_rule() -> None:
     log = json.loads(_log_with([
         {"id": "RCS1033", "defaultConfiguration": {"level": "note"}},

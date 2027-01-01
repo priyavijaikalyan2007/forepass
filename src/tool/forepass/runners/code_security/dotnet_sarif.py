@@ -279,7 +279,11 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
                 continue
             if configuration.get("enabled", True) is not False and configuration.get("level") != "none":
                 level = configuration.get("level", default.get("level", "warning"))
-                reported[rule["id"]] = level if level in _SARIF_LEVELS else "warning"
+                level = level if level in _SARIF_LEVELS else "warning"
+                # Two analyzers can describe one rule, and the build reports it at the higher level (#546).
+                earlier = reported.get(rule["id"])
+                if earlier is None or _LEVEL_RANK[level] > _LEVEL_RANK[earlier]:
+                    reported[rule["id"]] = level
     return reported
 
 

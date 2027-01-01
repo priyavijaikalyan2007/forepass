@@ -1,0 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 63a45995-4a4e-44a1-90a1-dd897896610a
+Created: 2027
+-->
+
+<!-- Documentation that Docs.cs includes. Its member element has no end tag, so the compiler reports CS1592. -->
+<doc><member name="x"><summary>Text</summary></doc>

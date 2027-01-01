@@ -1,0 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: eb8c9a27-2351-4d40-9113-ec6f614c3c10
+Created: 2027
+-->
+
+<!-- Documentation that Docs.cs includes, as sound XML. -->
+<doc><member name="x"><summary>Included text.</summary><returns>One.</returns></member></doc>
