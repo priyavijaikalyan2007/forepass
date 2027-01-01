@@ -43,9 +43,7 @@ from forepass.runners import exclusions
 DISABLED_RULE_ID = "dotnet.analyzer-disabled"
 GENERATED_RULE_ID = "dotnet.generated-code"
 
-# The analyzer families the runner injects. A disabled rule outside these is not
-# reported, because it is not a security analyzer this runner would have run.
-_TRACKED_PREFIX = re.compile(r"^(?:CA|SCS|RCS)\d+$")
+_CATEGORY_MAP = categories.CategoryMap()
 
 # dotnet_diagnostic.<ID>.severity = none in an editorconfig or globalconfig. The severity "silent" hides a rule's
 # findings as "none" does, though the build still runs the rule (#541).
@@ -73,8 +71,12 @@ _SKIP_DIRS = frozenset(exclusions.DEFAULT_EXCLUDE_DIRS) | {".forepass"}
 
 
 def _tracked(rule: str) -> bool:
-    """Returns whether a disabled rule is one the runner reports: an injected family or a logic warning."""
-    return bool(_TRACKED_PREFIX.match(rule)) or rule.upper() in categories.DOTNET_LOGIC_RULES
+    """Returns whether a disabled rule is one the runner reports: each analyzer rule and compiler warning with a
+    category, apart from a rule that stays off in the image (#546)."""
+    rule = rule.upper()
+    if rule in categories.DOTNET_OFF_RULES or rule in categories.DOTNET_SDK_NOWARN:
+        return False
+    return _CATEGORY_MAP.category_of("dotnet", rule) is not None
 
 
 def disabled_notes(target_path: Path) -> list[sarif.Finding]:
@@ -167,9 +169,11 @@ def _rule_set_rules(text: str) -> list[str]:
     return rules
 
 
-# The lowest warning level at which the compiler reports each of its logic warnings that ForePass tracks. A probe
-# of the image's compiler confirmed each one (#541).
-COMPILER_WARNING_LEVELS = {"CS0472": 2, "CS1717": 3, "CS1718": 3}
+# The warning level at which the compiler reports each of its warnings, with each warning wave. analyzers.props
+# sets it when the target sets no level, so a lower level hides some compiler warnings (#546).
+ALL_WARNING_LEVELS = 9999
+# The mark of a lowered warning level in the rules that the compiler's inputs hide, followed by the level.
+WARNING_LEVEL_MARK = "warning-level:"
 # How deep a rule set or a response file can include another one before the reader stops.
 _MAX_DEPTH = 8
 
@@ -218,9 +222,9 @@ class _InputReader:
         return posixpath.normpath(posixpath.join(base, path.strip().strip('"').replace("\\", "/")))
 
     def warning_level(self, value: str) -> None:
-        """Gathers each logic warning that a warning level hides."""
-        if self._csharp and value.strip().isdigit():
-            self.rules.update(rule for rule, level in COMPILER_WARNING_LEVELS.items() if int(value) < level)
+        """Gathers a warning level that hides some compiler warnings, as one mark with the level."""
+        if self._csharp and value.strip().isdigit() and int(value) < ALL_WARNING_LEVELS:
+            self.rules.add(f"{WARNING_LEVEL_MARK}{int(value)}")
 
     def config(self, path: str) -> None:
         """Gathers each rule that an .editorconfig or a global config of any name sets to "none" or "silent"."""

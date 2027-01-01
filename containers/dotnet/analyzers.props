@@ -23,6 +23,10 @@ analyzers.targets sets the path of each SARIF log.
   <PropertyGroup>
     <!-- The build output under a project, which no additional file comes from. -->
     <ForePassBuildOutput>$(MSBuildProjectDirectory)/**/bin/**;$(MSBuildProjectDirectory)/**/obj/**</ForePassBuildOutput>
+    <!-- Each compiler warning wave runs, as each analyzer rule does, per decision D49 (#546). A level that the
+         target chose, in a Directory.Build.props or in the project body, still applies, and the runner reports it
+         as a note. The level reaches C# alone, since F# takes only the levels 0 to 5. -->
+    <WarningLevel Condition="'$(WarningLevel)' == '' and '$(MSBuildProjectExtension)' == '.csproj'">9999</WarningLevel>
   </PropertyGroup>
 
   <ItemGroup>

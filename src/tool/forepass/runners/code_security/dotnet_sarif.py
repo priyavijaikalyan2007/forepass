@@ -54,6 +54,7 @@ _CATEGORY_MAP = categories.CategoryMap()
 _LABEL = "A SARIF log of the compiler"
 # The SARIF level that the compiler writes for each default severity. It writes Hidden as "note", like Info.
 _SEVERITY_LEVELS = {"Hidden": "note", "Info": "note", "Warning": "warning", "Error": "error"}
+_SEVERITY_RANK = {"Hidden": 0, "Info": 1, "Warning": 2, "Error": 3}
 _PROJECT_SUFFIXES = frozenset({".csproj", ".vbproj", ".fsproj"})
 # Security Code Scan reports a Web.config or an .aspx finding at no location, and names the file and line in its
 # message, such as "Request validation has been disabled in /work/src/Web.config(4): <pages ... />." (#538).
@@ -69,6 +70,7 @@ def to_findings_from_dir(
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
     unreadable: list[str] | None = None,
     floors: dict[str, str] | None = None,
+    dropped: frozenset[str] = frozenset(),
 ) -> list[sarif.Finding]:
     """Converts every SARIF file in a directory into findings, deduplicated.
 
@@ -88,6 +90,7 @@ def to_findings_from_dir(
             `note_categories`.
         unreadable: A list that gets the name of each SARIF file that does not parse (#503).
         floors: The lowest level of each rule, from the image's baseline, so a target cannot lower a finding (#541).
+        dropped: The rules whose findings the settings keep out of the report, from `dropped_rules` (#546).
 
     Returns:
         The deduplicated findings from every SARIF file in the folder.
@@ -104,7 +107,7 @@ def to_findings_from_dir(
             text = path.read_text(encoding="utf-8")
             read = to_findings(
                 text, mount_prefix=mount_prefix, honor_in_source=honor_in_source, note_categories=note_categories,
-                project=project, floors=floors,
+                project=project, floors=floors, dropped=dropped,
             )
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             if unreadable is not None:
@@ -126,6 +129,7 @@ def to_findings(
     note_categories: frozenset[str] = categories.NOTE_CATEGORIES,
     project: str | None = None,
     floors: dict[str, str] | None = None,
+    dropped: frozenset[str] = frozenset(),
 ) -> list[sarif.Finding]:
     """Converts one compiler SARIF document into findings.
 
@@ -142,6 +146,7 @@ def to_findings(
             or None to drop such a result.
         floors: The lowest level of each rule. A target's configuration can lower a rule, such as to the severity
             suggestion, but a finding keeps the level of ForePass's own configuration (#541).
+        dropped: The rules whose findings the settings keep out of the report (#546).
 
     Returns:
         The kept findings.
@@ -154,6 +159,8 @@ def to_findings(
         levels = sarif.rule_levels(run)
         for result in sarif_input.results_of(run, _LABEL):
             if honor_in_source and sarif.suppressed_in_source(result):
+                continue
+            if sarif_input.rule_id(result, _LABEL) in dropped:
                 continue
             finding = _finding_from_result(result, mount_prefix, levels, note_categories, project, floors or {})
             if finding is not None:
@@ -183,17 +190,40 @@ def read_rule_defaults(text: str) -> dict[str, frozenset[tuple[str, bool]]]:
     return {rule: frozenset(found) for rule, found in rows.items()}
 
 
-def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]]) -> frozenset[str]:
+def dropped_rules(defaults: dict[str, frozenset[tuple[str, bool]]], *, taste: str = "drop",
+                  hidden: str = "report") -> frozenset[str]:
+    """Returns the rules whose findings the settings keep out of the report (#546).
+
+    Args:
+        defaults: Each rule's default severity and enabled state, from the image's table.
+        taste: The setting `taste_rules`. "drop" drops each style and naming rule.
+        hidden: The setting `hidden_rules`. "drop" drops each rule whose authors made it Hidden, by each of its rows.
+    """
+    dropped = set(categories.DOTNET_TASTE_RULES) if taste == "drop" else set()
+    if hidden == "drop":
+        dropped.update(rule for rule, rows in defaults.items() if rows and all(row[0] == "Hidden" for row in rows))
+    return frozenset(dropped)
+
+
+def enabled_rules(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
+                  dropped: frozenset[str] | None = None) -> frozenset[str]:
     """Returns the rules that a build reports and that ForePass reports, from the compiler's SARIF log (#298).
 
-    The compiler's own warnings have no descriptor, so the rules of the logic category that the compiler gives are
-    added. See `reported_levels`.
+    The compiler's own warnings have no descriptor, so the compiler warnings that ForePass names are added: its
+    logic warnings and its maintainability warnings (#546). See `reported_levels`.
+
+    Args:
+        text: The SARIF log of a build.
+        defaults: Each rule's default severity and enabled state, from the image's table.
+        dropped: The rules that the settings keep out of the report, or None for the default settings.
 
     Raises:
         base.UnreadableOutput: As `reported_levels` does.
     """
-    rules = frozenset(reported_levels(text, defaults))
-    return rules | {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")}
+    dropped = dropped_rules(defaults) if dropped is None else dropped
+    rules = frozenset(reported_levels(text, defaults)) - dropped
+    named = {rule for rule in categories.DOTNET_LOGIC_RULES if rule.startswith("CS")}
+    return rules | named | categories.DOTNET_COMPILER_MAINTAINABILITY
 
 
 def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]], *,
@@ -208,8 +238,9 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
 
     The log writes a rule that is Hidden by default with the level "note", the same as an Info rule, and the build
     never reports a Hidden rule. So a rule with no override counts only when the image's table says it is not
-    Hidden (#540). The log writes an override only when the build's severity differs from the default. So an
-    override of "note" on an Info rule means Hidden, and on a Hidden rule it means Info (#541).
+    Hidden (#540). The log writes an override only when the build's configuration differs from the default. So an
+    override of "note" on an Info rule that is on by default means Hidden, and on a Hidden rule it means Info (#541).
+    On an Info rule that is off by default, it means Info (#546).
 
     Args:
         text: The SARIF log of a build.
@@ -242,7 +273,9 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
                 configuration = default
                 if severity == "Hidden":
                     continue
-            elif severity == "Info" and configuration.get("level") == "note":
+            elif severity == "Info" and configuration.get("level") == "note" and default.get("enabled", True):
+                # The override of an Info rule that is on by default changes its severity, so "note" means Hidden.
+                # On a rule that is off by default, it turns the rule on as Info, as the image's config does (#546).
                 continue
             if configuration.get("enabled", True) is not False and configuration.get("level") != "none":
                 level = configuration.get("level", default.get("level", "warning"))
@@ -309,18 +342,22 @@ def _overrides(run: dict) -> dict[str, dict]:
 def _default_severity(rule: str, default: dict, defaults: dict[str, frozenset[tuple[str, bool]]]) -> str:
     """Returns a rule's default severity from the image's table, checked against the log's default configuration.
 
+    Two analyzers can describe one rule, as two of the SDK's source generators do. The rows that fit the log's
+    default count, and the highest of them wins, as in the image's global config (#546).
+
     Raises:
-        base.UnreadableOutput: If the table has no single row for the rule, or its row disagrees with the log, so
-            the table does not belong to the image that built the log.
+        base.UnreadableOutput: If the table has no row for the rule, or no row that fits the log, so the table does
+            not belong to the image that built the log.
     """
     rows = defaults.get(rule, frozenset())
-    if len(rows) != 1:
-        raise base.UnreadableOutput(f"The .NET rule table has {len(rows)} rows for {rule}, not one.")
-    severity, on = next(iter(rows))
+    if not rows:
+        raise base.UnreadableOutput(f"The .NET rule table has no row for {rule}.")
     # The log leaves out the level "warning" and the state "enabled", since those are SARIF's defaults.
-    if _SEVERITY_LEVELS[severity] != default.get("level", "warning") or on != default.get("enabled", True):
+    fitting = [severity for severity, on in rows
+               if _SEVERITY_LEVELS[severity] == default.get("level", "warning") and on == default.get("enabled", True)]
+    if not fitting:
         raise base.UnreadableOutput(f"The .NET rule table disagrees with the build log on {rule}.")
-    return severity
+    return max(fitting, key=_SEVERITY_RANK.__getitem__)
 
 
 def _finding_from_result(

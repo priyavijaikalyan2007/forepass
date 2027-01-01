@@ -42,7 +42,7 @@ include = ["forepass*"]
 [tool.setuptools.package-data]
 # The JSON Schemas that define the structures a user edits, per decision D30, and the data files of the runners,
 # such as the list of SpotBugs bug patterns.
-forepass = ["schemas/*.json", "data/*.txt"]
+forepass = ["schemas/*.json", "data/*.txt", "data/*.tsv"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src/tool"]

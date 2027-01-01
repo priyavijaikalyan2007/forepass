@@ -235,33 +235,43 @@ def test_the_enabled_rules_follow_the_overrides_of_the_build_and_keep_only_repor
             {"id": "RCS1005", "defaultConfiguration": {"level": "note"}},
             {"id": "RCS1006", "defaultConfiguration": {"level": "note"}},
             {"id": "SYSLIB1045", "defaultConfiguration": {"level": "note"}},
+            {"id": "SYSLIB1057", "defaultConfiguration": {"level": "note"}},
+            {"id": "ROS0003", "defaultConfiguration": {"enabled": False, "level": "note"}},
+            {"id": "RCS1080", "defaultConfiguration": {"enabled": False, "level": "note"}},
         ]}},
         "invocations": [{"executionSuccessful": True, "ruleConfigurationOverrides": [
             {"descriptor": {"id": "CA1000", "index": 1}, "configuration": {"enabled": False}},
             {"descriptor": {"id": "CA1001", "index": 2}, "configuration": {"level": "warning"}},
             {"descriptor": {"id": "RCS1077", "index": 5}, "configuration": {"level": "none"}},
             {"descriptor": {"id": "RCS1006", "index": 7}, "configuration": {"level": "warning"}},
+            # An Info rule that is off by default, which a config turns on as a suggestion (#546).
+            {"descriptor": {"id": "RCS1080", "index": 11}, "configuration": {"level": "note"}},
         ]}],
         "results": [],
     }]}
     defaults = dotnet_sarif.read_rule_defaults(
         "CA5351\tInfo\tTrue\nCA1000\tInfo\tTrue\nCA1001\tWarning\tFalse\nSCS0005\tWarning\tTrue\n"
         "RCS1001\tInfo\tFalse\nRCS1077\tInfo\tTrue\nRCS1005\tHidden\tTrue\nRCS1006\tHidden\tTrue\n"
-        # A rule that ForePass does not report can hold two rows, as two of the SDK's generators give one.
-        "SYSLIB1045\tInfo\tTrue\nSYSLIB1045\tError\tTrue\n")
+        # Two of the SDK's generators give one rule two rows, and the rows that fit the log count (#546).
+        "SYSLIB1045\tInfo\tTrue\nSYSLIB1057\tInfo\tTrue\nSYSLIB1057\tError\tTrue\nROS0003\tInfo\tFalse\n"
+        "RCS1080\tInfo\tFalse\n")
     enabled = dotnet_sarif.enabled_rules(json.dumps(log), defaults)
-    # A build's override wins over a rule's default, and ForePass drops a prefix that it does not report (#298).
+    # A build's override wins over a rule's default, and the SDK's generator rules are reported too (#546).
     # The log writes a Hidden rule as "note", and the build never reports it, unless an override raises it (#540).
-    assert enabled == {"CA5351", "CA1001", "SCS0005", "RCS1006", "CS0472", "CS1717", "CS1718"}
+    assert enabled == {"CA5351", "CA1001", "SCS0005", "RCS1006", "RCS1080", "SYSLIB1045", "SYSLIB1057",
+                       "CS0472", "CS1717", "CS1718", *categories.DOTNET_COMPILER_MAINTAINABILITY}
+    # The settings drop each taste rule by default, and each Hidden rule only when hidden_rules says so (#546).
+    assert "RCS1001" in categories.DOTNET_TASTE_RULES
+    assert dotnet_sarif.dropped_rules(defaults) == categories.DOTNET_TASTE_RULES
+    assert dotnet_sarif.dropped_rules(defaults, taste="report", hidden="drop") == {"RCS1005", "RCS1006"}
+    assert dotnet_sarif.reported_levels(json.dumps(log), defaults)["SYSLIB1057"] == "note"
     with pytest.raises(base.UnreadableOutput):
         dotnet_sarif.enabled_rules("{}", defaults)
 
 
 @pytest.mark.parametrize("table", [
-    # A reported rule with no row, or with two rows, leaves its default unknown.
+    # A reported rule with no row leaves its default unknown.
     "CA5351\tInfo\tTrue\n",
-    # Both rows fit the log, since it writes Info and Hidden alike, so only the count tells them apart.
-    "CA5351\tInfo\tTrue\nCA5351\tHidden\tTrue\nSCS0005\tWarning\tTrue\n",
     # A row that disagrees with the log belongs to another image.
     "CA5351\tWarning\tTrue\nSCS0005\tWarning\tTrue\n",
     "CA5351\tInfo\tFalse\nSCS0005\tWarning\tTrue\n",
@@ -337,13 +347,15 @@ def test_each_log_names_its_project_file_by_its_folder_so_two_projects_with_one_
         ("CA1824", "Web.App/Web.App.csproj", None), ("CA5351", "A/Digest.cs", 5), ("CA5351", "B/Digest.cs", 5)]
 
 
-def test_converter_keeps_security_findings_and_drops_compiler_diagnostics() -> None:
+def test_converter_keeps_each_analyzer_rule_and_compiler_warning() -> None:
     findings = dotnet_sarif.to_findings(_COMPILER_SARIF, mount_prefix="/work/src")
     by_rule = {f.rule_id: f for f in findings}
     assert "CA3001" in by_rule  # built-in security CA rule
     assert "SCS0002" in by_rule  # Security Code Scan
     assert "RCS1021" in by_rule  # Roslynator, kept as a note
-    assert "CS0168" not in by_rule  # a plain compiler diagnostic is dropped
+    # Each compiler warning is reported, as a compiler runs with its warnings on (#546). An unused variable is
+    # maintainability, so it is a note.
+    assert by_rule["CS0168"].level == "note"
 
 
 def test_converter_maps_roslynator_to_note() -> None:
@@ -455,7 +467,7 @@ def test_converter_reads_a_directory_of_sarif_files(tmp_path: Path) -> None:
     findings = dotnet_sarif.to_findings_from_dir(out, mount_prefix="/work/src")
     # The same finding from two frameworks collapses to one per rule and line.
     rule_ids = sorted({f.rule_id for f in findings})
-    assert rule_ids == ["CA3001", "RCS1021", "SCS0002"]
+    assert rule_ids == ["CA3001", "CS0168", "RCS1021", "SCS0002"]
 
 
 # ---- The disabled-analyzer reader ----
@@ -470,7 +482,7 @@ def test_disabled_reader_finds_editorconfig_none_severity(tmp_path: Path) -> Non
     notes = dotnet_suppressions.disabled_notes(target)
     rules_mentioned = " ".join(n.message for n in notes)
     assert "CA3001" in rules_mentioned  # a security rule disabled is reported
-    assert "CS0168" not in rules_mentioned  # a plain compiler rule is not our concern
+    assert "CS0168" in rules_mentioned  # each compiler warning is reported, so hiding one is noted (#546)
     assert all(n.level == "note" for n in notes)
 
 
@@ -485,15 +497,16 @@ def test_disabled_reader_finds_nowarn_in_a_project(tmp_path: Path) -> None:
     mentioned = " ".join(n.message for n in notes)
     assert "SCS0002" in mentioned
     assert "CA5350" in mentioned
-    assert "CS1591" not in mentioned
+    assert "CS1591" in mentioned
 
 
 def test_disabled_reader_finds_a_disabled_logic_warning(tmp_path: Path) -> None:
-    # NoWarn takes a compiler warning with or without its prefix. CS1591 is not a logic warning.
+    # NoWarn takes a compiler warning with or without its prefix. The SDK's own default, CS1701 and CS1702, stays
+    # off, so it gets no note (#546).
     target = tmp_path / "t"
     target.mkdir()
     (target / "App.csproj").write_text(
-        "<Project><PropertyGroup><NoWarn>1718;CS0472;1591</NoWarn></PropertyGroup></Project>\n",
+        "<Project><PropertyGroup><NoWarn>1701;1702;1718;CS0472;1591</NoWarn></PropertyGroup></Project>\n",
         encoding="utf-8",
     )
     (target / ".editorconfig").write_text("[*.cs]\ndotnet_diagnostic.CS1717.severity = none\n", encoding="utf-8")
@@ -501,13 +514,16 @@ def test_disabled_reader_finds_a_disabled_logic_warning(tmp_path: Path) -> None:
     assert "CS1718" in mentioned
     assert "CS0472" in mentioned
     assert "CS1717" in mentioned
-    assert "CS1591" not in mentioned
+    assert "CS1591" in mentioned
+    assert "CS1701" not in mentioned and "CS1702" not in mentioned
 
 
 @pytest.mark.parametrize(("rule", "level"), [
-    ("CA2242", "warning"), ("RCS1215", "warning"), ("CS1718", "warning"), ("CS0168", None),
+    ("CA2242", "warning"), ("RCS1215", "warning"), ("CS1718", "warning"), ("CS0168", "note"), ("CS8602", "warning"),
+    ("CS0618", "note"), ("CS1591", "note"),
 ])
-def test_a_logic_rule_keeps_the_compiler_level_and_a_plain_warning_is_dropped(rule: str, level: str | None) -> None:
+def test_a_logic_rule_keeps_the_compiler_level_and_other_compiler_warnings_take_their_category(
+        rule: str, level: str | None) -> None:
     result = {
         "ruleId": rule,
         "level": "warning",
@@ -520,14 +536,44 @@ def test_a_logic_rule_keeps_the_compiler_level_and_a_plain_warning_is_dropped(ru
     assert [f.level for f in findings] == ([level] if level else [])
 
 
-def test_rule_selection_file_turns_on_each_logic_rule() -> None:
+@pytest.mark.parametrize(("settings", "expected"), [
+    # By default, a taste rule is dropped and a Hidden rule is a note, per decision D49 (#546).
+    ({}, {"CA3001", "CS0168", "RCS1021", "SCS0002"}),
+    ({"taste_rules": "report"}, {"CA3001", "CS0168", "RCS1021", "SCS0002", "RCS1001"}),
+    # CA3001 is Hidden in the image's table, which these tests fake.
+    ({"hidden_rules": "drop"}, {"CS0168", "RCS1021", "SCS0002"}),
+])
+def test_the_settings_drop_taste_and_hidden_rules(tmp_path: Path, settings: dict, expected: set[str]) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    taste = json.loads(json.dumps(log["runs"][0]["results"][2]))
+    taste["ruleId"] = "RCS1001"
+    log["runs"][0]["results"].append(taste)
+    config = configuration.Configuration(raw={"network": {"dotnet": "restore"}, **settings})
+    result = _runner(_FakeCommandRunner(sarif_text=json.dumps(log)), config).run(
+        _context(tmp_path, _project_target(tmp_path)))
+    assert {item["ruleId"] for item in result.sarif["runs"][0]["results"]} == expected
+
+
+def test_rule_selection_file_sets_each_rule_of_the_list_at_its_authors_severity() -> None:
     image = Path(__file__).resolve().parents[3] / "containers" / "dotnet"
     selection = (image / "forepass.globalconfig").read_text(encoding="utf-8")
-    turned_on = set(
-        re.findall(r"^dotnet_diagnostic\.((?:CA|RCS)\d+)\.severity = warning$", selection, flags=re.MULTILINE))
-    logic = {rule for rule in categories.DOTNET_LOGIC_RULES if not rule.startswith("CS")}
-    assert logic <= turned_on
-    assert turned_on - logic == {"CA2000", "CA2213", "CA1001"}
+    assert "is_global = true" in selection
+    set_to = dict(re.findall(r"^dotnet_diagnostic\.(\w+)\.severity = (\w+)$", selection, flags=re.MULTILINE))
+    # Each rule of the list has one line, and nothing else has one (#546).
+    assert set(set_to) == set(categories.DOTNET_RULES)
+    expected = {"Hidden": "suggestion", "Info": "suggestion", "Warning": "warning", "Error": "error"}
+    for rule, item in categories.DOTNET_RULES.items():
+        if item.decision == "off":
+            assert set_to[rule] == "none", rule
+        elif rule in categories.DOTNET_LOGIC_RULES or rule in categories.DOTNET_DISPOSE_RULES:
+            assert set_to[rule] in ("warning", "error"), rule
+        else:
+            assert set_to[rule] == expected[item.severity], rule
+    # A rule stays off only for a recorded reason, per decision D49.
+    assert {item.reason for item in categories.DOTNET_RULES.values() if item.decision == "off"} <= {
+        "fadeout", "configuration", "release-disabled", "release-obsolete"}
+    assert {item.reason for item in categories.DOTNET_RULES.values() if item.decision == "taste"} <= {
+        "naming", "style", "formatting"}
 
 
 def test_disabled_reader_quiet_when_nothing_disabled(tmp_path: Path) -> None:
@@ -551,8 +597,8 @@ def test_run_converts_the_build_sarif_and_reports_ran(tmp_path: Path) -> None:
     result = _runner(fake).run(_context(tmp_path, target))
     assert result.status is base.RunnerStatus.RAN
     rule_ids = {r["ruleId"] for r in result.sarif["runs"][0]["results"]}
-    assert {"CA3001", "SCS0002", "RCS1021"} <= rule_ids
-    assert "CS0168" not in rule_ids
+    # A compiler warning is reported too, in its category (#546).
+    assert {"CA3001", "SCS0002", "RCS1021", "CS0168"} <= rule_ids
     # The secret from the region snippet reaches no result.
     assert "SUPERSECRET" not in json.dumps(result.sarif)
 
@@ -586,9 +632,7 @@ def test_the_response_file_imports_both_hooks_and_only_the_targets_file_sets_the
                             "-p:CustomAfterMicrosoftCommonTargets=/forepass/analyzers.targets"]
     # The switches that run the analyzers are global properties, which a project body cannot change (#541).
     for switch in ("RunAnalyzers=true", "RunAnalyzersDuringBuild=true", "EnableNETAnalyzers=true",
-                   "AnalysisLevel=latest", "AnalysisMode=None", "AnalysisLevelSecurity=latest",
-                   "AnalysisModeSecurity=All", "AnalysisLevelPerformance=latest",
-                   "AnalysisModePerformance=Recommended", "TreatWarningsAsErrors=false",
+                   "AnalysisLevel=latest", "AnalysisMode=None", "TreatWarningsAsErrors=false",
                    "MSBuildTreatWarningsAsErrors=false", "CodeAnalysisTreatWarningsAsErrors=false",
                    "WarningsAsErrors="):
         assert f"-p:{switch}" in switches
@@ -1135,10 +1179,12 @@ def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> Non
               "config\t/work/src/P/rules.txt\nconfig\t/forepass/forepass.globalconfig\n")
     found = dotnet_suppressions.compiler_input_rules(record, files.get, csharp=True)
     # NoWarn, a rule set and the ones it includes, nested response files, and a global config of any name (#541).
-    assert found == {"CA5351", "CA5350", "SCS0005", "CA2100", "CS0472", "CA5394", "CS1717"}
-    # A warning level hides each logic warning by its own level, and NoWarn names only a C# warning by number.
+    # The SDK's own NoWarn, CS1701 and CS1702, stays off, so it names no rule (#546).
+    assert found == {"CA5351", "CA5350", "SCS0005", "CA2100", "CS0472", "CA5394", "CS1717", "warning-level:4"}
+    # A level below all the warning waves hides some compiler warnings, and NoWarn names only a C# warning by number.
     assert dotnet_suppressions.compiler_input_rules("warn\t2\nnowarn\t1718\n", files.get, csharp=True) == {
-        "CS1717", "CS1718"}
+        "warning-level:2", "CS1718"}
+    assert dotnet_suppressions.compiler_input_rules("warn\t9999\n", files.get, csharp=True) == set()
     assert dotnet_suppressions.compiler_input_rules("warn\t1\nnowarn\t1718\n", files.get, csharp=False) == set()
 
 
@@ -1155,10 +1201,13 @@ def test_the_runner_notes_the_rules_that_the_compiler_inputs_hide_and_reads_only
     result = _runner(fake).run(_context(tmp_path, target))
     notes = sorted(item["message"]["text"] for item in result.sarif["runs"][0]["results"]
                    if item["ruleId"] == "dotnet.analyzer-disabled")
-    # The warning level 2 hides CS1717 and CS1718, and the config hides CS1718. A link out of the copy reads as
-    # missing, so CS0472 gets no note.
-    assert notes == [f"The build configuration of App.csproj lowers or disables analyzer {rule}, so this scan may "
-                     "not report all of its findings." for rule in ("CS1717", "CS1718")]
+    # The warning level 2 hides the compiler warnings above it, and the config hides CS1718. A link out of the copy
+    # reads as missing, so CS0472 gets no note.
+    assert notes == [
+        "The build configuration of App.csproj lowers or disables analyzer CS1718, so this scan may not report all"
+        " of its findings.",
+        "The build configuration of App.csproj sets the compiler's warning level to 2, so this scan may not report"
+        " the compiler warnings above that level."]
 
 
 def test_each_error_about_the_rule_table_fits_a_summary_line(tmp_path: Path) -> None:
@@ -1169,7 +1218,7 @@ def test_each_error_about_the_rule_table_fits_a_summary_line(tmp_path: Path) -> 
     for action in (lambda: dotnet_sarif.read_rule_defaults("CA5351\tInfo\n"),
                    lambda: dotnet_sarif.read_rule_defaults(""),
                    lambda: dotnet_sarif.reported_levels(log, dotnet_sarif.read_rule_defaults(
-                       "CA5351\tInfo\tTrue\nCA5351\tHidden\tTrue\n")),
+                       "CA5352\tInfo\tTrue\n")),
                    lambda: dotnet_sarif.reported_levels(
                        log, dotnet_sarif.read_rule_defaults("CA5351\tWarning\tTrue\n"))):
         with pytest.raises(base.UnreadableOutput) as caught:

@@ -77,40 +77,83 @@ exits with status 4, as it does with no grant.
 
 ## What it reports
 
-A finding's rule is the native analyzer identifier, so it matches the vendor
-documentation.
+Each rule of each analyzer in the image runs, as a compiler runs with its
+warnings on. The analyzers' authors built each rule for a reason, so a rule
+stays off only for a reason that ForePass records. A finding's rule is the
+native identifier, so it matches the vendor documentation.
 
-- The built-in .NET security rules, such as `CA3001` for SQL injection and the
-  `CA5xxx` cryptography rules. The security category is set to run in full, so
-  rules that are off by default still run.
+- The built-in .NET rules, with the `CA` prefix, such as `CA3001` for SQL
+  injection.
+- The rules of the SDK's source generators, with the `SYSLIB` prefix.
 - Security Code Scan, whose rules carry the `SCS` prefix.
-- Roslynator, whose rules carry the `RCS` prefix. Most are in the
-  maintainability category, so the runner reports them as notes. Eight are in
-  the performance category, such as `RCS1077`, since Roslynator's authors filed
-  them there up to release 4.3.0. Some find a likely logic defect, such as
-  `RCS1215`, and are in the logic category.
+- Roslynator, whose rules carry the `RCS` prefix.
+- Each C# compiler warning, with the `CS` prefix. The image runs each warning
+  wave, unless your project or its `Directory.Build.props` sets
+  `WarningLevel`. A lower level gets a note, since it hides some warnings.
 
-  Roslynator gives some rules the default severity Hidden,
-  such as `RCS1005`. A build never reports a Hidden rule, so ForePass does not
-  report these rules.
-- The built-in .NET performance rules, in the `CA18xx` range, such as `CA1822`
-  and `CA1850`. They run their recommended set and cover the performance
-  category. They are reported at the note level, so they never fail a run.
-- Three dispose rules, for a resource acquired and never released: `CA2000`,
-  `CA2213`, and `CA1001`. Their categories stay off, so the image enables each
-  one by its ID, in `containers/dotnet/forepass.globalconfig`. They are in the
-  performance and resource category, so they are reported at the note level,
-  and they never fail a run.
+Each rule runs at the default severity that its authors gave it. A Warning
+rule is a warning, and an Info rule is a note. Some rules are Hidden, an
+editor's hint that a build never shows, such as Roslynator's `RCS1005`. The
+image runs each one as a note. The setting `hidden_rules = "drop"` drops them.
 
-The setting `note_categories` can keep the compiler's level for two categories. The maintainability category (6) holds most Roslynator rules. The performance and resource category (8) holds the performance and dispose rules, and Roslynator's performance rules. See
-[Configuration](configuration.md).
+`src/tool/forepass/data/dotnet-rules.tsv` lists each rule of the image, with
+its category, its default severity, and whether it runs.
 
-Design, style, and naming rules stay off, so they add no noise.
+### Categories
+
+The SDK gives each rule a category, and ForePass maps it as it maps the
+categories of PMD and SpotBugs.
+
+| SDK category | ForePass category |
+|---|---|
+| Security | Code security (1) |
+| Performance | Performance and resources (8) |
+| Maintainability, Usage | Maintainability (6) |
+| Design, Documentation, Naming | Guide conformance (12) |
+| Reliability, Globalization, Interoperability | Logic correctness (19) |
+
+Security Code Scan is code security. Most Roslynator rules are
+maintainability. Eight are performance, such as `RCS1077`, since Roslynator's
+authors filed them there up to release 4.3.0. Three dispose rules, `CA2000`,
+`CA2213`, and `CA1001`, are in the performance and resource category too. The
+rules in [Logic rules](#logic-rules) are logic correctness, whatever their
+analyzer's category.
+
+A compiler warning about a deprecated API, such as `CS0618`, is
+maintainability. So is a warning about code that nothing uses, such as
+`CS0168`, and a warning about a documentation comment, such as `CS1591`. Each
+other compiler warning is logic correctness, such as `CS8602` for a possible
+null dereference.
+
+The maintainability (6) and performance (8) categories are notes, so they
+never fail a run. The setting `note_categories` can keep the compiler's level
+for either one. See [Configuration](configuration.md).
+
+### Taste rules
+
+Style and naming rules are taste. These are the SDK's naming rules and
+Roslynator's style and naming rules. Roslynator 5 gives its rules no category,
+so the labels come from its release 4.3.0. A newer Roslynator rule is style
+when it only applies a style option that you choose, such as
+`roslynator_enum_flag_value_style` for `RCS1254`. Taste rules run in the
+build, but the report omits their findings. The setting
+`taste_rules = "report"` reports them.
+
+### Rules that stay off
+
+- A FadeOut descriptor, such as `RCS1015FadeOut`, marks characters inside a
+  finding that its parent rule reports, for an editor to fade.
+- `ROS0003` reports that an enabled rule lacks its option. It describes the
+  analyzer configuration, not your code.
+- The SDK turns `CS1701` and `CS1702` off in each C# project, for a reference
+  that the build's unification resolves.
+- Roslynator marks some rules as disabled or obsolete, and their release
+  holds no analyzer for them.
 
 Roslynator reads a documentation comment only in a project that sets
 `GenerateDocumentationFile`. Some of its rules need an option in your
-`.editorconfig`, such as `roslynator_enum_flag_value_style` for `RCS1254`.
-ForePass honors such an option, since it describes a style and hides nothing.
+`.editorconfig`, such as `roslynator_configure_await` for `RCS1090`. ForePass
+honors such an option, since it describes a style and hides nothing.
 
 Each project that builds writes a SARIF log, even with no finding. The image
 writes each log into a folder that names its project file, outside the copy of
@@ -158,7 +201,7 @@ rule for a sort that a second sort discards, which is a logic rule.
 ## Logic rules
 
 The runner also reports the rules that find a likely logic defect, for
-taxonomy row T19-01. Each finding of one is in category 19, "Logic correctness". It keeps the analyzer's level, a warning, so it does not fail a run on its own. The rules were listed from the analyzer packages in the image.
+taxonomy row T19-01. Each finding of one is in category 19, "Logic correctness". The image runs each as a warning at least. The rules were listed from the analyzer packages in the image.
 
 | Defect | Rules |
 |---|---|
@@ -173,15 +216,13 @@ taxonomy row T19-01. Each finding of one is in category 19, "Logic correctness".
 | A field marked `ThreadStatic` that does not act as one | `CA2019`, `CA2259` |
 | A null that the caller does not expect | `RCS1202`, `RCS1210` |
 
-`containers/dotnet/forepass.globalconfig` enables each CA and RCS rule by its
-ID. Roslynator's `RCS1200`, a second `OrderBy` that discards the first sort,
+Roslynator's `RCS1200`, a second `OrderBy` that discards the first sort,
 does not fire on the .NET 10 SDK, even on its own documented sample. The
 Opengrep rule `forepass.logic.csharp.orderby-discards-sort` checks that pattern
-instead. The three CS rules are compiler warnings, which are on by default. A target
-that turns one of these rules off gets a note, like any other disabled rule.
+instead. A target that turns one of these rules off gets a note, like any other
+disabled rule.
 
-The runner never reports a plain compiler diagnostic, such as a `CS` warning,
-because that would flood a security report. The converter reads the rule, the file, the line, and the message. It never reads a code snippet, so no source text reaches a report.
+The converter reads the rule, the file, the line, and the message. It never reads a code snippet, so no source text reaches a report.
 
 ## Web.config files and .aspx pages
 

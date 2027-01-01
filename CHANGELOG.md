@@ -11,6 +11,24 @@ Created: 2026
 
 # Changelog
 
+## 2027-01-02
+
+### Added
+
+- Each rule of each .NET analyzer runs, as a compiler runs with its warnings on, per decision D49 (#546). The image runs 558 rules where it ran 321. Each rule runs at the default severity that its authors gave it, and a Hidden rule runs as a note.
+- Each C# compiler warning is reported, and the image runs each warning wave. A project that sets a lower `WarningLevel` gets a note.
+- The settings `hidden_rules` and `taste_rules` decide whether the report shows Hidden rules and style and naming rules. By default, it shows Hidden rules as notes and omits style and naming rules.
+- `scripts/refresh_dotnet_rules.py` writes `data/dotnet-rules.tsv` and the image's global config from the image, and an image test checks the list against the image.
+
+### Changed
+
+- A .NET rule takes its category from its own analyzer's category, as PMD and SpotBugs rules do. Before, each SDK rule outside a short list was code security.
+- The SDK's security rules that are Hidden by default, such as `CA5351`, are notes. Before, the security category ran each as a warning.
+
+### Fixed
+
+- An Info rule that is off by default, which a configuration enables, counts as reported. Before, ForePass read it as Hidden.
+
 ## 2027-01-01
 
 ### Added

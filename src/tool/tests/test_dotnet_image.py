@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from forepass.core import output_layout, process, tool_lock
+from forepass.core import container, output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
 from forepass.normalizer import categories
 from forepass.runners import base
@@ -73,10 +73,29 @@ def test_the_image_table_of_rule_defaults_fits_the_build_and_drops_each_hidden_r
     # The table has one row for each rule that the stub's log reports, so the inventory reads (#540).
     assert rules is not None
     assert {"CA5351", "SCS0005", "RCS1032"} <= rules
-    # RCS1005 is Hidden by default, and the build never reports it or its FadeOut descriptor.
-    assert not {"RCS1005", "RCS1005FadeOut"} & rules
-    # The Roslynator rules of the performance category that are on by default run, and the rest do not (#544).
-    assert categories.DOTNET_ROSLYNATOR_PERFORMANCE_RULES & rules == {"RCS1077", "RCS1197", "RCS1235", "RCS1242"}
+    # RCS1005 is Hidden by default, and the image runs it as a suggestion, per decision D49. Its FadeOut descriptor
+    # marks characters inside its findings, so it stays off (#546).
+    assert "RCS1005" in rules and "RCS1005FadeOut" not in rules
+    # Each rule runs, per decision D49, so each Roslynator rule of the performance category does (#544, #546).
+    assert categories.DOTNET_ROSLYNATOR_PERFORMANCE_RULES <= rules
+    # A taste rule runs in the build, but the default settings keep it out of the inventory.
+    assert not categories.DOTNET_TASTE_RULES & rules
+
+
+def test_the_list_of_dotnet_rules_matches_the_image() -> None:
+    argv = container.build_run_command(runtime="docker", image=_LOCK.get("dotnet").source,
+                                       command=[dotnet.RULE_DEFAULTS], network=container.NETWORK_NONE,
+                                       entrypoint="cat")
+    table = process.SubprocessRunner().run(argv, timeout=120).stdout
+    rank = {"Hidden": 0, "Info": 1, "Warning": 2, "Error": 3}
+    image: dict[str, tuple[str, bool]] = {}
+    for line in table.splitlines():
+        rule, severity, enabled = line.split("\t")
+        before = image.get(rule, ("Hidden", False))
+        image[rule] = (max(before[0], severity, key=rank.__getitem__), before[1] or enabled == "True")
+    # scripts/refresh_dotnet_rules.py wrote the list from this image, so each rule and its default match (#546).
+    listed = {rule: (item.severity, item.enabled) for rule, item in categories.DOTNET_RULES.items()}
+    assert listed == image
 
 
 def test_two_projects_with_one_name_keep_their_own_findings(tmp_path: Path) -> None:
@@ -104,15 +123,17 @@ _CODE = ("namespace P;\n\npublic static class Digest\n{\n"
          "    public static byte[] Weak(byte[] data) => System.Security.Cryptography.MD5.HashData(data);\n"
          "    public static int Roll() => new System.Random().Next();\n}\n")
 _SILENT = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA5351.severity = silent\n"
-_LOWER = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA5351.severity = suggestion\n"
+_LOWER = "root = true\n\n[*.cs]\ndotnet_diagnostic.SCS0005.severity = suggestion\n"
 # A compiler logic warning, CS1718, beside the planted findings.
 _SAME = _CODE.replace("}\n", "    public static bool Same(int x) => x == x;\n}\n")
 
 
 @pytest.mark.parametrize(("properties", "files", "found", "noted", "unchecked"), [
     # A switch that turns the analyzers off is a global property of the scan, which the project body cannot change.
+    # The warning level applies, as a severity setting does, and gets a note (#546).
     ("<RunAnalyzers>false</RunAnalyzers><AnalysisModeSecurity>None</AnalysisModeSecurity><WarningLevel>0</WarningLevel>"
-     "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", {}, {"CA5351", "SCS0005"}, set(), set()),
+     "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", {}, {"CA5351", "SCS0005"}, {"dotnet.analyzer-disabled"},
+     set()),
     # A setting for one rule is honored, and the log shows that it hid the rule.
     ("", {".editorconfig": _SILENT}, {"SCS0005"}, {"dotnet.analyzer-disabled"}, set()),
     # A lower level keeps ForePass's level, and the setting gets a note.
@@ -157,11 +178,14 @@ def test_a_target_setting_that_hides_findings_is_overridden_noted_or_shown_as_no
     assert found <= rules and not ({"CA5351", "SCS0005"} - found) & rules
     assert {rule for rule in rules if rule.startswith("dotnet.")} == noted
     if "Same(" in files.get("Digest.cs", ""):
-        # Each case with CS1718 hides it, and the note names it.
+        # Each case with CS1718 hides it, and a note names it or the warning level that hides it.
         assert "CS1718" not in rules
-        assert any("analyzer CS1718," in item["message"]["text"] for item in results)
-    # A finding keeps the level of ForePass's own configuration (#541).
-    assert all(item["level"] == "warning" for item in results if item["ruleId"] in ("CA5351", "SCS0005"))
+        assert any("analyzer CS1718," in item["message"]["text"] or "warning level to 2," in item["message"]["text"]
+                   for item in results)
+    # A finding keeps the level of ForePass's own configuration (#541), which is its authors' severity, so the Hidden
+    # CA5351 is a note (#546).
+    assert all(item["level"] == {"CA5351": "note", "SCS0005": "warning"}[item["ruleId"]] for item in results
+               if item["ruleId"] in ("CA5351", "SCS0005"))
     assert result.unchecked_paths == frozenset(unchecked)
 
 

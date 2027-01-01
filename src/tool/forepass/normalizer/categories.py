@@ -142,7 +142,85 @@ _ESLINT_LOGIC_RULES = frozenset(
 )
 
 # The dispose rules that ForePass turns on by ID for row T08-12.
-_DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
+DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
+
+# Each analyzer rule of the .NET image, from `data/dotnet-rules.tsv`, which scripts/refresh_dotnet_rules.py writes
+# from the image (#546). Each rule runs at its authors' default severity, per decision D49, unless it is taste or
+# stays off for the reason that the file gives.
+_DOTNET_RULES_FILE = Path(__file__).resolve().parents[1] / "data" / "dotnet-rules.tsv"
+
+
+@dataclass(frozen=True)
+class DotnetRule:
+    """One analyzer rule of the .NET image.
+
+    Attributes:
+        category: The category that its analyzer gives it, such as "Design", or "-" for none.
+        severity: Its default severity: Hidden, Info, Warning, or Error.
+        enabled: Whether it is enabled by default.
+        decision: "run", "taste", or "off".
+        reason: Why a taste rule or an off rule is not reported, or "-".
+    """
+
+    category: str
+    severity: str
+    enabled: bool
+    decision: str
+    reason: str
+
+
+def _read_dotnet_rules() -> dict[str, DotnetRule]:
+    rules: dict[str, DotnetRule] = {}
+    for line in _DOTNET_RULES_FILE.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            rule, category, severity, enabled, decision, reason = line.split("\t")
+            rules[rule] = DotnetRule(category, severity, enabled == "on", decision, reason)
+    return rules
+
+
+DOTNET_RULES = _read_dotnet_rules()
+DOTNET_TASTE_RULES = frozenset(rule for rule, item in DOTNET_RULES.items() if item.decision == "taste")
+DOTNET_OFF_RULES = frozenset(rule for rule, item in DOTNET_RULES.items() if item.decision == "off")
+# The ForePass category of each category that the SDK's analyzers give a rule, as PMD's and SpotBugs' categories map
+# (#546). Usage follows PMD's best practices, design and documentation follow PMD's, and reliability, globalization,
+# and interoperability follow PMD's error-prone category and SpotBugs' correctness and i18n categories. Naming is
+# taste, so the runner drops it unless the setting taste_rules keeps it, and it goes where PMD's code style goes.
+# The SDK's source generators give ComInterfaceGenerator, an interoperability category.
+DOTNET_ANALYZER_CATEGORIES = {
+    "Security": _CODE_SECURITY,
+    "Performance": _PERFORMANCE,
+    "Maintainability": _MAINTAINABILITY,
+    "Usage": _MAINTAINABILITY,
+    "Design": _GUIDE_CONFORMANCE,
+    "Documentation": _GUIDE_CONFORMANCE,
+    "Naming": _GUIDE_CONFORMANCE,
+    "Reliability": _LOGIC,
+    "Globalization": _LOGIC,
+    "Interoperability": _LOGIC,
+    "ComInterfaceGenerator": _LOGIC,
+}
+# A C# compiler warning: CS and four digits.
+_COMPILER_WARNING = re.compile(r"CS\d{4}")
+# The C# compiler warnings of the maintainability category, named as in Roslyn's ErrorCode.cs (#546). Each other
+# compiler warning is a likely logic defect, row T19-01.
+DOTNET_COMPILER_MAINTAINABILITY = frozenset({
+    # Row T06-09, a deprecated API: WRN_DeprecatedSymbol, WRN_DeprecatedSymbolStr, WRN_NonObsoleteOverridingObsolete,
+    # WRN_ObsoleteOverridingNonObsolete, WRN_DeprecatedCollectionInitAddStr, and WRN_DeprecatedCollectionInitAdd.
+    "CS0612", "CS0618", "CS0672", "CS0809", "CS1062", "CS1064",
+    # Row T06-04, code that nothing uses: WRN_UnreferencedEvent, WRN_UnreferencedLabel, WRN_UnreferencedVar,
+    # WRN_UnreferencedField, WRN_UnreferencedVarAssg, WRN_UnreferencedFieldAssg, and WRN_UnreferencedLocalFunction.
+    "CS0067", "CS0164", "CS0168", "CS0169", "CS0219", "CS0414", "CS8321",
+    # Row T06-17, a documentation comment: WRN_AmbiguousXMLReference, the XML, tag, reference, and include warnings
+    # from WRN_XMLParseError to WRN_UnmatchedTypeParamRefTag, and WRN_UnqualifiedNestedTypeInCref.
+    "CS0419", "CS1570", "CS1571", "CS1572", "CS1573", "CS1574", "CS1580", "CS1581", "CS1584", "CS1587", "CS1589",
+    "CS1590", "CS1591", "CS1592", "CS1710", "CS1711", "CS1712", "CS1723", "CS1734", "CS1735", "CS8018",
+})
+
+# The compiler warnings that the .NET SDK turns off by default, in SDK 10.0.403. Microsoft.NET.Sdk.CSharp.props puts
+# CS1701 and CS1702 in NoWarn, for a reference that the build's unification resolves. Roslyn's
+# Microsoft.CSharp.Core.targets adds CS8002 for .NET, "because it ignores strong naming". They stay off, as a rule
+# that its own release disables does, per decision D49 (#546).
+DOTNET_SDK_NOWARN = frozenset({"CS1701", "CS1702", "CS8002"})
 
 # The Roslynator rules of the performance category (#544). Roslynator's authors gave 14 rules the category
 # Performance in `src/Analyzers/Analyzers.xml` up to release 4.3.0, and release 4.4.0 dropped the categories. These
@@ -1621,19 +1699,27 @@ def _spotbugs_category(rule_id: str) -> str | None:
 
 
 def _dotnet_category(rule_id: str) -> str | None:
-    """Returns the category of a .NET analyzer rule."""
+    """Returns the category of a .NET analyzer rule or compiler warning (#546)."""
     if rule_id in DOTNET_LOGIC_RULES:
         return _LOGIC
-    if rule_id in _DOTNET_DISPOSE_RULES or rule_id in DOTNET_ROSLYNATOR_PERFORMANCE_RULES or rule_id.startswith("CA18"):
+    if rule_id in DOTNET_DISPOSE_RULES or rule_id in DOTNET_ROSLYNATOR_PERFORMANCE_RULES:
         return _PERFORMANCE
+    if rule_id in ("dotnet.analyzer-disabled", "dotnet.generated-code"):
+        # A disabled-rule finding reports a rule that the target turned off, and a generated-code finding reports
+        # code that an analyzer skipped.
+        return _CODE_SECURITY
+    if _COMPILER_WARNING.fullmatch(rule_id):
+        return _MAINTAINABILITY if rule_id in DOTNET_COMPILER_MAINTAINABILITY else _LOGIC
     if rule_id.startswith("RCS"):
         return _MAINTAINABILITY
-    # The runner turns on the security CA rules and Security Code Scan. A
-    # disabled-rule finding reports a security rule that the target turned off,
-    # and a generated-code finding reports code that Security Code Scan skipped.
-    if rule_id.startswith(("SCS", "CA")) or rule_id in ("dotnet.analyzer-disabled", "dotnet.generated-code"):
+    if rule_id.startswith("SCS"):
         return _CODE_SECURITY
-    return None
+    rule = DOTNET_RULES.get(rule_id)
+    if rule is not None:
+        return DOTNET_ANALYZER_CATEGORIES.get(rule.category)
+    # A rule of an analyzer version that the image does not hold, such as one that the target brings, is reported
+    # as a likely defect, so it is never lost.
+    return _LOGIC if rule_id.startswith(("CA", "SYSLIB")) else None
 
 
 def load_opengrep_packs(rules_dir: Path) -> dict[str, str]:

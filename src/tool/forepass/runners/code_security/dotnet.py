@@ -195,6 +195,8 @@ class DotnetRunner:
             baseline = self._baseline(image)
             if isinstance(baseline, base.RunnerResult):
                 return baseline
+            dropped = dotnet_sarif.dropped_rules(baseline.defaults, taste=self._config.taste_rules(),
+                                                 hidden=self._config.hidden_rules())
             for relative in build_targets:
                 container_path = f"{self._SRC_TARGET}/{relative}"
                 restore = self._invoke(image, workdir, ["restore", container_path, *SCAN_ARGS],
@@ -235,10 +237,14 @@ class DotnetRunner:
             note_categories=self._config.note_categories(),
             unreadable=unreadable,
             floors=baseline.floors,
+            dropped=dropped,
         )
         static_notes = dotnet_suppressions.disabled_notes(target)
         check = _check_logs(out_dir, target, baseline, static_notes)
-        findings += static_notes + check.notes + dotnet_suppressions.generated_notes(target, check_generated)
+        # A note that a target hid a rule whose findings the settings drop names no lost finding (#546).
+        hidden_notes = [note for note in static_notes + check.notes
+                        if (note.fingerprint_key or "").split(":", 1)[0] not in dropped]
+        findings += hidden_notes + dotnet_suppressions.generated_notes(target, check_generated)
 
         if not findings and failed_targets and len(offline_targets) == len(build_targets):
             # The user's grant keeps the network off, and each project needs a package from it.
@@ -587,11 +593,18 @@ def _statically_noted(rule: str, project: str, static_notes: list[sarif.Finding]
 
 
 def _hidden_note(rule: str, project: str) -> sarif.Finding:
-    """Builds a note that records a rule that a project's build configuration lowered or hid."""
+    """Builds a note that records a rule, or the compiler's warning level, that a project's build configuration
+    lowered or hid."""
+    if rule.startswith(dotnet_suppressions.WARNING_LEVEL_MARK):
+        level = rule.removeprefix(dotnet_suppressions.WARNING_LEVEL_MARK)
+        message = (f"The build configuration of {project} sets the compiler's warning level to {level}, so this scan"
+                   " may not report the compiler warnings above that level.")
+    else:
+        message = (f"The build configuration of {project} lowers or disables analyzer {rule}, so this scan may not"
+                   " report all of its findings.")
     return sarif.Finding(
         rule_id=dotnet_suppressions.DISABLED_RULE_ID,
-        message=f"The build configuration of {project} lowers or disables analyzer {rule}, so this scan may not"
-                " report all of its findings.",
+        message=message,
         uri=project,
         start_line=None,
         level="note",
