@@ -16,4 +16,7 @@ namespace Corpus.HiddenRules;
 public static class Digest
 {
     public static int Roll(int seed) => seed + 1;
+
+    // The project hides CS1718, so no finding reaches the report, and the note names the rule.
+    public static bool Same(int value) => value == value;
 }

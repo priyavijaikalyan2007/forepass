@@ -16,6 +16,7 @@
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -530,6 +531,24 @@ def test_the_report_of_the_shipped_exemptions_follows_the_language_rules(tmp_pat
     report = tmp_path / "corpus.md"
     report.write_text(corpus.render_report(corpus.CorpusOutcome(exempted=exemptions), "full"), encoding="utf-8")
     assert exemptions and _problems(report) == []
+
+
+# The analyzer packages whose versions the .NET exemptions rest on. tools.lock pins only the SDK line, 10.0, so a
+# new analyzer version would leave each exemption holding. This table makes the change fail a test instead.
+_DOTNET_EXEMPTION_PINS = {
+    "RCS1200": ("Roslynator.Analyzers", "Roslynator"),
+    "SCS0000": ("SecurityCodeScan.VS2019", "Security Code Scan"),
+}
+
+
+def test_each_dotnet_exemption_names_the_analyzer_version_that_the_image_pins() -> None:
+    exemptions = {item.rule: item for item in corpus.read_exemptions(corpus.corpus_root() / corpus.EXEMPTIONS_NAME)
+                  if item.tool == "dotnet"}
+    props = (corpus.corpus_root().parent / "containers" / "dotnet" / "analyzers.props").read_text(encoding="utf-8")
+    for rule, (package, name) in _DOTNET_EXEMPTION_PINS.items():
+        pinned = re.search(rf'Include="{re.escape(package)}" Version="([^"]+)"', props)
+        # A new version needs a new probe, and a reason that names the version it tested.
+        assert pinned and f"{name} {pinned.group(1)}" in exemptions[rule].reason, rule
 
 
 def test_each_exemption_of_the_shipped_corpus_holds_for_the_pinned_tools() -> None:

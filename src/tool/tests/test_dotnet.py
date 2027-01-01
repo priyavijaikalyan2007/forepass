@@ -1159,3 +1159,25 @@ def test_the_runner_notes_the_rules_that_the_compiler_inputs_hide_and_reads_only
     # missing, so CS0472 gets no note.
     assert notes == [f"The build configuration of App.csproj lowers or disables analyzer {rule}, so this scan may "
                      "not report all of its findings." for rule in ("CS1717", "CS1718")]
+
+
+def test_each_error_about_the_rule_table_fits_a_summary_line(tmp_path: Path) -> None:
+    from test_report_language import _problems
+
+    log = _log_with([{"id": "CA5351", "defaultConfiguration": {"level": "note"}}])
+    errors = []
+    for action in (lambda: dotnet_sarif.read_rule_defaults("CA5351\tInfo\n"),
+                   lambda: dotnet_sarif.read_rule_defaults(""),
+                   lambda: dotnet_sarif.reported_levels(log, dotnet_sarif.read_rule_defaults(
+                       "CA5351\tInfo\tTrue\nCA5351\tHidden\tTrue\n")),
+                   lambda: dotnet_sarif.reported_levels(
+                       log, dotnet_sarif.read_rule_defaults("CA5351\tWarning\tTrue\n"))):
+        with pytest.raises(base.UnreadableOutput) as caught:
+            action()
+        errors.append(caught.value)
+    # The run summary puts the tool and its status before the message, so each error must leave room for them (#540).
+    result = [base.unreadable("dotnet", "The .NET image's baseline", error) for error in errors]
+    report = tmp_path / "summary.md"
+    report.write_text("\n\n".join(f"- {item.tool_id} ({item.status.name}): {item.message}" for item in result) + "\n",
+                      encoding="utf-8")
+    assert len(errors) == 4 and _problems(report) == []
