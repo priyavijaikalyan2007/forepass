@@ -78,7 +78,7 @@ public static class Secrets
 
     public static object Transform()
     {
-        // ruleid: dotnet:CA5374 ruleid: dotnet:CS0436
+        // ruleid: dotnet:CA5374
         return new XslTransform();
     }
 

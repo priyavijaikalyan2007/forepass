@@ -312,8 +312,9 @@ public sealed class Stored
     public int Value { get; init; }
 }
 
-// ok: dotnet:CA2237
+// ok: dotnet:CA2237 here-ruleid: dotnet:RCS1181
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Record : System.Runtime.Serialization.ISerializable
 {
     public int Value { get; init; }

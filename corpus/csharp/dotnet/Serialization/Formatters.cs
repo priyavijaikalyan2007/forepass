@@ -106,7 +106,7 @@ public static class Formatters
     public static void NetDataContractWrite(Stream stream, object value)
     {
         var serializer = new NetDataContractSerializer();
-        // ok: dotnet:CA2310, dotnet:CA2311 ruleid: dotnet:CS1061
+        // ok: dotnet:CA2310, dotnet:CA2311
         serializer.Serialize(stream, value);
     }
 

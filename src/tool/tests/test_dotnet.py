@@ -536,6 +536,16 @@ def test_a_logic_rule_keeps_the_compiler_level_and_other_compiler_warnings_take_
     assert [f.level for f in findings] == ([level] if level else [])
 
 
+@pytest.mark.parametrize(("rule", "category"), [
+    # A SYSLIB0 ID marks an API that the runtime made obsolete, as CS0618 does for any API (#546).
+    ("SYSLIB0011", "6"), ("SYSLIB0014", "6"), ("CS0618", "6"),
+    # A SYSLIB1 rule comes from a source generator's analyzer, and takes its analyzer's category.
+    ("SYSLIB1045", "8"), ("SYSLIB1099", "19"),
+])
+def test_an_obsolete_runtime_api_is_maintainability(rule: str, category: str) -> None:
+    assert categories.CategoryMap().category_of("dotnet", rule) == category
+
+
 @pytest.mark.parametrize(("settings", "expected"), [
     # By default, a taste rule is dropped and a Hidden rule is a note, per decision D49 (#546).
     ({}, {"CA3001", "CS0168", "RCS1021", "SCS0002"}),
@@ -1194,6 +1204,8 @@ def test_an_analyzer_that_throws_gets_a_note_that_quotes_no_stack_trace(tmp_path
                                    "scan may not report all of its findings."),
     ]
     assert categories.CategoryMap().category_of("dotnet", "dotnet.analyzer-failed") == "1"
+    # The project was not checked in full, so a later run does not read its earlier findings as fixed.
+    assert result.unchecked_paths == frozenset({"/"}) and "An analyzer failed in 1 project(s)" in result.message
 
 
 def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> None:

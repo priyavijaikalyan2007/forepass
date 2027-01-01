@@ -120,7 +120,8 @@ rules in [Logic rules](#logic-rules) are logic correctness, whatever their
 analyzer's category.
 
 A compiler warning about a deprecated API, such as `CS0618`, is
-maintainability. So is a warning about code that nothing uses, such as
+maintainability, and so is a runtime API that .NET made obsolete, such as
+`SYSLIB0011`. So is a warning about code that nothing uses, such as
 `CS0168`, and a warning about a documentation comment, such as `CS1591`. Each
 other compiler warning is logic correctness, such as `CS8602` for a possible
 null dereference.
@@ -192,11 +193,20 @@ only a path from an archive.
 | Value compared to null | `CA2265`, `CS0472`, `RCS1166` |
 | LINQ call | `CA1827`, `CA1829`, `RCS1077` |
 | `StringBuilder.Append` call | `CA1846`, `RCS1197` |
+| A name that `nameof` replaces | `CA1507`, `RCS1015` |
+| A throw that loses the stack trace | `CA2200`, `RCS1044` |
+| A null check that `ThrowIfNull` replaces | `CA1510`, `RCS1255` |
+| An `Any()` that a count replaces | `CA1860`, `RCS1080` |
+| A documentation comment that names no parameter | `CS1572`, `CS1711`, `RCS1263` |
+| A member that nothing uses | `CS0067`, `CS0169`, `CS0414`, `RCS1213` |
 
 Each group keeps one category. So a rule beside a rule of another category stays
 apart, such as `RCS1246`, a maintainability note, beside `CA1826`, a performance
 rule. `RCS1077`, a performance rule, also stays apart from ForePass's Opengrep
 rule for a sort that a second sort discards, which is a logic rule.
+So do `CA1052`
+and `RCS1102` for a class that can be static, since the SDK files `CA1052`
+under design.
 
 ## Logic rules
 
@@ -311,6 +321,9 @@ failure as `AD0001`. ForePass reports each analyzer that failed as a
 `dotnet.analyzer-failed` note on the project file (#549). The note names the
 analyzer and the type of its exception. It never quotes the exception's stack
 trace, which can hold paths of the build.
+
+The run's message names each such project as not checked in full. So a later
+run does not count a finding there as fixed when that finding is missing.
 
 Security Code Scan 5.6.7 fails this way on a controller when the project lacks
 an attribute that its config for `SCS0012` names. An ASP.NET MVC project always

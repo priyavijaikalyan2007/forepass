@@ -44,6 +44,10 @@ namespace System.Runtime.Serialization
 
         // ruleid: dotnet:CS0626 here-ruleid: dotnet:RCS1181
         public extern object Deserialize(Stream stream);
+
+        // A clean case writes data, so the stand-in needs the method (#546). here-ruleid: dotnet:RCS1181
+        // ruleid: dotnet:CS0626
+        public extern void Serialize(Stream stream, object graph);
     }
 }
 

@@ -25,6 +25,7 @@ Created: 2026
 
 - A .NET rule takes its category from its own analyzer's category, as PMD and SpotBugs rules do. Before, each SDK rule outside a short list was code security.
 - The SDK's security rules that are Hidden by default, such as `CA5351`, are notes. Before, the security category ran each as a warning.
+- Six more groups of .NET rules merge at one line, such as `CA1507` and `RCS1015` for a name that `nameof` replaces (#546). A pair whose two rules take different categories stays apart.
 
 ### Fixed
 

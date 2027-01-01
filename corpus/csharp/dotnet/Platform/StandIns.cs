@@ -48,12 +48,3 @@ namespace Microsoft.WindowsAzure.Storage.Blob
     }
 }
 
-namespace System.Xml.Xsl
-{
-    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
-    public sealed class XslTransform
-    {
-        // ruleid: dotnet:CS0824 here-ruleid: dotnet:RCS1181
-        public extern XslTransform();
-    }
-}

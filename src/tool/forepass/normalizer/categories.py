@@ -1006,6 +1006,18 @@ _DOTNET_OVERLAPS = {
     "csharp-linq-call": ("CA1827", "CA1829", "RCS1077"),
     # RCS1197 reports each Append call that another overload makes faster, and CA1846 a Substring that AsSpan replaces.
     "csharp-string-builder-append": ("CA1846", "RCS1197"),
+    # RCS1015 reports each name that nameof replaces, and CA1507 only a name that is an argument of an exception (#546).
+    "csharp-nameof": ("CA1507", "RCS1015"),
+    # CA2200 reports a catch variable that is thrown again, and RCS1044 each throw that drops the original exception.
+    "csharp-rethrow": ("CA2200", "RCS1044"),
+    # RCS1255 reports each null check that ArgumentNullException.ThrowIfNull replaces, and CA1510 one that throws it.
+    "csharp-throw-if-null": ("CA1510", "RCS1255"),
+    # RCS1080 reports an Any() that a Count or Length property replaces, and CA1860 an Any() on any such collection.
+    "csharp-count-property": ("CA1860", "RCS1080"),
+    # RCS1263 reports each documentation element that names no parameter, and CS1572 and CS1711 the compiler's view.
+    "csharp-doc-invalid-reference": ("CS1572", "CS1711", "RCS1263"),
+    # RCS1213 reports each private member that nothing uses, and the compiler a field, an assigned field, or an event.
+    "csharp-unused-member": ("CS0067", "CS0169", "CS0414", "RCS1213"),
 }
 
 

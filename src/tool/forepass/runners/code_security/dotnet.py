@@ -40,7 +40,7 @@ import os
 import posixpath
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from forepass.core import container, process, sarif, tool_lock
@@ -276,6 +276,11 @@ class DotnetRunner:
             message += (f" The analyzers did not run in full in {len(check.not_run)} project(s), so this scan did not"
                         f" check them: {', '.join(check.not_run[:5])}.")
             unchecked |= {_folder_of(project) for project in check.not_run}
+        if check.failed:
+            # A project where an analyzer failed was not checked in full, so its earlier findings are not fixed (#549).
+            message += (f" An analyzer failed in {len(check.failed)} project(s), so this scan did not check them in"
+                        f" full: {', '.join(check.failed[:5])}.")
+            unchecked |= {_folder_of(project) for project in check.failed}
         no_log = [project for project in projects or [] if project not in check.logged
                   and not any(_under(project, folder) for folder in unchecked)]
         if no_log:
@@ -487,11 +492,13 @@ class _LogCheck:
         notes: One note for each rule that a project's configuration hid, which no static note already names.
         not_run: Each project whose log lacks a rule that the baseline reports, so its analyzers did not run in full.
         logged: Each project that wrote a log.
+        failed: Each project where an analyzer threw an exception, so its findings can be missing (#549).
     """
 
     notes: list[sarif.Finding]
     not_run: list[str]
     logged: frozenset[str]
+    failed: list[str] = field(default_factory=list)
 
 
 def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
@@ -508,6 +515,7 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
     notes: dict[tuple[str, str], sarif.Finding] = {}
     not_run: set[str] = set()
     logged: set[str] = set()
+    failed: set[str] = set()
     read = _build_file_reader(out_dir.parent)
     for path, project in dotnet_sarif.logs_with_projects(out_dir, target) if out_dir.is_dir() else []:
         if project is None:
@@ -524,6 +532,7 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
         for failure in failures:
             # An analyzer that threw stops for a symbol or the whole project, so its findings can be missing (#549).
             notes[(f"AD0001:{failure}", project)] = _failure_note(failure, project)
+            failed.add(project)
         if project.endswith(".csproj"):
             missing = set(baseline.levels) - evidence.descriptors
         else:
@@ -544,7 +553,8 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
         for rule in sorted((evidence.hidden & set(baseline.levels)) | lowered | compiler):
             if not _statically_noted(rule, project, static_notes):
                 notes[(rule, project)] = _hidden_note(rule, project)
-    return _LogCheck(notes=list(notes.values()), not_run=sorted(not_run), logged=frozenset(logged))
+    return _LogCheck(notes=list(notes.values()), not_run=sorted(not_run), logged=frozenset(logged),
+                     failed=sorted(failed))
 
 
 # The most of a file of the build that the reader of the compiler's inputs reads.
