@@ -877,23 +877,22 @@ _OPENGREP_OVERLAPS = {
 }
 
 
-# The .NET security rules of the SDK and of Security Code Scan that report one issue (#298). Each pair follows
-# untrusted data to one kind of sink, so a suppression of either covers both. The C# corpus shows each pair at one
-# line. CA2100 stays apart, since it reports each SQL command whose text is not constant, with or without a taint.
-_DOTNET_TWINS = {
-    "csharp-sql-injection": ("CA3001", "SCS0002"),
+# The .NET rules of different analyzers that report one line with a wider or narrower scope (#298). The merged view
+# counts the line once, but a suppression of one never covers another, since no pair's scopes match exactly. The SDK
+# and Security Code Scan each follow untrusted data with their own sources, sinks, and sanitizers. Each group keeps
+# one category. A rule beside a rule of another category stays apart, such as RCS1077 beside CA1827, or beside
+# ForePass's Opengrep rule forepass.logic.csharp.orderby-discards-sort.
+_DOTNET_OVERLAPS = {
+    # CA2100 reports each SQL command whose text is not constant, with or without a taint.
+    "csharp-sql-injection": ("CA2100", "CA3001", "SCS0002"),
     "csharp-xss": ("CA3002", "SCS0029"),
-    "csharp-path-injection": ("CA3003", "SCS0018"),
+    # SCS0018 follows a path to each file sink, which CA3003, CA3011 for a DLL, and CA5389 for an archive split.
+    "csharp-path-injection": ("CA3003", "CA3011", "CA5389", "SCS0018"),
     "csharp-command-injection": ("CA3006", "SCS0001"),
     "csharp-open-redirect": ("CA3007", "SCS0027"),
     "csharp-xpath-injection": ("CA3008", "SCS0003"),
-    # Both report each use of System.Random.
+    # SCS0005 reports only Next, NextBytes, and NextDouble of System.Random, and CA5394 each of its methods.
     "csharp-insecure-random": ("CA5394", "SCS0005"),
-}
-
-# The .NET security rules of the SDK and of Security Code Scan that report one line with a wider or narrower scope
-# (#298). The merged view counts the line once, but a suppression of one never covers another.
-_DOTNET_OVERLAPS = {
     # CA5350 and CA5351 split the algorithms by weak and broken, and SCS0006 and SCS0010 by hash and cipher.
     "csharp-weak-crypto": ("CA5350", "CA5351", "SCS0006", "SCS0010"),
     # SCS0026 follows a distinguished name and SCS0031 a filter, and CA3005 both.
@@ -907,6 +906,12 @@ _DOTNET_OVERLAPS = {
     "csharp-xslt-script": ("CA3076", "SCS0011"),
     # CA2326 reports the setting TypeNameHandling, and SCS0028 untrusted data that reaches a deserializer.
     "csharp-deserialization": ("CA2326", "SCS0028"),
+    # CA2351 reports each DataSet.ReadXml call outside generated GUI code, and CA5366 asks for an XmlReader there.
+    "csharp-dataset-read-xml": ("CA2351", "CA5366"),
+    # RCS1215 reports each expression that is always true or false, and CA2242 a test against NaN alone.
+    "csharp-constant-comparison": ("CA2242", "RCS1215"),
+    # RCS1166 and CS0472 report a value type compared to null, and CA2265 a span compared to null or default.
+    "csharp-value-compared-to-null": ("CA2265", "CS0472", "RCS1166"),
 }
 
 
@@ -962,7 +967,7 @@ SAME_ISSUE_RULES = {
         for rule in ("layer-violation", "forbidden-dependency", "component-cycle")
     },
     **{rule: key for key, rules in _OPENGREP_OVERLAPS.items() for rule in rules},
-    **{rule: key for key, rules in {**_DOTNET_TWINS, **_DOTNET_OVERLAPS}.items() for rule in rules},
+    **{rule: key for key, rules in _DOTNET_OVERLAPS.items() for rule in rules},
 }
 
 # The djLint template rules that find a defect, for row T19-01. Its other rules are style.

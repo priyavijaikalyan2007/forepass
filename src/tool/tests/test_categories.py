@@ -201,3 +201,17 @@ def test_a_forepass_logic_rule_is_category_19() -> None:
     assert "forepass.logic.csharp.orderby-discards-sort" in logic
     assert {category_map.category_of("opengrep", rule) for rule in logic} == {"19"}
     assert category_map.category_of("opengrep", "forepass.python.dangerous-eval") == "1"
+
+
+def test_each_group_of_dotnet_rules_keeps_one_category_and_no_rule_covers_another() -> None:
+    category_map = categories.CategoryMap()
+    by_key: dict[str, set[str | None]] = {}
+    for rule_id, key in categories.SAME_ISSUE_RULES.items():
+        if key.startswith("csharp-"):
+            by_key.setdefault(key, set()).add(category_map.category_of("dotnet", rule_id))
+    # The merged view takes one member's category, so a group of two categories would depend on order (#298).
+    assert len(by_key) == 17
+    assert {key: found for key, found in by_key.items() if len(found) != 1 or None in found} == {}
+    # No two .NET rules report exactly one issue, so a suppression of one never covers another.
+    dotnet_rules = [rule for rule, key in categories.SAME_ISSUE_RULES.items() if key.startswith("csharp-")]
+    assert all(categories.twin_key(rule) == rule for rule in dotnet_rules)

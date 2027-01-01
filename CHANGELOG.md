@@ -16,7 +16,7 @@ Created: 2026
 ### Added
 
 - The C# corpus has a defective case and a clean case for each rule that the .NET image enables (#298). These are the SDK's CA rules, Security Code Scan, and Roslynator. It also covers the Opengrep rule for C#, the notes for hidden rules and generated code, and ForePass's suppression rules.
-- Seven pairs of .NET security rules are twins, and seven groups merge at one line (#298). A suppression of a twin, such as `CA3001` or `SCS0002`, covers both.
+- Seventeen groups of .NET rules from different analyzers merge at one line (#298). A suppression of one rule, such as `SCS0018`, covers only that rule, since no two rules have exactly one scope.
 - `corpus/exemptions.toml` exempts four .NET rules that cannot fire in the image (#298). CA3075 and CA3077 register only for the .NET Framework. SCS0000 needs a setting that ForePass does not enable, and RCS1200 never fires on the .NET 10 SDK.
 
 ### Fixed

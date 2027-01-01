@@ -116,34 +116,38 @@ complete. A project whose restore or build failed is named as not checked, so an
 earlier finding in it is not reported as fixed. When one log does not parse, its
 project counts as not checked.
 
-## Rules that report one issue
+## Rules that report one line
 
-The SDK's security rules and Security Code Scan often report one line. Some
-pairs follow untrusted data to one kind of sink, so they are twins. A
-suppression or an accepted risk of either covers both.
+Two analyzers often report one line with a wider or narrower scope. The merged
+view counts the line once and names each rule. A suppression or an accepted risk
+of one rule covers only that rule, since no two rules here have exactly one
+scope. For example, `SCS0018` reports any path that reaches a file, and `CA5389`
+only a path from an archive.
 
 | Issue | Rules |
 |---|---|
-| SQL injection | `CA3001`, `SCS0002` |
+| SQL injection | `CA2100`, `CA3001`, `SCS0002` |
 | Cross-site scripting | `CA3002`, `SCS0029` |
-| File path injection | `CA3003`, `SCS0018` |
+| File path injection | `CA3003`, `CA3011`, `CA5389`, `SCS0018` |
 | Command injection | `CA3006`, `SCS0001` |
 | Open redirect | `CA3007`, `SCS0027` |
 | XPath injection | `CA3008`, `SCS0003` |
 | Insecure randomness | `CA5394`, `SCS0005` |
+| Weak cryptography | `CA5350`, `CA5351`, `SCS0006`, `SCS0010` |
+| LDAP injection | `CA3005`, `SCS0026`, `SCS0031` |
+| Cipher mode | `CA5358`, `SCS0013` |
+| Certificate validation | `CA5359`, `SCS0004` |
+| Request forgery | `CA5391`, `SCS0016` |
+| XSLT script | `CA3076`, `SCS0011` |
+| Deserialization | `CA2326`, `SCS0028` |
+| `DataSet.ReadXml` | `CA2351`, `CA5366` |
+| Constant comparison | `CA2242`, `RCS1215` |
+| Value compared to null | `CA2265`, `CS0472`, `RCS1166` |
 
-Other pairs report one line with a wider or narrower scope. The merged view
-counts the line once, but a suppression of one rule covers only that rule. These
-are weak cryptography (`CA5350`, `CA5351`, `SCS0006`, `SCS0010`), LDAP injection
-(`CA3005`, `SCS0026`, `SCS0031`), and cipher modes (`CA5358`, `SCS0013`). They
-also cover certificate validation (`CA5359`, `SCS0004`), request forgery
-(`CA5391`, `SCS0016`), XSLT scripts (`CA3076`, `SCS0011`), and deserialization
-(`CA2326`, `SCS0028`).
-
-`CA2100` stays apart, since it reports each SQL command whose text is not
-constant. A Roslynator rule also stays apart from a CA rule at the same line,
-such as `RCS1077` beside `CA1827`. The Roslynator rules are maintainability
-notes with a wider scope, and the CA rules are performance or logic rules.
+Each group keeps one category. So a rule beside a rule of another category stays
+apart, such as `RCS1077`, a maintainability note, beside `CA1827`, a performance
+rule. `RCS1077` also stays apart from ForePass's Opengrep rule for a sort that a
+second sort discards, which is a logic rule.
 
 ## Logic rules
 
