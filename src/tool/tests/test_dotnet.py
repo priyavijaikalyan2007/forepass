@@ -1173,6 +1173,29 @@ def test_a_rule_that_a_project_lowers_gets_a_note_even_when_it_hides_no_finding(
                                      "this scan may not report all of its findings.")]
 
 
+def test_an_analyzer_that_throws_gets_a_note_that_quotes_no_stack_trace(tmp_path: Path) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    crash = ("Analyzer 'SecurityCodeScan.Analyzers.AthorizationAttributeDiagnosticAnalyzer' threw an exception of type "
+             "'System.NullReferenceException' with message 'Object reference not set to an instance of an object.'."
+             "\nException occurred with following context:\nCompilation: App\n   at /work/src/Secret.cs:line 4")
+    # The compiler writes AD0001 once for each symbol where an analyzer threw, with no location (#549).
+    log["runs"][0]["results"] = [
+        {"ruleId": "AD0001", "level": "warning", "message": {"text": crash}},
+        {"ruleId": "AD0001", "level": "warning", "message": {"text": crash}},
+        {"ruleId": "AD0001", "level": "warning", "message": {"text": "Something else went wrong."}},
+    ]
+    result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
+    # Two results of one analyzer give one note, and a message of another form names no analyzer.
+    assert sorted((item["ruleId"], item["message"]["text"]) for item in result.sarif["runs"][0]["results"]) == [
+        ("dotnet.analyzer-failed", "An analyzer failed with an exception while it checked App.csproj, so this scan "
+                                   "may not report all of its findings."),
+        ("dotnet.analyzer-failed", "Analyzer SecurityCodeScan.Analyzers.AthorizationAttributeDiagnosticAnalyzer "
+                                   "failed with System.NullReferenceException while it checked App.csproj, so this "
+                                   "scan may not report all of its findings."),
+    ]
+    assert categories.CategoryMap().category_of("dotnet", "dotnet.analyzer-failed") == "1"
+
+
 def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> None:
     files = {
         "/work/src/P/r.ruleset": "<RuleSet><Include Path='base.ruleset' Action='Default' />"

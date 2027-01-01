@@ -9,6 +9,8 @@ Created: 2026
 
 <!-- The cases of the .NET rules for web frameworks: cookies, forgery, validation, and tokens (#298). -->
 <!-- file-ruleid: dotnet:CA1014 -->
+<!-- The stand-ins hold each attribute that SCS0012's config names, so no analyzer throws.
+     file-ok: dotnet:dotnet.analyzer-failed -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

@@ -10,6 +10,8 @@ Created: 2026
 <!-- The cases of Roslynator's rules for documentation comments, which the compiler reads only with a
      documentation file (#298). -->
 <!-- file-ruleid: dotnet:CA1014 -->
+<!-- The project writes its documentation file and includes no XML, so the compiler reports no included file.
+     file-ok: dotnet:CS1592 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

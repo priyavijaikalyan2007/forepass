@@ -1707,9 +1707,9 @@ def _dotnet_category(rule_id: str) -> str | None:
         return _LOGIC
     if rule_id in DOTNET_DISPOSE_RULES or rule_id in DOTNET_ROSLYNATOR_PERFORMANCE_RULES:
         return _PERFORMANCE
-    if rule_id in ("dotnet.analyzer-disabled", "dotnet.generated-code"):
-        # A disabled-rule finding reports a rule that the target turned off, and a generated-code finding reports
-        # code that an analyzer skipped.
+    if rule_id in ("dotnet.analyzer-disabled", "dotnet.analyzer-failed", "dotnet.generated-code"):
+        # A disabled-rule finding reports a rule that the target turned off, a failed-analyzer finding reports an
+        # analyzer that threw (#549), and a generated-code finding reports code that an analyzer skipped.
         return _CODE_SECURITY
     if _COMPILER_WARNING.fullmatch(rule_id):
         return _MAINTAINABILITY if rule_id in DOTNET_COMPILER_MAINTAINABILITY else _LOGIC

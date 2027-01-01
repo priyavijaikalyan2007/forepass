@@ -154,6 +154,9 @@ OWN_REMEDIES: dict[str, str] = {
         "Check that each entry of the file still holds. Otherwise remove the entry and fix the finding that it hides.",
     "dotnet.analyzer-disabled":
         "Enable the analyzer again, or record the reason for the choice in the accepted-risk register.",
+    "dotnet.analyzer-failed":
+        "Read the build's SARIF log for the analyzer's exception. Report it to the analyzer's authors, and check the "
+        "project by hand for the rules of that analyzer until a fixed version is pinned.",
     "dotnet.generated-code":
         "Remove the marker from code that a person writes, so the analyzers check it, or keep it on code that a tool "
         "writes.",

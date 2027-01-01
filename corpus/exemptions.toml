@@ -61,3 +61,12 @@ reason = """In earlier probes under LangVersion 12 and latest, Roslynator 5.0.1 
 the example in its own documentation. A probe of items.OrderBy(...).OrderBy(...) under \
 the default LangVersion got RCS1077 and no RCS1200. The Opengrep rule forepass.logic.csharp.orderby-discards-sort \
 checks the same defect. Tested on 1 January 2027."""
+
+[[exemption]]
+tool = "dotnet"
+rule = "CA2226"
+version = "10.0"
+reason = """CA2226 reports an operator such as == that has no partner such as !=. The C# compiler refuses such a \
+type with CS0216, and the Visual Basic compiler refuses it with BC33033, so no build that completes has one. The \
+authors of the .NET 10 SDK mark the rule CandidateForRemoval for that reason. A probe of one C# and one Visual \
+Basic type with a lone == and < got the two compiler errors and no CA2226. Tested on 2 January 2027."""

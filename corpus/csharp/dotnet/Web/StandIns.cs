@@ -79,9 +79,20 @@ namespace System.Web.Mvc
     // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class ValidateAntiForgeryTokenAttribute : Attribute;
 
+    // MVC's AuthorizeAttribute is an authorization filter, which SCS0012 reads (#546). here-ruleid: dotnet:RCS1181
+    // The analyzer also looks up each attribute that its config excludes, and it throws when one is missing (#549).
+    // ruleid: dotnet:CA1018, dotnet:RCS1060, dotnet:RCS1203, dotnet:RCS1223
+    public sealed class ChildActionOnlyAttribute : Attribute;
+
+    // ruleid: dotnet:CA1018, dotnet:RCS1060, dotnet:RCS1203, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
+    public sealed class RequireHttpsAttribute : Attribute;
+
+    // ruleid: dotnet:CA1040, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
+    public interface IAuthorizationFilter;
+
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
     // ruleid: dotnet:RCS1060, dotnet:RCS1223
-    public sealed class AuthorizeAttribute : Attribute;
+    public sealed class AuthorizeAttribute : Attribute, IAuthorizationFilter;
 
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
     // ruleid: dotnet:RCS1060, dotnet:RCS1223

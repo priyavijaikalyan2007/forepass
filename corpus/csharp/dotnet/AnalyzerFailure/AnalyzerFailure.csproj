@@ -1,0 +1,19 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: d120c90e-d8ad-48a4-b1f2-2a29993798db
+Created: 2027
+-->
+
+<!-- The case of the note for an analyzer that throws an exception (#549). Security Code Scan 5.6.7 throws on each
+     controller when a project lacks an attribute that its config for SCS0012 names. -->
+<!-- file-ruleid: dotnet:dotnet.analyzer-failed -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>

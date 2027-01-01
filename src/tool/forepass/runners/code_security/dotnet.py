@@ -517,9 +517,13 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             text = path.read_text(encoding="utf-8")
             evidence = dotnet_sarif.log_evidence(text)
             levels = dotnet_sarif.reported_levels(text, baseline.defaults, known_only=True)
+            failures = dotnet_sarif.analyzer_failures(text)
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             # The converter already names an unreadable log as not checked.
             continue
+        for failure in failures:
+            # An analyzer that threw stops for a symbol or the whole project, so its findings can be missing (#549).
+            notes[(f"AD0001:{failure}", project)] = _failure_note(failure, project)
         if project.endswith(".csproj"):
             missing = set(baseline.levels) - evidence.descriptors
         else:
@@ -609,6 +613,27 @@ def _hidden_note(rule: str, project: str) -> sarif.Finding:
         start_line=None,
         level="note",
         fingerprint_key=f"{rule}:{project}",
+    )
+
+
+def _failure_note(failure: tuple[str, str] | None, project: str) -> sarif.Finding:
+    """Builds a note that records an analyzer that threw an exception while it checked a project (#549).
+
+    The note names the analyzer and the type of its exception, and never the exception's message or stack trace.
+    """
+    if failure is None:
+        message = (f"An analyzer failed with an exception while it checked {project}, so this scan may not report all"
+                   " of its findings.")
+    else:
+        message = (f"Analyzer {failure[0]} failed with {failure[1]} while it checked {project}, so this scan may not"
+                   " report all of its findings.")
+    return sarif.Finding(
+        rule_id=dotnet_suppressions.FAILED_RULE_ID,
+        message=message,
+        uri=project,
+        start_line=None,
+        level="note",
+        fingerprint_key=f"{failure[0] if failure else 'analyzer'}:{project}",
     )
 
 

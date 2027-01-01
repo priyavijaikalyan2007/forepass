@@ -29,7 +29,7 @@ public static class Elements
     /// <param name="value">The value.</param>
     /// <returns>The value.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    // ok: dotnet:RCS1140
+    // ok: dotnet:RCS1140, dotnet:RCS1141
     public static int Verify(int value) => value < 0 ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
 
     /// <summary>Returns the default of a type.</summary> here-ruleid: dotnet:RCS1142

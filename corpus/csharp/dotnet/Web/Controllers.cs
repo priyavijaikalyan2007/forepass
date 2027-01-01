@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Corpus.Web;
 
-// ruleid: dotnet:RCS1223 here-ruleid: dotnet:RCS1181
+// ruleid: dotnet:RCS1223 here-ruleid: dotnet:RCS1181 ruleid: dotnet:RCS1060
 public class OrdersController : Controller
 {
     [HttpPost]
@@ -33,4 +33,14 @@ public class OrdersController : Controller
     [HttpGet]
     // ok: dotnet:CA5395 ruleid: dotnet:SCS0012
     public IActionResult Show(string item) => Ok(item);
+}
+
+// An ASP.NET Core authorization attribute on the class covers each action. here-ruleid: dotnet:RCS1181
+[Microsoft.AspNetCore.Authorization.Authorize]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
+public class AccountsController : ControllerBase
+{
+    [HttpGet]
+    // ok: dotnet:SCS0012
+    public IActionResult Balance() => Ok(0);
 }

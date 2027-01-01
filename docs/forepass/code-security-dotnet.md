@@ -299,6 +299,23 @@ project, since the analyzers read only C# and Visual Basic. Roslynator reads
 only C#, so a Visual Basic project needs only the Security Code Scan rules and
 some CA rules.
 
+ForePass builds only project files. The .NET 10 SDK can also run a C# file with
+no project, a file-based program, with `dotnet run app.cs`. ForePass does not
+build such a file yet, so no analyzer checks it (#548).
+
+## Analyzers that fail
+
+An analyzer can throw an exception while it checks a project. It then stops for
+that code, so some of its findings can be missing. The compiler logs each such
+failure as `AD0001`. ForePass reports each analyzer that failed as a
+`dotnet.analyzer-failed` note on the project file (#549). The note names the
+analyzer and the type of its exception. It never quotes the exception's stack
+trace, which can hold paths of the build.
+
+Security Code Scan 5.6.7 fails this way on a controller when the project lacks
+an attribute that its config for `SCS0012` names. An ASP.NET MVC project always
+has them, but a project with stand-in types can lack one.
+
 The build runs the target's own code. So ForePass shows the settings that hide
 findings, but it cannot make a hostile build honest.
 

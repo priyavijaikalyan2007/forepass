@@ -42,6 +42,8 @@ from forepass.runners import exclusions
 
 DISABLED_RULE_ID = "dotnet.analyzer-disabled"
 GENERATED_RULE_ID = "dotnet.generated-code"
+# The note for an analyzer that threw an exception during a build, which the compiler logs as AD0001 (#549).
+FAILED_RULE_ID = "dotnet.analyzer-failed"
 
 _CATEGORY_MAP = categories.CategoryMap()
 

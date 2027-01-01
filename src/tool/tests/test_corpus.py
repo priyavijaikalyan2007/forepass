@@ -388,8 +388,8 @@ def test_the_dotnet_inventory_builds_a_stub_offline_and_reads_its_rules() -> Non
     # RCS1005 is Hidden by default, which the log writes as "note", and the build never reports it (#540).
     # Each compiler warning that ForePass names counts too, since the log has no descriptor for one (#546).
     assert inventory("csharp", "dotnet") == frozenset(
-        {"CA5351", "CS0472", "CS1717", "CS1718", "dotnet.analyzer-disabled", "dotnet.generated-code",
-         *categories.DOTNET_COMPILER_MAINTAINABILITY})
+        {"CA5351", "CS0472", "CS1717", "CS1718", "dotnet.analyzer-disabled", "dotnet.analyzer-failed",
+         "dotnet.generated-code", *categories.DOTNET_COMPILER_MAINTAINABILITY})
     # The build runs as under the grant "offline": with the network off for the restore too (#537).
     assert [call[call.index("--network") + 1] for call in build.calls] == ["none", "none", "none"]
     assert inventory("python", "dotnet") == frozenset()

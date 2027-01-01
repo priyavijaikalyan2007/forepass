@@ -287,6 +287,32 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
     return reported
 
 
+# The start of the compiler's message for AD0001. The rest holds the exception's stack trace, which ForePass never
+# quotes. A .NET type name holds only these characters.
+_ANALYZER_FAILURE = re.compile(r"Analyzer '([\w.+`]{1,200})' threw an exception of type '([\w.+`]{1,200})'")
+
+
+def analyzer_failures(text: str) -> list[tuple[str, str] | None]:
+    """Returns each analyzer that threw an exception during a build, with the type of the exception (#549).
+
+    The compiler logs each failure as AD0001, once for each symbol where the analyzer threw. An entry is None when
+    the message does not name the analyzer in the form that the compiler writes.
+
+    Raises:
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
+    """
+    failures: list[tuple[str, str] | None] = []
+    for run in sarif_input.read_runs(text, _LABEL):
+        results = run.get("results")
+        for result in results if isinstance(results, list) else []:
+            if not isinstance(result, dict) or result.get("ruleId") != "AD0001":
+                continue
+            message = result.get("message")
+            match = _ANALYZER_FAILURE.match(str(message.get("text", "")) if isinstance(message, dict) else "")
+            failures.append((match.group(1), match.group(2)) if match else None)
+    return failures
+
+
 @dataclass(frozen=True)
 class LogEvidence:
     """What one project's log shows about the analyzers that ran on it (#541).

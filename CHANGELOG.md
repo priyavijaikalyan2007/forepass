@@ -19,6 +19,7 @@ Created: 2026
 - Each C# compiler warning is reported, and the image runs each warning wave. A project that sets a lower `WarningLevel` gets a note.
 - The settings `hidden_rules` and `taste_rules` decide whether the report shows Hidden rules and style and naming rules. By default, it shows Hidden rules as notes and omits style and naming rules.
 - `scripts/refresh_dotnet_rules.py` writes `data/dotnet-rules.tsv` and the image's global config from the image, and an image test checks the list against the image.
+- The C# corpus has a defective case and a clean case for each .NET rule that now runs (#546). New projects hold the rules that need a special build, such as an application, a code metrics file, the runtime's interop generators, or Visual Basic. `corpus/exemptions.toml` exempts CA2226, since no build that completes can hold its defect.
 
 ### Changed
 
@@ -28,6 +29,8 @@ Created: 2026
 ### Fixed
 
 - An Info rule that is off by default, which a configuration enables, counts as reported. Before, ForePass read it as Hidden.
+- A rule that two analyzers describe, such as `SYSLIB1061` in a project that allows unsafe code, is read at the higher of its two levels. Before, the later description won, so ForePass noted an error rule as lowered by the project.
+- A .NET analyzer that throws an exception gets a `dotnet.analyzer-failed` note that names it (#549). Before, ForePass dropped the compiler's `AD0001` result, so the analyzer's missing findings went unreported.
 
 ## 2027-01-01
 

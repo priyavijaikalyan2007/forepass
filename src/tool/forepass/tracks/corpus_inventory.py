@@ -226,7 +226,7 @@ class Inventory:
                 return None
             try:
                 return dotnet_sarif.enabled_rules(logs[0].read_text(encoding="utf-8"), defaults) | {
-                    "dotnet.analyzer-disabled", "dotnet.generated-code"}
+                    "dotnet.analyzer-disabled", "dotnet.analyzer-failed", "dotnet.generated-code"}
             except base.UnreadableOutput:
                 return None
 
