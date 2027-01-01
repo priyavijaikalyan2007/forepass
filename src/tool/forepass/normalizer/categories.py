@@ -877,6 +877,39 @@ _OPENGREP_OVERLAPS = {
 }
 
 
+# The .NET security rules of the SDK and of Security Code Scan that report one issue (#298). Each pair follows
+# untrusted data to one kind of sink, so a suppression of either covers both. The C# corpus shows each pair at one
+# line. CA2100 stays apart, since it reports each SQL command whose text is not constant, with or without a taint.
+_DOTNET_TWINS = {
+    "csharp-sql-injection": ("CA3001", "SCS0002"),
+    "csharp-xss": ("CA3002", "SCS0029"),
+    "csharp-path-injection": ("CA3003", "SCS0018"),
+    "csharp-command-injection": ("CA3006", "SCS0001"),
+    "csharp-open-redirect": ("CA3007", "SCS0027"),
+    "csharp-xpath-injection": ("CA3008", "SCS0003"),
+    # Both report each use of System.Random.
+    "csharp-insecure-random": ("CA5394", "SCS0005"),
+}
+
+# The .NET security rules of the SDK and of Security Code Scan that report one line with a wider or narrower scope
+# (#298). The merged view counts the line once, but a suppression of one never covers another.
+_DOTNET_OVERLAPS = {
+    # CA5350 and CA5351 split the algorithms by weak and broken, and SCS0006 and SCS0010 by hash and cipher.
+    "csharp-weak-crypto": ("CA5350", "CA5351", "SCS0006", "SCS0010"),
+    # SCS0026 follows a distinguished name and SCS0031 a filter, and CA3005 both.
+    "csharp-ldap-injection": ("CA3005", "SCS0026", "SCS0031"),
+    "csharp-cipher-mode": ("CA5358", "SCS0013"),
+    # CA5359 reports a callback that always returns true, and SCS0004 each callback that disables the check.
+    "csharp-certificate-validation": ("CA5359", "SCS0004"),
+    # CA5391 reads ASP.NET Core MVC controllers, and SCS0016 each controller method without the token attribute.
+    "csharp-csrf": ("CA5391", "SCS0016"),
+    # CA3076 needs insecure settings and an insecure resolver, and SCS0011 reports the settings alone.
+    "csharp-xslt-script": ("CA3076", "SCS0011"),
+    # CA2326 reports the setting TypeNameHandling, and SCS0028 untrusted data that reaches a deserializer.
+    "csharp-deserialization": ("CA2326", "SCS0028"),
+}
+
+
 # "plpgsql_check.column-does-not-exist". The rest of the identifier is the
 # tool's message with each quoted name taken out.
 # Rules of different tools that report the same issue. Each tool runs its own
@@ -929,6 +962,7 @@ SAME_ISSUE_RULES = {
         for rule in ("layer-violation", "forbidden-dependency", "component-cycle")
     },
     **{rule: key for key, rules in _OPENGREP_OVERLAPS.items() for rule in rules},
+    **{rule: key for key, rules in {**_DOTNET_TWINS, **_DOTNET_OVERLAPS}.items() for rule in rules},
 }
 
 # The djLint template rules that find a defect, for row T19-01. Its other rules are style.
@@ -941,7 +975,7 @@ DJLINT_DEFECT_RULES = frozenset({"T027", "T034", "T038", "T039", "T040", "T041",
 MERGE_ONLY_ISSUES = frozenset(
     {
         "template-does-not-compile", *_SPOTBUGS_PMD_OVERLAPS, *_SPOTBUGS_ERRORPRONE_OVERLAPS, *_OPENGREP_OVERLAPS,
-        *_INFER_PARTNERS,
+        *_INFER_PARTNERS, *_DOTNET_OVERLAPS,
     }
 )
 

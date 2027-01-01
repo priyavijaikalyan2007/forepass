@@ -112,6 +112,19 @@ def test_merged_collapses_cross_tool_duplicates() -> None:
     assert merged[0].tools == ("gitleaks", "trufflehog")
 
 
+def test_the_dotnet_rules_of_one_issue_merge_and_only_twins_share_a_suppression() -> None:
+    findings = [_finding(rule, "Db.cs", rule) for rule in ("CA3001", "SCS0002", "CA2100", "CA5351", "SCS0006")]
+    merged = normalizer.normalize([_result(findings, tool="dotnet")]).merged()
+    # The SDK and Security Code Scan follow one taint to one sink, and CA2100 reports any SQL text that is not
+    # constant, so it stays apart (#298).
+    assert sorted(item.rule_ids for item in merged) == [("CA2100",), ("CA3001", "SCS0002"), ("CA5351", "SCS0006")]
+    # A suppression of one twin covers the other, and one of an overlap covers only itself.
+    suppressed = normalizer.normalize([_result(findings, tool="dotnet")],
+                                      suppressions=[normalizer.Suppression(rule="SCS0002"),
+                                                    normalizer.Suppression(rule="SCS0006")])
+    assert sorted(item.rule_id for item in suppressed.findings) == ["CA2100", "CA5351"]
+
+
 def test_merged_keeps_distinct_rules_separate() -> None:
     aws = _result([_finding("secret.aws", "f.py", "A")], tool="t1")
     gcp = _result([_finding("secret.gcp", "f.py", "B")], tool="t2")

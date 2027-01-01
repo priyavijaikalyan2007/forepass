@@ -116,6 +116,35 @@ complete. A project whose restore or build failed is named as not checked, so an
 earlier finding in it is not reported as fixed. When one log does not parse, its
 project counts as not checked.
 
+## Rules that report one issue
+
+The SDK's security rules and Security Code Scan often report one line. Some
+pairs follow untrusted data to one kind of sink, so they are twins. A
+suppression or an accepted risk of either covers both.
+
+| Issue | Rules |
+|---|---|
+| SQL injection | `CA3001`, `SCS0002` |
+| Cross-site scripting | `CA3002`, `SCS0029` |
+| File path injection | `CA3003`, `SCS0018` |
+| Command injection | `CA3006`, `SCS0001` |
+| Open redirect | `CA3007`, `SCS0027` |
+| XPath injection | `CA3008`, `SCS0003` |
+| Insecure randomness | `CA5394`, `SCS0005` |
+
+Other pairs report one line with a wider or narrower scope. The merged view
+counts the line once, but a suppression of one rule covers only that rule. These
+are weak cryptography (`CA5350`, `CA5351`, `SCS0006`, `SCS0010`), LDAP injection
+(`CA3005`, `SCS0026`, `SCS0031`), and cipher modes (`CA5358`, `SCS0013`). They
+also cover certificate validation (`CA5359`, `SCS0004`), request forgery
+(`CA5391`, `SCS0016`), XSLT scripts (`CA3076`, `SCS0011`), and deserialization
+(`CA2326`, `SCS0028`).
+
+`CA2100` stays apart, since it reports each SQL command whose text is not
+constant. A Roslynator rule also stays apart from a CA rule at the same line,
+such as `RCS1077` beside `CA1827`. The Roslynator rules are maintainability
+notes with a wider scope, and the CA rules are performance or logic rules.
+
 ## Logic rules
 
 The runner also reports the rules that find a likely logic defect, for
