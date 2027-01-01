@@ -84,9 +84,13 @@ documentation.
   `CA5xxx` cryptography rules. The security category is set to run in full, so
   rules that are off by default still run.
 - Security Code Scan, whose rules carry the `SCS` prefix.
-- Roslynator, whose rules carry the `RCS` prefix. These are code quality, not
-  security, so the runner reports them at the note level, and they never fail a
-  run on their own. Roslynator gives some rules the default severity Hidden,
+- Roslynator, whose rules carry the `RCS` prefix. Most are in the
+  maintainability category, so the runner reports them as notes. Eight are in
+  the performance category, such as `RCS1077`, since Roslynator's authors filed
+  them there up to release 4.3.0. Some find a likely logic defect, such as
+  `RCS1215`, and are in the logic category.
+
+  Roslynator gives some rules the default severity Hidden,
   such as `RCS1005`. A build never reports a Hidden rule, so ForePass does not
   report these rules.
 - The built-in .NET performance rules, in the `CA18xx` range, such as `CA1822`
@@ -98,7 +102,7 @@ documentation.
   performance and resource category, so they are reported at the note level,
   and they never fail a run.
 
-The setting `note_categories` can keep the compiler's level for two categories. The maintainability category (6) holds Roslynator. The performance and resource category (8) holds the performance and dispose rules. See
+The setting `note_categories` can keep the compiler's level for two categories. The maintainability category (6) holds most Roslynator rules. The performance and resource category (8) holds the performance and dispose rules, and Roslynator's performance rules. See
 [Configuration](configuration.md).
 
 Design, style, and naming rules stay off, so they add no noise.
@@ -143,11 +147,13 @@ only a path from an archive.
 | `DataSet.ReadXml` | `CA2351`, `CA5366` |
 | Constant comparison | `CA2242`, `RCS1215` |
 | Value compared to null | `CA2265`, `CS0472`, `RCS1166` |
+| LINQ call | `CA1827`, `CA1829`, `RCS1077` |
+| `StringBuilder.Append` call | `CA1846`, `RCS1197` |
 
 Each group keeps one category. So a rule beside a rule of another category stays
-apart, such as `RCS1077`, a maintainability note, beside `CA1827`, a performance
-rule. `RCS1077` also stays apart from ForePass's Opengrep rule for a sort that a
-second sort discards, which is a logic rule.
+apart, such as `RCS1246`, a maintainability note, beside `CA1826`, a performance
+rule. `RCS1077`, a performance rule, also stays apart from ForePass's Opengrep
+rule for a sort that a second sort discards, which is a logic rule.
 
 ## Logic rules
 

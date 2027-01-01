@@ -144,6 +144,14 @@ _ESLINT_LOGIC_RULES = frozenset(
 # The dispose rules that ForePass turns on by ID for row T08-12.
 _DOTNET_DISPOSE_RULES = frozenset({"CA2000", "CA2213", "CA1001"})
 
+# The Roslynator rules of the performance category (#544). Roslynator's authors gave 14 rules the category
+# Performance in `src/Analyzers/Analyzers.xml` up to release 4.3.0, and release 4.4.0 dropped the categories. These
+# are the 8 of them that release 5.0.1 still holds. The other 6, such as RCS1082, have the status Disabled there.
+# RCS1080, RCS1096, RCS1198, and RCS1231 are off by default, so they run only when a target enables them.
+DOTNET_ROSLYNATOR_PERFORMANCE_RULES = frozenset(
+    {"RCS1077", "RCS1080", "RCS1096", "RCS1197", "RCS1198", "RCS1231", "RCS1235", "RCS1242"}
+)
+
 # The .NET logic rules of row T19-01. `containers/dotnet/forepass.globalconfig`
 # turns on each CA and RCS rule, and a test checks that this list matches that
 # file. The C# compiler raises each CS warning by default: an always-true null
@@ -880,8 +888,8 @@ _OPENGREP_OVERLAPS = {
 # The .NET rules of different analyzers that report one line with a wider or narrower scope (#298). The merged view
 # counts the line once, but a suppression of one never covers another, since no pair's scopes match exactly. The SDK
 # and Security Code Scan each follow untrusted data with their own sources, sinks, and sanitizers. Each group keeps
-# one category. A rule beside a rule of another category stays apart, such as RCS1077 beside CA1827, or beside
-# ForePass's Opengrep rule forepass.logic.csharp.orderby-discards-sort.
+# one category. A rule beside a rule of another category stays apart, such as RCS1246, a maintainability rule,
+# beside CA1826, or RCS1077 beside ForePass's Opengrep rule forepass.logic.csharp.orderby-discards-sort.
 _DOTNET_OVERLAPS = {
     # CA2100 reports each SQL command whose text is not constant, with or without a taint.
     "csharp-sql-injection": ("CA2100", "CA3001", "SCS0002"),
@@ -912,6 +920,11 @@ _DOTNET_OVERLAPS = {
     "csharp-constant-comparison": ("CA2242", "RCS1215"),
     # RCS1166 and CS0472 report a value type compared to null, and CA2265 a span compared to null or default.
     "csharp-value-compared-to-null": ("CA2265", "CS0472", "RCS1166"),
+    # RCS1077 reports each LINQ call that a faster call replaces, CA1827 a Count() that Any() replaces, and CA1829 a
+    # Count() that a property replaces (#544).
+    "csharp-linq-call": ("CA1827", "CA1829", "RCS1077"),
+    # RCS1197 reports each Append call that another overload makes faster, and CA1846 a Substring that AsSpan replaces.
+    "csharp-string-builder-append": ("CA1846", "RCS1197"),
 }
 
 
@@ -1611,7 +1624,7 @@ def _dotnet_category(rule_id: str) -> str | None:
     """Returns the category of a .NET analyzer rule."""
     if rule_id in DOTNET_LOGIC_RULES:
         return _LOGIC
-    if rule_id in _DOTNET_DISPOSE_RULES or rule_id.startswith("CA18"):
+    if rule_id in _DOTNET_DISPOSE_RULES or rule_id in DOTNET_ROSLYNATOR_PERFORMANCE_RULES or rule_id.startswith("CA18"):
         return _PERFORMANCE
     if rule_id.startswith("RCS"):
         return _MAINTAINABILITY

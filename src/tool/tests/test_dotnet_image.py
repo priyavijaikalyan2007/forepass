@@ -19,6 +19,7 @@ import pytest
 
 from forepass.core import output_layout, process, tool_lock
 from forepass.core.configuration import Configuration
+from forepass.normalizer import categories
 from forepass.runners import base
 from forepass.runners.code_security import dotnet
 from forepass.tracks import corpus_inventory
@@ -74,6 +75,8 @@ def test_the_image_table_of_rule_defaults_fits_the_build_and_drops_each_hidden_r
     assert {"CA5351", "SCS0005", "RCS1032"} <= rules
     # RCS1005 is Hidden by default, and the build never reports it or its FadeOut descriptor.
     assert not {"RCS1005", "RCS1005FadeOut"} & rules
+    # The Roslynator rules of the performance category that are on by default run, and the rest do not (#544).
+    assert categories.DOTNET_ROSLYNATOR_PERFORMANCE_RULES & rules == {"RCS1077", "RCS1197", "RCS1235", "RCS1242"}
 
 
 def test_two_projects_with_one_name_keep_their_own_findings(tmp_path: Path) -> None:
