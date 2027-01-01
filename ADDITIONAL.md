@@ -37,6 +37,10 @@ When the right behavior is unclear, let the user decide through a setting. Choos
 
 Run each tool by default, even a slow one. Skipping a tool is the user's choice, through a setting. The user decided this on 22 December 2026, when Infer became on by default.
 
+Run each rule of each tool, as the compiler runs with its warnings on. A tool's authors built each rule for a reason, so keeping a rule off needs a recorded reason. The user decided this on 1 January 2027 (#545).
+
+The rule covers a rule that is off by default. It also covers a rule whose default severity is Hidden, which ForePass reports as a note that a setting can drop. Style and naming rules are taste, so they stay off by default. A rule that its own release marks as disabled or obsolete also stays off.
+
 The rule applies inside each command. A tool that runs the target's tests many times, such as PIT, gets its own command, such as `forepass mutate`, and runs by default there. The user decided this on 22 December 2026. A coverage-guided fuzzer, such as Jazzer, gets `forepass fuzz` by the same rule, which the user chose the same day.
 
 A target's own build command serves each command that needs a build. ForePass sets the variable `FOREPASS_TESTS` to `true` for `forepass mutate` and `forepass fuzz`, and to `false` for `forepass code`. With `true`, the command compiles the tests too, and writes the test-scope classpath to the same classpath file (#468). The command itself runs with no network. So ForePass copies the JUnit jars that the tests lack with its own build image. The grant `maven = "resolve"` or `gradle = "resolve"` allows it.
