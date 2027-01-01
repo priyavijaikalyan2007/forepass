@@ -1,0 +1,21 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: f0f1533f-a8f9-4049-888a-2fdbb3143326
+Created: 2027
+-->
+
+<!-- The case of SYSLIB1098, which reads a project that hosts COM objects (#546). Only a Windows build can host
+     COM, and the property EnableComHosting fails a Linux build with NETSDK1091. The analyzer reads only the
+     property, so the project's global config gives it to the analyzer. The SDK reads that file by itself. -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

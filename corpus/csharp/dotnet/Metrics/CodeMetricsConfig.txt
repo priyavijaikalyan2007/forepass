@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# File GUID: 8eec13ce-f08a-4b65-bdcc-50abdf9c904b
+# The thresholds of the code metrics rules for the cases of this project (#546). The file format allows a comment
+# line. Each threshold is low, so a small method or type can reach it.
+# ok: dotnet:CA1509
+CA1505: 60
+CA1506(Method): 5
+CA1506(Type): 8

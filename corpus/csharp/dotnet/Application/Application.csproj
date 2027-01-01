@@ -1,0 +1,19 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 01f7174e-b33f-4ddd-af6b-48c7985afa36
+Created: 2027
+-->
+
+<!-- The case of CA1515, which reads only an application (#546). The SDK writes this project's assembly version.
+     file-ok: dotnet:CA1016 -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

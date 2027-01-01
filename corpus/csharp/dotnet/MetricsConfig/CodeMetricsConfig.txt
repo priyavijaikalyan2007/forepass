@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# File GUID: dcffa925-5be5-4ec2-817d-d1b7da4ae2f4
+# A code metrics file with an entry that is not a number (#546).
+# ruleid: dotnet:CA1509
+CA1502: many

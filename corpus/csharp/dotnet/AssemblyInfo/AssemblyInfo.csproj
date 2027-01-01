@@ -1,0 +1,20 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 37ab129d-def6-4e64-a606-6484752b2633
+Created: 2027
+-->
+
+<!-- The case of CA1016, which needs a project that writes its own assembly attributes (#546). -->
+<!-- The SDK writes an assembly version unless GenerateAssemblyInfo is off, so this project turns it off.
+     file-ruleid: dotnet:CA1016 -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+</Project>

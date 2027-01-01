@@ -8,3 +8,15 @@
 # The option that RCS1254 needs before it reports anything (#298). It describes a style, so ForePass honors it.
 [*.cs]
 roslynator_enum_flag_value_style = shift_operator
+
+# The options that seven more of Roslynator's rules need before they report anything (#546). Each describes a
+# style, so ForePass honors it.
+roslynator_array_creation_type_style = implicit
+roslynator_body_style = expression
+roslynator_use_block_body_when_declaration_spans_over_multiple_lines = true
+roslynator_use_block_body_when_expression_spans_over_multiple_lines = true
+roslynator_accessibility_modifiers = explicit
+roslynator_empty_string_style = field
+roslynator_configure_await = true
+roslynator_enum_has_flag_style = operator
+roslynator_use_anonymous_function_or_method_group = method_group

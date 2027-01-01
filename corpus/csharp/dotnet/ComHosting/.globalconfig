@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# File GUID: 3c0d176c-3857-47fb-ba14-e9ace7b1a9c7
+# The build property that a project with EnableComHosting gives its analyzers (#546).
+is_global = true
+build_property.EnableComHosting = true

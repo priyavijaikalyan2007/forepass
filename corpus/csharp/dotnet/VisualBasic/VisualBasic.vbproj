@@ -1,0 +1,18 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: b59a4d53-2bce-42e4-9194-476f8f88bf51
+Created: 2027
+-->
+
+<!-- The case of CA2258, which reads only Visual Basic (#546). -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Corpus.VisualBasic</RootNamespace>
+  </PropertyGroup>
+</Project>

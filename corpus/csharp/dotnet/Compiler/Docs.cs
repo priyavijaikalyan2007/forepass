@@ -50,6 +50,12 @@ public static class Docs
     /// <summary>Refers to <see cref="Missing"/>.</summary> here-ruleid: dotnet:CS1574
     public static int Unknown() => 1;
 
+    /// <summary>Refers to <see cref="T:System.String"/> with a prefix.</summary> here-ruleid: dotnet:CA1200
+    public static int Prefixed() => 1;
+
+    /// <summary>Refers to <see cref="string"/> with no prefix.</summary> here-ok: dotnet:CA1200
+    public static int Unprefixed() => 1;
+
     /// <summary>Refers to <see cref="Formed"/>.</summary> here-ok: dotnet:CS1574, dotnet:CS0419
     public static int Known() => 1;
 
