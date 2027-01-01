@@ -1,0 +1,16 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: bc5f6629-5f88-4f38-a6ca-dbd99f335215
+Created: 2026
+-->
+
+<!-- The cases of ForePass's rules for suppression comments and files in C# (#298). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>

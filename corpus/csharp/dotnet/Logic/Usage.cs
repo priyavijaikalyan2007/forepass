@@ -120,7 +120,7 @@ public static class Usage
     {
         // ruleid: dotnet:CA2242, dotnet:RCS1215
         var wrong = value == double.NaN;
-        // ok: dotnet:CA2242
+        // ok: dotnet:CA2242, dotnet:RCS1215
         var right = double.IsNaN(value);
         return wrong || right;
     }
@@ -185,7 +185,7 @@ public static class Usage
     {
         // ruleid: dotnet:CA2265, dotnet:RCS1166
         var wrong = span == null;
-        // ok: dotnet:CA2265
+        // ok: dotnet:CA2265, dotnet:RCS1166
         var right = span.IsEmpty;
         return wrong || right;
     }

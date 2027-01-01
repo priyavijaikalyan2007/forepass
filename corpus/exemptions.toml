@@ -14,7 +14,8 @@ tool = "ruff"
 rule = "ruff.F621"
 version = "0.17.6"
 reason = """In Ruff 0.17.6, the function starred_expressions sets starred_index to None and never changes it, so \
-F621 cannot fire. The function is in crates/ruff_linter/src/rules/pyflakes/rules/starred_expressions.rs. With F621 selected, Ruff reported none for 257, 1,000, or 70,000 targets before a starred one. \
+F621 cannot fire. The function is in crates/ruff_linter/src/rules/pyflakes/rules/starred_expressions.rs. With \
+F621 selected, Ruff reported none for 257, 1,000, or 70,000 targets before a starred one. \
 Tested on 31 December 2026."""
 
 [[exemption]]
@@ -25,3 +26,38 @@ reason = """detect-secrets 1.5.0 applies the filter is_not_alphanumeric_string o
 detect_secrets/filters/heuristic.py to each secret in a scan. The filter drops a secret with no ASCII letter, and an \
 IPv4 address holds none, so the public IP plugin never reports. Called alone, the plugin matched 203.0.113.50 and \
 8.8.8.8. A scan of each found nothing. Tested on 31 December 2026."""
+
+[[exemption]]
+tool = "dotnet"
+rule = "CA3075"
+version = "10.0"
+reason = """The analyzer DoNotUseInsecureDtdProcessingAnalyzer of the .NET 10 SDK registers its checks only when \
+SecurityDiagnosticHelpers.GetDotNetFrameworkVersion finds System.String in mscorlib. Only a .NET Framework target \
+has that, and the Linux SDK in the image cannot build one. A probe with an \
+XmlUrlResolver on XmlDocument.Load, on XmlReader.Create with DtdProcessing.Parse, and on InnerXml got no CA3075. \
+Security Code Scan reported SCS0007 on all three. Tested on 1 January 2027."""
+
+[[exemption]]
+tool = "dotnet"
+rule = "CA3077"
+version = "10.0"
+reason = """CA3077 comes from the same analyzer as CA3075, DoNotUseInsecureDtdProcessingAnalyzer, which registers \
+only for a .NET Framework target. A probe with classes that derive from XmlDocument and XmlTextReader and set no \
+resolver got no CA3077. Tested on 1 January 2027."""
+
+[[exemption]]
+tool = "dotnet"
+rule = "SCS0000"
+version = "10.0"
+reason = """Security Code Scan 5.6.7 reports SCS0000 only when its setting ReportAnalysisCompletion is on, and then \
+at no location. ForePass does not enable the setting, since the diagnostic names no defect. A probe of five \
+analyzed files got no SCS0000. Tested on 1 January 2027."""
+
+[[exemption]]
+tool = "dotnet"
+rule = "RCS1200"
+version = "10.0"
+reason = """Roslynator 5.0.1 never reported RCS1200 on the .NET 10 SDK, even on the example in its own \
+documentation, under LangVersion 12 and latest. A probe of items.OrderBy(...).OrderBy(...) got RCS1077 and no \
+RCS1200. The Opengrep rule forepass.logic.csharp.orderby-discards-sort checks the same defect. Tested on 1 January \
+2027."""

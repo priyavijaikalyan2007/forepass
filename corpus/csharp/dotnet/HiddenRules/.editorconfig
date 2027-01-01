@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 6219953f-5492-402e-a391-2f67fedaf80a
+# Created: 2026
+
+# A severity that hides a rule, which the static reader finds (#541).
+# file-ruleid: dotnet:dotnet.analyzer-disabled
+[*.cs]
+dotnet_diagnostic.CA5351.severity = none

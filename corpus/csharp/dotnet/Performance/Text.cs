@@ -25,6 +25,7 @@ public static class Text
     // The rule for a format string reads a field, so the field stays a field.
     // ruleid: dotnet:RCS1187
     private static readonly string s_template = "{0} items";
+    // ok: dotnet:RCS1187
     private static readonly CompositeFormat s_composite = CompositeFormat.Parse("{0} items");
     private static readonly JsonSerializerOptions s_options = new() { WriteIndented = true };
     private static readonly SearchValues<char> s_vowels = SearchValues.Create("aeiouy");
@@ -102,7 +103,7 @@ public static class Text
     {
         // ruleid: dotnet:CA1862, dotnet:RCS1155
         var wrong = left.ToLowerInvariant() == right.ToLowerInvariant();
-        // ok: dotnet:CA1862
+        // ok: dotnet:CA1862, dotnet:RCS1155
         var fixedCase = string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         return wrong && fixedCase;
     }

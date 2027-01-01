@@ -176,10 +176,10 @@ def read_rule_defaults(text: str) -> dict[str, frozenset[tuple[str, bool]]]:
             continue
         fields = line.split("\t")
         if len(fields) != 3 or fields[1] not in _SEVERITY_LEVELS or fields[2] not in ("True", "False"):
-            raise base.UnreadableOutput("The table of the .NET rule defaults holds a line that is not a rule.")
+            raise base.UnreadableOutput("A line of the .NET rule table is not a rule.")
         rows.setdefault(fields[0], set()).add((fields[1], fields[2] == "True"))
     if not rows:
-        raise base.UnreadableOutput("The table of the .NET rule defaults holds no rule.")
+        raise base.UnreadableOutput("The .NET rule table holds no rule.")
     return {rule: frozenset(found) for rule, found in rows.items()}
 
 
@@ -315,11 +315,11 @@ def _default_severity(rule: str, default: dict, defaults: dict[str, frozenset[tu
     """
     rows = defaults.get(rule, frozenset())
     if len(rows) != 1:
-        raise base.UnreadableOutput(f"The table of the .NET rule defaults has {len(rows)} rows for {rule}, not one.")
+        raise base.UnreadableOutput(f"The .NET rule table has {len(rows)} rows for {rule}, not one.")
     severity, on = next(iter(rows))
     # The log leaves out the level "warning" and the state "enabled", since those are SARIF's defaults.
     if _SEVERITY_LEVELS[severity] != default.get("level", "warning") or on != default.get("enabled", True):
-        raise base.UnreadableOutput(f"The table of the .NET rule defaults disagrees with the build log on {rule}.")
+        raise base.UnreadableOutput(f"The .NET rule table disagrees with the build log on {rule}.")
     return severity
 
 

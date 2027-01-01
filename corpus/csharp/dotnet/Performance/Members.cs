@@ -161,6 +161,13 @@ public static partial class Members
         return numbers.Count;
     }
 
+    public static int ConcreteList()
+    {
+        // ok: dotnet:CA1859
+        List<int> numbers = new List<int> { 1, 2 };
+        return numbers.Count;
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "{Name} signed in")]
     // ok: dotnet:CA1848, dotnet:CA1873
     public static partial void SignedIn(ILogger logger, string name);
@@ -187,6 +194,38 @@ public sealed class OldStream : Stream
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
         Task.FromResult(0);
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
+// ok: dotnet:CA1844
+public sealed class NewStream : Stream
+{
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => 0;
+
+    public override long Position { get => 0; set => throw new NotSupportedException(); }
+
+    public override void Flush()
+    {
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => 0;
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        Task.FromResult(0);
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(0);
 
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 

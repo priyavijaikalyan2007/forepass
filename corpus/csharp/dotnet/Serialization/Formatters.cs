@@ -70,10 +70,23 @@ public static class Formatters
         return formatter.Deserialize(text);
     }
 
+    // Each rule for an insecure deserializer reports only its Deserialize method, so writing data is clean.
+    public static void LosWrite(LosFormatter formatter, Stream stream, object value)
+    {
+        // ok: dotnet:CA2305
+        formatter.Serialize(stream, value);
+    }
+
     public static object State(ObjectStateFormatter formatter, string text)
     {
         // ruleid: dotnet:CA2315
         return formatter.Deserialize(text);
+    }
+
+    public static string StateWrite(ObjectStateFormatter formatter, object value)
+    {
+        // ok: dotnet:CA2315
+        return formatter.Serialize(value);
     }
 
     public static object NetDataContract(Stream stream)
@@ -81,6 +94,13 @@ public static class Formatters
         var serializer = new NetDataContractSerializer();
         // ruleid: dotnet:CA2310, dotnet:CA2311
         return serializer.Deserialize(stream);
+    }
+
+    public static void NetDataContractWrite(Stream stream, object value)
+    {
+        var serializer = new NetDataContractSerializer();
+        // ok: dotnet:CA2310, dotnet:CA2311
+        serializer.Serialize(stream, value);
     }
 
     public static object MaybeNetDataContract(Stream stream, bool bind)

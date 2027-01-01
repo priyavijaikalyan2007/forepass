@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 4bd0a032-091d-4bb7-b3f0-c7d5c8100424
+# Created: 2026
+
+# An Opengrep ignore file. ForePass tells Opengrep to read none, so this one hides no file (#298).
+# file-ruleid: forepass:forepass.suppression-file
+
+*

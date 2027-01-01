@@ -65,6 +65,10 @@ def run_list(arguments):
   lines can start its match at the annotation above a case. That happens when
   the rule's name holds the pattern's keyword, such as `curl`.
 
+In C#, a line comment inside a documentation comment splits it in two. So a
+case inside a documentation comment puts `here-ruleid:` at the end of its own
+line.
+
 The form follows the test comments of Opengrep and Semgrep. It adds the tool's
 name, because TruffleHog, gitleaks, and detect-secrets all name their rules
 `secret.*`.
@@ -107,17 +111,21 @@ A future `forepass tools upgrade` runs the same check with a candidate
 
 ## Coverage today
 
-The corpus is new. The Python folder covers each rule of Bandit, Ruff, and the
-Opengrep rules of ForePass. The TypeScript folder covers each rule that
-ForePass's ESLint config enables, and the Opengrep rule for JavaScript. Both
-folders cover ForePass's own two rules, which report a suppression comment and
-a file that hides findings.
+The Python folder covers each rule of Bandit, Ruff, and the Opengrep rules of
+ForePass. The TypeScript folder covers each rule that ForePass's ESLint config
+enables, and the Opengrep rule for JavaScript. The C# folder covers each rule
+that the .NET image enables. These are the SDK's CA rules, Security Code Scan,
+and Roslynator. It also covers the Opengrep rule for C#. Each folder covers
+ForePass's own two rules, which report a suppression comment and a file that
+hides findings.
+
+Four .NET rules cannot fire in the image, so they have exemptions in place of
+cases. The C# folder builds with the grant `dotnet = "offline"`, so its run
+needs no network.
 
 Each folder plants a secret and a near miss for each secret rule. That covers
 each plugin of detect-secrets, each rule of gitleaks, and each TruffleHog
 detector name.
-The cases for C# follow. Until then, a run of the C# folder exits with status
-3 and lists each rule that has no case.
 
 ## Exemptions
 

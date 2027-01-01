@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 3c2f7851-9dd7-4a0d-ab26-5fec07202ae1
+# Created: 2026
+
+# A severity that raises a rule hides nothing (#541).
+# file-ok: dotnet:dotnet.analyzer-disabled, forepass:forepass.suppression-file
+[*.cs]
+dotnet_diagnostic.CA5351.severity = error

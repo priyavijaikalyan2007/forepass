@@ -1,0 +1,17 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 873daa90-881f-4f1d-b199-a5ccaf23d9b2
+Created: 2026
+-->
+
+<!-- A project that raises a rule and hides none, so it gets no note (#541).
+     file-ok: dotnet:dotnet.analyzer-disabled -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>

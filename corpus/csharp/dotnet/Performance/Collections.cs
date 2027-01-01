@@ -35,7 +35,7 @@ public static class Collections
     {
         // ruleid: dotnet:CA1826, dotnet:RCS1246
         var wrong = items.First();
-        // ok: dotnet:CA1826
+        // ok: dotnet:CA1826, dotnet:RCS1246
         var right = items[0];
         // ruleid: dotnet:RCS1246
         var first = list.First();
@@ -46,7 +46,7 @@ public static class Collections
     {
         // ruleid: dotnet:CA1827, dotnet:RCS1077
         var wrong = items.Count() > 0;
-        // ok: dotnet:CA1827
+        // ok: dotnet:CA1827, dotnet:RCS1077
         var right = items.Any();
         return wrong && right;
     }

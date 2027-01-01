@@ -445,9 +445,9 @@ def test_each_case_of_the_shipped_corpus_holds_with_the_pinned_tools(tmp_path: P
     outcome = corpus.run_corpus(out=str(tmp_path / "out"))
     for item in outcome.languages:
         assert (item.missed, item.false, item.unexpected, item.unchecked) == ([], [], [], []), outcome.report
-    # Each rule of each tool that runs on Python and TypeScript has both cases, so a case that stops holding shows as
-    # a gap here.
-    for language in ("python", "typescript"):
+    # Each rule of each tool that runs on Python, TypeScript, and C# has both cases, or an exemption. So a case that
+    # stops holding shows as a gap here.
+    for language in ("python", "typescript", "csharp"):
         item = next(item for item in outcome.languages if item.language == language)
         assert item.uninventoried == [] and item.left_out == {}, outcome.report
         assert {tool: gap for tool, gap in item.gaps.items() if gap != ([], [])} == {}, outcome.report

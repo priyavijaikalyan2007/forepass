@@ -43,6 +43,9 @@ public sealed class DesignedReport
 {
     // ruleid: dotnet:CA2362
     public DataTable? Rows { get; set; }
+
+    // ok: dotnet:CA2362
+    public string? Title { get; set; }
 }
 
 [XmlRoot("report")]
@@ -99,6 +102,13 @@ public static class DataSets
         return (Report)formatter.Deserialize(stream);
     }
 
+    public static void Store(Stream stream, Report report)
+    {
+        var formatter = new BinaryFormatter();
+        // ok: dotnet:CA2300, dotnet:CA2301
+        formatter.Serialize(stream, report);
+    }
+
     public static Summary PlainGraph(Stream stream)
     {
         var formatter = new BinaryFormatter();
@@ -142,5 +152,12 @@ public sealed class GeneratedRows : DataSet
         // ruleid: dotnet:CA2361
         // ok: dotnet:CA2351
         ReadXml(reader);
+    }
+
+    [DebuggerNonUserCode]
+    public void Save(XmlWriter writer)
+    {
+        // ok: dotnet:CA2361
+        WriteXml(writer);
     }
 }

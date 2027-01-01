@@ -103,6 +103,11 @@ The setting `note_categories` can keep the compiler's level for two categories. 
 
 Design, style, and naming rules stay off, so they add no noise.
 
+Roslynator reads a documentation comment only in a project that sets
+`GenerateDocumentationFile`. Some of its rules need an option in your
+`.editorconfig`, such as `roslynator_enum_flag_value_style` for `RCS1254`.
+ForePass honors such an option, since it describes a style and hides nothing.
+
 Each project that builds writes a SARIF log, even with no finding. The image
 writes each log into a folder that names its project file, outside the copy of
 the target. So two projects with one name keep their own findings, and a SARIF

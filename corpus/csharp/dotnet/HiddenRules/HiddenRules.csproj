@@ -1,0 +1,19 @@
+<!--
+SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2026 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 1fdc4ab1-c860-496d-8b0b-5bc2f905f321
+Created: 2026
+-->
+
+<!-- A NoWarn that a property builds, which only the compiler's record of its inputs shows (#541).
+     file-ruleid: dotnet:dotnet.analyzer-disabled -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Quiet>CA5350</Quiet>
+    <NoWarn>$(NoWarn);$(Quiet)</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+# SPDX-FileCopyrightText: 2026 Outcrop Inc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Repository: forepass
+# File GUID: 35324fb0-6ff5-4126-b73b-b9c56b8586ed
+# Created: 2026
+
+# The option that RCS1254 needs before it reports anything (#298). It describes a style, so ForePass honors it.
+[*.cs]
+roslynator_enum_flag_value_style = shift_operator

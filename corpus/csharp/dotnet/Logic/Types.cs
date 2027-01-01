@@ -36,6 +36,7 @@ public sealed class Counter
         set => _value = value;
     }
 
+    // ok: dotnet:RCS1085
     public int Label { get; set; }
 
     public void Reset(int label)
@@ -53,7 +54,7 @@ public sealed class Threads
     // ruleid: dotnet:CA2019, dotnet:RCS1169
     [ThreadStatic] private static int s_started = 1;
 
-    // ok: dotnet:CA2019
+    // ok: dotnet:CA2019, dotnet:RCS1169, dotnet:CA2259
     [ThreadStatic] private static int s_count;
 
     // ruleid: dotnet:CA2259
