@@ -102,7 +102,10 @@ def test_a_csharp_file_declares_each_name_in_a_block_of_a_method_and_keeps_its_f
         # A class that only its file sees, so each file can use the same name.
         assert "file static class Secrets" in lines and lines[-2:] == ["    }", "}"], name
         declarations = [line for line in lines if "const string" in line]
-        assert declarations and all(re.match(r'\{ const string \w+ = "[^"]*"; \}', line) for line in declarations), name
+        # Each declaration reads nothing, so it names the compiler's warning CS0219 as its case (#546).
+        # A value can hold "//", such as an address, and the annotation still goes after the block.
+        case = re.compile(r'\{ const string \w+ = "[^"]*"; \}  //.* here-ruleid: dotnet:CS0219$')
+        assert declarations and all(case.match(line) for line in declarations), name
 
 
 def test_each_language_writes_its_own_syntax() -> None:

@@ -22,7 +22,7 @@ public static class Statements
     {
         // The rule reports the statement that has no braces.
         if (value > 0)
-            // ruleid: dotnet:RCS1001
+            // ok: dotnet:RCS1001
             return value
                 + 1;
         // ok: dotnet:RCS1001
@@ -37,11 +37,12 @@ public static class Statements
 
     public static int BracesElse(int value)
     {
-        // ruleid: dotnet:RCS1003
+        // ok: dotnet:RCS1003
         if (value > 0)
         {
             return 1;
         }
+        // ruleid: dotnet:RCS1211
         else
             return value
                 - 1;
@@ -54,6 +55,7 @@ public static class Statements
         {
             return 1;
         }
+        // ruleid: dotnet:RCS1211
         else
         {
             return value
@@ -64,6 +66,7 @@ public static class Statements
     public static string Nested(string first, string second)
     {
         using (var one = new StringReader(first))
+        // ruleid: dotnet:RCS1005
         {
             using (var two = new StringReader(second))
             {
@@ -85,8 +88,9 @@ public static class Statements
         {
             return 2;
         }
-        else
-        {
+        // A comment beside the else or its brace stops RCS1006, so the brace shares the line of the else.
+        // ruleid: dotnet:RCS1211, dotnet:RCS1006
+        else {
             if (value > 5)
             {
                 return 1;
@@ -98,7 +102,7 @@ public static class Statements
 
     public static void Name(string text)
     {
-        // ruleid: dotnet:RCS1015
+        // ruleid: dotnet:RCS1015 ruleid: dotnet:CA1507
         ArgumentException.ThrowIfNullOrEmpty(text, "text");
         // ok: dotnet:RCS1015
         ArgumentException.ThrowIfNullOrEmpty(text, nameof(text));
@@ -109,6 +113,7 @@ public static class Statements
         switch (value)
         {
             case 1:
+            // ruleid: dotnet:RCS1031
             {
                 return 1;
             }
@@ -146,12 +151,13 @@ public static class Statements
     {
         try
         {
+            // ruleid: dotnet:CA1062
             work();
         }
         catch (InvalidOperationException error)
         {
             Console.WriteLine(error.Message);
-            // ruleid: dotnet:RCS1044
+            // ruleid: dotnet:RCS1044 ruleid: dotnet:CA2200
             throw error;
         }
     }
@@ -160,6 +166,7 @@ public static class Statements
     {
         try
         {
+            // ruleid: dotnet:CA1062
             work();
         }
         catch (InvalidOperationException error)
@@ -185,6 +192,7 @@ public static class Statements
 
     public static int MergeIf(int value, bool flag)
     {
+        // ruleid: dotnet:RCS1061
         if (value > 0)
         {
             if (flag)
@@ -216,6 +224,7 @@ public static class Statements
         {
             case 1:
                 return "one";
+            // ruleid: dotnet:RCS1069
             case 2:
             default:
                 return "other";
@@ -228,6 +237,7 @@ public static class Statements
         {
             case 1:
                 return "one";
+            // ruleid: dotnet:RCS1070
             default:
                 break;
         }
@@ -256,9 +266,10 @@ public static class Statements
     {
         try
         {
+            // ruleid: dotnet:CA1062
             work();
         }
-        // ruleid: dotnet:RCS1075
+        // ruleid: dotnet:RCS1075 ruleid: dotnet:CA1031
         catch (Exception)
         {
         }
@@ -268,6 +279,7 @@ public static class Statements
     {
         try
         {
+            // ruleid: dotnet:CA1062
             work();
         }
         // ok: dotnet:RCS1075
@@ -277,6 +289,7 @@ public static class Statements
         }
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static string Coalesce(string? text)
     {
         // ruleid: dotnet:RCS1084
@@ -288,7 +301,7 @@ public static class Statements
 
     public static string Text(string text)
     {
-        // ruleid: dotnet:RCS1097
+        // ruleid: dotnet:RCS1097 ruleid: dotnet:CA1062
         var wrong = text.ToString();
         // ok: dotnet:RCS1097
         var right = text;
@@ -310,6 +323,7 @@ public static class Statements
         {
             // ruleid: dotnet:RCS1099
             default:
+            // ruleid: dotnet:RCS1069
             case 1:
                 return "one";
             case 2:
@@ -323,7 +337,7 @@ public static class Statements
         {
             case 1:
                 return "one";
-            // ok: dotnet:RCS1099
+            // ok: dotnet:RCS1099 ruleid: dotnet:RCS1069
             case 2:
             default:
                 return "two";

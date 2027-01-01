@@ -25,5 +25,6 @@ internal static class Strings
     private static readonly ResourceManager s_manager =
         new("Corpus.ResourcesUnnamed.Strings", typeof(Strings).Assembly);
 
+    // ruleid: dotnet:CS8632
     internal static string? Greeting => s_manager.GetString("Greeting", CultureInfo.CurrentUICulture);
 }

@@ -8,6 +8,7 @@ Created: 2026
 -->
 
 <!-- The cases of the .NET rules that read code as C# 12 compiles it, as a .NET 8 project does (#298). -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

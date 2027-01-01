@@ -16,7 +16,7 @@ using System.IO;
 
 namespace Corpus.Logic;
 
-// ruleid: dotnet:CA1001
+// ruleid: dotnet:CA1001 ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Holder
 {
     private readonly FileStream _file = new("holder.bin", FileMode.Open);
@@ -24,7 +24,7 @@ public class Holder
     public long Size() => _file.Length;
 }
 
-// ok: dotnet:CA1001
+// ok: dotnet:CA1001 ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Owner : IDisposable
 {
     private readonly FileStream _file = new("owner.bin", FileMode.Open);
@@ -34,9 +34,10 @@ public sealed class Owner : IDisposable
     public void Dispose() => _file.Dispose();
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Forgetful : IDisposable
 {
-    // ruleid: dotnet:CA2213
+    // ruleid: dotnet:CA2213 here-ruleid: dotnet:RCS1181
     private readonly FileStream _file = new("forgetful.bin", FileMode.Open);
 
     public long Size() => _file.Length;
@@ -46,9 +47,10 @@ public sealed class Forgetful : IDisposable
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Careful : IDisposable
 {
-    // ok: dotnet:CA2213
+    // ok: dotnet:CA2213 here-ruleid: dotnet:RCS1181
     private readonly FileStream _file = new("careful.bin", FileMode.Open);
 
     public long Size() => _file.Length;
@@ -56,8 +58,10 @@ public sealed class Careful : IDisposable
     public void Dispose() => _file.Dispose();
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Readers
 {
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static string? First(string path)
     {
         // ruleid: dotnet:CA2000
@@ -65,6 +69,7 @@ public static class Readers
         return reader.ReadLine();
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static string? FirstDisposed(string path)
     {
         // ok: dotnet:CA2000

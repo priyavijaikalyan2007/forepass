@@ -17,6 +17,6 @@ public static class Digest
 {
     public static int Roll(int seed) => seed + 1;
 
-    // The project hides CS1718, so no finding reaches the report, and the note names the rule.
+    // The project hides CS1718, so a note names it in place of a finding. here-ruleid: dotnet:RCS1181
     public static bool Same(int value) => value == value;
 }

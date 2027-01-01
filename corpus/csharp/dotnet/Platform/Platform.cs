@@ -21,44 +21,47 @@ using Microsoft.WindowsAzure.Storage.Blob;
 
 namespace Corpus.Platform;
 
+// ruleid: dotnet:CA1060, dotnet:RCS1043, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static partial class Native
 {
     [DllImport("libcorpus")]
-    // ruleid: dotnet:CA5392
+    // ruleid: dotnet:CA5392 ruleid: dotnet:CA1401, dotnet:SYSLIB1054
     public static extern int Unguarded(int value);
 
     [DllImport("libcorpus")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    // ok: dotnet:CA5392, dotnet:CA5393
+    // ok: dotnet:CA5392, dotnet:CA5393 ruleid: dotnet:CA1401, dotnet:SYSLIB1054
     public static extern int Guarded(int value);
 
     [DllImport("libcorpus")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    // ruleid: dotnet:CA5393
+    // ruleid: dotnet:CA5393 ruleid: dotnet:CA1401, dotnet:SYSLIB1054
     public static extern int Nearby(int value);
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Storage
 {
     public static string Account(CloudStorageAccount account, SharedAccessAccountPolicy policy)
     {
-        // ruleid: dotnet:CA5375
+        // ruleid: dotnet:CA5375 ruleid: dotnet:CA1062
         return account.GetSharedAccessSignature(policy);
     }
 
     public static string Blob(CloudBlob blob, SharedAccessBlobPolicy policy)
     {
-        // ruleid: dotnet:CA5376, dotnet:CA5377
+        // ruleid: dotnet:CA5376, dotnet:CA5377 ruleid: dotnet:CA1062
         return blob.GetSharedAccessSignature(policy, null, SharedAccessProtocol.HttpsOrHttp);
     }
 
     public static string BlobWithPolicy(CloudBlob blob, SharedAccessBlobPolicy policy)
     {
-        // ok: dotnet:CA5375, dotnet:CA5376, dotnet:CA5377
+        // ok: dotnet:CA5375, dotnet:CA5376, dotnet:CA5377 ruleid: dotnet:CA1062
         return blob.GetSharedAccessSignature(policy, "readers", SharedAccessProtocol.HttpsOnly);
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Secrets
 {
     public static NetworkCredential Fixed()
@@ -75,7 +78,7 @@ public static class Secrets
 
     public static object Transform()
     {
-        // ruleid: dotnet:CA5374
+        // ruleid: dotnet:CA5374 ruleid: dotnet:CS0436
         return new XslTransform();
     }
 
@@ -86,33 +89,39 @@ public static class Secrets
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 internal interface IAudit
 {
     void Record();
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Auditor : IAudit
 {
-    // ruleid: dotnet:CA2119
+    // ruleid: dotnet:CA2119 ruleid: dotnet:CA1303 here-ruleid: dotnet:RCS1181
     public virtual void Record() => Console.WriteLine("audit");
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class SealedAuditor : IAudit
 {
-    // ok: dotnet:CA2119
+    // ok: dotnet:CA2119 ruleid: dotnet:CA1303 here-ruleid: dotnet:RCS1181
     public void Record() => Console.WriteLine("audit");
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Crashes
 {
+    // ruleid: dotnet:SYSLIB0032 here-ruleid: dotnet:RCS1181
     [HandleProcessCorruptedStateExceptions]
     public static int Survive(Func<int> work)
     {
         try
         {
+            // ruleid: dotnet:CA1062
             return work();
         }
-        // ruleid: dotnet:CA2153
+        // ruleid: dotnet:CA2153 ruleid: dotnet:CA1031
         catch (Exception)
         {
             return 0;
@@ -123,6 +132,7 @@ public static class Crashes
     {
         try
         {
+            // ruleid: dotnet:CA1062
             return work();
         }
         // ok: dotnet:CA2153

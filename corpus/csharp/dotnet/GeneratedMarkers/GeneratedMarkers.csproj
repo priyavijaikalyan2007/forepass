@@ -8,6 +8,7 @@ Created: 2026
 -->
 
 <!-- Code that a name or a header calls generated, which ForePass checks all the same (#541). -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

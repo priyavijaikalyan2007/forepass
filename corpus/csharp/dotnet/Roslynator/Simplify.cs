@@ -16,18 +16,19 @@ using System.Collections.Generic;
 
 namespace Corpus.Roslynator;
 
-// ruleid: dotnet:RCS1102
+// ruleid: dotnet:RCS1102 ruleid: dotnet:CA1052, dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class OnlyStatic
 {
     public static int Value() => 1;
 }
 
-// ok: dotnet:RCS1102
+// ok: dotnet:RCS1102 ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class AlreadyStatic
 {
     public static int Value() => 1;
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Simplify
 {
     public static bool Conditional(bool flag)
@@ -44,13 +45,13 @@ public static class Simplify
 
     public static char First(string text)
     {
-        // ruleid: dotnet:RCS1107
+        // ruleid: dotnet:RCS1107 ruleid: dotnet:CA1062
         return text.ToCharArray()[0];
     }
 
     public static char Index(string text)
     {
-        // ok: dotnet:RCS1107
+        // ok: dotnet:RCS1107 ruleid: dotnet:CA1062
         return text[0];
     }
 
@@ -68,13 +69,13 @@ public static class Simplify
 
     public static bool Empty(string text)
     {
-        // ruleid: dotnet:RCS1156
+        // ruleid: dotnet:RCS1156 ruleid: dotnet:CA1820
         return text == "";
     }
 
     public static bool EmptyLength(string text)
     {
-        // ok: dotnet:RCS1156
+        // ok: dotnet:RCS1156 ruleid: dotnet:CA1062
         return text.Length == 0;
     }
 
@@ -194,6 +195,7 @@ public static class Simplify
         publisher?.Raise();
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static List<string> Lazy(List<string> items)
     {
         List<string> list = items;
@@ -208,6 +210,7 @@ public static class Simplify
         return list;
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static List<string> LazyInline(List<string> items)
     {
         // ok: dotnet:RCS1180
@@ -217,6 +220,7 @@ public static class Simplify
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Publisher
 {
     public event EventHandler Changed;
@@ -229,6 +233,7 @@ public class Publisher
         Changed += OnChanged;
     }
 
+    // ruleid: dotnet:CA1030 here-ruleid: dotnet:RCS1181
     public void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 
     protected virtual void OnChanged(object sender, EventArgs e)
@@ -236,6 +241,7 @@ public class Publisher
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Locals
 {
     public static string Constant()

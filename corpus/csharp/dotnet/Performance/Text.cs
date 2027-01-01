@@ -22,10 +22,10 @@ namespace Corpus.Performance;
 
 public static class Text
 {
-    // The rule for a format string reads a field, so the field stays a field.
-    // ruleid: dotnet:RCS1187
+    // The rule for a format string reads a field, so the field stays a field. here-ruleid: dotnet:RCS1181
+    // ruleid: dotnet:RCS1187 ruleid: dotnet:CA1802
     private static readonly string s_template = "{0} items";
-    // ok: dotnet:RCS1187
+    // ok: dotnet:RCS1187 here-ruleid: dotnet:RCS1181
     private static readonly CompositeFormat s_composite = CompositeFormat.Parse("{0} items");
     private static readonly JsonSerializerOptions s_options = new() { WriteIndented = true };
     private static readonly SearchValues<char> s_vowels = SearchValues.Create("aeiouy");
@@ -33,7 +33,7 @@ public static class Text
     public static string Build(int number)
     {
         var builder = new StringBuilder();
-        // ruleid: dotnet:CA1830
+        // ruleid: dotnet:CA1830 ruleid: dotnet:CA1305
         builder.Append(number.ToString());
         // ok: dotnet:CA1830
         builder.Append(number);
@@ -46,7 +46,7 @@ public static class Text
 
     public static int Parts(byte[] bytes)
     {
-        // ruleid: dotnet:CA1832
+        // ruleid: dotnet:CA1832 ruleid: dotnet:CA1062
         ReadOnlySpan<byte> wrong = bytes[1..3];
         // ok: dotnet:CA1832
         ReadOnlySpan<byte> right = bytes.AsSpan(1, 2);
@@ -59,7 +59,7 @@ public static class Text
 
     public static string Join(string left, string right)
     {
-        // ruleid: dotnet:CA1845
+        // ruleid: dotnet:CA1845 ruleid: dotnet:CA1062
         var wrong = left.Substring(1) + right;
         // ok: dotnet:CA1845
         var fixedText = string.Concat(left.AsSpan(1), right);
@@ -68,7 +68,7 @@ public static class Text
 
     public static int Number(string text)
     {
-        // ruleid: dotnet:CA1846
+        // ruleid: dotnet:CA1846 ruleid: dotnet:CA1062
         var wrong = int.Parse(text.Substring(1), CultureInfo.InvariantCulture);
         // ok: dotnet:CA1846
         var right = int.Parse(text.AsSpan(1), CultureInfo.InvariantCulture);
@@ -77,7 +77,7 @@ public static class Text
 
     public static bool Find(string text)
     {
-        // ruleid: dotnet:CA1847
+        // ruleid: dotnet:CA1847 ruleid: dotnet:CA1062
         var wrong = text.Contains("a", StringComparison.Ordinal);
         // ok: dotnet:CA1847
         var right = text.Contains('a', StringComparison.Ordinal);
@@ -90,18 +90,18 @@ public static class Text
 
     public static bool Chars(string text)
     {
-        // ruleid: dotnet:CA1865
+        // ruleid: dotnet:CA1865 ruleid: dotnet:CA1062
         var safe = text.StartsWith("a", StringComparison.Ordinal);
-        // ruleid: dotnet:CA1866
+        // ruleid: dotnet:CA1866 ruleid: dotnet:CA1310
         var plain = text.IndexOf("a") > 0;
-        // ok: dotnet:CA1865, dotnet:CA1866
+        // ok: dotnet:CA1865, dotnet:CA1866 ruleid: dotnet:CA1307
         var single = text.StartsWith('a') && text.IndexOf('a') > 0;
         return safe && plain && single;
     }
 
     public static bool Same(string left, string right)
     {
-        // ruleid: dotnet:CA1862, dotnet:RCS1155
+        // ruleid: dotnet:CA1862, dotnet:RCS1155 ruleid: dotnet:CA1062, dotnet:CA1308
         var wrong = left.ToLowerInvariant() == right.ToLowerInvariant();
         // ok: dotnet:CA1862, dotnet:RCS1155
         var fixedCase = string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

@@ -6,7 +6,8 @@
 // Created: 2026
 
 // COMPONENT: ForePassCorpusGeneratedMarkers
-// PURPOSE: Code with a generated name and header. The setting dotnet_generated_code checks it, with no note (#541). file-ok: dotnet:dotnet.generated-code
+// PURPOSE: Code with a generated name and header. The setting dotnet_generated_code checks it, with no note
+//   (#541). file-ok: dotnet:dotnet.generated-code
 // RELATES: [[ForePassFixtureCorpus]]
 
 // A planted defect for the fixture corpus. ForePass never runs this code.
@@ -17,7 +18,7 @@ namespace Corpus.GeneratedMarkers;
 
 public static class Digest
 {
-    // Security Code Scan skips generated code, so its finding shows that ForePass checked this file.
+    // Security Code Scan skips generated code, so its finding shows a check. here-ruleid: dotnet:RCS1181
     // ruleid: dotnet:SCS0005, dotnet:CA5394
     public static int Roll() => new System.Random().Next();
 }

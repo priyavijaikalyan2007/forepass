@@ -25,27 +25,27 @@ public static class Transport
 {
     public static void TrustAll(HttpClientHandler handler)
     {
-        // ruleid: dotnet:SCS0004
+        // ruleid: dotnet:SCS0004 ruleid: dotnet:CA1062
         handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
-        // ruleid: dotnet:CA5359, dotnet:SCS0004
+        // ruleid: dotnet:CA5359, dotnet:SCS0004 ruleid: dotnet:SYSLIB0014
         ServicePointManager.ServerCertificateValidationCallback = (_, _, _, _) => true;
     }
 
     public static void TrustValid(HttpClientHandler handler)
     {
-        // ok: dotnet:SCS0004
+        // ok: dotnet:SCS0004 ruleid: dotnet:CA1062
         handler.ServerCertificateCustomValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None;
-        // ok: dotnet:CA5359, dotnet:SCS0004
+        // ok: dotnet:CA5359, dotnet:SCS0004 ruleid: dotnet:SYSLIB0014
         ServicePointManager.ServerCertificateValidationCallback = (_, _, _, errors) => errors == SslPolicyErrors.None;
     }
 
     public static void OldProtocol()
     {
-        // ruleid: dotnet:CA5364
+        // ruleid: dotnet:CA5364 ruleid: dotnet:SYSLIB0014
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;
-        // ruleid: dotnet:CA5386
+        // ruleid: dotnet:CA5386 ruleid: dotnet:SYSLIB0014
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        // ok: dotnet:CA5364, dotnet:CA5386
+        // ok: dotnet:CA5364, dotnet:CA5386 ruleid: dotnet:SYSLIB0014
         ServicePointManager.SecurityProtocol = SecurityProtocolType.SystemDefault;
     }
 
@@ -53,7 +53,7 @@ public static class Transport
     {
         return
         [
-            // ruleid: dotnet:CA5397
+            // ruleid: dotnet:CA5397 ruleid: dotnet:SYSLIB0039
             SslProtocols.Tls11,
             // ruleid: dotnet:CA5398
             SslProtocols.Tls12,
@@ -135,7 +135,7 @@ public static class Transport
 
     public static X509Certificate2 Embedded()
     {
-        // ruleid: dotnet:CA5403
+        // ruleid: dotnet:CA5403 ruleid: dotnet:SYSLIB0057
         return new X509Certificate2(Convert.FromBase64String("MIIBszCCAVmgAwIBAgIUQ29ycHVz"));
     }
 

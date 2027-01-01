@@ -36,14 +36,14 @@ public static class Comments
 #pragma warning restore CA9997, CA9996
     }
 
-    // ruleid: forepass:forepass.suppression-comment
+    // ruleid: forepass:forepass.suppression-comment here-ruleid: dotnet:RCS1181
     [SuppressMessage("Usage", "CA9995")]
     public static int NoReason() => 1;
 
-    // ruleid: forepass:forepass.suppression-comment
+    // ruleid: forepass:forepass.suppression-comment here-ruleid: dotnet:RCS1181
     [SuppressMessage("Usage", "CA9994", Justification = "The rule does not exist.")]
     public static int Reason() => 2;
 
-    // ok: forepass:forepass.suppression-comment
+    // ok: forepass:forepass.suppression-comment here-ruleid: dotnet:RCS1181
     public static string Plain() => "A pragma warning in a string hides nothing.";
 }

@@ -31,11 +31,12 @@ public static class Collections
         return wrong.Length > right.Length ? wrong : right;
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static int Head(IReadOnlyList<int> items, List<int> list)
     {
         // ruleid: dotnet:CA1826, dotnet:RCS1246
         var wrong = items.First();
-        // ok: dotnet:CA1826, dotnet:RCS1246
+        // ok: dotnet:CA1826, dotnet:RCS1246 ruleid: dotnet:CA1062
         var right = items[0];
         // ruleid: dotnet:RCS1246
         var first = list.First();
@@ -44,34 +45,35 @@ public static class Collections
 
     public static bool Some(IEnumerable<int> items)
     {
-        // ruleid: dotnet:CA1827, dotnet:RCS1077
+        // ruleid: dotnet:CA1827, dotnet:RCS1077 ruleid: dotnet:CA1851
         var wrong = items.Count() > 0;
-        // ok: dotnet:CA1827, dotnet:RCS1077
+        // ok: dotnet:CA1827, dotnet:RCS1077 ruleid: dotnet:CA1851
         var right = items.Any();
         return wrong && right;
     }
 
     public static async Task<bool> SomeRows(IQueryable<int> rows)
     {
-        // ruleid: dotnet:CA1828
+        // ruleid: dotnet:CA1828 ruleid: dotnet:CA2007
         var wrong = await rows.CountAsync() > 0;
         // ok: dotnet:CA1828
         var right = await rows.AnyAsync().ConfigureAwait(false);
         return wrong && right;
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static int Size(List<int> items)
     {
         // ruleid: dotnet:CA1829, dotnet:RCS1077
         var wrong = items.Count();
-        // ok: dotnet:CA1829
+        // ok: dotnet:CA1829 ruleid: dotnet:CA1062
         var right = items.Count;
         return wrong + right;
     }
 
     public static bool Waiting(ConcurrentQueue<int> queue)
     {
-        // ruleid: dotnet:CA1836
+        // ruleid: dotnet:CA1836 ruleid: dotnet:CA1062
         var wrong = queue.Count == 0;
         // ok: dotnet:CA1836
         var right = queue.IsEmpty;
@@ -80,7 +82,7 @@ public static class Collections
 
     public static bool Known(Dictionary<string, int> map, string key, int value)
     {
-        // ruleid: dotnet:CA1841
+        // ruleid: dotnet:CA1841 ruleid: dotnet:CA1062
         var wrong = map.Keys.Contains(key);
         // ok: dotnet:CA1841
         var right = map.ContainsKey(key) || map.ContainsValue(value);
@@ -89,7 +91,7 @@ public static class Collections
 
     public static void Forget(Dictionary<string, int> map, string key)
     {
-        // ruleid: dotnet:CA1853
+        // ruleid: dotnet:CA1853 ruleid: dotnet:CA1062
         if (map.ContainsKey(key))
         {
             map.Remove(key);
@@ -101,7 +103,7 @@ public static class Collections
 
     public static int Lookup(Dictionary<string, int> map, string key)
     {
-        // ruleid: dotnet:CA1854
+        // ruleid: dotnet:CA1854 ruleid: dotnet:CA1062
         if (map.ContainsKey(key))
         {
             return map[key];
@@ -113,7 +115,7 @@ public static class Collections
 
     public static void Insert(Dictionary<string, int> map, string key)
     {
-        // ruleid: dotnet:CA1864
+        // ruleid: dotnet:CA1864 ruleid: dotnet:CA1062
         if (!map.ContainsKey(key))
         {
             map.Add(key, 1);
@@ -125,7 +127,7 @@ public static class Collections
 
     public static void Remember(HashSet<string> seen, string name)
     {
-        // ruleid: dotnet:CA1868
+        // ruleid: dotnet:CA1868 ruleid: dotnet:CA1062
         if (!seen.Contains(name))
         {
             seen.Add(name);
@@ -135,11 +137,12 @@ public static class Collections
         seen.Add(name);
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static bool Filled(int[] values, List<int> list)
     {
-        // ruleid: dotnet:CA1860
+        // ruleid: dotnet:CA1860 ruleid: dotnet:RCS1080
         var wrong = values.Any();
-        // ok: dotnet:CA1860
+        // ok: dotnet:CA1860 ruleid: dotnet:CA1062
         var right = values.Length > 0 && list.Count > 0;
         return wrong && right;
     }
@@ -156,7 +159,7 @@ public static class Collections
 
     public static string[] Split(string text)
     {
-        // ruleid: dotnet:CA1861
+        // ruleid: dotnet:CA1861 ruleid: dotnet:CA1062
         var wrong = text.Split(new[] { ',', ';' });
         // ok: dotnet:CA1861
         var right = text.Split(s_separators);

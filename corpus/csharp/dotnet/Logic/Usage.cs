@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 namespace Corpus.Logic;
 
 [Flags]
+// ruleid: dotnet:RCS1060
 public enum Access
 {
     None = 0,
@@ -30,17 +31,21 @@ public enum Access
 }
 
 [Flags]
+// ruleid: dotnet:RCS1060
 public enum Color
 {
     None = 0,
     Red = 1,
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Node
 {
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public Node? Next { get; set; }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Usage
 {
     public static int Fixed(int value)
@@ -68,7 +73,7 @@ public static class Usage
         return ReferenceEquals(left, right);
     }
 
-    // Each call of an extension method of the logger also sets off the two rules for the cost of logging.
+    // Each call of a logger extension also sets off the two logging cost rules. here-ruleid: dotnet:RCS1181
     public static void Log(ILogger logger, string name)
     {
         // ruleid: dotnet:CA2017, dotnet:CA1848, dotnet:CA1873
@@ -82,7 +87,7 @@ public static class Usage
 
     public static void Copy(int[] source, int[] target)
     {
-        // ruleid: dotnet:CA2018
+        // ruleid: dotnet:CA2018 ruleid: dotnet:CA1062
         Buffer.BlockCopy(source, 0, target, 0, source.Length);
         // ok: dotnet:CA2018
         Buffer.BlockCopy(source, 0, target, 0, source.Length * sizeof(int));
@@ -100,7 +105,7 @@ public static class Usage
     public static byte[] Read(Stream stream)
     {
         var buffer = new byte[16];
-        // ruleid: dotnet:CA2022
+        // ruleid: dotnet:CA2022 ruleid: dotnet:CA1062
         stream.Read(buffer, 0, buffer.Length);
         // ok: dotnet:CA2022
         stream.ReadExactly(buffer);
@@ -140,9 +145,9 @@ public static class Usage
     public static Node Link(Node head, Node tail)
     {
         var node = head;
-        // ruleid: dotnet:CA2246
+        // ruleid: dotnet:CA2246 ruleid: dotnet:CA1062, dotnet:RCS1162
         node.Next = node = tail;
-        // ok: dotnet:CA2246
+        // ok: dotnet:CA2246 ruleid: dotnet:CA1062
         tail.Next = node;
         return node;
     }
@@ -167,9 +172,9 @@ public static class Usage
 
     public static async Task Quiet(Task<int> work, Task other)
     {
-        // ruleid: dotnet:CA2261
+        // ruleid: dotnet:CA2261 ruleid: dotnet:CA1062
         await work.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        // ok: dotnet:CA2261
+        // ok: dotnet:CA2261 ruleid: dotnet:CA1062
         await other.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 

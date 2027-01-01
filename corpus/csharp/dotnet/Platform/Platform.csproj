@@ -8,6 +8,7 @@ Created: 2026
 -->
 
 <!-- The cases of the .NET rules for native code, cloud storage, and type design (#298). -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

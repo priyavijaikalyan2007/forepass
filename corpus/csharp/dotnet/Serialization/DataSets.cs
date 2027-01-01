@@ -24,44 +24,50 @@ using System.Xml.Serialization;
 namespace Corpus.Serialization;
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Report
 {
-    // ruleid: dotnet:CA2352
+    // ruleid: dotnet:CA2352 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public DataSet? Rows { get; set; }
 }
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Summary
 {
-    // ok: dotnet:CA2352
+    // ok: dotnet:CA2352 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public string? Rows { get; set; }
 }
 
 [Serializable]
 [DesignerCategory("code")]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class DesignedReport
 {
-    // ruleid: dotnet:CA2362
+    // ruleid: dotnet:CA2362 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public DataTable? Rows { get; set; }
 
-    // ok: dotnet:CA2362
+    // ok: dotnet:CA2362 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public string? Title { get; set; }
 }
 
 [XmlRoot("report")]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class XmlReport
 {
-    // ruleid: dotnet:CA2353
+    // ruleid: dotnet:CA2353 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public DataTable? Rows { get; set; }
 }
 
 [XmlRoot("summary")]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class XmlSummary
 {
-    // ok: dotnet:CA2353
+    // ok: dotnet:CA2353 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public string? Rows { get; set; }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class DataSets
 {
     public static DataTable Table(Stream stream)
@@ -91,12 +97,13 @@ public static class DataSets
 
     public static void Write(DataSet set, Stream stream)
     {
-        // ok: dotnet:CA2350, dotnet:CA2351
+        // ok: dotnet:CA2350, dotnet:CA2351 ruleid: dotnet:CA1062
         set.WriteXml(stream);
     }
 
     public static Report Graph(Stream stream)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter();
         // ruleid: dotnet:CA2300, dotnet:CA2301, dotnet:CA2354
         return (Report)formatter.Deserialize(stream);
@@ -104,6 +111,7 @@ public static class DataSets
 
     public static void Store(Stream stream, Report report)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter();
         // ok: dotnet:CA2300, dotnet:CA2301
         formatter.Serialize(stream, report);
@@ -111,6 +119,7 @@ public static class DataSets
 
     public static Summary PlainGraph(Stream stream)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter();
         // ruleid: dotnet:CA2300, dotnet:CA2301
         // ok: dotnet:CA2354
@@ -130,11 +139,12 @@ public static class DataSets
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class ReportService
 {
-    // A web method is an instance method, though it uses no state of its object.
+    // A web method is an instance method, though it uses no state of its object. here-ruleid: dotnet:RCS1181
     [WebMethod]
-    // ruleid: dotnet:CA2356, dotnet:CA1822
+    // ruleid: dotnet:CA2356, dotnet:CA1822 ruleid: dotnet:CA1062
     public string Accept(DataSet rows) => rows.DataSetName;
 
     [WebMethod]
@@ -144,6 +154,7 @@ public sealed class ReportService
 }
 
 [DesignerCategory("code")]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class GeneratedRows : DataSet
 {
     [DebuggerNonUserCode]

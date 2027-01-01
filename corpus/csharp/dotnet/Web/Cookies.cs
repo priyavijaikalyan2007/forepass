@@ -26,7 +26,7 @@ public static class Cookies
     public static void Insecure(ResponseCookies cookies)
     {
         var options = new CookieOptions { Secure = false, HttpOnly = true };
-        // ruleid: dotnet:CA5382
+        // ruleid: dotnet:CA5382 ruleid: dotnet:CA1062
         cookies.Append("session", "value", options);
     }
 
@@ -38,34 +38,34 @@ public static class Cookies
             options.Secure = true;
         }
 
-        // ruleid: dotnet:CA5383
+        // ruleid: dotnet:CA5383 ruleid: dotnet:CA1062
         cookies.Append("session", "value", options);
     }
 
     public static void Secure(ResponseCookies cookies)
     {
         var options = new CookieOptions { Secure = true, HttpOnly = true };
-        // ok: dotnet:CA5382, dotnet:CA5383
+        // ok: dotnet:CA5382, dotnet:CA5383 ruleid: dotnet:CA1062
         cookies.Append("session", "value", options);
     }
 
     public static void NotSecure(IResponseCookies cookies)
     {
         // ruleid: dotnet:SCS0008
-        // ok: dotnet:SCS0009
+        // ok: dotnet:SCS0009 ruleid: dotnet:CA1062
         cookies.Append("session", "value", new CookieOptions { Secure = false, HttpOnly = true });
     }
 
     public static void NotHttpOnly(IResponseCookies cookies)
     {
         // ruleid: dotnet:SCS0009
-        // ok: dotnet:SCS0008
+        // ok: dotnet:SCS0008 ruleid: dotnet:CA1062
         cookies.Append("session", "value", new CookieOptions { Secure = true, HttpOnly = false });
     }
 
     public static void Flagged(IResponseCookies cookies)
     {
-        // ok: dotnet:SCS0008, dotnet:SCS0009
+        // ok: dotnet:SCS0008, dotnet:SCS0009 ruleid: dotnet:CA1062
         cookies.Append("session", "value", new CookieOptions { Secure = true, HttpOnly = true });
     }
 
@@ -83,7 +83,7 @@ public static class Cookies
 
     public static void Headers(HttpRuntimeSection section)
     {
-        // ruleid: dotnet:CA5365
+        // ruleid: dotnet:CA5365 ruleid: dotnet:CA1062
         section.EnableHeaderChecking = false;
         // ok: dotnet:CA5365
         section.EnableHeaderChecking = true;

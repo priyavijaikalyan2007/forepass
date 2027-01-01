@@ -9,6 +9,7 @@ Created: 2026
 
 <!-- The cases of Roslynator's rules for documentation comments, which the compiler reads only with a
      documentation file (#298). -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

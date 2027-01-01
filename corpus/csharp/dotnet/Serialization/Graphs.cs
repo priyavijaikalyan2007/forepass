@@ -18,49 +18,55 @@ using System.Runtime.Serialization;
 namespace Corpus.Serialization;
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Cleanup
 {
     public string Path { get; set; } = "";
 
     [OnDeserialized]
-    // ruleid: dotnet:CA5360
+    // ruleid: dotnet:CA5360 ruleid: dotnet:RCS1231
     private void Deleted(StreamingContext context) => File.Delete(Path);
 }
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Checked
 {
     public string Path { get; set; } = "";
 
     [OnDeserialized]
-    // ok: dotnet:CA5360
+    // ok: dotnet:CA5360 ruleid: dotnet:RCS1231
     private void Trimmed(StreamingContext context) => Path = Path.Trim();
 }
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Node
 {
-    // ruleid: dotnet:CA5362
+    // ruleid: dotnet:CA5362 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public Node? Next { get; set; }
 }
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Leaf
 {
-    // ok: dotnet:CA5362
+    // ok: dotnet:CA5362 ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public string? Name { get; set; }
 }
 
 [Serializable]
+// ruleid: dotnet:CA1815, dotnet:RCS1060, dotnet:RCS1223
 public unsafe struct Buffer
 {
-    // ruleid: dotnet:CA5367
+    // ruleid: dotnet:CA5367 ruleid: dotnet:CA1051 here-ruleid: dotnet:RCS1181
     public int* Start;
 }
 
 [Serializable]
+// ruleid: dotnet:CA1815, dotnet:RCS1060, dotnet:RCS1223
 public struct Handle
 {
-    // ok: dotnet:CA5367
+    // ok: dotnet:CA5367 ruleid: dotnet:CA1051 here-ruleid: dotnet:RCS1181
     public IntPtr Start;
 }

@@ -9,6 +9,7 @@ Created: 2026
 
 <!-- The case of CA1824 with no neutral language at all, which the analyzer reports at no location (#539).
      file-ruleid: dotnet:CA1824 -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

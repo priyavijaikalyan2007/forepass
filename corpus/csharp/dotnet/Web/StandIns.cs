@@ -17,8 +17,10 @@ using System;
 
 namespace System.Web
 {
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
     public sealed class HttpCookie
     {
+        // ruleid: dotnet:CS0824 here-ruleid: dotnet:RCS1181
         public extern HttpCookie(string name);
 
         public bool HttpOnly { get; set; }
@@ -29,6 +31,7 @@ namespace System.Web
 
 namespace System.Web.Configuration
 {
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
     public sealed class HttpRuntimeSection
     {
         public bool EnableHeaderChecking { get; set; }
@@ -37,8 +40,10 @@ namespace System.Web.Configuration
 
 namespace System.Web.UI
 {
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
     public class Page
     {
+        // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
         public string? ViewStateUserKey { get; set; }
 
         protected virtual void OnInit(EventArgs e)
@@ -49,29 +54,37 @@ namespace System.Web.UI
 
 namespace System.Web.Mvc
 {
+    // ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
     public abstract class ActionResult;
 
+    // ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
     public abstract class Controller;
 
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class ValidateInputAttribute(bool enableValidation) : Attribute
     {
         public bool EnableValidation { get; } = enableValidation;
     }
 
     [AttributeUsage(AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class HttpPostAttribute : Attribute;
 
     [AttributeUsage(AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class HttpGetAttribute : Attribute;
 
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class ValidateAntiForgeryTokenAttribute : Attribute;
 
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class AuthorizeAttribute : Attribute;
 
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223
     public sealed class OutputCacheAttribute : Attribute
     {
         public int Duration { get; set; }
@@ -80,6 +93,7 @@ namespace System.Web.Mvc
 
 namespace Microsoft.AspNet.Identity
 {
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
     public sealed class PasswordValidator
     {
         public int RequiredLength { get; set; }
@@ -96,7 +110,8 @@ namespace Microsoft.AspNet.Identity
 
 namespace Microsoft.AspNetCore.Http.Internal
 {
-    // The type that ASP.NET Core 2 gave Response.Cookies. The rules for secure cookies read it alone.
+    // ASP.NET Core 2's type of Response.Cookies, which the cookie rules read. here-ruleid: dotnet:RCS1181
+    // ruleid: dotnet:RCS1060
     public abstract class ResponseCookies
     {
         public abstract void Append(string key, string value, Microsoft.AspNetCore.Http.CookieOptions options);
@@ -105,12 +120,15 @@ namespace Microsoft.AspNetCore.Http.Internal
 
 namespace Microsoft.IdentityModel.Tokens
 {
+    // ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
     public abstract class SecurityToken;
 
+    // ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
     public delegate bool AudienceValidator(
         System.Collections.Generic.IEnumerable<string> audiences, SecurityToken securityToken,
         TokenValidationParameters validationParameters);
 
+    // ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
     public sealed class TokenValidationParameters
     {
         public bool RequireExpirationTime { get; set; }
@@ -121,6 +139,7 @@ namespace Microsoft.IdentityModel.Tokens
 
         public bool ValidateLifetime { get; set; }
 
+        // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
         public AudienceValidator? AudienceValidator { get; set; }
     }
 }

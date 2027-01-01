@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 
 namespace Corpus.Roslynator;
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Flow
 {
     public static string Named(string first, string second)
@@ -127,6 +128,7 @@ public static class Flow
 
     public static IEnumerable<string> Lines(string text)
     {
+        // ruleid: dotnet:CA1510, dotnet:RCS1255
         if (text == null)
             throw new ArgumentNullException(nameof(text));
 
@@ -146,7 +148,7 @@ public static class Flow
         yield return text;
     }
 
-    // ruleid: dotnet:RCS1229
+    // ruleid: dotnet:RCS1229 here-ruleid: dotnet:RCS1181
     public static Task<string> ReadScoped(IDisposable resource)
     {
         using (resource)
@@ -160,15 +162,17 @@ public static class Flow
         // ok: dotnet:RCS1229
         using (resource)
         {
+            // ruleid: dotnet:CA2007
             return await Fetch();
         }
     }
 
     public static Task<string> Fetch() => Task.FromResult(string.Empty);
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static IEnumerable<string> Walk(List<string> items)
     {
-        // ruleid: dotnet:RCS1230
+        // ruleid: dotnet:RCS1230 ruleid: dotnet:CA1062
         using (List<string>.Enumerator cursor = items.GetEnumerator())
         {
             while (cursor.MoveNext())
@@ -178,9 +182,10 @@ public static class Flow
         }
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static IEnumerable<string> WalkEach(List<string> items)
     {
-        // ok: dotnet:RCS1230
+        // ok: dotnet:RCS1230 ruleid: dotnet:CA1062
         foreach (string item in items)
         {
             yield return item;
@@ -215,6 +220,7 @@ public static class Flow
     {
         try
         {
+            // ruleid: dotnet:CA1062
             action();
         }
         catch (Exception error)
@@ -233,6 +239,7 @@ public static class Flow
     {
         try
         {
+            // ruleid: dotnet:CA1062
             action();
         }
         // ok: dotnet:RCS1236
@@ -245,7 +252,7 @@ public static class Flow
     public static void Count(Func<bool> more)
     {
         int index = 0;
-        // ruleid: dotnet:RCS1239
+        // ruleid: dotnet:RCS1239 ruleid: dotnet:CA1062
         while (more())
         {
             Console.WriteLine(index);
@@ -262,15 +269,17 @@ public static class Flow
         }
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static bool None(List<string> items)
     {
-        // ruleid: dotnet:RCS1240
+        // ruleid: dotnet:RCS1240 ruleid: dotnet:CA1062
         return items.Count <= 0;
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static bool NoneEqual(List<string> items)
     {
-        // ok: dotnet:RCS1240
+        // ok: dotnet:RCS1240 ruleid: dotnet:CA1062
         return items.Count == 0;
     }
 
@@ -284,24 +293,25 @@ public static class Flow
 
     public static bool AssignedOnce(bool flag)
     {
-        // ok: dotnet:RCS1212
+        // ok: dotnet:RCS1212 ruleid: dotnet:RCS1124
         bool result = !flag;
         return result;
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Members
 {
-    // ruleid: dotnet:RCS1213
+    // ruleid: dotnet:RCS1213 here-ruleid: dotnet:RCS1181
     private static string Unused() => null;
 
-    // ok: dotnet:RCS1213
+    // ok: dotnet:RCS1213 here-ruleid: dotnet:RCS1181
     private static string Used() => null;
 
     public static string Call() => Used();
 }
 
-// ruleid: dotnet:RCS1225
+// ruleid: dotnet:RCS1225 ruleid: dotnet:CA1052, dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Hidden
 {
     private Hidden()
@@ -311,7 +321,7 @@ public class Hidden
     public static int Value() => 1;
 }
 
-// ok: dotnet:RCS1225
+// ok: dotnet:RCS1225 ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class HiddenSealed
 {
     private HiddenSealed()
@@ -321,11 +331,12 @@ public sealed class HiddenSealed
     public static int Value() => 1;
 }
 
+// ruleid: dotnet:CA1008, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public enum Twice
 {
     First = 1,
-    // ruleid: dotnet:RCS1234
+    // ruleid: dotnet:RCS1234 ruleid: dotnet:CA1069 here-ruleid: dotnet:RCS1181
     Again = 1,
-    // ok: dotnet:RCS1234
+    // ok: dotnet:RCS1234 here-ruleid: dotnet:RCS1181
     Second = 2,
 }

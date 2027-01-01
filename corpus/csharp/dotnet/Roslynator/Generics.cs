@@ -22,6 +22,7 @@ using System.Threading.Tasks;
 
 namespace Corpus.Roslynator;
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public enum Color
 {
     Red = 0,
@@ -29,6 +30,7 @@ public enum Color
 }
 
 [Flags]
+// ruleid: dotnet:RCS1060
 public enum Access
 {
     None = 0,
@@ -36,6 +38,7 @@ public enum Access
     Write = 2,
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Generics
 {
     public static string Interpolation(string name)
@@ -50,12 +53,14 @@ public static class Generics
         return $"name is {name}";
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static IEnumerable<int> Filter(List<int> items)
     {
         // ruleid: dotnet:RCS1112
         return items.Where(item => item > 0).Where(item => item < 9);
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static IEnumerable<int> FilterOnce(List<int> items)
     {
         // ok: dotnet:RCS1112
@@ -101,7 +106,7 @@ public static class Generics
 
     public static int TextLength(object value)
     {
-        // ruleid: dotnet:RCS1202
+        // ruleid: dotnet:RCS1202 ruleid: dotnet:CA1062, dotnet:CS8602
         return (value as string).Length;
     }
 
@@ -116,6 +121,7 @@ public static class Generics
         where TSecond : class
         where TFirst : class
     {
+        // ruleid: dotnet:CA1062
         return first.ToString() + second;
     }
 
@@ -124,12 +130,13 @@ public static class Generics
         where TFirst : class
         where TSecond : class
     {
+        // ruleid: dotnet:CA1062
         return first.ToString() + second;
     }
 
     public static void Check(string? text = null)
     {
-        // ruleid: dotnet:RCS1256
+        // ruleid: dotnet:RCS1256 ruleid: dotnet:CA1510, dotnet:RCS1255
         if (text == null)
         {
             throw new ArgumentNullException(nameof(text));
@@ -222,6 +229,7 @@ public static class Generics
     {
         try
         {
+            // ruleid: dotnet:CA1062
             action();
         }
         // ruleid: dotnet:RCS1265
@@ -240,6 +248,7 @@ public static class Generics
         // ok: dotnet:RCS1265
         try
         {
+            // ruleid: dotnet:CA1062
             action();
         }
         finally
@@ -250,19 +259,20 @@ public static class Generics
 
     public static async Task Dispose(Func<Task<Resource>> open)
     {
-        // ruleid: dotnet:RCS1261
+        // ruleid: dotnet:RCS1261 ruleid: dotnet:CA1062, dotnet:CA2007
         using var resource = await open();
         Console.WriteLine(resource);
     }
 
     public static async Task DisposeAsync(Func<Task<Resource>> open)
     {
-        // ok: dotnet:RCS1261
+        // ok: dotnet:RCS1261 ruleid: dotnet:CA1062, dotnet:CA2007
         await using var resource = await open();
         Console.WriteLine(resource);
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Resource : IDisposable, IAsyncDisposable
 {
     public void Dispose()
@@ -272,94 +282,106 @@ public sealed class Resource : IDisposable, IAsyncDisposable
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-// ruleid: dotnet:RCS1108
+// ruleid: dotnet:RCS1108 ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public partial class Parts
 {
     public static int First() => 1;
 }
 
-// ok: dotnet:RCS1108
+// ok: dotnet:RCS1108 ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static partial class Parts
 {
     public static int Second() => 2;
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Described
 {
     public override string ToString() => "described";
 
-    // ok: dotnet:RCS1132
+    // ok: dotnet:RCS1132 here-ruleid: dotnet:RCS1181
     public override int GetHashCode() => 1;
 
     public override bool Equals(object? obj) => ReferenceEquals(this, obj);
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Redescribed : Described
 {
-    // ruleid: dotnet:RCS1132
+    // ruleid: dotnet:RCS1132 here-ruleid: dotnet:RCS1181
     public override string ToString() => base.ToString();
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Box<T>
 {
     public T? Item { get; set; }
 
-    // ruleid: dotnet:RCS1158
+    // ruleid: dotnet:RCS1158 ruleid: dotnet:CA1000 here-ruleid: dotnet:RCS1181
     public static int Count() => 1;
 
-    // ok: dotnet:RCS1158
+    // ok: dotnet:RCS1158 ruleid: dotnet:CA1000 here-ruleid: dotnet:RCS1181
     public static T? Empty() => default;
 }
 
+// ruleid: dotnet:CA1012, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public abstract class OpenShape
 {
-    // ruleid: dotnet:RCS1160
+    // ruleid: dotnet:RCS1160 ruleid: dotnet:RCS1074 here-ruleid: dotnet:RCS1181
     public OpenShape()
     {
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public abstract class Figure
 {
-    // ok: dotnet:RCS1160
+    // ok: dotnet:RCS1160 here-ruleid: dotnet:RCS1181
     protected Figure()
     {
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class TypeParameters
 {
-    // ruleid: dotnet:RCS1164
+    // ruleid: dotnet:RCS1164 here-ruleid: dotnet:RCS1181
     public static int Ignored<T>(int value) => value;
 
-    // ok: dotnet:RCS1164
+    // ok: dotnet:RCS1164 here-ruleid: dotnet:RCS1181
     public static T Kept<T>(T value) => value;
 }
 
+// ruleid: dotnet:CA1815, dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public struct Point
 {
+    // ruleid: dotnet:CA1051 here-ruleid: dotnet:RCS1181
     public int X;
 }
 
+// ruleid: dotnet:CA1815, dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public readonly struct FixedPoint
 {
+    // ruleid: dotnet:CA1051 here-ruleid: dotnet:RCS1181
     public readonly int X;
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class References
 {
-    // ruleid: dotnet:RCS1242
+    // ruleid: dotnet:RCS1242 here-ruleid: dotnet:RCS1181
     public static int Read(in Point point) => point.X;
 
-    // ok: dotnet:RCS1242
+    // ok: dotnet:RCS1242 here-ruleid: dotnet:RCS1181
     public static int ReadFixed(in FixedPoint point) => point.X;
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Forgiving
 {
-    // ruleid: dotnet:RCS1249
+    // ruleid: dotnet:RCS1249 here-ruleid: dotnet:RCS1181
     public string? Name { get; set; } = null!;
 
-    // ok: dotnet:RCS1249
+    // ok: dotnet:RCS1249 here-ruleid: dotnet:RCS1181
     public string Title { get; set; } = null!;
 }

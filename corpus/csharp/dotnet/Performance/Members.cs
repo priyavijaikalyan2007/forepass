@@ -24,12 +24,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Corpus.Performance;
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Tally
 {
-    // ruleid: dotnet:CA1805
+    // ruleid: dotnet:CA1805 ruleid: dotnet:RCS1129 here-ruleid: dotnet:RCS1181
     private int _wrong = 0;
 
-    // ok: dotnet:CA1805
+    // ok: dotnet:CA1805 here-ruleid: dotnet:RCS1181
     private int _right;
 
     public int Add(int value)
@@ -39,19 +40,20 @@ public sealed class Tally
         return _wrong + _right;
     }
 
-    // ok: dotnet:CA1822
+    // ok: dotnet:CA1822 here-ruleid: dotnet:RCS1181
     public int Current() => _right;
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Finalized
 {
-    // ruleid: dotnet:CA1821, dotnet:RCS1259
+    // ruleid: dotnet:CA1821, dotnet:RCS1259 here-ruleid: dotnet:RCS1181
     ~Finalized()
     {
     }
 }
 
-// ruleid: dotnet:CA1852
+// ruleid: dotnet:CA1852 ruleid: dotnet:CA1812, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 internal class Helper
 {
     private readonly int _factor = 2;
@@ -59,7 +61,7 @@ internal class Helper
     public int Twice(int value) => value * _factor;
 }
 
-// ok: dotnet:CA1852
+// ok: dotnet:CA1852 ruleid: dotnet:CA1812, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 internal sealed class SealedHelper
 {
     private readonly int _factor = 2;
@@ -67,11 +69,12 @@ internal sealed class SealedHelper
     public int Twice(int value) => value * _factor;
 }
 
+// ruleid: dotnet:CA1060, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static partial class Members
 {
     public static void Ignored(string text)
     {
-        // ruleid: dotnet:CA1806
+        // ruleid: dotnet:CA1806 ruleid: dotnet:CA1062
         text.ToUpperInvariant();
         // ok: dotnet:CA1806
         Console.WriteLine(text.ToUpperInvariant());
@@ -86,6 +89,7 @@ public static partial class Members
         return wrong + right;
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static string? Path()
     {
         // ruleid: dotnet:CA1839
@@ -111,7 +115,7 @@ public static partial class Members
 
     [DllImport("libcorpus", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    // ok: dotnet:CA1838
+    // ok: dotnet:CA1838 ruleid: dotnet:SYSLIB1054
     private static extern int Measure(char[] text, int size);
 
     public static int Call()
@@ -122,17 +126,17 @@ public static partial class Members
 
     public static async Task<int> Fill(Stream stream, byte[] buffer)
     {
-        // ruleid: dotnet:CA1835
+        // ruleid: dotnet:CA1835 ruleid: dotnet:CA1062
         var wrong = await stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
         // ok: dotnet:CA1835
         var right = await stream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
         return wrong + right;
     }
 
-    // ruleid: dotnet:CA1856
+    // ruleid: dotnet:CA1856 here-ruleid: dotnet:RCS1181
     public static int Pick([ConstantExpected(Min = 5, Max = 1)] int choice) => choice;
 
-    // ok: dotnet:CA1856
+    // ok: dotnet:CA1856 here-ruleid: dotnet:RCS1181
     public static int PickInRange([ConstantExpected(Min = 1, Max = 5)] int choice) => choice;
 
     public static void Check(int? count)
@@ -146,6 +150,7 @@ public static partial class Members
     public static int Sum(IList<int> values)
     {
         var total = 0;
+        // ruleid: dotnet:CA1062
         foreach (var value in values)
         {
             total += value;
@@ -173,7 +178,7 @@ public static partial class Members
     public static partial void SignedIn(ILogger logger, string name);
 }
 
-// ruleid: dotnet:CA1844
+// ruleid: dotnet:CA1844 ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class OldStream : Stream
 {
     public override bool CanRead => true;
@@ -202,7 +207,7 @@ public sealed class OldStream : Stream
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
-// ok: dotnet:CA1844
+// ok: dotnet:CA1844 ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class NewStream : Stream
 {
     public override bool CanRead => true;

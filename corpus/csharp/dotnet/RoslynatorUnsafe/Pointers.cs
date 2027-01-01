@@ -13,6 +13,7 @@
 
 namespace Corpus.RoslynatorUnsafe;
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static unsafe class Pointers
 {
     public static int Nested(int value)
@@ -26,6 +27,7 @@ public static unsafe class Pointers
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class SafePointers
 {
     public static int Needed(int value)

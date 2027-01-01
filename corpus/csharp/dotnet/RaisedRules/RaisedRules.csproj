@@ -9,6 +9,7 @@ Created: 2026
 
 <!-- A project that raises a rule and hides none, so it gets no note (#541).
      file-ok: dotnet:dotnet.analyzer-disabled -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

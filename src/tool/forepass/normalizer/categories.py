@@ -201,6 +201,9 @@ DOTNET_ANALYZER_CATEGORIES = {
 }
 # A C# compiler warning: CS and four digits.
 _COMPILER_WARNING = re.compile(r"CS\d{4}")
+# The ID that .NET's Obsolete attribute gives a deprecated API in place of CS0618, such as SYSLIB0011 for
+# BinaryFormatter. The SYSLIB1xxx range belongs to the source generators, which the rule list holds.
+_OBSOLETE_API = re.compile(r"SYSLIB0\d{3}")
 # The C# compiler warnings of the maintainability category, named as in Roslyn's ErrorCode.cs (#546). Each other
 # compiler warning is a likely logic defect, row T19-01.
 DOTNET_COMPILER_MAINTAINABILITY = frozenset({
@@ -1710,6 +1713,9 @@ def _dotnet_category(rule_id: str) -> str | None:
         return _CODE_SECURITY
     if _COMPILER_WARNING.fullmatch(rule_id):
         return _MAINTAINABILITY if rule_id in DOTNET_COMPILER_MAINTAINABILITY else _LOGIC
+    if _OBSOLETE_API.fullmatch(rule_id):
+        # An API of .NET that its Obsolete attribute names with its own ID, as CS0618 reports one, row T06-09.
+        return _MAINTAINABILITY
     if rule_id.startswith("RCS"):
         return _MAINTAINABILITY
     if rule_id.startswith("SCS"):

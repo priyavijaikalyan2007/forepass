@@ -11,7 +11,7 @@
 
 // A planted defect for the fixture corpus. ForePass never runs this code.
 
-// ruleid: dotnet:RCS1110
+// ruleid: dotnet:RCS1110 ruleid: dotnet:CA1050 here-ruleid: dotnet:RCS1181
 public static class GlobalThing
 {
     public static int Value() => 1;

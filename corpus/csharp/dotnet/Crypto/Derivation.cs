@@ -20,19 +20,20 @@ public static class Derivation
     public static byte[] Obsolete(string password, byte[] salt)
     {
         using var derive = new PasswordDeriveBytes(password, salt);
-        // ruleid: dotnet:CA5373
+        // ruleid: dotnet:CA5373 ruleid: dotnet:CA1416
         return derive.CryptDeriveKey("TripleDES", "SHA1", 192, new byte[8]);
     }
 
     public static byte[] WeakHash(string password, byte[] salt)
     {
-        // ruleid: dotnet:CA5379
+        // ruleid: dotnet:CA5379 ruleid: dotnet:SYSLIB0060
         using var derive = new Rfc2898DeriveBytes(password, salt, 600_000, HashAlgorithmName.SHA1);
         return derive.GetBytes(32);
     }
 
     public static byte[] FewRounds(string password, byte[] salt)
     {
+        // ruleid: dotnet:SYSLIB0060
         using var derive = new Rfc2898DeriveBytes(password, salt, 1_000, HashAlgorithmName.SHA256);
         // ruleid: dotnet:CA5387
         return derive.GetBytes(32);
@@ -40,6 +41,7 @@ public static class Derivation
 
     public static byte[] SomeRounds(string password, byte[] salt, bool quick)
     {
+        // ruleid: dotnet:SYSLIB0060
         using var derive = new Rfc2898DeriveBytes(password, salt, quick ? 1_000 : 600_000, HashAlgorithmName.SHA256);
         // ruleid: dotnet:CA5388
         return derive.GetBytes(32);
@@ -47,7 +49,7 @@ public static class Derivation
 
     public static byte[] Strong(string password, byte[] salt)
     {
-        // ok: dotnet:CA5379
+        // ok: dotnet:CA5379 ruleid: dotnet:SYSLIB0060
         using var derive = new Rfc2898DeriveBytes(password, salt, 600_000, HashAlgorithmName.SHA256);
         // ok: dotnet:CA5373, dotnet:CA5387, dotnet:CA5388
         return derive.GetBytes(32);

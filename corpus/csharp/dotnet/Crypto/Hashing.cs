@@ -61,7 +61,7 @@ public static class Hashing
 
     public static ICryptoTransform Ecb(Aes aes)
     {
-        // ruleid: dotnet:CA5358, dotnet:SCS0013
+        // ruleid: dotnet:CA5358, dotnet:SCS0013 ruleid: dotnet:CA1062
         aes.Mode = CipherMode.ECB;
         return aes.CreateEncryptor();
     }
@@ -74,20 +74,21 @@ public static class Hashing
 
     public static ICryptoTransform DefaultIv(Aes aes)
     {
-        // ok: dotnet:CA5401, dotnet:CA5402
+        // ok: dotnet:CA5401, dotnet:CA5402 ruleid: dotnet:CA1062
         return aes.CreateEncryptor();
     }
 
     public static ICryptoTransform FixedKey(Aes aes)
     {
         byte[] key = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
-        // ruleid: dotnet:CA5390, dotnet:CA5401
+        // ruleid: dotnet:CA5390, dotnet:CA5401 ruleid: dotnet:CA1062
         return aes.CreateEncryptor(key, new byte[16]);
     }
 
     public static ICryptoTransform MaybeGivenIv(byte[] iv, bool given)
     {
         // The analysis knows the IV of an object that a constructor made, so an IV set in one branch may be set.
+        // ruleid: dotnet:CA1416
         using var aes = new AesCng();
         if (given)
         {
@@ -100,7 +101,7 @@ public static class Hashing
 
     public static ICryptoTransform RandomKey(Aes aes)
     {
-        // ok: dotnet:CA5390
+        // ok: dotnet:CA5390 ruleid: dotnet:CA1062
         aes.Key = RandomNumberGenerator.GetBytes(32);
         return aes.CreateEncryptor();
     }

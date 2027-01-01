@@ -10,6 +10,7 @@ Created: 2026
 <!-- A NoWarn that a property builds hides CS1718. The log keeps no trace of a compiler warning, so only the
      compiler's record of its inputs shows it (#541).
      file-ruleid: dotnet:dotnet.analyzer-disabled -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

@@ -15,18 +15,20 @@
 
 namespace Corpus.Roslynator;
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Whitespace
 {
-    // ruleid: dotnet:RCS1037
+    // ruleid: dotnet:RCS1037 here-ruleid: dotnet:RCS1181
     public static int Trailing() => 1;   
 
-    // ok: dotnet:RCS1037
+    // ok: dotnet:RCS1037 here-ruleid: dotnet:RCS1181
     public static int Trimmed() => 1;
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Finalizing
 {
-    // ok: dotnet:RCS1259, dotnet:CA1821
+    // ok: dotnet:RCS1259, dotnet:CA1821 here-ruleid: dotnet:RCS1181
     ~Finalizing()
     {
         System.Console.WriteLine();

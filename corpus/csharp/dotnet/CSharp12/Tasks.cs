@@ -21,7 +21,7 @@ public static class Tasks
     {
         // ruleid: dotnet:CA1842
         await Task.WhenAll(work).ConfigureAwait(false);
-        // ok: dotnet:CA1842
+        // ok: dotnet:CA1842 ruleid: dotnet:CA1062
         await work.ConfigureAwait(false);
     }
 
@@ -29,7 +29,7 @@ public static class Tasks
     {
         // ruleid: dotnet:CA1843
         Task.WaitAll(work);
-        // ok: dotnet:CA1843
+        // ok: dotnet:CA1843 ruleid: dotnet:CA1062
         work.Wait();
     }
 }

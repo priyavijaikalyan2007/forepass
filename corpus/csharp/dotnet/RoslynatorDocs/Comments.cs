@@ -18,6 +18,7 @@ namespace Corpus.RoslynatorDocs;
 
 // ruleid: dotnet:RCS1139
 /// <typeparam name="T">The item.</typeparam>
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public class NoSummary<T>
 {
     /// <summary>The item.</summary>
@@ -27,6 +28,7 @@ public class NoSummary<T>
 // ok: dotnet:RCS1139
 /// <summary>A box.</summary>
 /// <typeparam name="T">The item.</typeparam>
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public class WithSummary<T>
 {
     /// <summary>The item.</summary>
@@ -34,6 +36,7 @@ public class WithSummary<T>
 }
 
 /// <summary>Documentation cases.</summary>
+// ruleid: dotnet:RCS1060
 public static class Comments
 {
     // ruleid: dotnet:RCS1138
@@ -101,9 +104,10 @@ public static class Comments
     /// <returns>Four.</returns>
     public static int CodeBlock() => 4;
 
-    /// <summary>Returns a value.</summary>
-    /// <param name="missing">No such parameter.</param> here-ruleid: dotnet:RCS1263
+    /// <summary>Returns a value.</summary> here-ruleid: dotnet:RCS1141
+    /// <param name="missing">No such parameter.</param> here-ruleid: dotnet:RCS1263 here-ruleid: dotnet:CS1572
     /// <returns>The value.</returns>
+    // ruleid: dotnet:CS1573
     public static int Wrong(int value) => value;
 
     /// <summary>Returns a value.</summary>

@@ -16,12 +16,13 @@ using System.Threading.Tasks;
 
 namespace Corpus.Roslynator;
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Declarations
 {
-    // ruleid: dotnet:RCS1020
+    // ruleid: dotnet:RCS1020 here-ruleid: dotnet:RCS1181
     public static Nullable<int> Wrapped() => null;
 
-    // ok: dotnet:RCS1020
+    // ok: dotnet:RCS1020 here-ruleid: dotnet:RCS1181
     public static int? Short() => null;
 
     public static Func<int, int> Lambda()
@@ -36,10 +37,10 @@ public static class Declarations
         return value => value + 1;
     }
 
-    // ruleid: dotnet:RCS1047
+    // ok: dotnet:RCS1047 here-ruleid: dotnet:RCS1181
     public static int CountAsync() => 1;
 
-    // ok: dotnet:RCS1047
+    // ok: dotnet:RCS1047 here-ruleid: dotnet:RCS1181
     public static Task<int> LoadAsync() => Task.FromResult(1);
 
     public static Func<int> Anonymous()
@@ -55,48 +56,61 @@ public static class Declarations
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Sealed
 {
+    // ruleid: dotnet:RCS1034 here-ruleid: dotnet:RCS1181
     public sealed override string ToString() => "sealed";
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Open
 {
     public override string ToString() => "open";
 }
 
+// ruleid: dotnet:RCS1039 here-ruleid: dotnet:RCS1181
 [Serializable()]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class Marked;
 
 [Serializable]
+// ruleid: dotnet:RCS1060, dotnet:RCS1223
 public sealed class MarkedShort;
 
+// ruleid: dotnet:CA1008, dotnet:RCS1042, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public enum Size : int
 {
     Small = 1,
 }
 
+// ruleid: dotnet:CA1008, dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public enum Shape
 {
     Round = 1,
 }
 
+// ruleid: dotnet:RCS1043, dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public partial class Single;
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Whole;
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Locker
 {
     public void Run()
     {
-        // ruleid: dotnet:RCS1059
+        // ruleid: dotnet:RCS1059 ruleid: dotnet:CA2002
         lock (this)
         {
+            // ruleid: dotnet:CA1303
             Console.WriteLine("locked");
         }
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class SafeLocker
 {
     private readonly object _gate = new();
@@ -106,37 +120,47 @@ public sealed class SafeLocker
         // ok: dotnet:RCS1059
         lock (_gate)
         {
+            // ruleid: dotnet:CA1303
             Console.WriteLine("locked");
         }
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class Base
 {
     public Base()
     {
+        // ruleid: dotnet:CA1303
         Console.WriteLine("base");
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Derived : Base
 {
+    // ruleid: dotnet:RCS1071 here-ruleid: dotnet:RCS1181
     public Derived() : base()
     {
+        // ruleid: dotnet:CA1303
         Console.WriteLine("derived");
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class DerivedPlain : Base
 {
     public DerivedPlain()
     {
+        // ruleid: dotnet:CA1303
         Console.WriteLine("derived");
     }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Empty
 {
+    // ruleid: dotnet:RCS1074 here-ruleid: dotnet:RCS1181
     public Empty()
     {
     }
@@ -144,7 +168,9 @@ public sealed class Empty
     public int Value { get; set; }
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Semicolon
 {
     public int Value { get; set; }
+// ruleid: dotnet:RCS1055
 };

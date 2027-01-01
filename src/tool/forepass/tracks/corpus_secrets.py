@@ -271,8 +271,22 @@ def _in_a_method(text: str) -> str:
     The first line stays first. It is a comment, and a TruffleHog case of the "first" layout plants its secret there.
     """
     first, _, rest = text.partition("\n")
+    rest = "".join(f"{_unused_constant_case(line)}\n" for line in rest.splitlines())
     return (f"{first}\nnamespace Corpus;\n\nfile static class Secrets\n{{\n    public static void Declare()\n    {{\n"
             f"{rest}    }}\n}}\n")
+
+
+def _unused_constant_case(line: str) -> str:
+    """Marks a declaration as a case of the compiler's warning CS0219, a constant that nothing reads (#546).
+
+    Each rule of the .NET image runs, and a declaration that only plants a secret reads nothing. Reading the
+    constant would set off Roslynator's RCS1124 in its place, so the line names the warning that it gets.
+    """
+    if not line.startswith("{ const string "):
+        return line
+    # A value can hold "//", such as an address, so only the text after the block can be a comment.
+    trailing = line[line.rindex("; }") + 3:]
+    return f"{line} here-ruleid: dotnet:CS0219" if "//" in trailing else f"{line}  // here-ruleid: dotnet:CS0219"
 
 
 # The marker of each secret scanner that hides a secret on its line, the scanner that reads it, and whether it stands

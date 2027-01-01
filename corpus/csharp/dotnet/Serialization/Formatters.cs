@@ -22,22 +22,27 @@ using Newtonsoft.Json.Serialization;
 
 namespace Corpus.Serialization;
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class Message
 {
     public string Text { get; set; } = "";
 }
 
+// ruleid: dotnet:RCS1060, dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public sealed class KnownTypes : SerializationBinder, ISerializationBinder
 {
     public override Type BindToType(string assemblyName, string typeName) => typeof(Message);
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     Type ISerializationBinder.BindToType(string? assemblyName, string typeName) => typeof(Message);
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class Formatters
 {
     public static object Binary(Stream stream)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter();
         // ruleid: dotnet:CA2300, dotnet:CA2301
         return formatter.Deserialize(stream);
@@ -45,6 +50,7 @@ public static class Formatters
 
     public static object MaybeBound(Stream stream, bool bind)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter();
         if (bind)
         {
@@ -57,6 +63,7 @@ public static class Formatters
 
     public static object Bound(Stream stream)
     {
+        // ruleid: dotnet:SYSLIB0011
         var formatter = new BinaryFormatter { Binder = new KnownTypes() };
         // The rule for BinaryFormatter reports each call, and the rules for its binder see this one bound.
         // ruleid: dotnet:CA2300
@@ -66,26 +73,26 @@ public static class Formatters
 
     public static object Los(LosFormatter formatter, string text)
     {
-        // ruleid: dotnet:CA2305
+        // ruleid: dotnet:CA2305 ruleid: dotnet:CA1062
         return formatter.Deserialize(text);
     }
 
-    // Each rule for an insecure deserializer reports only its Deserialize method, so writing data is clean.
+    // Each deserializer rule reports only Deserialize, so writing data is clean. here-ruleid: dotnet:RCS1181
     public static void LosWrite(LosFormatter formatter, Stream stream, object value)
     {
-        // ok: dotnet:CA2305
+        // ok: dotnet:CA2305 ruleid: dotnet:CA1062
         formatter.Serialize(stream, value);
     }
 
     public static object State(ObjectStateFormatter formatter, string text)
     {
-        // ruleid: dotnet:CA2315
+        // ruleid: dotnet:CA2315 ruleid: dotnet:CA1062
         return formatter.Deserialize(text);
     }
 
     public static string StateWrite(ObjectStateFormatter formatter, object value)
     {
-        // ok: dotnet:CA2315
+        // ok: dotnet:CA2315 ruleid: dotnet:CA1062
         return formatter.Serialize(value);
     }
 
@@ -99,7 +106,7 @@ public static class Formatters
     public static void NetDataContractWrite(Stream stream, object value)
     {
         var serializer = new NetDataContractSerializer();
-        // ok: dotnet:CA2310, dotnet:CA2311
+        // ok: dotnet:CA2310, dotnet:CA2311 ruleid: dotnet:CS1061
         serializer.Serialize(stream, value);
     }
 
@@ -148,6 +155,7 @@ public static class Formatters
     }
 }
 
+// ruleid: dotnet:RCS1060 here-ruleid: dotnet:RCS1181
 public static class JsonNet
 {
     public static Message Settings(string text)

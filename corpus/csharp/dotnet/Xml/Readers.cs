@@ -39,22 +39,27 @@ public static class Readers
         return XmlReader.Create(stream, settings);
     }
 
+    // ruleid: dotnet:CS0618 here-ruleid: dotnet:RCS1181
     public static XmlSchemaCollection SchemaByUrl()
     {
+        // ruleid: dotnet:CS0618
         var schemas = new XmlSchemaCollection();
         // ruleid: dotnet:CA3061
         schemas.Add("urn:corpus", "https://schemas.example.com/corpus.xsd");
         return schemas;
     }
 
+    // ruleid: dotnet:CS0618 here-ruleid: dotnet:RCS1181
     public static XmlSchemaCollection SchemaByReader(XmlReader reader)
     {
+        // ruleid: dotnet:CS0618
         var schemas = new XmlSchemaCollection();
         // ok: dotnet:CA3061
         schemas.Add("urn:corpus", reader);
         return schemas;
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static object? FromStream(Stream stream)
     {
         var serializer = new XmlSerializer(typeof(string));
@@ -62,6 +67,7 @@ public static class Readers
         return serializer.Deserialize(stream);
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static object? FromReader(XmlReader reader)
     {
         var serializer = new XmlSerializer(typeof(string));
@@ -69,12 +75,14 @@ public static class Readers
         return serializer.Deserialize(reader);
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static XmlSchema? SchemaFromStream(Stream stream)
     {
         // ruleid: dotnet:CA5371
         return XmlSchema.Read(stream, null);
     }
 
+    // ruleid: dotnet:CS8632 here-ruleid: dotnet:RCS1181
     public static XmlSchema? SchemaFromReader(XmlReader reader)
     {
         // ok: dotnet:CA5371
@@ -95,13 +103,13 @@ public static class Readers
 
     public static XmlReader Validating(Stream stream)
     {
-        // ruleid: dotnet:CA5370
+        // ruleid: dotnet:CA5370 ruleid: dotnet:CS0618
         return new XmlValidatingReader(stream, XmlNodeType.Element, null);
     }
 
     public static XmlReader ValidatingReader(XmlReader reader)
     {
-        // ok: dotnet:CA5370
+        // ok: dotnet:CA5370 ruleid: dotnet:CS0618
         return new XmlValidatingReader(reader);
     }
 }

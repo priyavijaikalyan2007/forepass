@@ -8,6 +8,7 @@ Created: 2026
 -->
 
 <!-- The cases of the .NET rules for input that reaches a query, a command, or a page (#298). -->
+<!-- file-ruleid: dotnet:CA1014 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

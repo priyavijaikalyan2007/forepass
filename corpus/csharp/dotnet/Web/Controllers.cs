@@ -15,21 +15,22 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Corpus.Web;
 
+// ruleid: dotnet:RCS1223 here-ruleid: dotnet:RCS1181
 public class OrdersController : Controller
 {
     [HttpPost]
-    // ruleid: dotnet:CA5391, dotnet:SCS0016
+    // ruleid: dotnet:CA5391, dotnet:SCS0016 ruleid: dotnet:SCS0012
     public IActionResult Create(string item) => Ok(item);
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    // ok: dotnet:CA5391, dotnet:SCS0016
+    // ok: dotnet:CA5391, dotnet:SCS0016 ruleid: dotnet:SCS0012
     public IActionResult Update(string item) => Ok(item);
 
-    // ruleid: dotnet:CA5395
+    // ruleid: dotnet:CA5395 ruleid: dotnet:SCS0012 here-ruleid: dotnet:RCS1181
     public IActionResult Remove(string item) => Ok(item);
 
     [HttpGet]
-    // ok: dotnet:CA5395
+    // ok: dotnet:CA5395 ruleid: dotnet:SCS0012
     public IActionResult Show(string item) => Ok(item);
 }

@@ -19,18 +19,21 @@ namespace Corpus.Logic;
 
 public static class Sorting
 {
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static List<string> Twice(List<string> names)
     {
         // ruleid: opengrep:forepass.logic.csharp.orderby-discards-sort, dotnet:RCS1077
         return names.OrderBy(name => name.Length).OrderBy(name => name).ToList();
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static List<string> Descending(List<string> names)
     {
         // ruleid: opengrep:forepass.logic.csharp.orderby-discards-sort, dotnet:RCS1077
         return names.OrderByDescending(name => name.Length).OrderBy(name => name).ToList();
     }
 
+    // ruleid: dotnet:CA1002 here-ruleid: dotnet:RCS1181
     public static List<string> Then(List<string> names)
     {
         // ok: opengrep:forepass.logic.csharp.orderby-discards-sort

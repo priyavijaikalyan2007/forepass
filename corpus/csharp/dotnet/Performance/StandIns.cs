@@ -21,9 +21,11 @@ namespace Microsoft.EntityFrameworkCore
 {
     public static class EntityFrameworkQueryableExtensions
     {
+        // ruleid: dotnet:CS0626 here-ruleid: dotnet:RCS1181
         public static extern Task<int> CountAsync<TSource>(
             this IQueryable<TSource> source, CancellationToken cancellationToken = default);
 
+        // ruleid: dotnet:CS0626 here-ruleid: dotnet:RCS1181
         public static extern Task<bool> AnyAsync<TSource>(
             this IQueryable<TSource> source, CancellationToken cancellationToken = default);
     }

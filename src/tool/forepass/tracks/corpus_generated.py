@@ -85,6 +85,8 @@ def _csharp_files() -> dict[str, str]:
     """
     return {
         "Generated.csproj": (
+            # Each assembly that does not say whether it is CLS-compliant gets CA1014, so this one is a case (#546).
+            "<!-- file-ruleid: dotnet:CA1014 -->\n"
             '<Project Sdk="Microsoft.NET.Sdk">\n'
             "  <PropertyGroup>\n"
             "    <TargetFramework>net10.0</TargetFramework>\n"
