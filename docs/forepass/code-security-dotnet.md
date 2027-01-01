@@ -169,7 +169,7 @@ showed at line 3 of `Counter.razor`, in category 19. A Razor file is checked
 only when the run grants the restore or an offline build, as above, because
 the runner builds the project.
 
-The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or `CS0029` for `if (total = 1)`. Such an error already fails your own build. When the restore or build of a project does not complete, the run message names the project. It also says that the findings cover only the code that compiled.
+The runner drops plain compiler errors, such as `RZ1027` for a missing `)` or `CS0029` for `if (total = 1)`. Such an error already fails your own build. When the restore or build of a project does not complete, the run message names the project. It also says that the findings cover only the code that compiled. It names the codes of the errors, such as `CS0101`, but never their text, which can quote your code. A project for the .NET Framework fails with `MSB3644`, since the Linux SDK has no reference assemblies for it.
 
 ## Settings that hide findings
 

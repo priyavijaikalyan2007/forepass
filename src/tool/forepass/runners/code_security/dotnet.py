@@ -38,6 +38,7 @@ as a .NET Framework target, is skipped with a clear reason.
 
 import os
 import posixpath
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -186,6 +187,8 @@ class DotnetRunner:
         image = locked.source or locked.digest
 
         failed_targets: list[str] = []
+        # The codes of the errors that failed a restore or a build, such as CS0101 or MSB3644.
+        error_codes: set[str] = set()
         # The projects whose offline restore needed a package from the network.
         offline_targets: list[str] = []
         try:
@@ -201,6 +204,7 @@ class DotnetRunner:
                     return image_skip
                 if restore.exit_code != 0:
                     failed_targets.append(relative)
+                    error_codes.update(_error_codes(restore.stdout))
                     if not online and _NO_SOURCE in restore.stdout:
                         offline_targets.append(relative)
                     continue
@@ -215,6 +219,7 @@ class DotnetRunner:
                     return image_skip
                 if build.exit_code != 0:
                     failed_targets.append(relative)
+                    error_codes.update(_error_codes(build.stdout))
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
@@ -243,14 +248,16 @@ class DotnetRunner:
             ))
         if not findings and failed_targets:
             return self._skipped(
-                "The .NET build did not complete, so the .NET runner could not analyze the target. "
-                "A .NET Framework target does not build on the Linux SDK."
+                f"The .NET build did not complete, so the .NET runner could not analyze the target."
+                f"{_errors_note(error_codes)}"
             )
         if len(unreadable) == len(logs) and len(failed_targets) < len(build_targets):
             # Each project that builds writes a SARIF log, so none that ForePass can read means no check (#503).
             return base.unreadable(self._TOOL_ID, "The .NET build",
                                    base.UnreadableOutput("It wrote no SARIF log that ForePass can read."))
         message = f"The .NET runner reported {len(findings)} finding(s).{_failed_note(failed_targets)}"
+        if failed_targets:
+            message += _errors_note(error_codes)
         if offline_targets:
             message += (
                 f" {len(offline_targets)} project(s) need packages from the network, and the grant \"offline\" keeps"
@@ -596,6 +603,29 @@ def _folder_of(relative: str) -> str:
     """Returns the folder of a project or solution file, as an unchecked path: "/" for the root."""
     parent = Path(relative).parent.as_posix()
     return "/" if parent in ("", ".") else f"{parent}/"
+
+
+# An error of MSBuild's output, such as "Types.cs(148,14): error CS0101: ...". Only the code is kept, since the
+# text of an error can quote the target's code.
+_ERROR_CODE = re.compile(r"\berror ([A-Z]{2,}\d+)\s*:")
+# The error of a project for the .NET Framework, whose reference assemblies the Linux SDK does not hold.
+_FRAMEWORK_ERROR = "MSB3644"
+
+
+def _error_codes(output: str) -> set[str]:
+    """Returns the codes of the errors in the output of a restore or a build."""
+    return set(_ERROR_CODE.findall(output))
+
+
+def _errors_note(codes: set[str]) -> str:
+    """Returns the part of a message that names the errors that failed the build, with a hint for each known cause."""
+    if not codes:
+        return ""
+    names = ", ".join(sorted(codes)[:8])
+    note = f" The errors were {names}."
+    if _FRAMEWORK_ERROR in codes:
+        note += " A .NET Framework project does not build on the Linux SDK."
+    return note
 
 
 def _failed_note(failed_targets: list[str]) -> str:

@@ -143,6 +143,7 @@ class _FakeCommandRunner:
         *,
         sarif_text: str = _COMPILER_SARIF,
         build_exit: int = 0,
+        build_stdout: str = "",
         restore_exit: int = 0,
         restore_stdout: str = "",
         restore_fails_for: str | None = None,
@@ -152,6 +153,7 @@ class _FakeCommandRunner:
         self._sarif_text = sarif_text
         self._baseline = baseline
         self._build_exit = build_exit
+        self._build_stdout = build_stdout
         self._restore_exit = restore_exit
         self._restore_stdout = restore_stdout
         # A project path: only its restore fails, when set.
@@ -172,7 +174,7 @@ class _FakeCommandRunner:
         if "build" in argv:
             if self._build_exit == 0:
                 self._write_sarif(argv)
-            return process.CommandResult(exit_code=self._build_exit, stdout="", stderr="")
+            return process.CommandResult(exit_code=self._build_exit, stdout=self._build_stdout, stderr="")
         if self._restore_fails_for is not None:
             failed = any(arg.endswith(self._restore_fails_for) for arg in argv)
             return process.CommandResult(exit_code=1 if failed else 0, stdout=self._restore_stdout if failed else "",
@@ -625,10 +627,12 @@ def test_an_offline_restore_that_needs_the_network_asks_for_the_grant_restore(tm
     assert result.status is base.RunnerStatus.SKIPPED
     assert base.awaits_setting(result) and 'dotnet = "restore"' in result.message
     # Another failed restore is no question of the network, so the skip names the failed build.
-    other = _runner(_FakeCommandRunner(restore_exit=1, restore_stdout="error MSB4025"), config=_OFFLINE)
+    other = _runner(_FakeCommandRunner(restore_exit=1, restore_stdout="App.csproj : error MSB4025: The file is bad."),
+                    config=_OFFLINE)
     other_result = other.run(_context(tmp_path / "other", _project_target(tmp_path / "other")))
     assert not base.awaits_setting(other_result)
     assert other_result.message.startswith("The .NET build did not complete")
+    assert other_result.message.endswith("The errors were MSB4025.")
     # Under the grant "restore", the same failure is no question of the grant.
     online = _runner(_FakeCommandRunner(restore_exit=1, restore_stdout=_NU1301)).run(
         _context(tmp_path / "online", _project_target(tmp_path / "online")))
@@ -718,9 +722,19 @@ def test_run_skips_with_a_build_hint_when_the_image_is_missing(tmp_path: Path) -
 
 def test_run_skips_when_the_build_fails_without_sarif(tmp_path: Path) -> None:
     target = _project_target(tmp_path)
-    fake = _FakeCommandRunner(build_exit=1, sarif_text="")
+    fake = _FakeCommandRunner(build_exit=1, sarif_text="",
+                              build_stdout='/work/src/Types.cs(3,14): error CS0101: The namespace "N" already has "S"\n'
+                                           "/work/src/App.csproj : error MSB4018: The task failed.\n")
     result = _runner(fake).run(_context(tmp_path, target))
     assert result.status is base.RunnerStatus.SKIPPED
+    # The message names the codes of the errors, and never their text, which can quote the target's code. Only a
+    # project for the .NET Framework gets the hint about the Linux SDK.
+    assert result.message.endswith("The errors were CS0101, MSB4018.")
+    framework = _FakeCommandRunner(build_exit=1, sarif_text="",
+                                   build_stdout="App.csproj : error MSB3644: The reference assemblies were not found.")
+    framework_result = _runner(framework).run(_context(tmp_path / "f", _project_target(tmp_path / "f")))
+    assert framework_result.message.endswith(
+        "The errors were MSB3644. A .NET Framework project does not build on the Linux SDK.")
 
 
 class _PartlyFailingRunner(_FakeCommandRunner):

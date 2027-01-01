@@ -16,6 +16,7 @@ Created: 2026
 ### Added
 
 - The reader of a .NET target's files finds the severity `silent`, rule sets, and global configs of any name (#541).
+- When a .NET build fails, the message names the codes of its errors (#543). Before, it said that a .NET Framework target does not build on Linux, even for a plain compile error.
 - After each .NET compile, the build records the inputs that the compiler received (#541). ForePass reads them, so a `NoWarn` from a property, a response file, or a low warning level gets a note.
 - The setting `dotnet_generated_code` decides whether the .NET analyzers check code that a marker calls generated (#541). `"check"`, the default, checks it. `"skip"` lets Security Code Scan and Roslynator skip it, and the report names each marked file.
 - The grant `dotnet = "offline"` lets the .NET runner build a target with the network off (#537). The image holds the analyzer packages, so a project with no packages of its own builds. The report names each project that needs packages from the network.
