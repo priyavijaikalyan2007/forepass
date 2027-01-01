@@ -199,14 +199,14 @@ only a path from an archive.
 | An `Any()` that a count replaces | `CA1860`, `RCS1080` |
 | A documentation comment that names no parameter | `CS1572`, `CS1711`, `RCS1263` |
 | A member that nothing uses | `CS0067`, `CS0169`, `CS0414`, `RCS1213` |
+| A possible null dereference | `CS8602`, `RCS1202` |
 
 Each group keeps one category. So a rule beside a rule of another category stays
 apart, such as `RCS1246`, a maintainability note, beside `CA1826`, a performance
 rule. `RCS1077`, a performance rule, also stays apart from ForePass's Opengrep
-rule for a sort that a second sort discards, which is a logic rule.
-So do `CA1052`
-and `RCS1102` for a class that can be static, since the SDK files `CA1052`
-under design.
+rule for a sort that a second sort discards, which is a logic rule. So do
+`CA1052` and `RCS1102` for a class that can be static, since the SDK files
+`CA1052` under design.
 
 ## Logic rules
 
@@ -322,8 +322,13 @@ failure as `AD0001`. ForePass reports each analyzer that failed as a
 analyzer and the type of its exception. It never quotes the exception's stack
 trace, which can hold paths of the build.
 
-The run's message names each such project as not checked in full. So a later
-run does not count a finding there as fixed when that finding is missing.
+The compiler also warns when a source generator throws, with `CS8784` or
+`CS8785`, and when it cannot create an analyzer, with `CS8032`. Each warning is
+a finding on the project file, and needs no note.
+
+The run's message names each project with any of these failures as not checked
+in full. So a later run does not count a finding there as fixed when that
+finding is missing.
 
 Security Code Scan 5.6.7 fails this way on a controller when the project lacks
 an attribute that its config for `SCS0012` names. An ASP.NET MVC project always

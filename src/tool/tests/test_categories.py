@@ -210,7 +210,7 @@ def test_each_group_of_dotnet_rules_keeps_one_category_and_no_rule_covers_anothe
         if key.startswith("csharp-"):
             by_key.setdefault(key, set()).add(category_map.category_of("dotnet", rule_id))
     # The merged view takes one member's category, so a group of two categories would depend on order (#298).
-    assert len(by_key) == 25
+    assert len(by_key) == 26
     # Roslynator's rules span three categories: performance, logic, and maintainability (#544).
     assert [category_map.category_of("dotnet", rule) for rule in ("RCS1077", "RCS1215", "RCS1001")] == ["8", "19", "6"]
     assert {key: found for key, found in by_key.items() if len(found) != 1 or None in found} == {}

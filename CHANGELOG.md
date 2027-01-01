@@ -25,13 +25,13 @@ Created: 2026
 
 - A .NET rule takes its category from its own analyzer's category, as PMD and SpotBugs rules do. Before, each SDK rule outside a short list was code security.
 - The SDK's security rules that are Hidden by default, such as `CA5351`, are notes. Before, the security category ran each as a warning.
-- Six more groups of .NET rules merge at one line, such as `CA1507` and `RCS1015` for a name that `nameof` replaces (#546). A pair whose two rules take different categories stays apart.
+- Seven more groups of .NET rules merge at one line, such as `CA1507` and `RCS1015` for a name that `nameof` replaces (#546). A pair whose two rules take different categories stays apart.
 
 ### Fixed
 
 - An Info rule that is off by default, which a configuration enables, counts as reported. Before, ForePass read it as Hidden.
 - A rule that two analyzers describe, such as `SYSLIB1061` in a project that allows unsafe code, is read at the higher of its two levels. Before, the later description won, so ForePass noted an error rule as lowered by the project.
-- A .NET analyzer that throws an exception gets a `dotnet.analyzer-failed` note that names it (#549). Before, ForePass dropped the compiler's `AD0001` result, so the analyzer's missing findings went unreported.
+- A .NET analyzer that throws an exception gets a `dotnet.analyzer-failed` note that names it (#549). Before, ForePass dropped the compiler's `AD0001` result, so the analyzer's missing findings went unreported. The run now names such a project as not checked in full. So it does for a source generator that throws (`CS8784`, `CS8785`), and for an analyzer that the compiler cannot create (`CS8032`).
 
 ## 2027-01-01
 

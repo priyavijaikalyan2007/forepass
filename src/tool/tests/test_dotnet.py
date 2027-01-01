@@ -1205,7 +1205,23 @@ def test_an_analyzer_that_throws_gets_a_note_that_quotes_no_stack_trace(tmp_path
     ]
     assert categories.CategoryMap().category_of("dotnet", "dotnet.analyzer-failed") == "1"
     # The project was not checked in full, so a later run does not read its earlier findings as fixed.
-    assert result.unchecked_paths == frozenset({"/"}) and "An analyzer failed in 1 project(s)" in result.message
+    assert result.unchecked_paths == frozenset({"/"})
+    assert "An analyzer or a source generator failed in 1 project(s)" in result.message
+
+
+@pytest.mark.parametrize("rule", ["CS8032", "CS8784", "CS8785"])
+def test_a_generator_or_analyzer_that_failed_keeps_its_warning_and_the_project_is_not_checked(
+        tmp_path: Path, rule: str) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    # The compiler writes each with no location, and it lands on the project file (#549).
+    log["runs"][0]["results"] = [{"ruleId": rule, "level": "warning",
+                                  "message": {"text": "Generator 'G' failed to generate source."}}]
+    result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
+    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+             for item in result.sarif["runs"][0]["results"]]
+    assert found == [(rule, "App.csproj")]
+    # The tool's other findings can be missing, so a later run does not read them as fixed.
+    assert result.unchecked_paths == frozenset({"/"})
 
 
 def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> None:

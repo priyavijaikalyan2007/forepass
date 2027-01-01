@@ -313,6 +313,26 @@ def analyzer_failures(text: str) -> list[tuple[str, str] | None]:
     return failures
 
 
+# The compiler's own warnings for a source generator that threw while it started or ran, and for an analyzer that it
+# could not create. Each is a finding on its own, but the tool's other findings can be missing (#549).
+_TOOL_FAILURE_WARNINGS = frozenset({"CS8032", "CS8784", "CS8785"})
+
+
+def tool_failure_warnings(text: str) -> frozenset[str]:
+    """Returns each compiler warning of the log that says an analyzer or a source generator failed (#549).
+
+    Raises:
+        base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
+    """
+    found: set[str] = set()
+    for run in sarif_input.read_runs(text, _LABEL):
+        results = run.get("results")
+        for result in results if isinstance(results, list) else []:
+            if isinstance(result, dict) and result.get("ruleId") in _TOOL_FAILURE_WARNINGS:
+                found.add(str(result["ruleId"]))
+    return frozenset(found)
+
+
 @dataclass(frozen=True)
 class LogEvidence:
     """What one project's log shows about the analyzers that ran on it (#541).

@@ -278,8 +278,8 @@ class DotnetRunner:
             unchecked |= {_folder_of(project) for project in check.not_run}
         if check.failed:
             # A project where an analyzer failed was not checked in full, so its earlier findings are not fixed (#549).
-            message += (f" An analyzer failed in {len(check.failed)} project(s), so this scan did not check them in"
-                        f" full: {', '.join(check.failed[:5])}.")
+            message += (f" An analyzer or a source generator failed in {len(check.failed)} project(s), so this scan"
+                        f" did not check them in full: {', '.join(check.failed[:5])}.")
             unchecked |= {_folder_of(project) for project in check.failed}
         no_log = [project for project in projects or [] if project not in check.logged
                   and not any(_under(project, folder) for folder in unchecked)]
@@ -526,12 +526,16 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             evidence = dotnet_sarif.log_evidence(text)
             levels = dotnet_sarif.reported_levels(text, baseline.defaults, known_only=True)
             failures = dotnet_sarif.analyzer_failures(text)
+            warned = dotnet_sarif.tool_failure_warnings(text)
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             # The converter already names an unreadable log as not checked.
             continue
         for failure in failures:
             # An analyzer that threw stops for a symbol or the whole project, so its findings can be missing (#549).
             notes[(f"AD0001:{failure}", project)] = _failure_note(failure, project)
+            failed.add(project)
+        if warned:
+            # The compiler's own warning already reports a generator or analyzer that failed, so it needs no note.
             failed.add(project)
         if project.endswith(".csproj"):
             missing = set(baseline.levels) - evidence.descriptors
