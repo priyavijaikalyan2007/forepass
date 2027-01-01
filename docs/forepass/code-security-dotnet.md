@@ -148,6 +148,8 @@ build, but the report omits their findings. The setting
   analyzer configuration, not your code.
 - The SDK turns `CS1701` and `CS1702` off in each C# project, for a reference
   that the build's unification resolves.
+- The SDK also turns `CS8002` off in each C# project for .NET, since .NET
+  ignores strong names. The warning reports a reference with no strong name.
 - Roslynator marks some rules as disabled or obsolete, and their release
   holds no analyzer for them.
 
