@@ -1,0 +1,20 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 0cf3cab0-ff08-4749-b55e-c0020f16979a
+Created: 2027
+-->
+
+<!-- The cases of the Visual Basic compiler's warnings of the maintainability category (#551). -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<!-- BC42320 names no line, for the include cycle of Cycle.xml. file-ruleid: dotnet:BC42320 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Corpus.VisualBasicCompiler</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

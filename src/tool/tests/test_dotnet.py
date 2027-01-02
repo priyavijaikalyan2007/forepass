@@ -586,6 +586,34 @@ def test_rule_selection_file_sets_each_rule_of_the_list_at_its_authors_severity(
         "naming", "style", "formatting"}
 
 
+@pytest.mark.parametrize(("name", "nowarn", "expected"), [
+    # A Visual Basic project names its compiler's warnings by number, and its SDK's defaults stay off (#551).
+    ("App.vbproj", "41999,42016,42017,42018,42019,42020,42021,42022,42032,42036;BC41997;42104;BC42024",
+     {"BC42104", "BC42024"}),
+    # A number of an F# project names an F# warning, which no analyzer of the image reports.
+    ("App.fsproj", "3370;1182", set()),
+    # A props file can apply to either language: four digits name a C# warning, and five a Visual Basic one.
+    ("Directory.Build.props", "1718;42104;01718", {"CS1718", "BC42104"}),
+    ("App.csproj", "1718;42104", {"CS1718"}),
+])
+def test_a_nowarn_number_names_the_warning_of_its_project_s_language(
+        tmp_path: Path, name: str, nowarn: str, expected: set[str]) -> None:
+    (tmp_path / name).write_text(f"<Project><PropertyGroup><NoWarn>{nowarn}</NoWarn></PropertyGroup></Project>\n",
+                                 encoding="utf-8")
+    found = {(note.fingerprint_key or "").split(":", 1)[0] for note in dotnet_suppressions.disabled_notes(tmp_path)}
+    assert found == expected
+
+
+@pytest.mark.parametrize(("rule", "category"), [
+    # A Visual Basic compiler warning takes the category of its C# counterpart (#551).
+    ("BC42104", "19"), ("BC42024", "6"), ("BC40000", "6"), ("BC42309", "6"), ("BC42311", "19"),
+    # An error of the Visual Basic compiler fails the build, and is no finding.
+    ("BC30451", None),
+])
+def test_a_visual_basic_compiler_warning_takes_its_category(rule: str, category: str | None) -> None:
+    assert categories.CategoryMap().category_of("dotnet", rule) == category
+
+
 def test_disabled_reader_quiet_when_nothing_disabled(tmp_path: Path) -> None:
     target = tmp_path / "t"
     target.mkdir()
@@ -1292,8 +1320,7 @@ def test_a_tool_that_did_not_run_keeps_its_warning_without_the_exception(
     log["runs"][0]["results"] = [{"ruleId": rule, "level": "warning", "message": {"text": text}}]
     result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
     found = [(item["ruleId"], item["message"]["text"]) for item in result.sarif["runs"][0]["results"]]
-    # A Visual Basic warning has no category yet, so the report drops it, but its failure still counts.
-    assert found == ([(rule, message)] if rule.startswith("CS") else [])
+    assert found == [(rule, message)]
     assert result.unchecked_paths == (frozenset({"/"}) if gap else frozenset())
 
 
@@ -1325,6 +1352,9 @@ def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> Non
         "warning-level:2", "CS1718"}
     assert dotnet_suppressions.compiler_input_rules("warn\t9999\n", files.get, csharp=True) == set()
     assert dotnet_suppressions.compiler_input_rules("warn\t1\nnowarn\t1718\n", files.get, csharp=False) == set()
+    # A number of a Visual Basic project names a BC warning, and the VB SDK's own NoWarn names none (#551).
+    vb_record = "nowarn\t41999,42016,42017,42018,42019,42020,42021,42022,42032,42036;BC41997;42104;BC42024\n"
+    assert dotnet_suppressions.compiler_input_rules(vb_record, files.get, csharp=False) == {"BC42104", "BC42024"}
 
 
 def test_the_runner_notes_the_rules_that_the_compiler_inputs_hide_and_reads_only_the_build_s_own_files(

@@ -126,6 +126,15 @@ maintainability, and so is a runtime API that .NET made obsolete, such as
 other compiler warning is logic correctness, such as `CS8602` for a possible
 null dereference.
 
+The Visual Basic compiler's warnings, `BC4` and four digits, take the category
+of their C# counterparts. For example, `BC40000` for a deprecated API and
+`BC42024` for an unused local are maintainability. `BC42104`, for a variable
+used before it gets a value, is logic correctness. A number in the
+`NoWarn` list of a Visual Basic project names a `BC` warning, so hiding one
+gets a note. In a `Directory.Build.props` file, a number of five digits names
+a Visual Basic warning, and a shorter one names a C# warning. A number in an
+F# project names an F# warning, which no analyzer of the image reports.
+
 The maintainability (6) and performance (8) categories are notes, so they
 never fail a run. The setting `note_categories` can keep the compiler's level
 for either one. See [Configuration](configuration.md).
@@ -150,6 +159,12 @@ build, but the report omits their findings. The setting
   that the build's unification resolves.
 - The SDK also turns `CS8002` off in each C# project for .NET, since .NET
   ignores strong names. The warning reports a reference with no strong name.
+- The Visual Basic SDK turns ten warnings off in a project that sets no
+  `NoWarn`: `BC41999`, `BC42016` to `BC42022`, `BC42032`, and `BC42036`. They
+  report implicit conversions and late binding, which a project with
+  `Option Strict Off` uses on purpose. A project that sets its own `NoWarn`
+  gets these warnings back, and ForePass reports them. The Visual Basic
+  targets also turn `BC41997` off for .NET, as the C# targets do for `CS8002`.
 - Roslynator marks some rules as disabled or obsolete, and their release
   holds no analyzer for them.
 

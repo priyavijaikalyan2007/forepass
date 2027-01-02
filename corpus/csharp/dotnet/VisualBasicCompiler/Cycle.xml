@@ -1,0 +1,15 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 4f3aa799-e5f6-4893-a979-8e435c3eec8e
+Created: 2027
+-->
+
+<!-- An included element that includes itself, for BC42320 (#551). -->
+<docs>
+  <member name="Loop">
+    <include file="Cycle.xml" path="docs/member[@name='Loop']/*" />
+  </member>
+</docs>

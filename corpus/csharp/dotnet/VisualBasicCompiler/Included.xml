@@ -1,0 +1,15 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 806cbb4f-5db6-474f-82ca-d5c3256e8f48
+Created: 2027
+-->
+
+<!-- The XML file that the include tags of Docs.vb read (#551). -->
+<docs>
+  <member name="Present">
+    <summary>A summary from an included file.</summary>
+  </member>
+</docs>

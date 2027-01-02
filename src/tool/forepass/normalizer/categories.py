@@ -199,8 +199,9 @@ DOTNET_ANALYZER_CATEGORIES = {
     "Interoperability": _LOGIC,
     "ComInterfaceGenerator": _LOGIC,
 }
-# A C# compiler warning: CS and four digits.
-_COMPILER_WARNING = re.compile(r"CS\d{4}")
+# A compiler warning: CS and four digits from the C# compiler, or BC4 and four digits from the Visual Basic compiler,
+# whose errors start with BC3 (#551).
+_COMPILER_WARNING = re.compile(r"CS\d{4}|BC4\d{4}")
 # The ID that .NET's Obsolete attribute gives a deprecated API in place of CS0618, such as SYSLIB0011 for
 # BinaryFormatter. The SYSLIB1xxx range belongs to the source generators, which the rule list holds.
 _OBSOLETE_API = re.compile(r"SYSLIB0\d{3}")
@@ -217,13 +218,34 @@ DOTNET_COMPILER_MAINTAINABILITY = frozenset({
     # from WRN_XMLParseError to WRN_UnmatchedTypeParamRefTag, and WRN_UnqualifiedNestedTypeInCref.
     "CS0419", "CS1570", "CS1571", "CS1572", "CS1573", "CS1574", "CS1580", "CS1581", "CS1584", "CS1587", "CS1589",
     "CS1590", "CS1591", "CS1592", "CS1710", "CS1711", "CS1712", "CS1723", "CS1734", "CS1735", "CS8018",
+    # The Visual Basic compiler's counterparts, named as in Roslyn's Errors.vb (#551). Row T06-09:
+    # WRN_UseOfObsoleteSymbol2, WRN_UseOfObsoleteSymbolNoMessage1, WRN_UseOfObsoletePropertyAccessor3 and 2,
+    # WRN_NoNonObsoleteConstructorOnBase3 and 4, WRN_RequiredNonObsoleteNewCall3 and 4, and
+    # WRN_ObsoleteIdentityDirectCastForValueType. WRN_ObsoleteClassInitialize and WRN_ObsoleteClassTerminate have no
+    # message, and no code of the compiler reports them.
+    "BC40000", "BC40008", "BC40019", "BC40020", "BC41001", "BC41002", "BC41003", "BC41004", "BC42349",
+    # Row T06-04: WRN_UnusedLocal and WRN_UnusedLocalConst.
+    "BC42024", "BC42099",
+    # Row T06-17: the XML documentation warnings from WRN_XMLDocBadXMLLine to WRN_XMLDocInvalidXMLFragment, and
+    # WRN_XMLDocCrefToTypeParameter. WRN_XMLCannotWriteToXMLDocFile2, BC42311, reports a file that the build could not
+    # write, as CS1569 does, so it stays with the other warnings. No code of the compiler reports
+    # WRN_XMLDocStartTagWithNoEndTag, BC42316, and DocumentationCommentCompiler.Includes.vb writes
+    # WRN_XMLDocBadFormedXML, BC42321, only into the documentation file, so neither is here.
+    "BC42300", "BC42301", "BC42302", "BC42303", "BC42304", "BC42305", "BC42306", "BC42307", "BC42308", "BC42309",
+    "BC42310", "BC42312", "BC42313", "BC42314", "BC42315", "BC42317", "BC42318", "BC42319", "BC42320", "BC42375",
 })
 
 # The compiler warnings that the .NET SDK turns off by default, in SDK 10.0.403. Microsoft.NET.Sdk.CSharp.props puts
 # CS1701 and CS1702 in NoWarn, for a reference that the build's unification resolves. Roslyn's
 # Microsoft.CSharp.Core.targets adds CS8002 for .NET, "because it ignores strong naming". They stay off, as a rule
-# that its own release disables does, per decision D49 (#546).
-DOTNET_SDK_NOWARN = frozenset({"CS1701", "CS1702", "CS8002"})
+# that its own release disables does, per decision D49 (#546). Microsoft.NET.Sdk.VisualBasic.props sets the NoWarn of a
+# Visual Basic project that sets none to ten warnings of implicit conversion and late binding, which Option Strict
+# Custom uses. Microsoft.VisualBasic.Core.targets adds BC41997 for .NET, as the C# targets add CS8002 (#551).
+DOTNET_SDK_NOWARN = frozenset({
+    "CS1701", "CS1702", "CS8002",
+    "BC41997", "BC41999", "BC42016", "BC42017", "BC42018", "BC42019", "BC42020", "BC42021", "BC42022", "BC42032",
+    "BC42036",
+})
 
 # The Roslynator rules of the performance category (#544). Roslynator's authors gave 14 rules the category
 # Performance in `src/Analyzers/Analyzers.xml` up to release 4.3.0, and release 4.4.0 dropped the categories. These

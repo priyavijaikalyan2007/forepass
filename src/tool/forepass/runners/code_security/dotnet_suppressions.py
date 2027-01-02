@@ -137,20 +137,32 @@ def _disabled_rules(file_name: str, text: str) -> list[str]:
         if _BULK_NONE.search(text):
             rules.append("all-analyzers")
     else:
+        language = _NUMBER_LANGUAGES.get(Path(file_name).suffix.lower(), "either")
         for block in _NOWARN.findall(text):
-            rules += _nowarn_rules(block)
+            rules += _nowarn_rules(block, language)
     return rules
 
 
-def _nowarn_rules(value: str, csharp: bool = True) -> list[str]:
-    """Returns the tracked rules in a NoWarn list, which can name a compiler warning by its number, such as 1718."""
+# The compiler whose warning a bare number of a NoWarn list names, by the suffix of the file (#551). An F# number
+# names an F# warning, which no analyzer of the image reports. A props or targets file can apply to either language.
+_NUMBER_LANGUAGES = {".csproj": "csharp", ".vbproj": "visual basic", ".fsproj": "f#"}
+
+
+def _nowarn_rules(value: str, language: str) -> list[str]:
+    """Returns the tracked rules in a NoWarn list, which can name a compiler warning by its number, such as 1718.
+
+    The number names a C# warning for "csharp", and a Visual Basic warning, such as 42104, for "visual basic" (#551).
+    For "either", a number of five digits names a Visual Basic warning, since each C# warning has four. For "f#", a
+    number names no warning that ForePass reports.
+    """
     rules = []
     for token in re.split(r"[;,\s]+", value):
         token = token.strip().upper()
         if token.isdigit():
-            if not csharp:
+            if language == "f#":
                 continue
-            token = f"CS{int(token):04d}"
+            visual_basic = language == "visual basic" or (language == "either" and len(token.lstrip("0")) == 5)
+            token = f"BC{int(token)}" if visual_basic else f"CS{int(token):04d}"
         if _tracked(token):
             rules.append(token)
     return rules
@@ -197,7 +209,7 @@ def compiler_input_rules(record: str, read: Callable[[str], str | None], csharp:
     reader = _InputReader(read, folder, csharp)
     for key, value in entries:
         if key == "nowarn":
-            reader.rules.update(_nowarn_rules(value, csharp))
+            reader.rules.update(_nowarn_rules(value, "csharp" if csharp else "visual basic"))
         elif key == "warn":
             reader.warning_level(value)
         elif key == "ruleset" and value:
@@ -267,7 +279,7 @@ class _InputReader:
             name, _, value = token.lstrip("/-").partition(":")
             name = name.lower()
             if name == "nowarn":
-                self.rules.update(_nowarn_rules(value, self._csharp))
+                self.rules.update(_nowarn_rules(value, "csharp" if self._csharp else "visual basic"))
             elif name in ("warn", "w"):
                 self.warning_level(value)
             elif name == "ruleset":
