@@ -576,12 +576,19 @@ def logs_with_projects(directory: Path, source_root: Path | None) -> list[tuple[
 def project_of_log(relative: str, source_root: Path | None) -> str | None:
     """Returns the target-relative project file of a log, from its path under the folder of logs, or None.
 
-    The folder of a log is its project's path, such as A/App.csproj for A/App.csproj/net10.0.sarif (#542).
+    The folder of a log is its project's path, such as A/App.csproj for A/App.csproj/net10.0.sarif (#542). A
+    file-based program's virtual project is the program's path with .csproj added, so the folder A/app.cs.csproj
+    names the program A/app.cs when the target holds no such project file (#548).
     """
     folder = PurePosixPath(relative).parent
     if source_root is None or folder.suffix not in _PROJECT_SUFFIXES:
         return None
-    return folder.as_posix() if (source_root / folder).is_file() else None
+    if (source_root / folder).is_file():
+        return folder.as_posix()
+    program = folder.with_suffix("")
+    if folder.suffix == ".csproj" and program.suffix == ".cs" and (source_root / program).is_file():
+        return program.as_posix()
+    return None
 
 
 def _level_for(rule_id: str, raw_level: object, note_categories: frozenset[str],

@@ -20,6 +20,7 @@ Created: 2026
 - The settings `hidden_rules` and `taste_rules` decide whether the report shows Hidden rules and style and naming rules. By default, it shows Hidden rules as notes and omits style and naming rules.
 - `scripts/refresh_dotnet_rules.py` writes `data/dotnet-rules.tsv` and the image's global config from the image, and an image test checks the list against the image.
 - The C# corpus has a defective case and a clean case for each .NET rule that now runs (#546). New projects hold the rules that need a special build, such as an application, a code metrics file, the runtime's interop generators, or Visual Basic. `corpus/exemptions.toml` exempts CA2226, since no build that completes can hold its defect.
+- The .NET runner builds each file-based program, a C# file that `dotnet run app.cs` runs with no project (#548). A file counts when it starts with a `#!` line or has a `#:` directive before its code. The setting `dotnet_file_programs` names a program with neither.
 
 ### Changed
 

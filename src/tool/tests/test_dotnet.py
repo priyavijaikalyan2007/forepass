@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 
+from forepass.core.errors import ForePassError
 from forepass.core import configuration, output_layout, process, tool_lock
 from forepass.normalizer import categories
 from forepass.runners import base
@@ -1399,3 +1400,108 @@ def test_each_error_about_the_rule_table_fits_a_summary_line(tmp_path: Path) -> 
     report.write_text("\n\n".join(f"- {item.tool_id} ({item.status.name}): {item.message}" for item in result) + "\n",
                       encoding="utf-8")
     assert len(errors) == 4 and _problems(report) == []
+
+
+# ---- File-based programs (#548) ----
+
+@pytest.mark.parametrize(("text", "program"), [
+    ("#!/usr/bin/env dotnet\nConsole.WriteLine(1);\n", True),
+    ("\ufeff#!/usr/bin/env dotnet\n", True),
+    # A directive can follow comments, such as a license header.
+    ("// SPDX-License-Identifier: MIT\n\n#:package Humanizer@2.14.1\nConsole.WriteLine(1);\n", True),
+    ("/* A header\n   on two lines. */\n#:include Helper.cs\n", True),
+    ("/* one line */\n#:property Nullable=enable\n", True),
+    # A directive after code is no directive of a program, and a file with neither is a plain C# file.
+    ("using System;\n#:package Humanizer@2.14.1\n", False),
+    ("namespace A;\npublic class B { }\n", False),
+    ("// #:package only in a comment\nclass C { }\n", False),
+    ("#region A\n", False),
+])
+def test_a_file_based_program_has_a_shebang_or_a_directive_before_its_code(
+        tmp_path: Path, text: str, program: bool) -> None:
+    path = tmp_path / "app.cs"
+    path.write_text(text, encoding="utf-8")
+    assert dotnet._is_program(path) is program
+
+
+def test_the_runner_finds_each_program_and_the_ones_the_setting_names(tmp_path: Path) -> None:
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "report.cs").write_text("#!/usr/bin/env dotnet\n", encoding="utf-8")
+    (tmp_path / "tools" / "plain.cs").write_text("Console.WriteLine(1);\n", encoding="utf-8")
+    (tmp_path / "tools" / "twin.cs").write_text("#:include a.cs\n", encoding="utf-8")
+    (tmp_path / "tools" / "twin.cs.csproj").write_text("<Project />\n", encoding="utf-8")
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "copy.cs").write_text("#!/usr/bin/env dotnet\n", encoding="utf-8")
+    # A program beside a project file of its name is returned apart, and build output is skipped.
+    assert dotnet._file_programs(tmp_path, None, ()) == (["tools/report.cs"], ["tools/twin.cs"])
+    # The setting names a program with no marker.
+    assert dotnet._file_programs(tmp_path, None, ("tools/plain.cs",)) == (
+        ["tools/plain.cs", "tools/report.cs"], ["tools/twin.cs"])
+    with pytest.raises(ForePassError, match="no file of the target"):
+        dotnet._file_programs(tmp_path, None, ("tools/missing.cs",))
+
+
+@pytest.mark.parametrize(("value", "valid"), [
+    (["tools/report.cs"], True), (["./a.cs"], True), (["../a.cs"], False), (["/a.cs"], False),
+    (["a.txt"], False), ("a.cs", False), (["a\\b.cs"], False),
+])
+def test_the_setting_dotnet_file_programs_takes_relative_paths_of_c_sharp_files(value: object, valid: bool) -> None:
+    config = configuration.Configuration(raw={"dotnet_file_programs": value})
+    if valid:
+        assert config.dotnet_file_programs() in (("tools/report.cs",), ("a.cs",))
+    else:
+        with pytest.raises(ForePassError, match="dotnet_file_programs"):
+            config.dotnet_file_programs()
+
+
+def test_a_program_s_log_folder_names_the_program(tmp_path: Path) -> None:
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "app.cs").write_text("#!/usr/bin/env dotnet\n", encoding="utf-8")
+    assert dotnet_sarif.project_of_log("tools/app.cs.csproj/net10.0.sarif", tmp_path) == "tools/app.cs"
+    # A folder that names no file of the target names no project.
+    assert dotnet_sarif.project_of_log("tools/gone.cs.csproj/net10.0.sarif", tmp_path) is None
+
+
+def _program_target(tmp_path: Path) -> Path:
+    target = tmp_path / "target"
+    (target / "tools").mkdir(parents=True)
+    (target / "tools" / "App.cs").write_text("#:include Helper.cs\nConsole.WriteLine(1);\n", encoding="utf-8")
+    (target / "tools" / "Helper.cs").write_text("static class Helper { }\n", encoding="utf-8")
+    return target
+
+
+def test_the_runner_builds_a_program_with_no_project_and_reads_its_log(tmp_path: Path) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    log["runs"][0]["results"] = [
+        {"ruleId": "CA2266", "level": "warning", "message": {"text": "File-based program entry point should start"
+                                                                    " with '#!'"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/tools/App.cs"},
+                                             "region": {"startLine": 1}}}]},
+        # A finding about the whole assembly names the program, as it names a project file (#539).
+        {"ruleId": "CA1014", "level": "warning", "message": {"text": "Mark assemblies with CLSCompliant"}},
+    ]
+    runner_calls = _Logs({"tools/App.cs.csproj": json.dumps(log)})
+    result = _runner(runner_calls).run(_context(tmp_path, _program_target(tmp_path)))
+    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+             for item in result.sarif["runs"][0]["results"]]
+    assert sorted(found) == [("CA1014", "tools/App.cs"), ("CA2266", "tools/App.cs")]
+    assert result.status == base.RunnerStatus.RAN and result.unchecked_paths == frozenset()
+    builds = [call for call in runner_calls.calls if "restore" in call or "build" in call]
+    # The SDK refuses -noAutoResponse for a program, and the switches turn off the AOT compiler's package.
+    assert [call[call.index("/work/src/tools/App.cs"):] for call in builds] == [
+        ["/work/src/tools/App.cs", *dotnet.PROGRAM_ARGS]] * 2
+    assert all("-noAutoResponse" not in call for call in builds)
+    assert "--no-restore" in builds[1]
+
+
+def test_a_program_that_writes_no_log_or_sits_beside_its_project_name_is_not_checked(tmp_path: Path) -> None:
+    target = _program_target(tmp_path)
+    (target / "other").mkdir()
+    (target / "other" / "Twin.cs").write_text("#!/usr/bin/env dotnet\n", encoding="utf-8")
+    (target / "other" / "Twin.cs.csproj").write_text("<Project />\n", encoding="utf-8")
+    # A project beside them writes its log, so the scan ran.
+    (target / "App.csproj").write_text("<Project />\n", encoding="utf-8")
+    result = _runner(_Logs({"App.csproj": _COMPILER_SARIF})).run(_context(tmp_path, target))
+    assert result.unchecked_paths == frozenset({"tools/", "other/"})
+    assert "1 file-based program(s) sit beside a project file of the same name" in result.message
+    assert "tools/App.cs" in result.message

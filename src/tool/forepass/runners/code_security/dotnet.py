@@ -72,6 +72,15 @@ RULE_DEFAULTS = "/forepass/rule-defaults.tsv"
 BASELINE = "/forepass/baseline.sarif"
 # The build of each target. A compile always runs, even when the target holds build output that looks current.
 BUILD_COMMAND = ("build", "--no-restore", "--no-incremental")
+# The switches of each restore and build of a file-based program, a C# file that `dotnet run app.cs` runs with no
+# project (#548). The SDK refuses -noAutoResponse for such a file, and it reads no Directory.Build.rsp for one. Its
+# virtual project sets PublishAot, which adds the AOT compiler's package to the restore. The scan builds and never
+# publishes, and ForePass reports no rule of the AOT analyzers, so the switch turns it off in both network modes.
+PROGRAM_ARGS = ("-p:PublishAot=false", "@/forepass/scan.rsp")
+# The most of a C# file that the search for a file-based program reads: its directives come before any code.
+_PROGRAM_HEAD_BYTES = 65536
+# A directive of a file-based program, such as "#:package" or "#:include", and the "#!" line that starts one.
+_PROGRAM_DIRECTIVE = re.compile(r"#:[A-Za-z]")
 # The environment the build toolchain needs. The user is not in the image's
 # passwd file and the root filesystem is read-only, so the home directory,
 # the package cache, and the tool home all point at the writable work mount.
@@ -128,9 +137,13 @@ class DotnetRunner:
 
         target = context.target_path.resolve()
         build_targets = _discover_targets(target, context.scope)
-        if not build_targets:
+        try:
+            programs, shadowed = _file_programs(target, context.scope, self._config.dotnet_file_programs())
+        except ForePassError as error:
+            return self._failed(str(error))
+        if not build_targets and not programs and not shadowed:
             return base.no_input(self._skipped(
-                "The target has no .NET project or solution file, so the .NET runner did not run."
+                "The target has no .NET project, solution, or file-based program, so the .NET runner did not run."
             ))
 
         mode = self._config.network_mode(self._TOOL_ID)
@@ -148,7 +161,8 @@ class DotnetRunner:
             check_generated = self._config.dotnet_generated_code() == "check"
             return self._scan(locked, target, build_targets, workdir, output_root, honor_in_source=honor,
                               online=mode == _ONLINE_MODE, check_generated=check_generated,
-                              projects=_scan_files(target, context.scope)[1])
+                              projects=_scan_files(target, context.scope)[1], programs=programs,
+                              shadowed=shadowed)
         finally:
             # Remove this runner's folder, then the scratch folder when it is empty, so an empty scratch is not
             # left in the run history. Another stage, such as the Java build, can still be using the scratch
@@ -171,13 +185,17 @@ class DotnetRunner:
         online: bool = True,
         check_generated: bool = True,
         projects: list[str] | None = None,
+        programs: list[str] | None = None,
+        shadowed: list[str] | None = None,
     ) -> base.RunnerResult:
         """Copies the target, restores and builds it, and converts the SARIF.
 
         Without `online`, the restore runs with the network off too, so it finds only the packages in the image.
         With `check_generated`, the copy's .editorconfig files say that no file is generated, so the analyzers that
         skip generated code check each file (#541). Each of `projects` that writes no log is named as not checked.
+        Each of `programs` builds on its own after the projects, and each of `shadowed` is named as not checked (#548).
         """
+        programs = programs or []
         out_dir = workdir / "out"
         if not self._prepare_scratch(target, workdir, output_root, check_generated=check_generated,
                                      projects=projects or []):
@@ -222,6 +240,29 @@ class DotnetRunner:
                 if build.exit_code != 0:
                     failed_targets.append(relative)
                     error_codes.update(_error_codes(build.stdout))
+            for relative in programs:
+                # A file-based program builds through the SDK's virtual project, which writes its log to the folder
+                # <program>.csproj, as a project's log goes to the folder that names its project file (#548).
+                container_path = f"{self._SRC_TARGET}/{relative}"
+                restore = self._invoke(image, workdir, ["restore", container_path, *PROGRAM_ARGS],
+                                       network=None if online else container.NETWORK_NONE)
+                image_skip = self._image_skip(restore)
+                if image_skip is not None:
+                    return image_skip
+                if restore.exit_code != 0:
+                    failed_targets.append(relative)
+                    error_codes.update(_error_codes(restore.stdout))
+                    if not online and _NO_SOURCE in restore.stdout:
+                        offline_targets.append(relative)
+                    continue
+                build = self._invoke(image, workdir, [*BUILD_COMMAND, container_path, *PROGRAM_ARGS],
+                                     network=container.NETWORK_NONE)
+                image_skip = self._image_skip(build)
+                if image_skip is not None:
+                    return image_skip
+                if build.exit_code != 0:
+                    failed_targets.append(relative)
+                    error_codes.update(_error_codes(build.stdout))
         except process.CommandNotFoundError as error:
             return self._skipped(f"The container runtime is not available: {error}")
         except process.CommandTimeoutError as error:
@@ -246,7 +287,8 @@ class DotnetRunner:
                         if (note.fingerprint_key or "").split(":", 1)[0] not in dropped]
         findings += hidden_notes + dotnet_suppressions.generated_notes(target, check_generated)
 
-        if not findings and failed_targets and len(offline_targets) == len(build_targets):
+        built = len(build_targets) + len(programs)
+        if not findings and failed_targets and len(offline_targets) == built:
             # The user's grant keeps the network off, and each project needs a package from it.
             return base.optional(self._skipped(
                 "Each .NET project needs packages from the network, and the grant \"offline\" keeps the network off, "
@@ -257,7 +299,7 @@ class DotnetRunner:
                 f"The .NET build did not complete, so the .NET runner could not analyze the target."
                 f"{_errors_note(error_codes)}"
             )
-        if len(unreadable) == len(logs) and len(failed_targets) < len(build_targets):
+        if len(unreadable) == len(logs) and len(failed_targets) < built:
             # Each project that builds writes a SARIF log, so none that ForePass can read means no check (#503).
             return base.unreadable(self._TOOL_ID, "The .NET build",
                                    base.UnreadableOutput("It wrote no SARIF log that ForePass can read."))
@@ -281,7 +323,13 @@ class DotnetRunner:
             message += (f" An analyzer or a source generator failed in {len(check.failed)} project(s), so this scan"
                         f" did not check them in full: {', '.join(check.failed[:5])}.")
             unchecked |= {_folder_of(project) for project in check.failed}
-        no_log = [project for project in projects or [] if project not in check.logged
+        if shadowed:
+            # A program beside a project file of the same name, such as app.cs beside app.cs.csproj, would share
+            # that project's folder of logs, so it is not built (#548).
+            message += (f" {len(shadowed)} file-based program(s) sit beside a project file of the same name, so this"
+                        f" scan did not check them: {', '.join(shadowed[:5])}.")
+            unchecked |= {_folder_of(program) for program in shadowed}
+        no_log = [project for project in [*(projects or []), *programs] if project not in check.logged
                   and not any(_under(project, folder) for folder in unchecked)]
         if no_log:
             # A project outside each solution, an F# project, or a project that moved its log wrote none (#541).
@@ -424,6 +472,60 @@ def _scan_files(root: Path, scope: ScanScope | None = None) -> tuple[list[str], 
     return sorted(solutions), sorted(projects)
 
 
+def _file_programs(root: Path, scope: ScanScope | None, named: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """Returns the file-based programs under a root, and the ones beside a project file of the same name (#548).
+
+    A file-based program is a C# file that `dotnet run app.cs` builds with no project. It is one with a #! line, or
+    a #: directive before its first line of code, such as "#:package" or "#:include". The setting
+    `dotnet_file_programs` names a program with neither. A program beside app.cs.csproj is returned apart, since its
+    log would share that project's folder.
+
+    Raises:
+        ForePassError: If the setting names a file that the target does not hold.
+    """
+    found: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [name for name in dirnames if name not in _SKIP_DIRS]
+        for name in filenames:
+            path = Path(dirpath) / name
+            relative = path.relative_to(root).as_posix()
+            if name.lower().endswith(".cs") and not path.is_symlink() and path.is_file() \
+                    and not (scope is not None and scope.excludes(relative)) and _is_program(path):
+                found.add(relative)
+    for relative in named:
+        path = root / relative
+        if path.is_symlink() or not path.is_file():
+            raise ForePassError(f"The setting dotnet_file_programs names {relative}, which is no file of the target.")
+        found.add(relative)
+    shadowed = sorted(relative for relative in found if (root / f"{relative}.csproj").exists())
+    return sorted(found - set(shadowed)), shadowed
+
+
+def _is_program(path: Path) -> bool:
+    """Returns whether a C# file starts with a #! line, or has a #: directive before its first line of code."""
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(_PROGRAM_HEAD_BYTES).decode("utf-8", errors="replace")
+    except OSError:
+        return False
+    head = head.removeprefix("\ufeff")
+    if head.startswith("#!"):
+        return True
+    in_block = False
+    for line in head.splitlines():
+        text = line.strip()
+        if in_block:
+            in_block = "*/" not in text
+            continue
+        if not text or text.startswith("//"):
+            continue
+        if text.startswith("/*"):
+            in_block = "*/" not in text[2:]
+            continue
+        return bool(_PROGRAM_DIRECTIVE.match(text))
+    return False
+
+
 def _under(relative: str, folder: str) -> bool:
     """Returns whether a target-relative path is in an unchecked folder, such as "Lib/", or "/" for the root."""
     return folder == "/" or relative.startswith(folder)
@@ -541,7 +643,7 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             # The compiler's own warning already reports a tool that did not run, so it needs no note. It names no
             # rules, so a generator or an assembly of the image leaves the project not checked in full (#550).
             failed.add(project)
-        if project.endswith(".csproj"):
+        if project.endswith((".csproj", ".cs")):
             missing = set(baseline.levels) - evidence.descriptors
         else:
             missing = {rule for rule in baseline.levels if rule.startswith("SCS")} - evidence.descriptors
@@ -557,7 +659,8 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
         except (OSError, UnicodeDecodeError):
             # A compile that fails writes no record, and the build's failure is already in the result.
             record = ""
-        compiler = dotnet_suppressions.compiler_input_rules(record, read, csharp=project.endswith(".csproj"))
+        compiler = dotnet_suppressions.compiler_input_rules(record, read,
+                                                            csharp=project.endswith((".csproj", ".cs")))
         for rule in sorted((evidence.hidden & set(baseline.levels)) | lowered | compiler):
             if not _statically_noted(rule, project, static_notes):
                 notes[(rule, project)] = _hidden_note(rule, project)

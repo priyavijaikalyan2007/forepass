@@ -37,7 +37,7 @@ import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from forepass.core import baseline_location, file_kinds
 from forepass.core.errors import ForePassError
@@ -340,6 +340,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     # Whether the .NET analyzers check code that a marker calls generated. The target decides, as for inline
     # suppressions.
     "dotnet_generated_code": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
+    # The C# files that the .NET runner builds as file-based programs, beside each file with a #! line or a #:
+    # directive. The paths name files of one target, so the setting adds checks and hides none (#548).
+    "dotnet_file_programs": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,
@@ -1677,6 +1680,17 @@ class Configuration:
         return _as_choice("dotnet_generated_code", self.raw.get("dotnet_generated_code", "check"),
                           DOTNET_GENERATED_CODE)
 
+    def dotnet_file_programs(self) -> tuple[str, ...]:
+        """Returns the C# files, relative to the target, that the .NET runner also builds as file-based programs.
+
+        The runner builds each C# file with a #! line or a #: directive on its own. A program with neither looks like
+        any other C# file, so the user names it here (#548).
+
+        Raises:
+            ForePassError: If the value is not a list of relative paths of .cs files.
+        """
+        return _as_file_programs("dotnet_file_programs", self.raw.get("dotnet_file_programs", []))
+
     def network_mode(self, tool_id: str) -> str:
         """Returns the mode that the per-target configuration grants a tool, in lower case, or "" for none.
 
@@ -2142,6 +2156,7 @@ _REPLACE_CHECKS: dict[str, Callable[[str, object], object]] = {
     "hidden_rules": lambda key, value: _as_choice(key, value, HIDDEN_RULES),
     "taste_rules": lambda key, value: _as_choice(key, value, TASTE_RULES),
     "dotnet_generated_code": lambda key, value: _as_choice(key, value, DOTNET_GENERATED_CODE),
+    "dotnet_file_programs": lambda key, value: _as_file_programs(key, value),
     "dependabot_thin_coverage": lambda key, value: _as_thin_coverage(key, value),
     "freemarker_output_format": lambda key, value: _as_freemarker_format(key, value),
     "java_build_command": lambda key, value: _as_java_build_command(key, value),
@@ -2293,6 +2308,19 @@ def _as_profiles(key: str, value: object) -> tuple[str, ...] | None:
     ):
         raise ForePassError(f"The setting '{key}' expects a list of Maven profile ids, such as [\"extension\"].")
     return tuple(value)
+
+
+def _as_file_programs(key: str, value: object) -> tuple[str, ...]:
+    """Returns the value as a tuple of relative paths of C# files, or raises a literate error."""
+    def valid(item: object) -> bool:
+        if not isinstance(item, str) or not item.endswith(".cs") or len(item) > 1024 or "\\" in item:
+            return False
+        return not PurePosixPath(item).is_absolute() and ".." not in PurePosixPath(item).parts
+    if not isinstance(value, list) or not all(valid(item) for item in value):
+        raise ForePassError(f"The setting '{key}' expects a list of paths of C# files in the target, such as "
+                            "[\"tools/report.cs\"].")
+    # PurePosixPath drops each "." part, so "./a.cs" names a.cs.
+    return tuple(PurePosixPath(item).as_posix() for item in value)
 
 
 def _as_classpath_file(key: str, value: object) -> str:

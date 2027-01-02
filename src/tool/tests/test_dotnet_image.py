@@ -249,3 +249,32 @@ def test_visual_basic_f_sharp_and_a_project_outside_the_solution_through_the_rea
     # F# writes no log, and the build never compiles a project outside the solution, so neither was checked.
     assert result.unchecked_paths == frozenset({"Fun/", "Lone/"})
     assert "2 project(s) wrote no SARIF log" in result.message
+
+
+def test_a_file_based_program_builds_with_the_network_off_and_one_with_a_package_is_named(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    (target / "tools").mkdir(parents=True)
+    # A program with no project file, whose directive includes a second file (#548).
+    (target / "tools" / "hash.cs").write_text(
+        "#:include Helper.cs\nSystem.Console.WriteLine(Helper.Weak(new byte[] { 1 }).Length);\n", encoding="utf-8")
+    (target / "tools" / "Helper.cs").write_text(
+        "internal static class Helper\n{\n"
+        "    public static byte[] Weak(byte[] data) => System.Security.Cryptography.MD5.HashData(data);\n}\n",
+        encoding="utf-8")
+    (target / "json").mkdir()
+    (target / "json" / "json.cs").write_text("#:package Newtonsoft.Json@13.0.3\nSystem.Console.WriteLine(1);\n",
+                                             encoding="utf-8")
+
+    runner = dotnet.DotnetRunner(lock=_LOCK, config=Configuration(raw={"network": {"dotnet": "offline"}}),
+                                 command_runner=process.SubprocessRunner())
+    layout = output_layout.OutputLayout(output_root=tmp_path / "out", run_id="run-1")
+    result = runner.run(base.RunnerContext(target_path=target, layout=layout))
+
+    assert result.status is base.RunnerStatus.RAN, result.message
+    found = {(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+             for item in result.sarif["runs"][0]["results"]}
+    # The image's analyzers read the program and the file that it includes, and CA2266 asks for a #! line.
+    assert {("CA5351", "tools/Helper.cs"), ("CA2266", "tools/hash.cs"), ("CA1014", "tools/hash.cs")} <= found
+    # The program that needs a package from the network is named as not checked.
+    assert "1 project(s) need packages from the network" in result.message
+    assert result.unchecked_paths == frozenset({"json/"})

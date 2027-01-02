@@ -292,11 +292,13 @@ way.
 A setting that disables the analyzers for the whole build does not apply.
 Examples are `RunAnalyzers`, `EnableNETAnalyzers`, `AnalysisModeSecurity`, and
 `TreatWarningsAsErrors`. The image's `scan.rsp` passes these as global
-properties, which a project file cannot change. ForePass raises a
-`WarningLevel` below 4 to 4. A level of 0 hides every analyzer warning, and a
-level below 3 hides the compiler's logic warnings, such as `CS1718`. ForePass
-also passes `-noAutoResponse`, so a `Directory.Build.rsp` in the target adds no
-switch.
+properties, which a project file cannot change.
+
+ForePass raises a `WarningLevel` below 4 to 4. A level of 0 hides every
+analyzer warning, and a level below 3 hides the compiler's logic warnings, such
+as `CS1718`. ForePass also passes `-noAutoResponse` to each project's build, so a
+`Directory.Build.rsp` in the target adds no switch. The SDK refuses that switch
+for a file-based program, but it reads no `Directory.Build.rsp` for one.
 
 A setting for one rule still applies, and the report shows it. Examples are the
 severity `none` or `silent` in an `.editorconfig`, a `NoWarn` list, a rule set,
@@ -326,9 +328,38 @@ project, since the analyzers read only C# and Visual Basic. Roslynator reads
 only C#, so a Visual Basic project needs only the Security Code Scan rules and
 some CA rules.
 
-ForePass builds only project files. The .NET 10 SDK can also run a C# file with
-no project, a file-based program, with `dotnet run app.cs`. ForePass does not
-build such a file yet, so no analyzer checks it (#548).
+## File-based programs
+
+The .NET 10 SDK can run a C# file with no project, a file-based program, with
+`dotnet run app.cs`. ForePass builds each such file on its own, after the
+projects, with the same analyzers and network grant (#548). A file counts as a
+program when it starts with a `#!` line. It also counts when a `#:` directive,
+such as `#:package` or `#:include`, comes before its first line of code. A
+comment can come before the directive.
+
+A program with no such line looks like any other C# file. Name it in the
+setting `dotnet_file_programs`, in the per-target `forepass.toml`:
+
+```toml
+dotnet_file_programs = ["tools/report.cs"]
+```
+
+The SDK builds a program through a virtual project, the program's path with
+`.csproj` added. ForePass reports a finding about the whole program on the
+program's file, as it does on a project file. A program beside a real project
+file of that name, such as `app.cs.csproj`, is named as not checked, since the
+two would share a log.
+
+The SDK's virtual project sets `PublishAot`, which adds the package of the AOT
+compiler to the restore. The scan builds and never publishes, and ForePass
+reports no rule of the AOT analyzers. So ForePass passes
+`-p:PublishAot=false`, and a program needs no package from the network unless
+it names one with `#:package`.
+
+A directive can set a property, such as `#:property NoWarn=CA2000`. ForePass
+reads the compiler's inputs of a program as it does for a project, so hiding a
+rule this way gets a note. A directive cannot change the image's global
+properties, such as `RunAnalyzers`.
 
 ## Analyzers that fail
 

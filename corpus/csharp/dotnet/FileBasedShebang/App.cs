@@ -9,6 +9,7 @@
 // COMPONENT: ForePassCorpusFileBasedShebangApp
 // PURPOSE: The clean case of CA2266: a file-based program that includes a file after its #! line (#546).
 // RELATES: [[ForePassFixtureCorpus]]
+// file-ruleid: dotnet:CA1014
 
 // A planted defect for the fixture corpus. ForePass never runs this code.
 
