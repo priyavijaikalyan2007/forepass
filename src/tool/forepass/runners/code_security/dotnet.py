@@ -526,7 +526,7 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             evidence = dotnet_sarif.log_evidence(text)
             levels = dotnet_sarif.reported_levels(text, baseline.defaults, known_only=True)
             failures = dotnet_sarif.analyzer_failures(text)
-            warned = dotnet_sarif.tool_failure_warnings(text)
+            warned = dotnet_sarif.tool_failure_gaps(text)
         except (OSError, UnicodeDecodeError, base.UnreadableOutput):
             # The converter already names an unreadable log as not checked.
             continue
@@ -539,7 +539,7 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
                 failed.add(project)
         if warned:
             # The compiler's own warning already reports a tool that did not run, so it needs no note. It names no
-            # rules, so the project is not checked in full, whoever added the tool (#550).
+            # rules, so a generator or an assembly of the image leaves the project not checked in full (#550).
             failed.add(project)
         if project.endswith(".csproj"):
             missing = set(baseline.levels) - evidence.descriptors

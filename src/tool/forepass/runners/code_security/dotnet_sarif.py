@@ -33,6 +33,7 @@ converter never reads the region snippet, so no source text reaches a report.
 """
 
 import os
+import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -339,20 +340,47 @@ def analyzer_failures(text: str) -> list[AnalyzerFailure]:
     return failures
 
 
-# The compiler's own warnings for a tool that did not run: an analyzer that it could not create (CS8032), an analyzer
-# assembly that it could not load (CS8034) or that needs a newer compiler (CS9057), and a source generator that threw
-# while it started or ran (CS8784, CS8785). Each is a finding on its own, but the tool's findings can be missing, and
-# no message names the tool's rules (#549, #550).
-_TOOL_FAILURE_WARNINGS = frozenset({"CS8032", "CS8034", "CS8784", "CS8785", "CS9057"})
-# Each part of such a message before the exception's message, from CSharpResources.resx of the image's compiler. The
-# rest quotes the exception's message and stack trace, which can hold any text, so a report never shows it (#550).
+# The compiler's own warnings for a source generator that threw while it started or ran, from the C# compiler
+# (CS8784, CS8785) and the Visual Basic compiler (BC42501, BC42502). The message names only the generator's short
+# type name, and a generator can drop code that the analyzers read, so each counts as a gap in the scan, whoever
+# added the generator, per decision D50 (#550).
+_GENERATOR_FAILURES = frozenset({"CS8784", "CS8785", "BC42501", "BC42502"})
+_CREATE_FAILURE = re.compile(r"An instance of analyzer [\w.+`]{1,200} cannot be created from (.{1,500}?) : ")
+_NEWER_COMPILER = re.compile(r"Analyzer assembly '(.{1,500}?)' cannot be used because ")
+# The warnings for an analyzer assembly that did not run, with the pattern of the assembly's path in the message, from
+# the resources of the image's compilers: an analyzer that the compiler could not create (CS8032, BC42376), an
+# assembly that it could not load (CS8034, BC42378), and one that needs a newer compiler (CS9057, BC42506) (#550).
+_ASSEMBLY_FAILURES = {
+    "CS8032": _CREATE_FAILURE,
+    "BC42376": _CREATE_FAILURE,
+    "CS8034": re.compile(r"Unable to load Analyzer assembly (.{1,500}?) : "),
+    "BC42378": re.compile(r"Unable to load analyzer assembly (.{1,500}?) : "),
+    "CS9057": _NEWER_COMPILER,
+    "BC42506": _NEWER_COMPILER,
+}
+# The folders that the image's own analyzers load from: the SDK and its packs, and the image's package folder, which
+# holds Roslynator and Security Code Scan. A target's own packages restore under the work mount (#550).
+_IMAGE_TOOL_ROOTS = ("/usr/share/dotnet/", "/forepass/")
+
+
+def _generator_head(step: str) -> re.Pattern[str]:
+    """Returns the pattern of a generator failure's message up to the exception's type, for a step such as
+    "initialize"."""
+    return re.compile(rf"(Generator '[\w.+`]{{1,200}}' failed to {step}\. .{{1,200}}? Exception was of type "
+                      r"'[\w.+`]{1,200}')")
+
+
+# Each part of such a message before the exception's message, from the resources of the image's compilers. The rest
+# quotes the exception's message and stack trace, which can hold any text, so a report never shows it (#550).
 _TOOL_FAILURE_HEADS = {
     "CS8032": re.compile(r"(An instance of analyzer [\w.+`]{1,200} cannot be created from )(.{1,500}?) : "),
+    "BC42376": re.compile(r"(An instance of analyzer [\w.+`]{1,200} cannot be created from )(.{1,500}?) : "),
     "CS8034": re.compile(r"(Unable to load Analyzer assembly )(.{1,500}?) : "),
-    "CS8784": re.compile(r"(Generator '[\w.+`]{1,200}' failed to initialize\. .{1,200}? Exception was of type "
-                         r"'[\w.+`]{1,200}')"),
-    "CS8785": re.compile(r"(Generator '[\w.+`]{1,200}' failed to generate source\. .{1,200}? Exception was of type "
-                         r"'[\w.+`]{1,200}')"),
+    "BC42378": re.compile(r"(Unable to load analyzer assembly )(.{1,500}?) : "),
+    "CS8784": _generator_head("initialize"),
+    "BC42501": _generator_head("initialize"),
+    "CS8785": _generator_head("generate source"),
+    "BC42502": _generator_head("generate source"),
 }
 
 
@@ -372,8 +400,12 @@ def tool_failure_message(rule_id: str, text: str) -> str:
     return f"{match.group(1)}."
 
 
-def tool_failure_warnings(text: str) -> frozenset[str]:
-    """Returns each compiler warning of the log that says an analyzer or a source generator did not run (#549).
+def tool_failure_gaps(text: str) -> frozenset[str]:
+    """Returns each compiler warning of the log for a tool that did not run, whose failure is a gap in the scan (#550).
+
+    A source generator's failure always is. An analyzer assembly's failure is a gap when the assembly is one of the
+    image's own, or when the message names no path. The failure of a target's own assembly loses no finding that
+    ForePass reports: the comparison with the image's stub build names an image rule that did not run.
 
     Raises:
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
@@ -382,8 +414,15 @@ def tool_failure_warnings(text: str) -> frozenset[str]:
     for run in sarif_input.read_runs(text, _LABEL):
         results = run.get("results")
         for result in results if isinstance(results, list) else []:
-            if isinstance(result, dict) and result.get("ruleId") in _TOOL_FAILURE_WARNINGS:
-                found.add(str(result["ruleId"]))
+            rule_id = result.get("ruleId") if isinstance(result, dict) else None
+            if rule_id in _GENERATOR_FAILURES:
+                found.add(str(rule_id))
+            elif rule_id in _ASSEMBLY_FAILURES:
+                message = result.get("message")
+                body = str(message.get("text", "")) if isinstance(message, dict) else ""
+                match = _ASSEMBLY_FAILURES[str(rule_id)].match(body)
+                if match is None or posixpath.normpath(match.group(1)).startswith(_IMAGE_TOOL_ROOTS):
+                    found.add(str(rule_id))
     return frozenset(found)
 
 

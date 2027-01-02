@@ -332,18 +332,24 @@ reports none of them, as for an analyzer that your project adds, the note says
 that the scan lost no finding. A message with no list of rules counts as a
 possible loss (#550).
 
-The compiler also warns when a tool does not run:
+The compiler also warns when a tool does not run. Each code below is the C#
+compiler's, and the Visual Basic compiler's is in parentheses:
 
-- `CS8784` or `CS8785`: a source generator threw.
-- `CS8032`: the compiler cannot create an analyzer.
-- `CS8034`: an analyzer assembly cannot load.
-- `CS9057`: an analyzer assembly needs a newer compiler.
+- `CS8784` or `CS8785` (`BC42501` or `BC42502`): a source generator threw.
+- `CS8032` (`BC42376`): the compiler cannot create an analyzer.
+- `CS8034` (`BC42378`): an analyzer assembly cannot load.
+- `CS9057` (`BC42506`): an analyzer assembly needs a newer compiler.
 
 Each warning is a finding on the project file, and needs no note. The report
-keeps the text before the exception's message, and an assembly's file name. No
-such warning lists the rules of its tool, and a generator can drop code that the
-analyzers read. So each leaves its project not checked in full, whoever added
-the tool.
+keeps the text before the exception's message, and an assembly's file name.
+
+A generator can drop code that the analyzers read, and its message names only a
+short type name. So a generator that fails leaves its project not checked in
+full, whoever added it. An analyzer assembly counts only when it loads from a
+folder of the image, `/usr/share/dotnet/` or `/forepass/`, or when its message
+names no path. An assembly of your project loses no finding that ForePass
+reports. ForePass compares each log with the image's own build, so an image
+rule that did not run still names the project as not checked.
 
 Security Code Scan 5.6.7 fails this way on a controller when the project lacks
 an attribute that its config for `SCS0012` names. An ASP.NET MVC project always

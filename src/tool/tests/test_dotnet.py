@@ -1241,42 +1241,65 @@ def test_only_an_analyzer_with_a_rule_that_forepass_reports_leaves_the_project_n
     assert result.unchecked_paths == (frozenset({"/"}) if own else frozenset())
 
 
-@pytest.mark.parametrize(("rule", "text", "message"), [
-    # Each text is the compiler's format, from CSharpResources.resx of the image's compiler (#550).
-    ("CS8785", "Generator 'Gen' failed to generate source. It will not contribute to the output and compilation "
-               "errors may occur as a result. Exception was of type 'InvalidOperationException' with message "
-               "'secret-looking text'.\n   at Gen.Execute() in /work/src/Gen.cs:line 9",
-     "Generator 'Gen' failed to generate source. It will not contribute to the output and compilation errors may "
-     "occur as a result. Exception was of type 'InvalidOperationException'."),
-    ("CS8784", "Generator 'Gen' failed to initialize. It will not contribute to the output and compilation errors "
-               "may occur as a result. Exception was of type 'TypeLoadException' with message 'secret-looking text'."
-               "\n   at Gen.Initialize()",
-     "Generator 'Gen' failed to initialize. It will not contribute to the output and compilation errors may occur "
-     "as a result. Exception was of type 'TypeLoadException'."),
-    ("CS8032", "An instance of analyzer My.Analyzer cannot be created from /work/src/tools/My.Analyzers.dll : "
+_GENERATED = ("Generator 'Gen' failed to generate source. It will not contribute to the output and compilation errors "
+              "may occur as a result. Exception was of type 'InvalidOperationException'.")
+_STARTED = ("Generator 'Gen' failed to initialize. It will not contribute to the output and compilation errors may "
+            "occur as a result. Exception was of type 'TypeLoadException'.")
+_NEWER = ("cannot be used because it references version '5.10.0.0' of the compiler, which is newer than the currently "
+          "running version '5.9.0.0'.")
+
+
+@pytest.mark.parametrize(("rule", "text", "message", "gap"), [
+    # Each text is the compiler's format, from the resources of the image's compilers (#550). A generator's failure
+    # is a gap in the scan, whoever added it, per decision D50.
+    ("CS8785", _GENERATED[:-1] + " with message 'secret-looking text'.\n   at Gen.Execute() in /work/src/Gen.cs:line 9",
+     _GENERATED, True),
+    ("BC42502", _GENERATED[:-1] + " with message 'secret-looking text'.\n   at Gen.Execute()", _GENERATED, True),
+    ("CS8784", _STARTED[:-1] + " with message 'secret-looking text'.\n   at Gen.Initialize()", _STARTED, True),
+    ("BC42501", _STARTED[:-1] + " with message 'secret-looking text'.", _STARTED, True),
+    # An analyzer assembly of the target loses no finding that ForePass reports.
+    ("CS8032", "An instance of analyzer My.Analyzer cannot be created from /work/nuget/my/1.0/My.Analyzers.dll : "
                "secret-looking text.",
-     "An instance of analyzer My.Analyzer cannot be created from My.Analyzers.dll."),
+     "An instance of analyzer My.Analyzer cannot be created from My.Analyzers.dll.", False),
+    ("BC42376", "An instance of analyzer My.Analyzer cannot be created from /work/src/tools/My.Analyzers.dll : "
+                "secret-looking text.",
+     "An instance of analyzer My.Analyzer cannot be created from My.Analyzers.dll.", False),
     ("CS8034", "Unable to load Analyzer assembly /work/src/tools/My.Analyzers.dll : secret-looking text",
-     "Unable to load Analyzer assembly My.Analyzers.dll."),
-    # CS9057 quotes no exception.
-    ("CS9057", "Analyzer assembly '/work/src/tools/My.Analyzers.dll' cannot be used because it references version "
-               "'5.10.0.0' of the compiler, which is newer than the currently running version '5.9.0.0'.",
-     "Analyzer assembly '/work/src/tools/My.Analyzers.dll' cannot be used because it references version "
-     "'5.10.0.0' of the compiler, which is newer than the currently running version '5.9.0.0'."),
-    # A text of another form keeps only the warning's ID.
-    ("CS8785", "Something else: secret-looking text", "The compiler reported CS8785, a tool that did not run."),
+     "Unable to load Analyzer assembly My.Analyzers.dll.", False),
+    ("BC42378", "Unable to load analyzer assembly /work/src/tools/My.Analyzers.dll : secret-looking text.",
+     "Unable to load analyzer assembly My.Analyzers.dll.", False),
+    ("CS9057", f"Analyzer assembly '/work/nuget/my/1.0/My.Analyzers.dll' {_NEWER}",
+     f"Analyzer assembly '/work/nuget/my/1.0/My.Analyzers.dll' {_NEWER}", False),
+    # An assembly of the image, even through a path with "..", is a gap.
+    ("CS8034", "Unable to load Analyzer assembly /usr/share/dotnet/sdk/10.0.403/Sdks/Microsoft.NET.Sdk/targets/../"
+               "analyzers/Microsoft.CodeAnalysis.NetAnalyzers.dll : secret-looking text",
+     "Unable to load Analyzer assembly Microsoft.CodeAnalysis.NetAnalyzers.dll.", True),
+    ("BC42506", f"Analyzer assembly '/forepass/fallback/securitycodescan.vs2019/5.6.7/analyzers/dotnet/"
+                f"SecurityCodeScan.VS2019.dll' {_NEWER}",
+     f"Analyzer assembly '/forepass/fallback/securitycodescan.vs2019/5.6.7/analyzers/dotnet/"
+     f"SecurityCodeScan.VS2019.dll' {_NEWER}", True),
+    # A path that leaves an image folder through ".." is the target's.
+    ("CS8034", "Unable to load Analyzer assembly /forepass/../work/nuget/my/1.0/My.Analyzers.dll : secret-looking text",
+     "Unable to load Analyzer assembly My.Analyzers.dll.", False),
+    # A text of another form keeps only the warning's ID, and names no path, so it is a gap.
+    ("CS8785", "Something else: secret-looking text", "The compiler reported CS8785, a tool that did not run.", True),
+    ("CS8032", "Something else: secret-looking text", "The compiler reported CS8032, a tool that did not run.", True),
 ])
-def test_a_tool_that_did_not_run_keeps_its_warning_without_the_exception_and_the_project_is_not_checked(
-        tmp_path: Path, rule: str, text: str, message: str) -> None:
+def test_a_tool_that_did_not_run_keeps_its_warning_without_the_exception(
+        tmp_path: Path, rule: str, text: str, message: str, gap: bool) -> None:
     log = json.loads(_COMPILER_SARIF)
     # The compiler writes each with no location, and it lands on the project file (#549).
     log["runs"][0]["results"] = [{"ruleId": rule, "level": "warning", "message": {"text": text}}]
     result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
-    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
-              item["message"]["text"]) for item in result.sarif["runs"][0]["results"]]
-    assert found == [(rule, "App.csproj", message)]
-    # No such warning names its tool's rules, so the project is not checked in full, whoever added the tool (#550).
-    assert result.unchecked_paths == frozenset({"/"})
+    found = [(item["ruleId"], item["message"]["text"]) for item in result.sarif["runs"][0]["results"]]
+    # A Visual Basic warning has no category yet, so the report drops it, but its failure still counts.
+    assert found == ([(rule, message)] if rule.startswith("CS") else [])
+    assert result.unchecked_paths == (frozenset({"/"}) if gap else frozenset())
+
+
+def test_a_tool_failure_message_drops_the_exception_of_a_visual_basic_warning_too() -> None:
+    text = "Unable to load analyzer assembly /work/src/tools/My.Analyzers.dll : secret-looking text."
+    assert dotnet_sarif.tool_failure_message("BC42378", text) == "Unable to load analyzer assembly My.Analyzers.dll."
 
 
 def test_the_compiler_inputs_name_each_logic_warning_that_the_build_hid() -> None:
