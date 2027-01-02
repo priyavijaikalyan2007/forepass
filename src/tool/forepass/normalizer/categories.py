@@ -970,7 +970,9 @@ _OPENGREP_OVERLAPS = {
 # counts the line once, but a suppression of one never covers another, since no pair's scopes match exactly. The SDK
 # and Security Code Scan each follow untrusted data with their own sources, sinks, and sanitizers. Each group keeps
 # one category. A rule beside a rule of another category stays apart, such as RCS1246, a maintainability rule,
-# beside CA1826, or RCS1077 beside ForePass's Opengrep rule forepass.logic.csharp.orderby-discards-sort.
+# beside CA1826, or RCS1077 beside ForePass's Opengrep rule forepass.logic.csharp.orderby-discards-sort. Two rules
+# of one category that share a line but report different issues stay apart too, such as CA1851, which reports a
+# second enumeration, beside RCS1077, or CS1712, a type parameter with no tag, beside RCS1164, an unused one.
 _DOTNET_OVERLAPS = {
     # CA2100 reports each SQL command whose text is not constant, with or without a taint.
     "csharp-sql-injection": ("CA2100", "CA3001", "SCS0002"),
