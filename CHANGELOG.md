@@ -32,6 +32,7 @@ Created: 2026
 - An Info rule that is off by default, which a configuration enables, counts as reported. Before, ForePass read it as Hidden.
 - A rule that two analyzers describe, such as `SYSLIB1061` in a project that allows unsafe code, is read at the higher of its two levels. Before, the later description won, so ForePass noted an error rule as lowered by the project.
 - A .NET analyzer that throws an exception gets a `dotnet.analyzer-failed` note that names it (#549). Before, ForePass dropped the compiler's `AD0001` result, so the analyzer's missing findings went unreported. The run now names such a project as not checked in full. So it does for a source generator that throws (`CS8784`, `CS8785`), and for an analyzer that the compiler cannot create (`CS8032`).
+- A failed analyzer that your project adds, whose rules ForePass never reports, no longer leaves the project not checked in full (#550). Its note says that the scan lost no finding. `CS8034` and `CS9057` now leave a project not checked in full too. The report no longer quotes the exception's message or stack trace from `CS8032`, `CS8034`, `CS8784`, or `CS8785`.
 
 ## 2027-01-01
 

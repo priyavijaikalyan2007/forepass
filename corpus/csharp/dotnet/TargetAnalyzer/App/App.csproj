@@ -1,0 +1,21 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: 0c4b468f-8dc9-48dc-9bc1-942ef5dfd1fa
+Created: 2027
+-->
+
+<!-- A project that loads the target's own analyzer, which throws. ForePass reports none of its rules, so the
+     note says the scan lost no finding (#550). -->
+<!-- file-ruleid: dotnet:dotnet.analyzer-failed -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Analyzer/Analyzer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

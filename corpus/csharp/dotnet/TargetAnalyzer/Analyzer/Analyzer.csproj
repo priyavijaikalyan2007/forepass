@@ -1,0 +1,23 @@
+<!--
+SPDX-FileCopyrightText: 2027 Priya Vijai Kalyan <priyavijai.kalyan2007@proton.me>
+SPDX-FileCopyrightText: 2027 Outcrop Inc
+SPDX-License-Identifier: GPL-3.0-or-later
+Repository: forepass
+File GUID: cd537d35-05a0-4aff-a4ea-d73089a42826
+Created: 2027
+-->
+
+<!-- An analyzer that the target adds, whose rule ForePass never reports, for the case of #550. -->
+<!-- file-ruleid: dotnet:CA1014 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RoslynDir>$(NetCoreRoot)sdk/$(NETCoreSdkVersion)/Roslyn/bincore/</RoslynDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The SDK's own compiler, so the build needs no package. -->
+    <Reference Include="Microsoft.CodeAnalysis" Private="false">
+      <HintPath>$(RoslynDir)Microsoft.CodeAnalysis.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

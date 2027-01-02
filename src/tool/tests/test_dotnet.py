@@ -1209,18 +1209,73 @@ def test_an_analyzer_that_throws_gets_a_note_that_quotes_no_stack_trace(tmp_path
     assert "An analyzer or a source generator failed in 1 project(s)" in result.message
 
 
-@pytest.mark.parametrize("rule", ["CS8032", "CS8784", "CS8785"])
-def test_a_generator_or_analyzer_that_failed_keeps_its_warning_and_the_project_is_not_checked(
-        tmp_path: Path, rule: str) -> None:
+# The compiler's text of AD0001, from Roslyn's AnalyzerExecutor.cs at the image's compiler: the analyzer, the
+# exception, its message, the context, and the rules of the analyzer (#550).
+def _analyzer_crash(analyzer: str, rules: str) -> str:
+    return (f"Analyzer '{analyzer}' threw an exception of type 'System.InvalidOperationException' with message "
+            "'secret-looking text'.\nException occurred with following context:\nCompilation: App\n"
+            f"   at /work/src/Secret.cs:line 4\nSuppress the following diagnostics to disable this analyzer: {rules}")
+
+
+@pytest.mark.parametrize(("rules", "own"), [
+    # Security Code Scan's rules are ForePass's, so the scan can miss a finding of the analyzer.
+    ("SCS0012, SCS0023", True),
+    # An analyzer that the target adds, whose rules ForePass never reports, loses no finding of the scan.
+    ("MYA0001, MYA0002", False),
+    # One rule that ForePass reports is enough.
+    ("MYA0001, CA2100", True),
+    # A list that is not one of IDs is not read, so the failure counts as the image's own.
+    ("MYA0001, <b>", True),
+])
+def test_only_an_analyzer_with_a_rule_that_forepass_reports_leaves_the_project_not_checked(
+        tmp_path: Path, rules: str, own: bool) -> None:
+    log = json.loads(_COMPILER_SARIF)
+    log["runs"][0]["results"] = [{"ruleId": "AD0001", "level": "warning",
+                                  "message": {"text": _analyzer_crash("Some.Analyzer", rules)}}]
+    result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
+    messages = [item["message"]["text"] for item in result.sarif["runs"][0]["results"]]
+    tail = ("so this scan may not report all of its findings." if own
+            else "ForePass reports none of its rules, so this scan lost no finding.")
+    assert messages == [f"Analyzer Some.Analyzer failed with System.InvalidOperationException while it checked "
+                        f"App.csproj{',' if own else '.'} {tail}"]
+    assert result.unchecked_paths == (frozenset({"/"}) if own else frozenset())
+
+
+@pytest.mark.parametrize(("rule", "text", "message"), [
+    # Each text is the compiler's format, from CSharpResources.resx of the image's compiler (#550).
+    ("CS8785", "Generator 'Gen' failed to generate source. It will not contribute to the output and compilation "
+               "errors may occur as a result. Exception was of type 'InvalidOperationException' with message "
+               "'secret-looking text'.\n   at Gen.Execute() in /work/src/Gen.cs:line 9",
+     "Generator 'Gen' failed to generate source. It will not contribute to the output and compilation errors may "
+     "occur as a result. Exception was of type 'InvalidOperationException'."),
+    ("CS8784", "Generator 'Gen' failed to initialize. It will not contribute to the output and compilation errors "
+               "may occur as a result. Exception was of type 'TypeLoadException' with message 'secret-looking text'."
+               "\n   at Gen.Initialize()",
+     "Generator 'Gen' failed to initialize. It will not contribute to the output and compilation errors may occur "
+     "as a result. Exception was of type 'TypeLoadException'."),
+    ("CS8032", "An instance of analyzer My.Analyzer cannot be created from /work/src/tools/My.Analyzers.dll : "
+               "secret-looking text.",
+     "An instance of analyzer My.Analyzer cannot be created from My.Analyzers.dll."),
+    ("CS8034", "Unable to load Analyzer assembly /work/src/tools/My.Analyzers.dll : secret-looking text",
+     "Unable to load Analyzer assembly My.Analyzers.dll."),
+    # CS9057 quotes no exception.
+    ("CS9057", "Analyzer assembly '/work/src/tools/My.Analyzers.dll' cannot be used because it references version "
+               "'5.10.0.0' of the compiler, which is newer than the currently running version '5.9.0.0'.",
+     "Analyzer assembly '/work/src/tools/My.Analyzers.dll' cannot be used because it references version "
+     "'5.10.0.0' of the compiler, which is newer than the currently running version '5.9.0.0'."),
+    # A text of another form keeps only the warning's ID.
+    ("CS8785", "Something else: secret-looking text", "The compiler reported CS8785, a tool that did not run."),
+])
+def test_a_tool_that_did_not_run_keeps_its_warning_without_the_exception_and_the_project_is_not_checked(
+        tmp_path: Path, rule: str, text: str, message: str) -> None:
     log = json.loads(_COMPILER_SARIF)
     # The compiler writes each with no location, and it lands on the project file (#549).
-    log["runs"][0]["results"] = [{"ruleId": rule, "level": "warning",
-                                  "message": {"text": "Generator 'G' failed to generate source."}}]
+    log["runs"][0]["results"] = [{"ruleId": rule, "level": "warning", "message": {"text": text}}]
     result = _runner(_Logs({"App.csproj": json.dumps(log)})).run(_context(tmp_path, _project_target(tmp_path)))
-    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
-             for item in result.sarif["runs"][0]["results"]]
-    assert found == [(rule, "App.csproj")]
-    # The tool's other findings can be missing, so a later run does not read them as fixed.
+    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+              item["message"]["text"]) for item in result.sarif["runs"][0]["results"]]
+    assert found == [(rule, "App.csproj", message)]
+    # No such warning names its tool's rules, so the project is not checked in full, whoever added the tool (#550).
     assert result.unchecked_paths == frozenset({"/"})
 
 

@@ -321,16 +321,29 @@ An analyzer can throw an exception while it checks a project. It then stops for
 that code, so some of its findings can be missing. The compiler logs each such
 failure as `AD0001`. ForePass reports each analyzer that failed as a
 `dotnet.analyzer-failed` note on the project file (#549). The note names the
-analyzer and the type of its exception. It never quotes the exception's stack
-trace, which can hold paths of the build.
+analyzer and the type of its exception. It never quotes the exception's message
+or stack trace, which can hold any text.
 
-The compiler also warns when a source generator throws, with `CS8784` or
-`CS8785`, and when it cannot create an analyzer, with `CS8032`. Each warning is
-a finding on the project file, and needs no note.
+The compiler's message also lists the rules of the analyzer that failed. When
+ForePass reports one of those rules, the scan can miss a finding. The run's
+message then names the project as not checked in full. So a later run does not
+count a finding there as fixed when that finding is missing. When ForePass
+reports none of them, as for an analyzer that your project adds, the note says
+that the scan lost no finding. A message with no list of rules counts as a
+possible loss (#550).
 
-The run's message names each project with any of these failures as not checked
-in full. So a later run does not count a finding there as fixed when that
-finding is missing.
+The compiler also warns when a tool does not run:
+
+- `CS8784` or `CS8785`: a source generator threw.
+- `CS8032`: the compiler cannot create an analyzer.
+- `CS8034`: an analyzer assembly cannot load.
+- `CS9057`: an analyzer assembly needs a newer compiler.
+
+Each warning is a finding on the project file, and needs no note. The report
+keeps the text before the exception's message, and an assembly's file name. No
+such warning lists the rules of its tool, and a generator can drop code that the
+analyzers read. So each leaves its project not checked in full, whoever added
+the tool.
 
 Security Code Scan 5.6.7 fails this way on a controller when the project lacks
 an attribute that its config for `SCS0012` names. An ASP.NET MVC project always

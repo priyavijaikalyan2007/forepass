@@ -532,10 +532,14 @@ def _check_logs(out_dir: Path, target: Path, baseline: _Baseline,
             continue
         for failure in failures:
             # An analyzer that threw stops for a symbol or the whole project, so its findings can be missing (#549).
-            notes[(f"AD0001:{failure}", project)] = _failure_note(failure, project)
-            failed.add(project)
+            # Only an analyzer with a rule that ForePass reports loses a finding of the scan, per decision D50 (#550).
+            own = _reports_a_rule(failure)
+            notes[(f"AD0001:{failure.analyzer}", project)] = _failure_note(failure, project, own=own)
+            if own:
+                failed.add(project)
         if warned:
-            # The compiler's own warning already reports a generator or analyzer that failed, so it needs no note.
+            # The compiler's own warning already reports a tool that did not run, so it needs no note. It names no
+            # rules, so the project is not checked in full, whoever added the tool (#550).
             failed.add(project)
         if project.endswith(".csproj"):
             missing = set(baseline.levels) - evidence.descriptors
@@ -630,24 +634,33 @@ def _hidden_note(rule: str, project: str) -> sarif.Finding:
     )
 
 
-def _failure_note(failure: tuple[str, str] | None, project: str) -> sarif.Finding:
+def _reports_a_rule(failure: dotnet_sarif.AnalyzerFailure) -> bool:
+    """Returns whether an analyzer that threw has a rule that ForePass reports, or lists no rules (#550)."""
+    if failure.rules is None:
+        return True
+    category_map = categories.CategoryMap()
+    return any(category_map.category_of("dotnet", rule) is not None for rule in failure.rules)
+
+
+def _failure_note(failure: dotnet_sarif.AnalyzerFailure, project: str, *, own: bool) -> sarif.Finding:
     """Builds a note that records an analyzer that threw an exception while it checked a project (#549).
 
-    The note names the analyzer and the type of its exception, and never the exception's message or stack trace.
+    The note names the analyzer and the type of its exception, and never the exception's message or stack trace. An
+    analyzer whose rules ForePass never reports loses no finding of the scan, and its note says so (#550).
     """
-    if failure is None:
-        message = (f"An analyzer failed with an exception while it checked {project}, so this scan may not report all"
-                   " of its findings.")
+    if failure.analyzer is None:
+        head = f"An analyzer failed with an exception while it checked {project}"
     else:
-        message = (f"Analyzer {failure[0]} failed with {failure[1]} while it checked {project}, so this scan may not"
-                   " report all of its findings.")
+        head = f"Analyzer {failure.analyzer} failed with {failure.exception} while it checked {project}"
+    tail = (", so this scan may not report all of its findings." if own
+            else ". ForePass reports none of its rules, so this scan lost no finding.")
     return sarif.Finding(
         rule_id=dotnet_suppressions.FAILED_RULE_ID,
-        message=message,
+        message=head + tail,
         uri=project,
         start_line=None,
         level="note",
-        fingerprint_key=f"{failure[0] if failure else 'analyzer'}:{project}",
+        fingerprint_key=f"{failure.analyzer or 'analyzer'}:{project}",
     )
 
 

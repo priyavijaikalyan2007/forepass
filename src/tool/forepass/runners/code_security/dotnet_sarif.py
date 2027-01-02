@@ -290,36 +290,90 @@ def reported_levels(text: str, defaults: dict[str, frozenset[tuple[str, bool]]],
 # The start of the compiler's message for AD0001. The rest holds the exception's stack trace, which ForePass never
 # quotes. A .NET type name holds only these characters.
 _ANALYZER_FAILURE = re.compile(r"Analyzer '([\w.+`]{1,200})' threw an exception of type '([\w.+`]{1,200})'")
+# The compiler ends the message with the IDs of the rules of the analyzer that threw, from CreateDisablingMessage in
+# Roslyn's AnalyzerExecutor.cs (#550).
+_ANALYZER_RULES = re.compile(r"Suppress the following diagnostics to disable this analyzer: ([\w, ]{1,20000})")
+_RULE_ID = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 
 
-def analyzer_failures(text: str) -> list[tuple[str, str] | None]:
-    """Returns each analyzer that threw an exception during a build, with the type of the exception (#549).
+@dataclass(frozen=True)
+class AnalyzerFailure:
+    """An analyzer that threw an exception during a build (#549).
 
-    The compiler logs each failure as AD0001, once for each symbol where the analyzer threw. An entry is None when
-    the message does not name the analyzer in the form that the compiler writes.
+    Attributes:
+        analyzer: The analyzer's full type name, or None when the message does not name it in the compiler's form.
+        exception: The full type name of the exception, or None with the analyzer.
+        rules: The IDs of the analyzer's rules, or None when the message does not list them (#550).
+    """
+
+    analyzer: str | None
+    exception: str | None
+    rules: frozenset[str] | None
+
+
+def analyzer_failures(text: str) -> list[AnalyzerFailure]:
+    """Returns each analyzer that threw an exception during a build (#549).
+
+    The compiler logs each failure as AD0001, once for each symbol where the analyzer threw. The last line of its
+    message lists the analyzer's rules.
 
     Raises:
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
     """
-    failures: list[tuple[str, str] | None] = []
+    failures: list[AnalyzerFailure] = []
     for run in sarif_input.read_runs(text, _LABEL):
         results = run.get("results")
         for result in results if isinstance(results, list) else []:
             if not isinstance(result, dict) or result.get("ruleId") != "AD0001":
                 continue
             message = result.get("message")
-            match = _ANALYZER_FAILURE.match(str(message.get("text", "")) if isinstance(message, dict) else "")
-            failures.append((match.group(1), match.group(2)) if match else None)
+            body = str(message.get("text", "")) if isinstance(message, dict) else ""
+            match = _ANALYZER_FAILURE.match(body)
+            lines = body.strip().splitlines()
+            listed = _ANALYZER_RULES.fullmatch(lines[-1].strip()) if lines else None
+            rules = frozenset(part.strip() for part in listed.group(1).split(",")) if listed else None
+            if rules is not None and not all(_RULE_ID.fullmatch(rule) for rule in rules):
+                rules = None
+            failures.append(AnalyzerFailure(analyzer=match.group(1) if match else None,
+                                            exception=match.group(2) if match else None, rules=rules))
     return failures
 
 
-# The compiler's own warnings for a source generator that threw while it started or ran, and for an analyzer that it
-# could not create. Each is a finding on its own, but the tool's other findings can be missing (#549).
-_TOOL_FAILURE_WARNINGS = frozenset({"CS8032", "CS8784", "CS8785"})
+# The compiler's own warnings for a tool that did not run: an analyzer that it could not create (CS8032), an analyzer
+# assembly that it could not load (CS8034) or that needs a newer compiler (CS9057), and a source generator that threw
+# while it started or ran (CS8784, CS8785). Each is a finding on its own, but the tool's findings can be missing, and
+# no message names the tool's rules (#549, #550).
+_TOOL_FAILURE_WARNINGS = frozenset({"CS8032", "CS8034", "CS8784", "CS8785", "CS9057"})
+# Each part of such a message before the exception's message, from CSharpResources.resx of the image's compiler. The
+# rest quotes the exception's message and stack trace, which can hold any text, so a report never shows it (#550).
+_TOOL_FAILURE_HEADS = {
+    "CS8032": re.compile(r"(An instance of analyzer [\w.+`]{1,200} cannot be created from )(.{1,500}?) : "),
+    "CS8034": re.compile(r"(Unable to load Analyzer assembly )(.{1,500}?) : "),
+    "CS8784": re.compile(r"(Generator '[\w.+`]{1,200}' failed to initialize\. .{1,200}? Exception was of type "
+                         r"'[\w.+`]{1,200}')"),
+    "CS8785": re.compile(r"(Generator '[\w.+`]{1,200}' failed to generate source\. .{1,200}? Exception was of type "
+                         r"'[\w.+`]{1,200}')"),
+}
+
+
+def tool_failure_message(rule_id: str, text: str) -> str:
+    """Returns the message of a compiler warning for a tool that did not run, without the exception's text (#550).
+
+    An assembly keeps only its file name. A message of another form keeps only the warning's ID.
+    """
+    pattern = _TOOL_FAILURE_HEADS.get(rule_id)
+    if pattern is None:
+        return text
+    match = pattern.match(text)
+    if match is None:
+        return f"The compiler reported {rule_id}, a tool that did not run."
+    if match.lastindex == 2:
+        return f"{match.group(1)}{PurePosixPath(match.group(2)).name}."
+    return f"{match.group(1)}."
 
 
 def tool_failure_warnings(text: str) -> frozenset[str]:
-    """Returns each compiler warning of the log that says an analyzer or a source generator failed (#549).
+    """Returns each compiler warning of the log that says an analyzer or a source generator did not run (#549).
 
     Raises:
         base.UnreadableOutput: If the text is not a SARIF log with a list of runs.
@@ -449,7 +503,7 @@ def _finding_from_message(result: dict, rule_id: str, mount_prefix: str, level: 
     Raises:
         base.UnreadableOutput: If the path that the message names leaves the target.
     """
-    text = sarif_input.message_text(result, _LABEL) or ""
+    text = tool_failure_message(rule_id, sarif_input.message_text(result, _LABEL) or "")
     match = _FILE_IN_MESSAGE.match(text)
     if match is None or not match.group("path").startswith(mount_prefix.rstrip("/") + "/"):
         if project is None:
