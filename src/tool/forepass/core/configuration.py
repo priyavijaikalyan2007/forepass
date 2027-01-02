@@ -341,8 +341,9 @@ _SETTINGS: dict[str, SettingSpec] = {
     # suppressions.
     "dotnet_generated_code": SettingSpec(SettingKind.LIMIT, MergeStrategy.REPLACE),
     # The C# files that the .NET runner builds as file-based programs, beside each file with a #! line or a #:
-    # directive. The paths name files of one target, so the setting adds checks and hides none (#548).
-    "dotnet_file_programs": SettingSpec(SettingKind.NEUTRAL, MergeStrategy.REPLACE),
+    # directive. The paths name files of one target, and a path that a target lacks stops the runner, so only the
+    # per-target file may set it (#548).
+    "dotnet_file_programs": SettingSpec(SettingKind.PERMISSION, MergeStrategy.REPLACE),
 }
 
 # No command reads these settings yet. A run names each one that a file sets,

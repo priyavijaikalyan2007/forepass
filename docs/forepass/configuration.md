@@ -195,7 +195,6 @@ This rule stops one global file from widening access to every target.
 | `dependabot_thin_coverage` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_classpath` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_profiles` | Neutral | Global or per-target | A later layer replaces the value |
-| `dotnet_file_programs` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_maven_config` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_skip_plugins` | Neutral | Global or per-target | A later layer replaces the value |
 | `java_build_gradle_version` | Neutral | Global or per-target | A later layer replaces the value |
@@ -208,6 +207,7 @@ This rule stops one global file from widening access to every target.
 | `test_tenants` | Permission | Per-target only | A later layer replaces the value |
 | `test_vm` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_order` | Permission | Per-target only | A later layer replaces the value |
+| `dotnet_file_programs` | Permission | Per-target only | A later layer replaces the value |
 | `sql_schema_command` | Permission | Per-target only | A later layer replaces the value |
 | `java_build_command` | Permission | Per-target only | A later layer replaces the value |
 | `java_build_image` | Permission | Per-target only | A later layer replaces the value |
@@ -631,7 +631,9 @@ Roslynator skip it, and ForePass reports each marked file as a note. See
 The setting `dotnet_file_programs` lists the C# files that the .NET runner
 also builds as file-based programs, as paths relative to the target. The runner
 builds each file with a `#!` line or a `#:` directive on its own, so the list
-needs only a program with neither. It is empty by default. See
+needs only a program with neither. It is empty by default. Only the per-target
+file may set it, since each path names a file of one target. A path that the
+target lacks stops the runner. See
 [File-based programs](code-security-dotnet.md#file-based-programs).
 
 The setting `compose_hardening` sets the level of a KICS finding about an absent Compose setting, per decision D39. An example is a service with no health check. The default, `"advice"`, makes it a note. `"required"` keeps the

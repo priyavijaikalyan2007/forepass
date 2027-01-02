@@ -1505,3 +1505,19 @@ def test_a_program_that_writes_no_log_or_sits_beside_its_project_name_is_not_che
     assert result.unchecked_paths == frozenset({"tools/", "other/"})
     assert "1 file-based program(s) sit beside a project file of the same name" in result.message
     assert "tools/App.cs" in result.message
+
+
+def test_a_file_that_two_programs_include_gives_one_finding(tmp_path: Path) -> None:
+    target = _program_target(tmp_path)
+    (target / "tools" / "Other.cs").write_text("#:include Helper.cs\n", encoding="utf-8")
+    log = json.loads(_COMPILER_SARIF)
+    log["runs"][0]["results"] = [{
+        "ruleId": "CA5351", "level": "warning", "message": {"text": "weak"},
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///work/src/tools/Helper.cs"},
+                                            "region": {"startLine": 1}}}]}]
+    # Each program's log holds the finding in the file that both include (#548).
+    logs = {"tools/App.cs.csproj": json.dumps(log), "tools/Other.cs.csproj": json.dumps(log)}
+    result = _runner(_Logs(logs)).run(_context(tmp_path, target))
+    found = [(item["ruleId"], item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+             for item in result.sarif["runs"][0]["results"]]
+    assert found == [("CA5351", "tools/Helper.cs")]

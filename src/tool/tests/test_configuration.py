@@ -53,6 +53,15 @@ def test_global_may_not_grant_a_permission() -> None:
     assert "profiles" in message
 
 
+@pytest.mark.parametrize("layer", [Layer.GLOBAL, Layer.FOLDER])
+def test_only_the_target_file_names_the_file_based_programs(layer: Layer) -> None:
+    # A path names a file of one target, and a path that a target lacks stops the .NET runner (#548).
+    with pytest.raises(ForePassError, match="dotnet_file_programs"):
+        _merge((layer, {"dotnet_file_programs": ["tools/report.cs"]}))
+    assert _merge((Layer.TARGET, {"dotnet_file_programs": ["tools/report.cs"]}))["dotnet_file_programs"] == (
+        "tools/report.cs",)
+
+
 def test_folder_may_not_grant_a_permission() -> None:
     with pytest.raises(ForePassError):
         _merge((Layer.FOLDER, {"network": {"trufflehog": "named-hosts"}}))
